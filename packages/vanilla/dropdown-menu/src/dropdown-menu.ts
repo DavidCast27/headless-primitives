@@ -11,6 +11,7 @@ import type { DropdownMenuSelectDetail, DropdownMenuHighlightDetail } from "./ty
 @customElement("hp-dropdown-menu")
 export class HeadlessDropdownMenu extends HeadlessElement {
   private _open = false;
+  private _prevOpen = false;
   private _trigger: HeadlessDropdownMenuTrigger | null = null;
   private _content: HeadlessDropdownMenuContent | null = null;
   private _items: HeadlessDropdownMenuItem[] = [];
@@ -269,11 +270,12 @@ export class HeadlessDropdownMenu extends HeadlessElement {
         signal: sig,
         passive: true,
       });
-      this.emit("open");
+      if (!this._prevOpen) this.emit("open");
     } else {
       this._removeGlobalListeners();
-      this.emit("close");
+      if (this._prevOpen) this.emit("close");
     }
+    this._prevOpen = this._open;
   }
 
   private _removeGlobalListeners() {

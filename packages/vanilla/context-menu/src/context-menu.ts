@@ -12,6 +12,7 @@ export class HeadlessContextMenu extends HeadlessElement {
   static _currentOpen: HeadlessContextMenu | null = null;
 
   private _open = false;
+  private _prevOpen = false;
   private _trigger: HeadlessContextMenuTrigger | null = null;
   private _content: HeadlessContextMenuContent | null = null;
   private _items: HeadlessContextMenuItem[] = [];
@@ -272,14 +273,15 @@ export class HeadlessContextMenu extends HeadlessElement {
         signal: sig,
         passive: true,
       });
-      this.emit("open");
+      if (!this._prevOpen) this.emit("open");
     } else {
       if (HeadlessContextMenu._currentOpen === this) {
         HeadlessContextMenu._currentOpen = null;
       }
       this._removeGlobalListeners();
-      this.emit("close");
+      if (this._prevOpen) this.emit("close");
     }
+    this._prevOpen = this._open;
   }
 
   private _removeGlobalListeners() {
