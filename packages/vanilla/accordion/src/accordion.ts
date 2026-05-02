@@ -9,14 +9,11 @@ export class HeadlessAccordion extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "accordion");
-    this.addEventListener("hp-item-open", this._handleItemOpen as EventListener);
-    this.addEventListener("slotchange", () => this._updateItems());
+    this.addEventListener("hp-item-open", this._handleItemOpen as EventListener, {
+      signal: this.signal,
+    });
+    this.addEventListener("slotchange", () => this._updateItems(), { signal: this.signal });
     requestAnimationFrame(() => this._updateItems());
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this.removeEventListener("hp-item-open", this._handleItemOpen as EventListener);
   }
 
   private _handleItemOpen = (event: CustomEvent) => {
@@ -74,10 +71,32 @@ export class HeadlessAccordion extends HeadlessElement {
 
 @customElement("hp-accordion-item")
 export class HeadlessAccordionItem extends HeadlessElement {
-  @property({ type: Boolean, reflect: true }) open = false;
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  @property({ type: Boolean, reflect: true })
+  get open(): boolean {
+    return this._open;
+  }
+  set open(val: boolean) {
+    const old = this._open;
+    this._open = val;
+    this.requestUpdate("open", old);
+    if (this.isConnected) this._sync();
+  }
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(val: boolean) {
+    const old = this._disabled;
+    this._disabled = val;
+    this.requestUpdate("disabled", old);
+    if (this.isConnected) this._sync();
+  }
+
   @property({ type: String, reflect: true }) value = "";
 
+  private _open = false;
+  private _disabled = false;
   private _explicitlyDisabled = false;
   private _triggerId = "";
   private _contentId = "";
@@ -89,28 +108,28 @@ export class HeadlessAccordionItem extends HeadlessElement {
     if (!this.value) this.value = this.hpId;
     this._triggerId = `hp-accordion-trigger-${this.value}`;
     this._contentId = `hp-accordion-content-${this.value}`;
-    this.addEventListener("hp-trigger-click", this._handleTriggerClick as EventListener);
-    this.addEventListener("slotchange", () => this._sync());
+    this.addEventListener("hp-trigger-click", this._handleTriggerClick as EventListener, {
+      signal: this.signal,
+    });
+    this.addEventListener("slotchange", () => this._sync(), { signal: this.signal });
+    this._sync();
     requestAnimationFrame(() => this._sync());
   }
 
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this.removeEventListener("hp-trigger-click", this._handleTriggerClick as EventListener);
+  attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    super.attributeChangedCallback(name, old, next);
+    if ((name === "open" || name === "disabled") && old !== next && this.isConnected) {
+      this._sync();
+    }
   }
 
   setInheritedDisabled(val: boolean) {
     if (this._explicitlyDisabled) return;
     this.disabled = val;
-    this._sync();
   }
 
   syncState() {
     this._sync();
-  }
-
-  protected updated(changed: Map<string, unknown>) {
-    if (changed.has("open") || changed.has("disabled")) this._sync();
   }
 
   private _handleTriggerClick = () => {
@@ -120,7 +139,6 @@ export class HeadlessAccordionItem extends HeadlessElement {
     if (accordion?.singlePanel && this.open) return;
 
     this.open = !this.open;
-    this._sync();
     this.emit("change", { open: this.open, value: this.value });
     if (this.open) {
       this.emit("open", { value: this.value });
@@ -166,14 +184,8 @@ export class HeadlessAccordionTrigger extends HeadlessElement {
     this.setAttribute("data-hp-component", "accordion-trigger");
     if (!this.hasAttribute("role")) this.setAttribute("role", "button");
     if (!this.disabled) this.setAttribute("tabindex", "0");
-    this.addEventListener("click", this._handleClick);
-    this.addEventListener("keydown", this._handleKeyDown);
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this.removeEventListener("click", this._handleClick);
-    this.removeEventListener("keydown", this._handleKeyDown);
+    this.addEventListener("click", this._handleClick, { signal: this.signal });
+    this.addEventListener("keydown", this._handleKeyDown, { signal: this.signal });
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {

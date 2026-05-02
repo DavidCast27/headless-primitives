@@ -6,7 +6,12 @@
  * Visibility is driven by data-state + base.css [data-hp-overlay-content].
  * Only top/left coordinates are set as inline styles (computed anchor position).
  */
-import { FocusTrap, HeadlessElement, customElement } from "@headless-primitives/utils";
+import {
+  HeadlessElement,
+  customElement,
+  getScrollParents,
+  startPositionLoop,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
 @customElement("hp-popover")
@@ -17,9 +22,8 @@ export class HeadlessPopover extends HeadlessElement {
   private _trigger: HTMLElement | null = null;
   private _content: HTMLElement | null = null;
   private _isOpen = false;
-  private _focusTrap: FocusTrap | null = null;
-  private _rafId: number | null = null;
   private _scrollParents: EventTarget[] = [];
+  private _openController: AbortController | null = null;
 
   connectedCallback() {
     super.connectedCallback();
@@ -30,18 +34,20 @@ export class HeadlessPopover extends HeadlessElement {
     if (this._trigger && this._content) {
       this._setupTrigger();
       this._setupContent();
-      this._focusTrap = new FocusTrap(this._content);
     }
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._removeGlobalListeners();
+    this._openController?.abort();
+    this._openController = null;
+    this._scrollParents = [];
   }
 
   private _setupTrigger() {
     if (!this._trigger) return;
     this._trigger.setAttribute("data-hp-component", "popover-trigger");
+    this._trigger.setAttribute("aria-haspopup", "dialog");
     if (!this._trigger.hasAttribute("tabindex") && !this._trigger.hasAttribute("disabled")) {
       this._trigger.setAttribute("tabindex", "0");
     }
@@ -51,24 +57,11 @@ export class HeadlessPopover extends HeadlessElement {
   private _setupContent() {
     if (!this._content) return;
     this._content.setAttribute("role", "dialog");
-    this._content.setAttribute("aria-modal", "false");
     this._content.setAttribute("data-hp-overlay-content", "");
     this._content.setAttribute("data-state", "closed");
     this._content.setAttribute("aria-hidden", "true");
     // hp-popover is the containing block for absolute positioning
     this.style.position = "relative";
-  }
-
-  private _getScrollParents(el: HTMLElement): EventTarget[] {
-    const parents: EventTarget[] = [];
-    let node: HTMLElement | null = el.parentElement;
-    while (node) {
-      const { overflow, overflowY, overflowX } = getComputedStyle(node);
-      if (/auto|scroll|overlay/.test(overflow + overflowY + overflowX)) parents.push(node);
-      node = node.parentElement;
-    }
-    parents.push(window);
-    return parents;
   }
 
   private _computePosition() {
@@ -111,22 +104,6 @@ export class HeadlessPopover extends HeadlessElement {
     this._content.setAttribute("data-align", this.align);
   }
 
-  private _startPositionLoop() {
-    const loop = () => {
-      if (!this._isOpen) return;
-      this._computePosition();
-      this._rafId = requestAnimationFrame(loop);
-    };
-    this._rafId = requestAnimationFrame(loop);
-  }
-
-  private _stopPositionLoop() {
-    if (this._rafId !== null) {
-      cancelAnimationFrame(this._rafId);
-      this._rafId = null;
-    }
-  }
-
   private _handleTriggerClick = (event: Event) => {
     event.stopPropagation();
     this._toggle();
@@ -150,35 +127,44 @@ export class HeadlessPopover extends HeadlessElement {
     }
 
     this._computePosition();
-    this._startPositionLoop();
 
     if (this._trigger && this._content) {
       this._trigger.setAttribute("aria-expanded", "true");
       this._trigger.setAttribute("aria-controls", this._content.id || "");
     }
 
-    document.addEventListener("click", this._handleClickOutside);
-    document.addEventListener("keydown", this._handleEscape);
+    // Bind global listeners and the position loop to a per-opening
+    // AbortController so they get released on close() OR torn down
+    // automatically if the element is disconnected without close().
+    this._openController?.abort();
+    this._openController = new AbortController();
+    const sig = this._openController.signal;
+
+    startPositionLoop(() => this._computePosition(), sig);
+
+    document.addEventListener("click", this._handleClickOutside, { signal: sig });
+    document.addEventListener("keydown", this._handleEscape, { signal: sig });
 
     if (this._trigger) {
-      this._scrollParents = this._getScrollParents(this._trigger);
+      this._scrollParents = getScrollParents(this._trigger);
       for (const parent of this._scrollParents) {
         parent.addEventListener("scroll", this._handleScrollOrResize, {
+          signal: sig,
           passive: true,
         } as AddEventListenerOptions);
       }
     }
-    window.addEventListener("resize", this._handleScrollOrResize, { passive: true });
+    window.addEventListener("resize", this._handleScrollOrResize, {
+      signal: sig,
+      passive: true,
+    });
 
-    this._focusTrap?.activate();
     this.emit("open");
   }
 
   private _close() {
     if (!this._isOpen) return;
     this._isOpen = false;
-
-    this._stopPositionLoop();
 
     if (this._content) {
       this._content.setAttribute("data-state", "closed");
@@ -190,18 +176,13 @@ export class HeadlessPopover extends HeadlessElement {
     }
 
     this._removeGlobalListeners();
-    this._focusTrap?.deactivate();
     this.emit("close");
   }
 
   private _removeGlobalListeners() {
-    document.removeEventListener("click", this._handleClickOutside);
-    document.removeEventListener("keydown", this._handleEscape);
-    for (const parent of this._scrollParents) {
-      parent.removeEventListener("scroll", this._handleScrollOrResize);
-    }
+    this._openController?.abort();
+    this._openController = null;
     this._scrollParents = [];
-    window.removeEventListener("resize", this._handleScrollOrResize);
   }
 
   private _handleClickOutside = (event: Event) => {
@@ -272,5 +253,36 @@ export class HeadlessPopoverContent extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "popover-content");
     if (!this.id) this.id = `hp-popover-content-${this.hpId}`;
+    this._linkAria();
+    requestAnimationFrame(() => this._linkAria());
+  }
+
+  _linkAria() {
+    const root = this.closest("hp-popover");
+    if (!root) return;
+    const title = root.querySelector("hp-popover-title") as HTMLElement | null;
+    const description = root.querySelector("hp-popover-description") as HTMLElement | null;
+    if (title?.id) this.setAttribute("aria-labelledby", title.id);
+    else this.removeAttribute("aria-labelledby");
+    if (description?.id) this.setAttribute("aria-describedby", description.id);
+    else this.removeAttribute("aria-describedby");
+  }
+}
+
+@customElement("hp-popover-title")
+export class HeadlessPopoverTitle extends HeadlessElement {
+  connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute("data-hp-component", "popover-title");
+    if (!this.id) this.id = `hp-popover-title-${this.hpId}`;
+  }
+}
+
+@customElement("hp-popover-description")
+export class HeadlessPopoverDescription extends HeadlessElement {
+  connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute("data-hp-component", "popover-description");
+    if (!this.id) this.id = `hp-popover-description-${this.hpId}`;
   }
 }

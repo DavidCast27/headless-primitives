@@ -19,11 +19,12 @@ describe("hp-toggle-group", () => {
     toggle2 = document.querySelector("hp-toggle[value='option2']") as HeadlessToggle;
   });
 
-  test("should initialize with default ARIA attributes", () => {
-    expect(group.getAttribute("role")).toBe("group");
+  test("should initialize with default ARIA attributes (type=single → radiogroup)", () => {
+    expect(group.getAttribute("role")).toBe("radiogroup");
     expect(group.getAttribute("aria-orientation")).toBe("horizontal");
-    expect(toggle1.getAttribute("role")).toBe("button");
-    expect(toggle1.getAttribute("aria-pressed")).toBe("false");
+    expect(toggle1.getAttribute("role")).toBe("radio");
+    expect(toggle1.getAttribute("aria-checked")).toBe("false");
+    expect(toggle1.hasAttribute("aria-pressed")).toBe(false);
   });
 
   test("should handle single toggle selection", () => {
@@ -93,6 +94,29 @@ describe("hp-toggle-group", () => {
     expect(toggle1.pressed).toBe(true);
   });
 
+  test("should toggle on Enter and emit a single hp-change event without synthesizing hp-toggle-press", () => {
+    let changeCount = 0;
+    let changeDetail: any = null;
+    let pressCount = 0;
+    group.addEventListener("hp-change", (e: any) => {
+      changeCount += 1;
+      changeDetail = e.detail;
+    });
+    group.addEventListener("hp-toggle-press", () => {
+      pressCount += 1;
+    });
+
+    toggle1.focus();
+    toggle1.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+
+    expect(group.value).toEqual(["option1"]);
+    expect(toggle1.pressed).toBe(true);
+    expect(changeCount).toBe(1);
+    expect(changeDetail).toEqual({ value: ["option1"] });
+    // Keyboard activation must not synthesize an ad-hoc hp-toggle-press event
+    expect(pressCount).toBe(0);
+  });
+
   test("should handle disabled state", () => {
     group.setAttribute("disabled", "");
 
@@ -103,6 +127,79 @@ describe("hp-toggle-group", () => {
   test("should handle orientation", () => {
     group.setAttribute("orientation", "vertical");
     expect(group.getAttribute("aria-orientation")).toBe("vertical");
+  });
+
+  test("type='single' renders radiogroup with aria-checked on items", () => {
+    document.body.innerHTML = `
+      <hp-toggle-group type="single">
+        <hp-toggle value="a"></hp-toggle>
+        <hp-toggle value="b"></hp-toggle>
+      </hp-toggle-group>
+    `;
+    return new Promise<void>((resolve) => {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const g = document.querySelector("hp-toggle-group") as HTMLElement;
+          const toggles = document.querySelectorAll("hp-toggle");
+          expect(g.getAttribute("role")).toBe("radiogroup");
+          toggles.forEach((t) => {
+            expect(t.getAttribute("role")).toBe("radio");
+            expect(t.hasAttribute("aria-checked")).toBe(true);
+            expect(t.hasAttribute("aria-pressed")).toBe(false);
+          });
+          resolve();
+        }),
+      );
+    });
+  });
+
+  test("type='multiple' uses role=group with aria-pressed", () => {
+    document.body.innerHTML = `
+      <hp-toggle-group type="multiple">
+        <hp-toggle value="a"></hp-toggle>
+        <hp-toggle value="b"></hp-toggle>
+      </hp-toggle-group>
+    `;
+    return new Promise<void>((resolve) => {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const g = document.querySelector("hp-toggle-group") as HTMLElement;
+          const toggles = document.querySelectorAll("hp-toggle");
+          expect(g.getAttribute("role")).toBe("group");
+          toggles.forEach((t) => {
+            expect(t.getAttribute("role")).toBe("button");
+            expect(t.hasAttribute("aria-pressed")).toBe(true);
+            expect(t.hasAttribute("aria-checked")).toBe(false);
+          });
+          resolve();
+        }),
+      );
+    });
+  });
+
+  test("switching type from single to multiple updates roles", () => {
+    document.body.innerHTML = `
+      <hp-toggle-group type="single">
+        <hp-toggle value="a"></hp-toggle>
+      </hp-toggle-group>
+    `;
+    return new Promise<void>((resolve) => {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const g = document.querySelector("hp-toggle-group") as HTMLElement;
+          const t = document.querySelector("hp-toggle") as HTMLElement;
+          expect(g.getAttribute("role")).toBe("radiogroup");
+          expect(t.getAttribute("role")).toBe("radio");
+
+          g.setAttribute("type", "multiple");
+          expect(g.getAttribute("role")).toBe("group");
+          expect(t.getAttribute("role")).toBe("button");
+          expect(t.hasAttribute("aria-pressed")).toBe(true);
+          expect(t.hasAttribute("aria-checked")).toBe(false);
+          resolve();
+        }),
+      );
+    });
   });
 });
 

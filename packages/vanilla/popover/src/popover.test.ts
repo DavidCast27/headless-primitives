@@ -100,4 +100,50 @@ describe("HpPopover", () => {
     expect(content.style.opacity).toBe("");
     expect(content.style.zIndex).toBe("");
   });
+
+  it("popover content has no aria-modal attribute", async () => {
+    popover.open();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    expect(content.hasAttribute("aria-modal")).toBe(false);
+  });
+
+  it("popover trigger has aria-haspopup=dialog", () => {
+    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+  });
+
+  it("removing open popover does not throw on subsequent global events", () => {
+    popover.open();
+    popover.remove();
+    expect(() => {
+      window.dispatchEvent(new Event("scroll"));
+      document.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    }).not.toThrow();
+  });
+
+  it("popover content has aria-labelledby/describedby when title/description present", () => {
+    document.body.innerHTML = `
+      <hp-popover>
+        <hp-popover-trigger>Open</hp-popover-trigger>
+        <hp-popover-content>
+          <hp-popover-title>Hello</hp-popover-title>
+          <hp-popover-description>World</hp-popover-description>
+        </hp-popover-content>
+      </hp-popover>
+    `;
+    return new Promise<void>((resolve) => {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const content = document.querySelector("hp-popover-content") as HTMLElement;
+          const title = document.querySelector("hp-popover-title") as HTMLElement;
+          const description = document.querySelector("hp-popover-description") as HTMLElement;
+          expect(title.id).toBeTruthy();
+          expect(description.id).toBeTruthy();
+          expect(content.getAttribute("aria-labelledby")).toBe(title.id);
+          expect(content.getAttribute("aria-describedby")).toBe(description.id);
+          resolve();
+        }),
+      );
+    });
+  });
 });

@@ -183,6 +183,16 @@ describe("HpContextMenu", () => {
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 
+  it("does not close when click target is the trigger element", () => {
+    const trigger = root.querySelector("hp-context-menu-trigger")!;
+    root.openMenu();
+    expect(root.open).toBe(true);
+
+    // Simulate a click whose target is the trigger itself (e.g. Shift+F10 follow-up click)
+    trigger.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(root.open).toBe(true);
+  });
+
   // --- Event tests ---
 
   it("emits hp-select event on item activation", () => {
@@ -199,6 +209,34 @@ describe("HpContextMenu", () => {
     expect(detail).not.toBeNull();
     expect(detail.value).toBe("copy");
     expect(detail.label).toBe("Copy");
+  });
+
+  it("emits hp-open and hp-close exactly once per state transition", () => {
+    let openCount = 0;
+    let closeCount = 0;
+    root.addEventListener("hp-open", () => openCount++);
+    root.addEventListener("hp-close", () => closeCount++);
+
+    // Setting unrelated reactive props must not re-emit while state is unchanged
+    root.disabled = false;
+    expect(openCount).toBe(0);
+    expect(closeCount).toBe(0);
+
+    root.openMenu();
+    expect(openCount).toBe(1);
+    expect(closeCount).toBe(0);
+
+    // Re-syncs while open should not re-emit hp-open
+    root.disabled = false;
+    expect(openCount).toBe(1);
+
+    root.close();
+    expect(openCount).toBe(1);
+    expect(closeCount).toBe(1);
+
+    // Re-syncs while closed should not re-emit hp-close
+    root.disabled = false;
+    expect(closeCount).toBe(1);
   });
 
   it("does not activate disabled items on click", () => {
