@@ -211,6 +211,34 @@ describe("HpContextMenu", () => {
     expect(detail.label).toBe("Copy");
   });
 
+  it("emits hp-open and hp-close exactly once per state transition", () => {
+    let openCount = 0;
+    let closeCount = 0;
+    root.addEventListener("hp-open", () => openCount++);
+    root.addEventListener("hp-close", () => closeCount++);
+
+    // Setting unrelated reactive props must not re-emit while state is unchanged
+    root.disabled = false;
+    expect(openCount).toBe(0);
+    expect(closeCount).toBe(0);
+
+    root.openMenu();
+    expect(openCount).toBe(1);
+    expect(closeCount).toBe(0);
+
+    // Re-syncs while open should not re-emit hp-open
+    root.disabled = false;
+    expect(openCount).toBe(1);
+
+    root.close();
+    expect(openCount).toBe(1);
+    expect(closeCount).toBe(1);
+
+    // Re-syncs while closed should not re-emit hp-close
+    root.disabled = false;
+    expect(closeCount).toBe(1);
+  });
+
   it("does not activate disabled items on click", () => {
     let selectFired = false;
     root.addEventListener("hp-select", () => {

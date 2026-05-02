@@ -369,7 +369,11 @@ export const navigationMenuDemo: ComponentDemo = {
           if (!wrapper.contains(e.relatedTarget as Node)) hide();
         });
         btn.addEventListener("click", () => {
-          panel.classList.contains("is-open") ? hide() : show();
+          if (panel.classList.contains("is-open")) {
+            hide();
+          } else {
+            show();
+          }
         });
         btn.addEventListener("keydown", (e) => {
           if (e.key === "Escape") {
