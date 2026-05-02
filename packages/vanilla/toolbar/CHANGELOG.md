@@ -1,5 +1,11 @@
 # @headless-primitives/toolbar
 
+## 1.1.0
+
+### Major Changes
+
+- Promoted to stable. Version skips ahead from `0.2.0` to `1.1.0` to align with the rest of the `@headless-primitives/*` suite, so consumers can pin a single version across all primitives. No code changes vs. `0.2.0`.
+
 ## 0.2.0
 
 ### Minor Changes
