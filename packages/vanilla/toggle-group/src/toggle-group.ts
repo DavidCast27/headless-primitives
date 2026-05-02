@@ -29,21 +29,17 @@ export class HeadlessToggleGroup extends HeadlessElement {
     const valueAttr = this.getAttribute("value");
     this._value = valueAttr ? valueAttr.split(",").filter((v) => v.trim()) : [];
 
-    this.addEventListener("hp-toggle-press", this._handleTogglePress as EventListener);
-    this.addEventListener("keydown", this._handleKeyDown);
-    this.addEventListener("slotchange", () => this._updateToggles());
+    this.addEventListener("hp-toggle-press", this._handleTogglePress as EventListener, {
+      signal: this.signal,
+    });
+    this.addEventListener("keydown", this._handleKeyDown, { signal: this.signal });
+    this.addEventListener("slotchange", () => this._updateToggles(), { signal: this.signal });
 
     // Set aria-orientation immediately
     this.setAttribute("aria-orientation", this.getAttribute("orientation") || "horizontal");
 
     // Double rAF to ensure children are upgraded in dynamic injection contexts
     requestAnimationFrame(() => requestAnimationFrame(() => this._updateToggles()));
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this.removeEventListener("hp-toggle-press", this._handleTogglePress as EventListener);
-    this.removeEventListener("keydown", this._handleKeyDown);
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
