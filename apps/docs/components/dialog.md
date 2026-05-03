@@ -1,6 +1,6 @@
 # Dialog <span class="hp-badge">Nuevo</span>
 
-Modal overlay con focus trap, scroll lock y backdrop. Implementa el patrón [WAI-ARIA Dialog (Modal)](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) con soporte para modo `alertdialog`.
+Modal overlay con focus trap, scroll lock y backdrop. Implementa el patrón [WAI-ARIA Dialog (Modal)](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/). Para confirmaciones destructivas que no deben cerrarse con ESC ni click en backdrop, usa [`<hp-alert-dialog>`](./alert-dialog.md).
 
 ## Demostración
 
@@ -152,11 +152,11 @@ bun add @headless-primitives/dialog
 
 ## Features
 
-- ⌨️ `Escape` cierra el dialog (deshabilitado en modo alert).
-- ♿️ Focus trap automático, `role="dialog"` / `role="alertdialog"` y `aria-modal`.
+- ⌨️ `Escape` cierra el dialog.
+- ♿️ Focus trap automático, `role="dialog"` y `aria-modal`.
 - 🎨 Sin estilos visuales (Headless) — posicionamiento y backdrop via `base.css`.
 - 🔒 Scroll lock del body mientras el dialog está abierto.
-- 🖱️ Click en backdrop cierra el dialog (deshabilitado en modo alert).
+- 🖱️ Click en backdrop cierra el dialog.
 
 ## Anatomía
 
@@ -176,12 +176,6 @@ bun add @headless-primitives/dialog
 ### `hp-dialog`
 
 Contenedor principal que coordina trigger, backdrop y content.
-
-#### Atributos / Propiedades
-
-| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                                            |
-| -------------------- | --------- | ----------- | ---------------------------------------------------------------------- |
-| `data-alert`         | `boolean` | `false`     | Activa modo `alertdialog`: ESC no cierra, click en backdrop no cierra. |
 
 #### Eventos
 
@@ -221,7 +215,7 @@ El contenido modal con focus trap.
 
 #### Atributos ARIA gestionados automáticamente
 
-- `role="dialog"` — O `"alertdialog"` si `hp-dialog` tiene `data-alert`.
+- `role="dialog"` — Aplicado siempre.
 - `aria-modal="true"` — Siempre presente.
 - `aria-hidden` — `"true"` cuando cerrado, ausente cuando abierto.
 - `data-state` — `"open"` | `"closed"`.
@@ -258,26 +252,12 @@ Adhiere al [patrón WAI-ARIA APG para Dialog (Modal)](https://www.w3.org/WAI/ARI
 
 | Tecla             | Acción                                                            |
 | ----------------- | ----------------------------------------------------------------- |
-| `Escape`          | Cierra el dialog (deshabilitado en modo `alertdialog`).           |
+| `Escape`          | Cierra el dialog.                                                 |
 | `Tab`             | Navega entre elementos focusables dentro del dialog (focus trap). |
 | `Shift + Tab`     | Navega en reversa dentro del focus trap.                          |
 | `Enter` / `Space` | Activa el trigger para abrir, o el botón de cierre para cerrar.   |
 
 ## Ejemplos
-
-### Alert Dialog (No Dismissable)
-
-```html
-<hp-dialog data-alert>
-  <hp-dialog-trigger><button>Eliminar cuenta</button></hp-dialog-trigger>
-  <hp-dialog-backdrop></hp-dialog-backdrop>
-  <hp-dialog-content>
-    <hp-dialog-title>¿Estás seguro?</hp-dialog-title>
-    <p>Esta acción no se puede deshacer.</p>
-    <hp-dialog-close>Cancelar</hp-dialog-close>
-  </hp-dialog-content>
-</hp-dialog>
-```
 
 ### Control Programático
 

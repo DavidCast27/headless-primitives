@@ -4,6 +4,7 @@ import baseStylesUrl from "./hp-base-styles.css?url";
 
 // Primitives registration
 import "@headless-primitives/accordion";
+import "@headless-primitives/alert-dialog";
 import "@headless-primitives/avatar";
 import "@headless-primitives/badge";
 import "@headless-primitives/breadcrumb";

@@ -23,6 +23,8 @@ Todos los eventos de Headless Primitives son **Custom Events nativos del navegad
 | `hp-dialog`          | `hp-close`        | —                                                                                    | El dialog se cierra           |
 | `hp-alert-dialog`    | `hp-open`         | —                                                                                    | Se abre                       |
 | `hp-alert-dialog`    | `hp-close`        | —                                                                                    | Se cierra                     |
+| `hp-alert-dialog`    | `hp-cancel`       | —                                                                                    | El usuario activa cancel      |
+| `hp-alert-dialog`    | `hp-action`       | —                                                                                    | El usuario activa action      |
 | `hp-drawer`          | `hp-show`         | —                                                                                    | El drawer se abre             |
 | `hp-drawer`          | `hp-hide`         | —                                                                                    | El drawer se cierra           |
 | `hp-popover`         | `hp-open`         | —                                                                                    | El popover se abre            |
@@ -211,13 +213,29 @@ document.querySelector("hp-toggle").addEventListener("hp-toggle-press", (e) => {
 });
 ```
 
-### `hp-dialog` / `hp-alert-dialog`
+### `hp-dialog`
 
 ```js
 const dialog = document.querySelector("hp-dialog");
 
 dialog.addEventListener("hp-open", () => console.log("dialog abierto"));
 dialog.addEventListener("hp-close", () => console.log("dialog cerrado"));
+```
+
+### `hp-alert-dialog`
+
+Además de `hp-open` / `hp-close`, expone `hp-cancel` y `hp-action` para reaccionar a la decisión del usuario antes del cierre.
+
+```js
+const alert = document.querySelector("hp-alert-dialog");
+
+alert.addEventListener("hp-open", () => console.log("alert abierto"));
+alert.addEventListener("hp-cancel", () => console.log("usuario canceló"));
+alert.addEventListener("hp-action", async () => {
+  await fetch("/api/destroy", { method: "POST" });
+  // hp-close se dispara automáticamente después de hp-action
+});
+alert.addEventListener("hp-close", () => console.log("alert cerrado"));
 ```
 
 ### `hp-drawer`

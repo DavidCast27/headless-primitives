@@ -1,0 +1,333 @@
+/**
+ * Headless Alert Dialog Primitive
+ *
+ * Modal overlay for destructive confirmations following the W3C Alert Dialog pattern:
+ * https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/
+ *
+ * Differences vs <hp-dialog>:
+ * - role="alertdialog" applied unconditionally on content
+ * - ESC key NEVER closes (preventDefault + return)
+ * - Backdrop click NEVER closes (no listener registered)
+ * - Initial focus lands on <hp-alert-dialog-cancel> (W3C APG default)
+ * - Provides <hp-alert-dialog-cancel> + <hp-alert-dialog-action> with hp-cancel / hp-action events
+ *
+ * Visibility is driven exclusively by data-state + base.css — no inline visibility styles.
+ */
+import { FocusTrap, HeadlessElement, customElement } from "@headless-primitives/utils";
+import { property } from "lit/decorators.js";
+
+@customElement("hp-alert-dialog")
+export class HeadlessAlertDialog extends HeadlessElement {
+  private _isOpen = false;
+  private _focusTrap: FocusTrap | null = null;
+  private _previousScrollPosition = 0;
+  private _setupDone = false;
+  private _registeredCancel: HTMLElement | null = null;
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute("data-hp-component", "alert-dialog");
+    this.addEventListener("hp-close", this._close);
+    this.addEventListener("hp-cancel", this._close);
+    this.addEventListener("hp-action", this._close);
+    this._setup();
+    requestAnimationFrame(() => this._setup());
+  }
+
+  private _setup() {
+    const content = this._content;
+    const backdrop = this._backdrop;
+    const trigger = this._trigger;
+
+    if (content && !this._setupDone) {
+      this._setupDone = true;
+
+      // role="alertdialog" is always applied — never let the consumer downgrade it
+      content.setAttribute("role", "alertdialog");
+      content.setAttribute("aria-modal", "true");
+      content.setAttribute("data-hp-overlay-content", "");
+      content.setAttribute("data-state", "closed");
+      content.setAttribute("aria-hidden", "true");
+      content.addEventListener("keydown", this._handleKeyDown);
+      this._focusTrap = new FocusTrap(content);
+    }
+
+    if (content) {
+      (content as HeadlessAlertDialogContent)._linkAria?.();
+    }
+
+    if (backdrop && !backdrop.hasAttribute("data-hp-backdrop")) {
+      backdrop.setAttribute("data-hp-backdrop", "");
+      backdrop.setAttribute("data-state", "closed");
+      // No click listener on backdrop — alert dialog requires explicit user action.
+    }
+
+    if (trigger && !trigger.hasAttribute("data-hp-setup")) {
+      trigger.setAttribute("data-hp-setup", "");
+      trigger.addEventListener("click", this._open);
+    }
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._setupDone = false;
+    this._content?.removeEventListener("keydown", this._handleKeyDown);
+    this._trigger?.removeEventListener("click", this._open);
+    this.removeEventListener("hp-close", this._close);
+    this.removeEventListener("hp-cancel", this._close);
+    this.removeEventListener("hp-action", this._close);
+  }
+
+  private get _trigger() {
+    return this.querySelector<HTMLElement>("hp-alert-dialog-trigger");
+  }
+
+  private get _content() {
+    return this.querySelector<HTMLElement>("hp-alert-dialog-content");
+  }
+
+  private get _backdrop() {
+    return this.querySelector<HTMLElement>("hp-alert-dialog-backdrop");
+  }
+
+  /** Called by <hp-alert-dialog-cancel> in its connectedCallback */
+  _registerCancel(el: HTMLElement) {
+    this._registeredCancel = el;
+  }
+  _unregisterCancel(el: HTMLElement) {
+    if (this._registeredCancel === el) this._registeredCancel = null;
+  }
+
+  private _open = () => {
+    if (this._isOpen) return;
+    this._setup();
+    this._isOpen = true;
+
+    this._previousScrollPosition = window.scrollY;
+    document.body.style.overflow = "hidden";
+
+    const content = this._content;
+    const backdrop = this._backdrop;
+    const trigger = this._trigger;
+
+    if (content) {
+      content.setAttribute("data-state", "open");
+      content.removeAttribute("aria-hidden");
+      (content as HeadlessAlertDialogContent)._linkAria?.();
+    }
+    if (backdrop) backdrop.setAttribute("data-state", "open");
+    if (trigger && content) {
+      trigger.setAttribute("aria-expanded", "true");
+      trigger.setAttribute("aria-controls", content.id || "");
+    }
+
+    this._focusTrap?.activate();
+
+    // W3C APG: alert dialog's initial focus should land on the cancel control
+    // (the safer/destructive-prevention default). Fall back to the focus trap's
+    // first focusable when no cancel was registered.
+    if (this._registeredCancel) {
+      this._registeredCancel.focus();
+    }
+
+    this.emit("open");
+  };
+
+  private _close = () => {
+    if (!this._isOpen) return;
+    this._isOpen = false;
+
+    document.body.style.overflow = "";
+    window.scrollTo(0, this._previousScrollPosition);
+
+    const content = this._content;
+    const backdrop = this._backdrop;
+    const trigger = this._trigger;
+
+    if (content) {
+      content.setAttribute("data-state", "closed");
+      content.setAttribute("aria-hidden", "true");
+    }
+    if (backdrop) backdrop.setAttribute("data-state", "closed");
+    if (trigger) {
+      trigger.setAttribute("aria-expanded", "false");
+      trigger.removeAttribute("aria-controls");
+    }
+
+    this._focusTrap?.deactivate();
+    this.emit("close");
+  };
+
+  /** Public API */
+  open() {
+    this._open();
+  }
+  close() {
+    this._close();
+  }
+
+  private _handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      // Alert dialog never closes on ESC — block default browser dismissal.
+      event.preventDefault();
+    }
+  };
+}
+
+@customElement("hp-alert-dialog-trigger")
+export class HeadlessAlertDialogTrigger extends HeadlessElement {
+  @property({ type: Boolean, reflect: true }) disabled = false;
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute("data-hp-component", "alert-dialog-trigger");
+    if (!this.hasAttribute("role")) this.setAttribute("role", "button");
+    if (!this.disabled) this.setAttribute("tabindex", "0");
+    this.addEventListener("keydown", this._handleKeyDown);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.removeEventListener("keydown", this._handleKeyDown);
+  }
+
+  attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    super.attributeChangedCallback(name, old, next);
+    if (name === "disabled") {
+      if (next !== null) {
+        this.setAttribute("aria-disabled", "true");
+        this.removeAttribute("tabindex");
+      } else {
+        this.removeAttribute("aria-disabled");
+        this.setAttribute("tabindex", "0");
+      }
+    }
+  }
+
+  private _handleKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      this.click();
+    }
+  };
+}
+
+@customElement("hp-alert-dialog-content")
+export class HeadlessAlertDialogContent extends HeadlessElement {
+  connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute("data-hp-component", "alert-dialog-content");
+    if (!this.id) this.id = `hp-alert-dialog-content-${this.hpId}`;
+    this._linkAria();
+    requestAnimationFrame(() => this._linkAria());
+  }
+
+  _linkAria() {
+    const root = this.closest("hp-alert-dialog");
+    if (!root) return;
+    const title = root.querySelector("hp-alert-dialog-title") as HTMLElement | null;
+    const description = root.querySelector("hp-alert-dialog-description") as HTMLElement | null;
+    if (title?.id) this.setAttribute("aria-labelledby", title.id);
+    else this.removeAttribute("aria-labelledby");
+    if (description?.id) this.setAttribute("aria-describedby", description.id);
+    else this.removeAttribute("aria-describedby");
+  }
+}
+
+@customElement("hp-alert-dialog-backdrop")
+export class HeadlessAlertDialogBackdrop extends HeadlessElement {
+  connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute("data-hp-component", "alert-dialog-backdrop");
+  }
+}
+
+@customElement("hp-alert-dialog-title")
+export class HeadlessAlertDialogTitle extends HeadlessElement {
+  connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute("data-hp-component", "alert-dialog-title");
+    if (!this.id) this.id = `hp-alert-dialog-title-${this.hpId}`;
+  }
+}
+
+@customElement("hp-alert-dialog-description")
+export class HeadlessAlertDialogDescription extends HeadlessElement {
+  connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute("data-hp-component", "alert-dialog-description");
+    if (!this.id) this.id = `hp-alert-dialog-description-${this.hpId}`;
+  }
+}
+
+@customElement("hp-alert-dialog-cancel")
+export class HeadlessAlertDialogCancel extends HeadlessElement {
+  private _root: HeadlessAlertDialog | null = null;
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute("data-hp-component", "alert-dialog-cancel");
+    if (!this.hasAttribute("role")) this.setAttribute("role", "button");
+    if (!this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
+    this.addEventListener("click", this._onClick);
+    this.addEventListener("keydown", this._onKeyDown);
+
+    this._root = this.closest("hp-alert-dialog");
+    this._root?._registerCancel(this);
+    // Re-attempt registration after rAF for slot-projection / hydration cases
+    requestAnimationFrame(() => {
+      if (!this._root) {
+        this._root = this.closest("hp-alert-dialog");
+        this._root?._registerCancel(this);
+      }
+    });
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.removeEventListener("click", this._onClick);
+    this.removeEventListener("keydown", this._onKeyDown);
+    this._root?._unregisterCancel(this);
+    this._root = null;
+  }
+
+  private _onClick = () => {
+    this.emit("cancel");
+  };
+
+  private _onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      this._onClick();
+    }
+  };
+}
+
+@customElement("hp-alert-dialog-action")
+export class HeadlessAlertDialogAction extends HeadlessElement {
+  connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute("data-hp-component", "alert-dialog-action");
+    if (!this.hasAttribute("role")) this.setAttribute("role", "button");
+    if (!this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
+    this.addEventListener("click", this._onClick);
+    this.addEventListener("keydown", this._onKeyDown);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.removeEventListener("click", this._onClick);
+    this.removeEventListener("keydown", this._onKeyDown);
+  }
+
+  private _onClick = () => {
+    this.emit("action");
+  };
+
+  private _onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      this._onClick();
+    }
+  };
+}

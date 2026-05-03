@@ -1,4 +1,4 @@
-.dialog-backdrop {
+.alert-dialog-backdrop {
   position: fixed;
   top: 0;
   left: 0;
@@ -10,14 +10,14 @@
   animation: fadeIn 0.2s ease-out;
 }
 
-.dialog-content {
+.alert-dialog-content {
   position: fixed;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
   background-color: white;
   color: #1f2937;
-  padding: 0;
+  padding: 24px;
   border-radius: 12px;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   min-width: 320px;
@@ -27,26 +27,36 @@
   z-index: 1001;
   animation: slideIn 0.3s ease-out;
   border: 1px solid #e5e7eb;
+  display: block;
 }
 
-.dialog-content h2 {
-  margin: 0;
-  padding: 24px 24px 0 24px;
+.alert-dialog-content hp-alert-dialog-title {
+  display: block;
   font-size: 18px;
   font-weight: 600;
   color: #111827;
+  margin-bottom: 8px;
 }
 
-.dialog-content p {
-  margin: 8px 0 0 0;
-  padding: 0 24px;
+.alert-dialog-content hp-alert-dialog-description {
+  display: block;
   color: #6b7280;
   font-size: 14px;
   line-height: 1.5;
+  margin-bottom: 24px;
 }
 
-.dialog-content .btn {
-  margin: 24px 0 24px 12px;
+.alert-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.alert-dialog-content .btn,
+hp-alert-dialog-cancel.btn,
+hp-alert-dialog-action.btn {
+  display: inline-flex;
+  align-items: center;
   padding: 8px 16px;
   border: 1px solid #d1d5db;
   border-radius: 6px;
@@ -56,23 +66,45 @@
   font-weight: 500;
   cursor: pointer;
   transition: all 0.15s ease;
+  user-select: none;
 }
 
-.dialog-content .btn:hover {
+hp-alert-dialog-cancel.btn:hover,
+hp-alert-dialog-cancel.btn:focus-visible {
   background-color: #f9fafb;
   border-color: #9ca3af;
+  outline: none;
 }
 
-/* Danger variant for alert dialog confirm action */
-.dialog-content .btn.btn-secondary {
+hp-alert-dialog-action.btn.btn-danger {
   background-color: #dc2626;
   border-color: #dc2626;
   color: white;
 }
 
-.dialog-content .btn.btn-secondary:hover {
+hp-alert-dialog-action.btn.btn-danger:hover,
+hp-alert-dialog-action.btn.btn-danger:focus-visible {
   background-color: #b91c1c;
   border-color: #b91c1c;
+  outline: none;
+}
+
+hp-alert-dialog-trigger.btn.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 16px;
+  background-color: #1f2937;
+  border: 1px solid #1f2937;
+  color: white;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+}
+
+hp-alert-dialog-trigger.btn.btn-secondary:hover {
+  background-color: #111827;
 }
 
 @keyframes fadeIn {

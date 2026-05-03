@@ -53,13 +53,22 @@ hp-dialog,
 hp-dialog-content,
 hp-dialog-backdrop,
 hp-dialog-title,
+hp-dialog-description,
 hp-dialog-close,
+hp-alert-dialog,
+hp-alert-dialog-content,
+hp-alert-dialog-backdrop,
+hp-alert-dialog-title,
+hp-alert-dialog-description,
 hp-drawer,
 hp-drawer-content,
 hp-drawer-backdrop,
 hp-drawer-title,
 hp-drawer-close,
 hp-popover,
+hp-popover-content,
+hp-popover-title,
+hp-popover-description,
 hp-toast-container,
 hp-toast-title,
 hp-toast-description,
@@ -126,6 +135,9 @@ hp-collapsible-trigger,
 hp-tab,
 hp-dialog-trigger,
 hp-dialog-close,
+hp-alert-dialog-trigger,
+hp-alert-dialog-cancel,
+hp-alert-dialog-action,
 hp-drawer-trigger,
 hp-drawer-close,
 hp-popover-trigger,
@@ -165,6 +177,9 @@ hp-carousel-dot {
 hp-button:hover:not([disabled]):not([aria-disabled="true"]),
 hp-popover-trigger:hover,
 hp-dialog-trigger:hover,
+hp-alert-dialog-trigger:hover,
+hp-alert-dialog-cancel:hover,
+hp-alert-dialog-action:hover,
 hp-carousel-previous:hover,
 hp-carousel-next:hover {
   background-color: color-mix(in srgb, currentColor 8%, transparent);
@@ -1746,11 +1761,13 @@ hp-toast-container[data-position="bottom-center"] hp-toast {
 
 /* Backdrop */
 hp-dialog-backdrop[data-state="open"],
+hp-alert-dialog-backdrop[data-state="open"],
 hp-drawer-backdrop[data-state="open"] {
   animation: hp-backdrop-in var(--hp-duration-slow) var(--hp-ease) both;
 }
 
 hp-dialog-backdrop[data-state="closed"],
+hp-alert-dialog-backdrop[data-state="closed"],
 hp-drawer-backdrop[data-state="closed"] {
   animation: hp-backdrop-out var(--hp-duration) var(--hp-ease) both;
 }
@@ -1863,6 +1880,8 @@ hp-toast-container[data-position="bottom-center"] hp-toast {
   [data-hp-backdrop],
   hp-dialog-backdrop,
   hp-dialog-content,
+  hp-alert-dialog-backdrop,
+  hp-alert-dialog-content,
   hp-drawer-content,
   hp-drawer-backdrop,
   hp-popover-content,
@@ -1893,6 +1912,9 @@ hp-toast-container[data-position="bottom-center"] hp-toast {
   hp-tab,
   hp-toast-close,
   hp-dialog-close,
+  hp-alert-dialog-trigger,
+  hp-alert-dialog-cancel,
+  hp-alert-dialog-action,
   hp-drawer-trigger,
   hp-drawer-close {
     transition: none !important;
