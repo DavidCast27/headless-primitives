@@ -3,6 +3,7 @@ import type { Theme } from "vitepress";
 
 // Importamos el componente primitivo general globalmente en todo Vitepress
 import "@headless-primitives/accordion";
+import "@headless-primitives/alert-dialog";
 import "@headless-primitives/avatar";
 import "@headless-primitives/badge";
 import "@headless-primitives/breadcrumb";

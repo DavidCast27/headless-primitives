@@ -3,59 +3,30 @@ import "./alert-dialog.css";
 
 export const alertDialogDemo: ComponentDemo = {
   title: "Alert Dialog",
-  description: "Modal que requiere confirmación explícita. No se cierra con ESC o click fuera.",
+  description:
+    'Modal de confirmación destructiva. role="alertdialog" aplicado por el componente; ESC y click en backdrop NO cierran; el foco inicial cae en Cancelar (W3C APG).',
   html: `
     <div style="display: flex; gap: 1rem; align-items: center; padding: 2rem;">
-      <button class="btn btn-secondary" id="open-alert-dialog">Open Alert Dialog</button>
+      <hp-alert-dialog>
+        <hp-alert-dialog-trigger class="btn btn-secondary">Open Alert Dialog</hp-alert-dialog-trigger>
 
-      <hp-dialog id="alert-dialog" data-alert="true">
-        <hp-dialog-trigger style="display: none;"></hp-dialog-trigger>
-        
-        <hp-dialog-backdrop style="backdrop-filter: blur(2px);"></hp-dialog-backdrop>
+        <hp-alert-dialog-backdrop class="alert-dialog-backdrop"></hp-alert-dialog-backdrop>
 
-        <hp-dialog-content 
-          class="dialog-content" 
-          role="alertdialog" 
-          aria-modal="true" 
-          aria-labelledby="alert-title" 
-          aria-describedby="alert-body"
-        >
-          <h2 id="alert-title" style="margin: 0 0 1rem 0; font-size: 1.125rem;">Confirmar acción crítica</h2>
-          <p id="alert-body" style="margin: 0 0 1.5rem 0; color: #666;">
+        <hp-alert-dialog-content class="alert-dialog-content">
+          <hp-alert-dialog-title>Confirmar acción crítica</hp-alert-dialog-title>
+          <hp-alert-dialog-description>
             Esta acción es irreversible. ¿Deseas continuar?
-          </p>
-          <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
-            <button class="btn" id="cancel-alert">Cancelar</button>
-            <button class="btn btn-secondary" id="confirm-alert">Confirmar</button>
+          </hp-alert-dialog-description>
+          <div class="alert-dialog-actions">
+            <hp-alert-dialog-cancel class="btn">Cancelar</hp-alert-dialog-cancel>
+            <hp-alert-dialog-action class="btn btn-danger">Confirmar</hp-alert-dialog-action>
           </div>
-        </hp-dialog-content>
-      </hp-dialog>
+        </hp-alert-dialog-content>
+      </hp-alert-dialog>
     </div>
   `,
   init: () => {
-    const openBtn = document.getElementById("open-alert-dialog");
-    const cancelBtn = document.getElementById("cancel-alert");
-    const confirmBtn = document.getElementById("confirm-alert");
-    const dialog = document.getElementById("alert-dialog") as any;
-
-    openBtn?.addEventListener("click", () => {
-      dialog?.querySelector("hp-dialog-trigger")?.click();
-    });
-
-    cancelBtn?.addEventListener("click", () => {
-      dialog?.close();
-    });
-
-    confirmBtn?.addEventListener("click", () => {
-      const originalText = confirmBtn.textContent;
-      confirmBtn.textContent = "✓ Confirmado";
-      confirmBtn.style.background = "#16a34a";
-
-      setTimeout(() => {
-        dialog?.close();
-        confirmBtn.textContent = originalText;
-        confirmBtn.style.background = "";
-      }, 600);
-    });
+    // Cancel y Action cierran automáticamente; aquí solo se podría reaccionar a hp-action
+    // si quisieras ejecutar lógica de negocio antes del cierre. Sin lógica adicional para la demo.
   },
 };

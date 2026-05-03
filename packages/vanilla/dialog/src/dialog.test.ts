@@ -112,40 +112,6 @@ describe("HpDialogClose", () => {
   });
 });
 
-describe("HpDialog alertdialog", () => {
-  it("no cierra con ESC cuando data-alert está presente", () => {
-    const dialog = document.createElement("hp-dialog") as HeadlessDialog;
-    dialog.setAttribute("data-alert", "");
-    const trigger = document.createElement("hp-dialog-trigger") as HeadlessDialogTrigger;
-    const content = document.createElement("hp-dialog-content") as HeadlessDialogContent;
-    const backdrop = document.createElement("hp-dialog-backdrop") as HeadlessDialogBackdrop;
-    dialog.appendChild(trigger);
-    dialog.appendChild(content);
-    dialog.appendChild(backdrop);
-    document.body.appendChild(dialog);
-
-    trigger.dispatchEvent(new MouseEvent("click"));
-    expect(content.getAttribute("data-state")).toBe("open");
-
-    content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    expect(content.getAttribute("data-state")).toBe("open");
-
-    dialog.remove();
-  });
-
-  it("usa role alertdialog cuando data-alert está presente", () => {
-    const dialog = document.createElement("hp-dialog") as HeadlessDialog;
-    dialog.setAttribute("data-alert", "");
-    const content = document.createElement("hp-dialog-content") as HeadlessDialogContent;
-    dialog.appendChild(content);
-    document.body.appendChild(dialog);
-
-    expect(content.getAttribute("role")).toBe("alertdialog");
-
-    dialog.remove();
-  });
-});
-
 describe("HpDialog ARIA labelling", () => {
   it("dialog content has aria-labelledby pointing to title id and aria-describedby to description id", () => {
     document.body.innerHTML = `
