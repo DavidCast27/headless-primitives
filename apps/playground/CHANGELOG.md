@@ -6,7 +6,7 @@
 
 - Updated dependencies [214c5ea]
   - @headless-primitives/alert-dialog@1.1.0
-  - @headless-primitives/dialog@2.0.0
+  - @headless-primitives/dialog@1.2.0
 
 ## 0.0.2
 

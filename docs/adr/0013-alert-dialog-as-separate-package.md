@@ -65,7 +65,7 @@ Extraer el alert dialog a un **paquete dedicado** `@headless-primitives/alert-di
 
 ### Negativa
 
-- ❌ **Breaking change** en `@headless-primitives/dialog` (de `1.1.0` a `2.0.0`): consumidores que usaban `<hp-dialog data-alert>` deben migrar a `<hp-alert-dialog>`.
+- ❌ **Breaking change** en `@headless-primitives/dialog` (de `1.1.0` a `1.2.0` — el proyecto sigue pre-stable, así que el breaking ship como minor): consumidores que usaban `<hp-dialog data-alert>` deben migrar a `<hp-alert-dialog>`.
 - ❌ Más superficie de API que mantener (8 custom elements adicionales vs 1 atributo).
 
 ## Migration
@@ -108,13 +108,13 @@ El consumidor ya no tiene que declarar `role="alertdialog"`, `aria-modal`, `aria
 
 ❌ Rechazado: no resuelve la API mezclada de `hp-dialog`. La documentación seguiría manteniendo dos comportamientos bajo el mismo elemento, y la doc de ejemplos seguiría siendo frágil.
 
-### 2. Eliminar silenciosamente `data-alert` sin bump major
+### 2. Eliminar silenciosamente `data-alert` sin changeset
 
-❌ Rechazado: cualquier consumidor externo que dependa de `data-alert` rompería sin aviso. Un major bump documentado en changeset es la convención correcta.
+❌ Rechazado: cualquier consumidor externo que dependa de `data-alert` rompería sin aviso. Un changeset documentado (minor mientras el proyecto sea pre-stable, major una vez se declare la estabilidad) es la convención correcta.
 
 ### 3. Mantener `data-alert` deprecado con `console.warn`
 
-❌ Rechazado: añade peso al runtime y mantiene la API mezclada indefinidamente. El proyecto está aún en versionado temprano y el coste de un major es bajo frente al beneficio de una API limpia.
+❌ Rechazado: añade peso al runtime y mantiene la API mezclada indefinidamente. El proyecto está aún en versionado temprano (pre-stable), así que el coste de eliminar la API es bajo frente al beneficio de tener una superficie limpia desde el primer release estable.
 
 ## Related Decisions
 
