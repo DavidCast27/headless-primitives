@@ -57,7 +57,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
   }
 
   private _updateToggles() {
-    const toggles = Array.from(this.querySelectorAll("hp-toggle")) as HeadlessToggle[];
+    const toggles = Array.from(this.querySelectorAll("hp-toggle-item")) as HeadlessToggleItem[];
     if (this.hasAttribute("disabled")) toggles.forEach((t) => t.setAttribute("disabled", ""));
     this.setAttribute("aria-orientation", this.getAttribute("orientation") || "horizontal");
     if (this.hasAttribute("required")) {
@@ -71,7 +71,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
   }
 
   private _syncToggles() {
-    const toggles = Array.from(this.querySelectorAll("hp-toggle")) as HeadlessToggle[];
+    const toggles = Array.from(this.querySelectorAll("hp-toggle-item")) as HeadlessToggleItem[];
     toggles.forEach((toggle) => {
       const isPressed = this._value.includes(toggle.value);
       if (typeof toggle.setPressed === "function") toggle.setPressed(isPressed);
@@ -102,9 +102,9 @@ export class HeadlessToggleGroup extends HeadlessElement {
   private _handleKeyDown = (event: KeyboardEvent) => {
     if (this.disabled) return;
     const toggles = Array.from(
-      this.querySelectorAll("hp-toggle:not([disabled])"),
-    ) as HeadlessToggle[];
-    const currentIndex = toggles.indexOf(event.target as HeadlessToggle);
+      this.querySelectorAll("hp-toggle-item:not([disabled])"),
+    ) as HeadlessToggleItem[];
+    const currentIndex = toggles.indexOf(event.target as HeadlessToggleItem);
     if (currentIndex === -1) return;
 
     let nextIndex = -1;
@@ -140,15 +140,15 @@ export class HeadlessToggleGroup extends HeadlessElement {
       case " ":
       case "Enter":
         event.preventDefault();
-        this._togglePressByValue((event.target as HeadlessToggle).value);
+        this._togglePressByValue((event.target as HeadlessToggleItem).value);
         return;
     }
     if (nextIndex !== -1) toggles[nextIndex].focus();
   };
 }
 
-@customElement("hp-toggle")
-export class HeadlessToggle extends HeadlessElement {
+@customElement("hp-toggle-item")
+export class HeadlessToggleItem extends HeadlessElement {
   @property({ type: String, reflect: true }) value = "";
   @property({ type: Boolean, reflect: true }) disabled = false;
 
@@ -159,7 +159,7 @@ export class HeadlessToggle extends HeadlessElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this.setAttribute("data-hp-component", "toggle");
+    this.setAttribute("data-hp-component", "toggle-item");
     // Role is decided by the parent toggle-group's `type` in _sync(); fall back to button
     if (!this.hasAttribute("role")) this.setAttribute("role", "button");
     this.setAttribute("tabindex", "-1");

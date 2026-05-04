@@ -10,8 +10,8 @@ Así se ve `hp-toggle-group` usando únicamente `@headless-primitives/utils/base
 
 <div class="hp-demo-card">
   <hp-toggle-group value="a">
-    <hp-toggle value="a">Toggle A</hp-toggle>
-    <hp-toggle value="b">Toggle B</hp-toggle>
+    <hp-toggle-item value="a">Toggle A</hp-toggle-item>
+    <hp-toggle-item value="b">Toggle B</hp-toggle-item>
   </hp-toggle-group>
 </div>
 
@@ -22,17 +22,17 @@ Así se ve `hp-toggle-group` usando únicamente `@headless-primitives/utils/base
     <div>
       <p style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--vp-c-text-2); margin-bottom: 0.5rem;">Single</p>
       <hp-toggle-group value="center" class="demo-tg">
-        <hp-toggle value="left" class="demo-toggle">Left</hp-toggle>
-        <hp-toggle value="center" class="demo-toggle">Center</hp-toggle>
-        <hp-toggle value="right" class="demo-toggle">Right</hp-toggle>
+        <hp-toggle-item value="left" class="demo-toggle">Left</hp-toggle-item>
+        <hp-toggle-item value="center" class="demo-toggle">Center</hp-toggle-item>
+        <hp-toggle-item value="right" class="demo-toggle">Right</hp-toggle-item>
       </hp-toggle-group>
     </div>
     <div>
       <p style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--vp-c-text-2); margin-bottom: 0.5rem;">Multiple</p>
       <hp-toggle-group type="multiple" value="bold" class="demo-tg">
-        <hp-toggle value="bold" class="demo-toggle"><b>B</b></hp-toggle>
-        <hp-toggle value="italic" class="demo-toggle"><i>I</i></hp-toggle>
-        <hp-toggle value="underline" class="demo-toggle"><u>U</u></hp-toggle>
+        <hp-toggle-item value="bold" class="demo-toggle"><b>B</b></hp-toggle-item>
+        <hp-toggle-item value="italic" class="demo-toggle"><i>I</i></hp-toggle-item>
+        <hp-toggle-item value="underline" class="demo-toggle"><u>U</u></hp-toggle-item>
       </hp-toggle-group>
     </div>
   </div>
@@ -47,16 +47,16 @@ Así se ve `hp-toggle-group` usando únicamente `@headless-primitives/utils/base
 ```html [index.html]
 <!-- Single mode -->
 <hp-toggle-group value="center" type="single">
-  <hp-toggle value="left" class="my-toggle">Left</hp-toggle>
-  <hp-toggle value="center" class="my-toggle">Center</hp-toggle>
-  <hp-toggle value="right" class="my-toggle">Right</hp-toggle>
+  <hp-toggle-item value="left" class="my-toggle">Left</hp-toggle-item>
+  <hp-toggle-item value="center" class="my-toggle">Center</hp-toggle-item>
+  <hp-toggle-item value="right" class="my-toggle">Right</hp-toggle-item>
 </hp-toggle-group>
 
 <!-- Multiple mode -->
 <hp-toggle-group type="multiple" value="bold,italic">
-  <hp-toggle value="bold" class="my-toggle">B</hp-toggle>
-  <hp-toggle value="italic" class="my-toggle">I</hp-toggle>
-  <hp-toggle value="underline" class="my-toggle">U</hp-toggle>
+  <hp-toggle-item value="bold" class="my-toggle">B</hp-toggle-item>
+  <hp-toggle-item value="italic" class="my-toggle">I</hp-toggle-item>
+  <hp-toggle-item value="underline" class="my-toggle">U</hp-toggle-item>
 </hp-toggle-group>
 ```
 
@@ -90,20 +90,20 @@ hp-toggle-group {
   value="center"
   class="inline-flex rounded-md border border-gray-200 overflow-hidden"
 >
-  <hp-toggle
+  <hp-toggle-item
     value="left"
     class="px-3 py-1.5 text-sm cursor-pointer data-[state=on]:bg-blue-600 data-[state=on]:text-white"
-    >Left</hp-toggle
+    >Left</hp-toggle-item
   >
-  <hp-toggle
+  <hp-toggle-item
     value="center"
     class="px-3 py-1.5 text-sm cursor-pointer data-[state=on]:bg-blue-600 data-[state=on]:text-white"
-    >Center</hp-toggle
+    >Center</hp-toggle-item
   >
-  <hp-toggle
+  <hp-toggle-item
     value="right"
     class="px-3 py-1.5 text-sm cursor-pointer data-[state=on]:bg-blue-600 data-[state=on]:text-white"
-    >Right</hp-toggle
+    >Right</hp-toggle-item
   >
 </hp-toggle-group>
 ```
@@ -148,8 +148,8 @@ bun add @headless-primitives/toggle-group
 
 ```html
 <hp-toggle-group>
-  <hp-toggle value="opt1"></hp-toggle>
-  <hp-toggle value="opt2"></hp-toggle>
+  <hp-toggle-item value="opt1"></hp-toggle-item>
+  <hp-toggle-item value="opt2"></hp-toggle-item>
 </hp-toggle-group>
 ```
 
@@ -186,9 +186,9 @@ Contenedor raíz con gestión de selección.
 - `aria-orientation` — Sincronizado con `orientation`.
 - `aria-required` — Presente cuando `required` es `true`.
 
-### `hp-toggle`
+### `hp-toggle-item`
 
-Toggle individual.
+Toggle individual dentro del grupo. Para un toggle suelto sin grupo, usa el paquete [`@headless-primitives/toggle`](/components/toggle).
 
 #### Atributos / Propiedades
 
@@ -227,7 +227,7 @@ Implementa roving tabindex y gestión de foco según orientación.
 
 <style>
 hp-toggle-group,
-hp-toggle {
+hp-toggle-item {
   display: inline-flex;
 }
 .demo-tg {

@@ -1,22 +1,22 @@
 import { expect, test, beforeEach, describe } from "vitest";
 import "./index";
-import type { HeadlessToggleGroup, HeadlessToggle } from "./toggle-group";
+import type { HeadlessToggleGroup, HeadlessToggleItem } from "./toggle-group";
 
 describe("hp-toggle-group", () => {
   let group: HeadlessToggleGroup;
-  let toggle1: HeadlessToggle;
-  let toggle2: HeadlessToggle;
+  let toggle1: HeadlessToggleItem;
+  let toggle2: HeadlessToggleItem;
 
   beforeEach(() => {
     document.body.innerHTML = `
       <hp-toggle-group type="single">
-        <hp-toggle value="option1"></hp-toggle>
-        <hp-toggle value="option2"></hp-toggle>
+        <hp-toggle-item value="option1"></hp-toggle-item>
+        <hp-toggle-item value="option2"></hp-toggle-item>
       </hp-toggle-group>
     `;
     group = document.querySelector("hp-toggle-group") as HeadlessToggleGroup;
-    toggle1 = document.querySelector("hp-toggle[value='option1']") as HeadlessToggle;
-    toggle2 = document.querySelector("hp-toggle[value='option2']") as HeadlessToggle;
+    toggle1 = document.querySelector("hp-toggle-item[value='option1']") as HeadlessToggleItem;
+    toggle2 = document.querySelector("hp-toggle-item[value='option2']") as HeadlessToggleItem;
   });
 
   test("should initialize with default ARIA attributes (type=single → radiogroup)", () => {
@@ -132,15 +132,15 @@ describe("hp-toggle-group", () => {
   test("type='single' renders radiogroup with aria-checked on items", () => {
     document.body.innerHTML = `
       <hp-toggle-group type="single">
-        <hp-toggle value="a"></hp-toggle>
-        <hp-toggle value="b"></hp-toggle>
+        <hp-toggle-item value="a"></hp-toggle-item>
+        <hp-toggle-item value="b"></hp-toggle-item>
       </hp-toggle-group>
     `;
     return new Promise<void>((resolve) => {
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           const g = document.querySelector("hp-toggle-group") as HTMLElement;
-          const toggles = document.querySelectorAll("hp-toggle");
+          const toggles = document.querySelectorAll("hp-toggle-item");
           expect(g.getAttribute("role")).toBe("radiogroup");
           toggles.forEach((t) => {
             expect(t.getAttribute("role")).toBe("radio");
@@ -156,15 +156,15 @@ describe("hp-toggle-group", () => {
   test("type='multiple' uses role=group with aria-pressed", () => {
     document.body.innerHTML = `
       <hp-toggle-group type="multiple">
-        <hp-toggle value="a"></hp-toggle>
-        <hp-toggle value="b"></hp-toggle>
+        <hp-toggle-item value="a"></hp-toggle-item>
+        <hp-toggle-item value="b"></hp-toggle-item>
       </hp-toggle-group>
     `;
     return new Promise<void>((resolve) => {
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           const g = document.querySelector("hp-toggle-group") as HTMLElement;
-          const toggles = document.querySelectorAll("hp-toggle");
+          const toggles = document.querySelectorAll("hp-toggle-item");
           expect(g.getAttribute("role")).toBe("group");
           toggles.forEach((t) => {
             expect(t.getAttribute("role")).toBe("button");
@@ -180,14 +180,14 @@ describe("hp-toggle-group", () => {
   test("switching type from single to multiple updates roles", () => {
     document.body.innerHTML = `
       <hp-toggle-group type="single">
-        <hp-toggle value="a"></hp-toggle>
+        <hp-toggle-item value="a"></hp-toggle-item>
       </hp-toggle-group>
     `;
     return new Promise<void>((resolve) => {
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           const g = document.querySelector("hp-toggle-group") as HTMLElement;
-          const t = document.querySelector("hp-toggle") as HTMLElement;
+          const t = document.querySelector("hp-toggle-item") as HTMLElement;
           expect(g.getAttribute("role")).toBe("radiogroup");
           expect(t.getAttribute("role")).toBe("radio");
 
@@ -203,12 +203,12 @@ describe("hp-toggle-group", () => {
   });
 });
 
-describe("hp-toggle", () => {
-  let toggle: HeadlessToggle;
+describe("hp-toggle-item", () => {
+  let toggle: HeadlessToggleItem;
 
   beforeEach(() => {
-    document.body.innerHTML = '<hp-toggle value="test"></hp-toggle>';
-    toggle = document.querySelector("hp-toggle") as HeadlessToggle;
+    document.body.innerHTML = '<hp-toggle-item value="test"></hp-toggle-item>';
+    toggle = document.querySelector("hp-toggle-item") as HeadlessToggleItem;
   });
 
   test("should initialize with default attributes", () => {

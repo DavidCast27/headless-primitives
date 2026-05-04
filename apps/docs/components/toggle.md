@@ -1,0 +1,243 @@
+# Toggle <span class="hp-badge">Nuevo</span>
+
+El componente `hp-toggle` es un botón presionable con estado on/off — equivalente a un `<button>` con `aria-pressed`. Distinto de [`hp-switch`](/components/switch) (interruptor de setting con `role="switch"`) y de [`hp-toggle-group`](/components/toggle-group) (colección de toggles agrupados). Útil para botones de toolbar (Bold/Italic), filtros activos, o acciones tipo "mostrar contraseña".
+
+## Demostración
+
+### Sin estilos (solo base.css)
+
+Así se ve `hp-toggle` usando únicamente `@headless-primitives/utils/base.css`. El click, `aria-pressed`, `data-state="on/off"` y el teclado funcionan completamente.
+
+<div class="hp-demo-card">
+  <hp-toggle>Toggle</hp-toggle>
+  <hp-toggle pressed>Pressed</hp-toggle>
+  <hp-toggle disabled>Disabled</hp-toggle>
+</div>
+
+### Con estilos personalizados
+
+<div class="hp-demo-card">
+  <div style="display: flex; gap: 0.5rem; align-items: center;">
+    <hp-toggle class="demo-toggle"><b>B</b></hp-toggle>
+    <hp-toggle class="demo-toggle" pressed><i>I</i></hp-toggle>
+    <hp-toggle class="demo-toggle"><u>U</u></hp-toggle>
+  </div>
+</div>
+
+<CodeSnippet>
+
+<Flavor only="css">
+
+::: code-group
+
+```html [index.html]
+<hp-toggle class="my-toggle">
+  <b>B</b>
+</hp-toggle>
+```
+
+```css [style.css]
+.my-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.my-toggle[data-state="on"] {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #fff;
+}
+
+.my-toggle:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
+.my-toggle[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+```
+
+:::
+
+</Flavor>
+
+<Flavor only="tailwind">
+
+::: code-group
+
+```html [index.html]
+<hp-toggle
+  class="inline-flex h-9 w-9 items-center justify-center rounded-md border border-gray-200 cursor-pointer transition-colors data-[state=on]:bg-blue-600 data-[state=on]:border-blue-600 data-[state=on]:text-white aria-disabled:opacity-40 aria-disabled:cursor-not-allowed"
+>
+  <b>B</b>
+</hp-toggle>
+```
+
+:::
+
+</Flavor>
+
+</CodeSnippet>
+
+## Instalación
+
+::: code-group
+
+```bash [pnpm]
+pnpm add @headless-primitives/toggle
+```
+
+```bash [npm]
+npm install @headless-primitives/toggle
+```
+
+```bash [yarn]
+yarn add @headless-primitives/toggle
+```
+
+```bash [bun]
+bun add @headless-primitives/toggle
+```
+
+:::
+
+## Features
+
+- ⌨️ Activación por teclado con `Space` y `Enter`.
+- ♿️ `role="button"` y `aria-pressed` gestionados automáticamente.
+- 🎨 Sin estilos visuales (Headless).
+- ⚡️ `data-state="on" | "off"` sincronizado para estilizado CSS.
+- 🧱 Base reutilizable para patrones como password toggle, filtros activos o botones de formato.
+
+## Anatomía
+
+```html
+<hp-toggle></hp-toggle>
+```
+
+## API Reference
+
+### `hp-toggle`
+
+Botón presionable con `role="button"` y estado `aria-pressed`. Activable con click, `Enter` y `Space`.
+
+#### Atributos / Propiedades
+
+| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                                |
+| -------------------- | --------- | ----------- | ---------------------------------------------------------- |
+| `pressed`            | `boolean` | `false`     | Estado presionado del toggle (sirve también como inicial). |
+| `disabled`           | `boolean` | `false`     | Quita `tabindex`, añade `aria-disabled`.                   |
+
+#### Métodos
+
+| Método     | Descripción                                                  |
+| ---------- | ------------------------------------------------------------ |
+| `toggle()` | Alterna `pressed` si no está `disabled` y emite `hp-change`. |
+
+#### Eventos
+
+| Evento      | Detalle                | Descripción                                                  |
+| ----------- | ---------------------- | ------------------------------------------------------------ |
+| `hp-change` | `{ pressed: boolean }` | Se emite cuando el estado cambia por interacción de usuario. |
+
+#### Atributos ARIA gestionados automáticamente
+
+- `role="button"` — Asignado si no se especifica.
+- `aria-pressed` — Sincronizado con `pressed` (`"true"` / `"false"`).
+- `aria-disabled` — Sincronizado con `disabled`.
+- `tabindex="0"` — Habilitado cuando no está deshabilitado.
+- `data-state` — `"on"` | `"off"`.
+
+## Accesibilidad
+
+Adhiere al patrón WAI-ARIA de [Button con `aria-pressed`](https://www.w3.org/WAI/ARIA/apg/patterns/button/) — un toggle button anuncia su estado presionado al lector de pantalla.
+
+### Navegación por teclado
+
+| Tecla   | Acción                        |
+| ------- | ----------------------------- |
+| `Space` | Alterna el estado del toggle. |
+| `Enter` | Alterna el estado del toggle. |
+
+### ¿Cuándo usar `hp-toggle` vs `hp-switch`?
+
+| Caso                                                                     | Usa                                    |
+| ------------------------------------------------------------------------ | -------------------------------------- |
+| Activar un setting persistente del sistema (modo oscuro, notificaciones) | `hp-switch`                            |
+| Botón de formato (Bold, Italic), filtro activo, "mostrar contraseña"     | `hp-toggle`                            |
+| Conjunto de varios toggles relacionados (toolbar, alineación)            | `hp-toggle-group` con `hp-toggle-item` |
+
+## Ejemplos
+
+### Control programático
+
+```javascript
+const t = document.querySelector("hp-toggle");
+
+// Cambiar estado
+t.pressed = true;
+
+// Alternar imperativamente
+t.toggle();
+
+// Escuchar cambios
+t.addEventListener("hp-change", (e) => {
+  console.log("Pressed:", e.detail.pressed);
+});
+```
+
+### Password toggle
+
+```html
+<input id="pw" type="password" />
+<hp-toggle id="eye" aria-label="Mostrar contraseña">👁</hp-toggle>
+
+<script>
+  const eye = document.getElementById("eye");
+  const pw = document.getElementById("pw");
+  eye.addEventListener("hp-change", (e) => {
+    pw.type = e.detail.pressed ? "text" : "password";
+  });
+</script>
+```
+
+<style>
+.demo-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  background: var(--vp-c-bg);
+  color: var(--vp-c-text-1);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.demo-toggle[data-state="on"] {
+  background: var(--vp-c-brand-1);
+  border-color: var(--vp-c-brand-1);
+  color: #fff;
+}
+.demo-toggle:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
+}
+.demo-toggle[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+</style>

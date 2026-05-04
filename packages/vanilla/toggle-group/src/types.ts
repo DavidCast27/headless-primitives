@@ -6,7 +6,7 @@ export interface ToggleGroupOptions {
   type?: "single" | "multiple";
 }
 
-export interface ToggleOptions {
+export interface ToggleItemOptions {
   value: string;
   disabled?: boolean;
   pressed?: boolean;
