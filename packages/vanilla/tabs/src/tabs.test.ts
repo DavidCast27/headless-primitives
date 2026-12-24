@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index"; // triggers @customElement decorator registration
-import type { Tabs } from "./tabs";
+import "./index.js"; // triggers @customElement decorator registration
+import type { Tabs } from "./tabs.js";
 
 async function waitForUpdate(element?: HTMLElement) {
   if (element && "updateComplete" in element) {

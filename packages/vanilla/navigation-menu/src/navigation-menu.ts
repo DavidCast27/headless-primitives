@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { NavigationMenuOpenDetail, NavigationMenuCloseDetail } from "./types";
+import type { NavigationMenuOpenDetail, NavigationMenuCloseDetail } from "./types.js";
 
 // ---------------------------------------------------------------------------
 // NavigationMenuIndicator — visual indicator tracking active trigger

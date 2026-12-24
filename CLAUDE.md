@@ -59,7 +59,7 @@ Never use `updated()` or `willUpdate()` for ARIA/state sync.
 
 **VitePress compatibility:** Call `_sync()` in `connectedCallback()` AND inside `requestAnimationFrame(() => this._sync())`. Never use `Promise.resolve().then()`.
 
-**Tests:** Import `"./index"` (triggers decorator registration), use type-only imports for the class.
+**Tests:** Import `"./index.js"` (triggers decorator registration), use type-only imports for the class.
 
 ## Key References
 

@@ -6,7 +6,7 @@ import {
   startPositionLoop,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { SelectChangeDetail, SelectHighlightDetail } from "./types";
+import type { SelectChangeDetail, SelectHighlightDetail } from "./types.js";
 
 @customElement("hp-select")
 export class HeadlessSelect extends HeadlessElement {

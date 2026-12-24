@@ -95,6 +95,8 @@ Usado solo por `build` para emitir las declaraciones.
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
     "outDir": "./dist",
     "rootDir": "./src",
     "declaration": true,
@@ -132,11 +134,13 @@ export default defineConfig({
 
 ## 2. Implementación Técnica
 
+Todo import o export relativo dentro de `src/` lleva la extensión `.js`, aunque el archivo sea `.ts`; el build falla con `TS2835` si falta.
+
 ### `src/index.ts` — Re-exportaciones
 
 ```typescript
-export * from "./<nombre>";
-export * from "./types"; // si el paquete tiene types.ts
+export * from "./<nombre>.js";
+export * from "./types.js"; // si el paquete tiene types.ts
 ```
 
 **Nota:** Asegúrate de que cada interfaz o tipo esté definido en un solo archivo. Si defines `<Nombre>Options` en `types.ts`, no la re-declares en `<nombre>.ts` — eso causaría un error de exportación duplicada en el build.
@@ -217,8 +221,8 @@ export class Headless<Nombre> extends HeadlessElement {
 
 ```typescript
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index"; // activa @customElement — NUNCA importar y definir manualmente
-import type { Headless<Nombre> } from "./<nombre>"; // type-only import
+import "./index.js"; // activa @customElement — NUNCA importar y definir manualmente
+import type { Headless<Nombre> } from "./<nombre>.js"; // type-only import
 
 describe("Hp<Nombre>", () => {
   let el: Headless<Nombre>;
@@ -405,6 +409,6 @@ Antes de hacer commit, verifica:
 - **IDs**: Usa `this.hpId` (uuid). Nunca `Math.random()`.
 - **Eventos**: `this.emit("nombre")` → emite `hp-nombre` automáticamente.
 - **Propiedades reactivas**: `@property` + setter + `_sync()` para DOM síncrono.
-- **Tests**: `import "./index"` + type-only imports. Nunca `customElements.define()` manual.
+- **Tests**: `import "./index.js"` + type-only imports. Nunca `customElements.define()` manual.
 - **Sin estilos visuales**: Los primitivos son Headless. Solo CSS funcional en el componente.
 - **SSR**: `super.connectedCallback()` + `_sync()` + `requestAnimationFrame(() => _sync())`.

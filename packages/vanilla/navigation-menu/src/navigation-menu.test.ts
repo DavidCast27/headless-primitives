@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index";
-import type { NavigationMenu } from "./navigation-menu";
-import type { NavigationMenuItem } from "./navigation-menu";
-import type { NavigationMenuTrigger } from "./navigation-menu";
-import type { NavigationMenuContent } from "./navigation-menu";
-import type { NavigationMenuLink } from "./navigation-menu";
+import "./index.js";
+import type { NavigationMenu } from "./navigation-menu.js";
+import type { NavigationMenuItem } from "./navigation-menu.js";
+import type { NavigationMenuTrigger } from "./navigation-menu.js";
+import type { NavigationMenuContent } from "./navigation-menu.js";
+import type { NavigationMenuLink } from "./navigation-menu.js";
 
 // Helper to build a full navigation menu DOM structure
 function buildNav(items: Array<{ value: string; label: string }> = []): NavigationMenu {

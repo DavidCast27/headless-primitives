@@ -1,3 +1,3 @@
-export * from "./fieldset";
-export * from "./fieldset-legend";
-export * from "./types";
+export * from "./fieldset.js";
+export * from "./fieldset-legend.js";
+export * from "./types.js";

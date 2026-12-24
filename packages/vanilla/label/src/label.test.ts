@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import "./index";
-import type { HeadlessLabel } from "./label";
+import "./index.js";
+import type { HeadlessLabel } from "./label.js";
 
 describe("hp-label", () => {
   let label: HeadlessLabel;

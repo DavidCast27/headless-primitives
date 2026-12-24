@@ -1,2 +1,2 @@
-export * from "./tooltip";
-export * from "./types";
+export * from "./tooltip.js";
+export * from "./types.js";

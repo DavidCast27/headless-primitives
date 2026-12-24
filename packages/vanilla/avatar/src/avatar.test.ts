@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import "./index";
-import type { HeadlessAvatar, HeadlessAvatarImage } from "./avatar";
+import "./index.js";
+import type { HeadlessAvatar, HeadlessAvatarImage } from "./avatar.js";
 
 describe("hp-avatar", () => {
   let avatar: HeadlessAvatar;

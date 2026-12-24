@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index";
-import type { HeadlessDropdownMenu } from "./dropdown-menu";
+import "./index.js";
+import type { HeadlessDropdownMenu } from "./dropdown-menu.js";
 
 describe("HpDropdownMenu", () => {
   let root: HeadlessDropdownMenu;

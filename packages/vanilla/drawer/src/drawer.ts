@@ -8,7 +8,7 @@
  */
 import { FocusTrap, HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { DrawerPosition } from "./types";
+import type { DrawerPosition } from "./types.js";
 
 @customElement("hp-drawer")
 export class HeadlessDrawer extends HeadlessElement {

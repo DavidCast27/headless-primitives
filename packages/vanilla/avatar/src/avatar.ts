@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import { AvatarState } from "./types";
+import { AvatarState } from "./types.js";
 
 @customElement("hp-avatar")
 export class HeadlessAvatar extends HeadlessElement {

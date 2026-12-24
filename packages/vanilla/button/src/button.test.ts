@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index"; // triggers @customElement decorator registration
-import type { HeadlessButton } from "./button";
+import "./index.js"; // triggers @customElement decorator registration
+import type { HeadlessButton } from "./button.js";
 
 describe("HpButton (Headless Primitive Button)", () => {
   let btn: HeadlessButton;

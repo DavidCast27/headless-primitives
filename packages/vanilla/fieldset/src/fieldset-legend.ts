@@ -1,5 +1,5 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
-import type { HeadlessFieldset } from "./fieldset";
+import type { HeadlessFieldset } from "./fieldset.js";
 
 @customElement("hp-fieldset-legend")
 export class HeadlessFieldsetLegend extends HeadlessElement {

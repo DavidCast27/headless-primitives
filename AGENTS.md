@@ -57,11 +57,15 @@ set value(v: number | null) {
 
 **No uses `updated()` ni `willUpdate()`** para sincronizar atributos ARIA o `data-state` — no corren en happy-dom.
 
+### Imports relativos
+
+Todo import o export relativo dentro de `src/` lleva la extensión `.js` (por ejemplo `./types.js`). Sin ella, los `.d.ts` publicados no funcionan con `moduleResolution` `node16`/`nodenext`; el build falla con `TS2835`.
+
 ### `index.ts` — solo re-exportaciones
 
 ```typescript
 // CORRECTO — @customElement ya registró el elemento
-export { HeadlessMiComponente } from "./mi-componente";
+export { HeadlessMiComponente } from "./mi-componente.js";
 
 // INCORRECTO — no hagas esto
 if (typeof window !== "undefined") {
@@ -73,11 +77,11 @@ if (typeof window !== "undefined") {
 
 ```typescript
 // CORRECTO
-import "./index"; // activa el decorador @customElement
-import type { HeadlessMiComponente } from "./mi-componente";
+import "./index.js"; // activa el decorador @customElement
+import type { HeadlessMiComponente } from "./mi-componente.js";
 
 // INCORRECTO
-import { HeadlessMiComponente } from "./mi-componente";
+import { HeadlessMiComponente } from "./mi-componente.js";
 if (!customElements.get("hp-mi-componente")) customElements.define(...);
 ```
 
@@ -159,10 +163,11 @@ packages/vanilla/mi-componente/
 │                         # dependencies: @headless-primitives/utils, lit
 │                         # peerDependencies: lit
 ├── tsconfig.json         # extends: ../../../tsconfig.base.json
+├── tsconfig.build.json   # Emisión de declaraciones (nodenext), usado por build
 ├── vite.config.ts        # Library mode + happy-dom test env
 └── src/
     ├── mi-componente.ts  # Implementación con HeadlessElement + @customElement
-    ├── mi-componente.test.ts  # Tests (import "./index", type-only imports)
+    ├── mi-componente.test.ts  # Tests (import "./index.js", type-only imports)
     ├── types.ts          # Interfaces y tipos (si aplica)
     └── index.ts          # Solo re-exportaciones (sin customElements.define)
 ```

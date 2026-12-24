@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index";
-import type { HeadlessSelect } from "./select";
+import "./index.js";
+import type { HeadlessSelect } from "./select.js";
 
 describe("HpSelect", () => {
   let root: HeadlessSelect;

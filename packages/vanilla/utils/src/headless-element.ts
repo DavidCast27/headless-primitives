@@ -1,5 +1,5 @@
 import { LitElement } from "lit";
-import { uid } from "./uid";
+import { uid } from "./uid.js";
 
 export class HeadlessElement extends LitElement {
   // Garantiza Light DOM (ADR 0002)

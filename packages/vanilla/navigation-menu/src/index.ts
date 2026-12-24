@@ -1,4 +1,4 @@
-export type { NavigationMenuOpenDetail, NavigationMenuCloseDetail } from "./types";
+export type { NavigationMenuOpenDetail, NavigationMenuCloseDetail } from "./types.js";
 export {
   NavigationMenu,
   NavigationMenuList,
@@ -7,4 +7,4 @@ export {
   NavigationMenuContent,
   NavigationMenuLink,
   NavigationMenuIndicator,
-} from "./navigation-menu";
+} from "./navigation-menu.js";

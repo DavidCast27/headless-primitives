@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index";
-import type { HeadlessCombobox } from "./combobox";
+import "./index.js";
+import type { HeadlessCombobox } from "./combobox.js";
 
 describe("HpCombobox", () => {
   let root: HeadlessCombobox;

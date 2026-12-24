@@ -1,2 +1,2 @@
-export { HeadlessToolbar } from "./toolbar";
-export type { ToolbarOrientation } from "./toolbar";
+export { HeadlessToolbar } from "./toolbar.js";
+export type { ToolbarOrientation } from "./toolbar.js";

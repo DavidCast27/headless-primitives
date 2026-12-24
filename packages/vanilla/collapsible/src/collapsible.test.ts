@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import "./collapsible";
+import "./collapsible.js";
 
 const raf = () => new Promise((r) => requestAnimationFrame(r));
 
