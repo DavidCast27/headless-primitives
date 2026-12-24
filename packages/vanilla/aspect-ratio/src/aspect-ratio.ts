@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { AspectRatioValue } from "./types";
+import type { AspectRatioValue } from "./types.js";
 
 const DEFAULT_RATIO = "1/1";
 const RATIO_PATTERN = /^\s*(\d*\.?\d+)\s*\/\s*(\d*\.?\d+)\s*$/;

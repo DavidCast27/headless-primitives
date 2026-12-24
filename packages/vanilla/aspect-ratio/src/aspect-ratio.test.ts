@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index";
-import type { HeadlessAspectRatio } from "./aspect-ratio";
+import "./index.js";
+import type { HeadlessAspectRatio } from "./aspect-ratio.js";
 
 // CSS engines may serialize "16/9" as "16 / 9"
 const styleRatio = (el: HTMLElement) => el.style.aspectRatio.replace(/\s/g, "");

@@ -1,2 +1,2 @@
-export * from "./aspect-ratio";
-export * from "./types";
+export * from "./aspect-ratio.js";
+export * from "./types.js";
