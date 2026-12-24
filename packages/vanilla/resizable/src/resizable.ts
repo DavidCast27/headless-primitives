@@ -43,6 +43,14 @@ interface Drag {
   resized: boolean;
 }
 
+// Written sizes waiting for their panels or, once applied, for the group to connect.
+interface PendingSizes {
+  sizes: number[];
+  // The layouts they replace. Null: the initial layout, as configured when they are applied.
+  before: Map<HeadlessResizablePanel, PanelLayout> | null;
+  applied: boolean;
+}
+
 // A child that is not upgraded yet has no API; it calls refresh() once it is.
 const isPanel = (element: Element): element is HeadlessResizablePanel =>
   element.localName === "hp-resizable-panel" && "config" in element;
@@ -59,9 +67,7 @@ function applyAction(pair: Pair, action: HandleAction): PairResult {
 export class HeadlessResizable extends HeadlessElement implements ResizeHost {
   private _orientation: ResizableOrientation = "horizontal";
   private _layouts = new Map<HeadlessResizablePanel, PanelLayout>(); // in DOM order
-  // Written sizes waiting for their panels, with the layouts they will replace.
-  private _pending: { sizes: number[]; before: Map<HeadlessResizablePanel, PanelLayout> } | null =
-    null;
+  private _pending: PendingSizes | null = null;
   private _initial = true; // until sizes are written, the layout follows the defaults
   private _drag: Drag | null = null;
   // Additions are seen when the child connects; removals only here.
@@ -83,14 +89,20 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
   }
   set sizes(value: number[]) {
     if (!Array.isArray(value) || !value.every((size) => Number.isFinite(size) && size >= 0)) return;
+    // Until the group connects its configuration may still change, so a write is kept until then.
+    const held = this.isConnected ? null : this._pending;
+    const forming = !this.isConnected && (this._initial || held !== null);
     this._pending = null;
     this.refresh(); // removals reach the observer late
     const current = this.sizes;
-    if (sameSizes(value, current)) return;
+    if (!forming && sameSizes(value, current)) return;
+
+    let before: PendingSizes["before"] = this._layouts;
+    if (held && sameSizes(value, held.sizes)) before = held.before;
     // While a group is still rendering, its layouts say nothing about the sizes to restore.
-    const completed = !this._initial || value.length === current.length;
-    const before = completed ? this._layouts : new Map();
-    this._pending = { sizes: [...value], before };
+    else if (this._initial && value.length !== current.length) before = new Map();
+    else if (this._initial && forming) before = null;
+    this._pending = { sizes: [...value], before, applied: false };
     this.refresh();
   }
 
@@ -116,10 +128,15 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
 
     let layout: PanelLayout[];
     const pending = this._pending;
-    if (pending && panels.length > 0 && pending.sizes.length === panels.length) {
-      const before = panels.map((panel) => pending.before.get(panel));
-      layout = keepRestore(before, requestLayout(pending.sizes, configs));
-      this._pending = null;
+    const matches = panels.length > 0 && pending?.sizes.length === panels.length;
+    if (pending) pending.applied ||= matches;
+    // Applied sizes are spent once the group connects or its panels are others.
+    if (pending?.applied && (this.isConnected || !matches)) this._pending = null;
+
+    if (pending && matches) {
+      const { sizes, before } = pending;
+      const replaced = before ? panels.map((panel) => before.get(panel)) : initialLayout(configs);
+      layout = keepRestore(replaced, requestLayout(sizes, configs));
       this._initial = false;
     } else if (this._initial) {
       layout = initialLayout(configs);

@@ -152,6 +152,118 @@ describe("hp-resizable", () => {
     });
   });
 
+  // Template engines write the parent's properties first and connect the result at the end.
+  describe("sizes written before connecting", () => {
+    const detached = () => {
+      const template = document.createElement("div");
+      template.innerHTML = group(PLAIN + HANDLE + PLAIN);
+      const root = template.firstElementChild as HeadlessResizable;
+      return { root, a: panelsOf(root)[0], b: panelsOf(root)[1] };
+    };
+    const limit = (panel: HeadlessResizablePanel) => {
+      panel.defaultSize = 25;
+      panel.minSize = 15;
+      panel.collapsible = true;
+    };
+
+    it.each([
+      [
+        "before",
+        (root: HeadlessResizable, a: HeadlessResizablePanel) => {
+          root.sizes = [0, 100];
+          limit(a);
+        },
+      ],
+      [
+        "after",
+        (root: HeadlessResizable, a: HeadlessResizablePanel) => {
+          limit(a);
+          root.sizes = [0, 100];
+        },
+      ],
+      [
+        "before and after",
+        (root: HeadlessResizable, a: HeadlessResizablePanel) => {
+          root.sizes = [0, 100];
+          limit(a);
+          root.sizes = [0, 100];
+        },
+      ],
+    ])("collapses when written %s the limits", (_, configure) => {
+      const { root, a } = detached();
+      configure(root, a);
+      document.body.append(root);
+      expect(root.sizes).toEqual([0, 100]);
+      expect(a.getAttribute("data-state")).toBe("collapsed");
+      press(handleOf(root), "Enter");
+      expect(root.sizes).toEqual([25, 75]);
+    });
+
+    it("keeps a write that matches the unconfigured layout", () => {
+      const { root, a } = detached();
+      root.sizes = [50, 50];
+      a.defaultSize = 30;
+      document.body.append(root);
+      expect(root.sizes).toEqual([50, 50]);
+    });
+
+    it("can be read before connecting", () => {
+      const { root, a } = detached();
+      expect(root.sizes).toEqual([]);
+      root.sizes = [40, 60];
+      expect(root.sizes).toEqual([40, 60]);
+      const current = root.sizes;
+      root.sizes = current;
+      expect(root.sizes).toEqual([40, 60]);
+      a.minSize = 50;
+      root.sizes = [30, 70];
+      expect(root.sizes).toEqual([50, 50]);
+    });
+
+    it("restores the size of an earlier write", () => {
+      const { root, a } = detached();
+      limit(a);
+      root.sizes = [40, 60];
+      root.sizes = [0, 100];
+      document.body.append(root);
+      press(handleOf(root), "Enter");
+      expect(root.sizes).toEqual([40, 60]);
+    });
+
+    it("applies once: later changes in the document only refit", () => {
+      const { root, a } = detached();
+      root.sizes = [10, 90];
+      document.body.append(root);
+      a.minSize = 30;
+      expect(root.sizes).toEqual([30, 70]);
+      a.minSize = 0;
+      expect(root.sizes).toEqual([30, 70]);
+    });
+
+    it("joins a panel added after the write", async () => {
+      const { root } = detached();
+      root.sizes = [20, 80];
+      root.append(createPanel({ "default-size": "50" }));
+      document.body.append(root);
+      expect(root.sizes).toEqual([10, 40, 50]);
+      // The write is spent: going back to two panels must not bring it back.
+      panelsOf(root)[0].remove();
+      await macrotask();
+      expect(root.sizes).toEqual([44.4444, 55.5556]);
+    });
+
+    it("keeps the precision of a group taken out of the document", () => {
+      const root = mount(THREE);
+      press(handleOf(root), "ArrowRight");
+      const before = panelsOf(root).map(sizeOf);
+      root.remove();
+      const current = root.sizes;
+      root.sizes = current;
+      document.body.append(root);
+      expect(panelsOf(root).map(sizeOf)).toEqual(before);
+    });
+  });
+
   describe("separator", () => {
     it("exposes the separator", () => {
       const root = mount(BASE);
