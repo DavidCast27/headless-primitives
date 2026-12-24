@@ -33,16 +33,16 @@
 
 All under `packages/vanilla/color-picker/src/`, each source with a sibling test unless noted.
 
-| File | Responsibility |
-| --- | --- |
-| `types.ts` | Public types, no test |
-| `color.ts` | Parse, format and compare colors |
-| `color-state.ts` | Observable channel state |
-| `color-element.ts` | Owner resolution, shared properties, emission; tested through the picker |
-| `color-picker.ts` | Root and form value |
-| `drag.ts` | Pointer tracking; tested through the slider |
-| `color-slider.ts`, `color-area.ts`, `color-swatch.ts`, `color-input.ts` | One element each |
-| `index.ts` | Exports; `color-picker.js` first so the root is defined before its children |
+| File                                                                    | Responsibility                                                              |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `types.ts`                                                              | Public types, no test                                                       |
+| `color.ts`                                                              | Parse, format and compare colors                                            |
+| `color-state.ts`                                                        | Observable channel state                                                    |
+| `color-element.ts`                                                      | Owner resolution, shared properties, emission; tested through the picker    |
+| `color-picker.ts`                                                       | Root and form value                                                         |
+| `drag.ts`                                                               | Pointer tracking; tested through the slider                                 |
+| `color-slider.ts`, `color-area.ts`, `color-swatch.ts`, `color-input.ts` | One element each                                                            |
+| `index.ts`                                                              | Exports; `color-picker.js` first so the root is defined before its children |
 
 ---
 
@@ -55,9 +55,20 @@ All under `packages/vanilla/color-picker/src/`, each source with a sibling test 
 ```ts
 export type ColorFormat = "hex" | "rgb" | "hsl";
 export type ColorChannel = "hue" | "saturation" | "brightness" | "alpha";
-export interface ColorChannels { h: number; s: number; b: number; a: number }
-export interface ColorChangeDetail { value: string; format: ColorFormat; channels: ColorChannels }
-export interface ColorSelectDetail { value: string }
+export interface ColorChannels {
+  h: number;
+  s: number;
+  b: number;
+  a: number;
+}
+export interface ColorChangeDetail {
+  value: string;
+  format: ColorFormat;
+  channels: ColorChannels;
+}
+export interface ColorSelectDetail {
+  value: string;
+}
 
 export const DEFAULT_CHANNELS: Readonly<ColorChannels>; // { h: 0, s: 0, b: 0, a: 1 }
 export function parseColor(input: string): ColorChannels | null;
@@ -72,15 +83,24 @@ export function preserveAchromatic(next: ColorChannels, previous: ColorChannels)
 
 ```ts
 it.each(["#3b82f6", "#3B82F6", "rgb(59, 130, 246)", "rgb(59 130 246)", " #3b82f6 "])(
-  "parses %s", (input) => expect(formatColor(parseColor(input)!, "hex")).toBe("#3b82f6"));
+  "parses %s",
+  (input) => expect(formatColor(parseColor(input)!, "hex")).toBe("#3b82f6"),
+);
 it.each([
-  ["#f00", "#ff0000"], ["#f008", "#ff000088"], ["#ff000080", "#ff000080"],
-  ["rgba(255, 0, 0, 0.5)", "#ff000080"], ["rgb(255 0 0 / 50%)", "#ff000080"],
-  ["hsl(120, 100%, 50%)", "#00ff00"], ["hsl(120deg 100% 50% / 0.5)", "#00ff0080"],
-  ["hsl(-240 100% 50%)", "#00ff00"], ["rgb(300 0 0)", "#ff0000"],
+  ["#f00", "#ff0000"],
+  ["#f008", "#ff000088"],
+  ["#ff000080", "#ff000080"],
+  ["rgba(255, 0, 0, 0.5)", "#ff000080"],
+  ["rgb(255 0 0 / 50%)", "#ff000080"],
+  ["hsl(120, 100%, 50%)", "#00ff00"],
+  ["hsl(120deg 100% 50% / 0.5)", "#00ff0080"],
+  ["hsl(-240 100% 50%)", "#00ff00"],
+  ["rgb(300 0 0)", "#ff0000"],
 ])("normalizes %s", (input, hex) => expect(formatColor(parseColor(input)!, "hex")).toBe(hex));
 it.each(["", "red", "#12", "#12345", "#ggg", "rgb(1, 2)", "hsl(1 2 3 4 5)", "rgb(a b c)"])(
-  "rejects %j", (input) => expect(parseColor(input)).toBeNull());
+  "rejects %j",
+  (input) => expect(parseColor(input)).toBeNull(),
+);
 it("formats every notation", () => {
   const c = parseColor("#3b82f6")!;
   expect(formatColor(c, "rgb")).toBe("rgb(59 130 246)");
@@ -94,7 +114,11 @@ it("treats hue 360 as 0", () =>
 it("preserves hue at gray, and hue and saturation at black", () => {
   const previous = { h: 217, s: 76, b: 96, a: 1 };
   expect(preserveAchromatic(parseColor("#808080")!, previous)).toMatchObject({ h: 217, s: 0 });
-  expect(preserveAchromatic(parseColor("#000000")!, previous)).toMatchObject({ h: 217, s: 76, b: 0 });
+  expect(preserveAchromatic(parseColor("#000000")!, previous)).toMatchObject({
+    h: 217,
+    s: 76,
+    b: 0,
+  });
 });
 ```
 
@@ -115,30 +139,31 @@ Also round-trip every combination of `[0, 1, 59, 127, 128, 254, 255]` for red, g
 
 ```ts
 export class ColorState {
-  get channels(): ColorChannels;                      // a copy
-  set(partial: Partial<ColorChannels>): boolean;      // clamps; true when changed
+  get channels(): ColorChannels; // a copy
+  set(partial: Partial<ColorChannels>): boolean; // clamps; true when changed
   setFromString(value: string, format: ColorFormat): boolean;
   subscribe(listener: () => void): () => void;
   notify(): void;
 }
 
 export abstract class ColorElement extends HeadlessElement {
-  value: string;                   // reads the owner; writes only its own state
-  disabled: boolean;               // own flag, reflected
-  protected get owner(): ColorElement;          // picker or this
-  protected get isDisabled(): boolean;          // own flag or picker's
-  get colorState(): ColorState;                 // own state
-  get outputFormat(): ColorFormat;              // "hex" unless overridden
-  applyUserChange(partial: Partial<ColorChannels>): void;  // call on owner; emits hp-input
-  commitUserChange(): void;                     // call on owner; emits hp-change
-  cancelUserChange(): void;                     // forget the gesture, emit nothing
+  value: string; // reads the owner; writes only its own state
+  disabled: boolean; // own flag, reflected
+  protected get owner(): ColorElement; // picker or this
+  protected get isDisabled(): boolean; // own flag or picker's
+  get colorState(): ColorState; // own state
+  get outputFormat(): ColorFormat; // "hex" unless overridden
+  applyUserChange(partial: Partial<ColorChannels>): void; // call on owner; emits hp-input
+  commitUserChange(): void; // call on owner; emits hp-change
+  cancelUserChange(): void; // forget the gesture, emit nothing
   protected abstract _sync(): void;
 }
 
 export class HeadlessColorPicker extends ColorElement {
-  format: ColorFormat; name: string;
+  format: ColorFormat;
+  name: string;
   get channels(): ColorChannels;
-  setChannels(partial: Partial<ColorChannels>): void;      // programmatic, no events
+  setChannels(partial: Partial<ColorChannels>): void; // programmatic, no events
 }
 ```
 
@@ -174,12 +199,19 @@ expect(state.channels.h).toBe(217.3);
 
 ```ts
 export interface DragHandlers {
-  onMove(x: number, y: number): void;  // ratios 0-1 from the top left, clamped
+  onMove(x: number, y: number): void; // ratios 0-1 from the top left, clamped
   onEnd(): void;
 }
-export function startDrag(surface: HTMLElement, event: PointerEvent, handlers: DragHandlers): () => void; // cancel
+export function startDrag(
+  surface: HTMLElement,
+  event: PointerEvent,
+  handlers: DragHandlers,
+): () => void; // cancel
 
-export class HeadlessColorSlider extends ColorElement { channel: ColorChannel; label: string }
+export class HeadlessColorSlider extends ColorElement {
+  channel: ColorChannel;
+  label: string;
+}
 ```
 
 Structure: `[data-hp-color-slider-track]` contains `[data-hp-color-slider-thumb]`, which contains `input[type=range][data-hp-color-range]`.
@@ -279,6 +311,7 @@ Structure: the host is the drag surface and contains `[data-hp-color-area-thumb]
 ### Task 8: ADR, documentation and playground
 
 **Files:**
+
 - Create `docs/adr/0014-composable-color-picker.md`, `apps/docs/components/color-picker.md`, `apps/playground/src/demos/color-picker.demo.ts` and `.css`.
 - Modify the registration files changed in commit `f1f3390`: docs `config.ts`, `LlmsTxtViewer.vue`, `register-primitives.ts` and `package.json`; playground `index.html`, `package.json` and `main.ts`; `llms.txt`; the lockfile.
 

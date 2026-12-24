@@ -98,11 +98,11 @@ Conversion functions are pure, live in `src/color.ts`, and have no DOM dependenc
 
 ## Events
 
-| Event       | When                                                 |
-| ----------- | ---------------------------------------------------- |
-| `hp-input`  | Every user-driven color change, including each drag move |
+| Event       | When                                                                                   |
+| ----------- | -------------------------------------------------------------------------------------- |
+| `hp-input`  | Every user-driven color change, including each drag move                               |
 | `hp-change` | Committed value: pointer release, key press, text commit, swatch selection in a picker |
-| `hp-select` | A selectable swatch outside a picker is activated; detail is `{ value }` |
+| `hp-select` | A selectable swatch outside a picker is activated; detail is `{ value }`               |
 
 Detail of `hp-input` and `hp-change`: `{ value, format, channels: { h, s, b, a } }`.
 
