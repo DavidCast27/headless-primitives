@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { NavigationMenuOpenDetail, NavigationMenuCloseDetail } from "./types";
+import type { NavigationMenuOpenDetail, NavigationMenuCloseDetail } from "./types.js";
 
 // ---------------------------------------------------------------------------
 // NavigationMenuIndicator — visual indicator tracking active trigger
@@ -232,6 +232,8 @@ export class NavigationMenu extends HeadlessElement {
     this.addEventListener("keydown", this._onDelegatedKeyDown);
     this.addEventListener("mouseenter", this._onDelegatedMouseEnter, true);
     this.addEventListener("mouseleave", this._onDelegatedMouseLeave, true);
+    // Markup inserted after registration connects the parent before its children are upgraded
+    customElements.upgrade(this);
     this._setupRefs();
     this._sync();
     requestAnimationFrame(() => {

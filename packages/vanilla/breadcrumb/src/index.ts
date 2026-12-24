@@ -1,2 +1,2 @@
-export * from "./breadcrumb";
-export * from "./types";
+export * from "./breadcrumb.js";
+export * from "./types.js";

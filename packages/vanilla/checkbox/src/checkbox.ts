@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import { CheckedState } from "./types";
+import { CheckedState } from "./types.js";
 
 @customElement("hp-checkbox")
 export class HeadlessCheckbox extends HeadlessElement {

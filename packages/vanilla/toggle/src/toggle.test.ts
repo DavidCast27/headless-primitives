@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import "./index";
-import type { HeadlessToggle } from "./toggle";
+import "./index.js";
+import type { HeadlessToggle } from "./toggle.js";
 
 describe("hp-toggle", () => {
   let toggle: HeadlessToggle;

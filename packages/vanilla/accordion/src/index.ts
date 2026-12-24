@@ -1,2 +1,2 @@
-export * from "./accordion";
-export * from "./types";
+export * from "./accordion.js";
+export * from "./types.js";

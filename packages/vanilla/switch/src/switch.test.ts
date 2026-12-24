@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import "./index";
-import type { HeadlessSwitch } from "./switch";
+import "./index.js";
+import type { HeadlessSwitch } from "./switch.js";
 
 describe("hp-switch", () => {
   let sw: HeadlessSwitch;

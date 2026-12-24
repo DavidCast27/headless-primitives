@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index"; // triggers @customElement decorator registration
+import "./index.js"; // triggers @customElement decorator registration
 import type {
   HeadlessAlertDialog,
   HeadlessAlertDialogTrigger,
@@ -7,7 +7,7 @@ import type {
   HeadlessAlertDialogBackdrop,
   HeadlessAlertDialogCancel,
   HeadlessAlertDialogAction,
-} from "./alert-dialog";
+} from "./alert-dialog.js";
 
 describe("HpAlertDialog", () => {
   let root: HeadlessAlertDialog;

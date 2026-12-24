@@ -5,7 +5,7 @@ import {
   getScrollParents,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { ContextMenuSelectDetail, ContextMenuHighlightDetail } from "./types";
+import type { ContextMenuSelectDetail, ContextMenuHighlightDetail } from "./types.js";
 
 @customElement("hp-context-menu")
 export class HeadlessContextMenu extends HeadlessElement {

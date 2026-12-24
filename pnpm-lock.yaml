@@ -726,10 +726,6 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
-    devDependencies:
-      '@headless-primitives/toolbar':
-        specifier: workspace:*
-        version: link:../toolbar
 
   packages/vanilla/toggle-group:
     dependencies:

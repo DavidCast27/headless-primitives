@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { SliderOrientation } from "./types";
+import type { SliderOrientation } from "./types.js";
 
 @customElement("hp-slider")
 export class HeadlessSlider extends HeadlessElement {

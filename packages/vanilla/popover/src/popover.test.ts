@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index"; // triggers @customElement decorator registration
-import type { HeadlessPopover, HeadlessPopoverTrigger, HeadlessPopoverContent } from "./popover";
+import "./index.js"; // triggers @customElement decorator registration
+import type { HeadlessPopover, HeadlessPopoverTrigger, HeadlessPopoverContent } from "./popover.js";
 
 describe("HpPopover", () => {
   let popover: HeadlessPopover;

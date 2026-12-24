@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { BadgeVariant, BadgeSize } from "./types";
+import type { BadgeVariant, BadgeSize } from "./types.js";
 
 @customElement("hp-badge")
 export class HeadlessBadge extends HeadlessElement {

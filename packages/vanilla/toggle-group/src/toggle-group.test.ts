@@ -1,6 +1,6 @@
 import { expect, test, beforeEach, describe } from "vitest";
-import "./index";
-import type { HeadlessToggleGroup, HeadlessToggleItem } from "./toggle-group";
+import "./index.js";
+import type { HeadlessToggleGroup, HeadlessToggleItem } from "./toggle-group.js";
 
 describe("hp-toggle-group", () => {
   let group: HeadlessToggleGroup;

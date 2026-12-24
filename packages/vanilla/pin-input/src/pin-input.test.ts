@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index"; // triggers @customElement decorator registration
-import type { HeadlessPinInput } from "./pin-input";
+import "./index.js"; // triggers @customElement decorator registration
+import type { HeadlessPinInput } from "./pin-input.js";
 
 describe("HpPinInput", () => {
   let el: HeadlessPinInput;

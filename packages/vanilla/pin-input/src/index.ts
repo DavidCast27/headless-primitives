@@ -1,2 +1,2 @@
-export * from "./pin-input";
-export * from "./types";
+export * from "./pin-input.js";
+export * from "./types.js";

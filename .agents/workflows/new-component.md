@@ -39,12 +39,15 @@ mkdir -p packages/vanilla/<nombre>/src
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "types": "./dist/index.umd.cjs"
     }
   },
   "files": ["dist"],
-  "sideEffects": false,
+  "sideEffects": true,
   "publishConfig": { "access": "public" },
   "license": "MIT",
   "repository": {
@@ -54,7 +57,7 @@ mkdir -p packages/vanilla/<nombre>/src
   "homepage": "https://davidcast27.github.io/headless-primitives/",
   "bugs": { "url": "https://github.com/DavidCast27/headless-primitives/issues" },
   "scripts": {
-    "build": "vite build && tsc",
+    "build": "vite build && tsc -p tsconfig.build.json",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit"
@@ -74,20 +77,42 @@ mkdir -p packages/vanilla/<nombre>/src
 }
 ```
 
+**Nota:** `sideEffects` debe ser `true` en los componentes: importar el paquete registra el custom element, y con `false` los bundlers pueden eliminar `import "@headless-primitives/<nombre>"`.
+
+**Nota:** las declaraciones son solo para ESM, por eso van anidadas bajo `import`. La condición `types` final apunta al bundle UMD sin declaraciones: un consumidor CommonJS de TypeScript recibe `any` en lugar de un error `TS1479`. No la cambies a un `.d.ts`.
+
 ### `tsconfig.json`
+
+Usado por el editor y por `pnpm typecheck`; incluye los tests.
 
 ```json
 {
   "extends": "../../../tsconfig.base.json",
-  "compilerOptions": {
-    "outDir": "./dist",
-    "rootDir": "./src",
-    "declaration": true,
-    "emitDeclarationOnly": true
-  },
   "include": ["src"]
 }
 ```
+
+### `tsconfig.build.json`
+
+Usado solo por `build` para emitir las declaraciones.
+
+```json
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "noEmit": false
+  },
+  "exclude": ["src/**/*.test.ts", "src/**/*.spec.ts"]
+}
+```
+
+**Nota:** `noEmit: false` es obligatorio: `tsconfig.base.json` define `noEmit: true` y sin este override el paquete se publica sin `.d.ts`. Los tests se excluyen solo aquí para no publicar sus declaraciones.
 
 ### `vite.config.ts`
 
@@ -114,11 +139,13 @@ export default defineConfig({
 
 ## 2. Implementación Técnica
 
+Todo import o export relativo dentro de `src/` lleva la extensión `.js`, aunque el archivo sea `.ts`; el build falla con `TS2835` si falta.
+
 ### `src/index.ts` — Re-exportaciones
 
 ```typescript
-export * from "./<nombre>";
-export * from "./types"; // si el paquete tiene types.ts
+export * from "./<nombre>.js";
+export * from "./types.js"; // si el paquete tiene types.ts
 ```
 
 **Nota:** Asegúrate de que cada interfaz o tipo esté definido en un solo archivo. Si defines `<Nombre>Options` en `types.ts`, no la re-declares en `<nombre>.ts` — eso causaría un error de exportación duplicada en el build.
@@ -199,8 +226,8 @@ export class Headless<Nombre> extends HeadlessElement {
 
 ```typescript
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index"; // activa @customElement — NUNCA importar y definir manualmente
-import type { Headless<Nombre> } from "./<nombre>"; // type-only import
+import "./index.js"; // activa @customElement — NUNCA importar y definir manualmente
+import type { Headless<Nombre> } from "./<nombre>.js"; // type-only import
 
 describe("Hp<Nombre>", () => {
   let el: Headless<Nombre>;
@@ -372,6 +399,7 @@ Antes de hacer commit, verifica:
 - [ ] `pnpm --filter "./packages/vanilla/<nombre>" build` — sin errores
 - [ ] `pnpm --filter "./packages/vanilla/<nombre>" test` — todos los tests pasan
 - [ ] `pnpm --filter "./packages/vanilla/<nombre>" typecheck` — sin errores TypeScript
+- [ ] `pnpm build && pnpm check:packages` — el contenido publicado es correcto
 - [ ] Playground carga y la demo funciona visualmente
 - [ ] Documentación renderiza correctamente en VitePress
 - [ ] Bloques de instalación muestran npm/pnpm/Yarn/Bun
@@ -386,6 +414,6 @@ Antes de hacer commit, verifica:
 - **IDs**: Usa `this.hpId` (uuid). Nunca `Math.random()`.
 - **Eventos**: `this.emit("nombre")` → emite `hp-nombre` automáticamente.
 - **Propiedades reactivas**: `@property` + setter + `_sync()` para DOM síncrono.
-- **Tests**: `import "./index"` + type-only imports. Nunca `customElements.define()` manual.
+- **Tests**: `import "./index.js"` + type-only imports. Nunca `customElements.define()` manual.
 - **Sin estilos visuales**: Los primitivos son Headless. Solo CSS funcional en el componente.
 - **SSR**: `super.connectedCallback()` + `_sync()` + `requestAnimationFrame(() => _sync())`.

@@ -1,2 +1,2 @@
-export * from "./carousel";
-export * from "./types";
+export * from "./carousel.js";
+export * from "./types.js";

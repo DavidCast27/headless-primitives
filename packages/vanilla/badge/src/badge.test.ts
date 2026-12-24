@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index"; // triggers @customElement decorator registration
-import type { HeadlessBadge } from "./badge";
+import "./index.js"; // triggers @customElement decorator registration
+import type { HeadlessBadge } from "./badge.js";
 
 describe("HpBadge", () => {
   let el: HeadlessBadge;

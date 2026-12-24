@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { PinInputType } from "./types";
+import type { PinInputType } from "./types.js";
 
 @customElement("hp-pin-input")
 export class HeadlessPinInput extends HeadlessElement {

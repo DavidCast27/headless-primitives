@@ -3,17 +3,20 @@
   "version": "1.1.0",
   "description": "Shared utilities for Headless Primitives",
   "files": [
-    "dist"
+    "dist",
+    "src/base.css"
   ],
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "main": "dist/index.js",
   "module": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     },
     "./base.css": "./src/base.css"
   },
@@ -21,7 +24,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "vite build && tsc",
+    "build": "vite build && tsc -p tsconfig.build.json",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
