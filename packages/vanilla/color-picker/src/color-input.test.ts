@@ -447,6 +447,52 @@ describe("hp-color-input", () => {
     });
   });
 
+  describe("form reset", () => {
+    function mountInForm() {
+      const form = mount<HTMLFormElement>(
+        `<form><hp-color-picker value="#112233"><hp-color-input></hp-color-input></hp-color-picker></form>`,
+      );
+      const picker = form.querySelector<HeadlessColorPicker>("hp-color-picker")!;
+      return { form, picker, input: nativeOf(form) };
+    }
+
+    it("keeps the shown color and follows later ones", () => {
+      const { form, picker, input } = mountInForm();
+      picker.value = "#ff0000";
+      expect(input.defaultValue).toBe("#ff0000");
+      const events = record(picker);
+      form.reset();
+      expect([input.value, picker.value]).toEqual(["#ff0000", "#ff0000"]);
+      picker.value = "#00ff00";
+      expect(input.value).toBe("#00ff00");
+      expect(events).toEqual([]);
+    });
+
+    it("drops a pending edit and its invalid mark", () => {
+      const { form, picker, input } = mountInForm();
+      type(input, "nope");
+      press(input, "Enter");
+      picker.value = "#0000ff";
+      form.reset();
+      expect(input.value).toBe("#0000ff");
+      expect(input.hasAttribute("aria-invalid")).toBe(false);
+      picker.value = "#00ff00";
+      expect(input.value).toBe("#00ff00");
+    });
+
+    it("keeps a pending edit when the reset is canceled or of another form", () => {
+      const { form, input } = mountInForm();
+      const other = document.createElement("form");
+      document.body.append(other);
+      type(input, "#00");
+      other.dispatchEvent(new Event("reset", { bubbles: true, cancelable: true }));
+      expect(input.value).toBe("#00");
+      form.addEventListener("reset", (event) => event.preventDefault());
+      form.dispatchEvent(new Event("reset", { bubbles: true, cancelable: true }));
+      expect(input.value).toBe("#00");
+    });
+  });
+
   describe("disabled", () => {
     it("disables the native input by itself or by the picker", () => {
       const { picker, element, input } = mountInPicker();

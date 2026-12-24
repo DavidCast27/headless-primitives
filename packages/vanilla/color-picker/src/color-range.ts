@@ -32,6 +32,8 @@ export interface RangeState {
 export function syncRange(range: HTMLInputElement, state: RangeState): void {
   // The limit goes first because the browser clamps the value to it.
   range.max = String(state.max);
+  // A form reset goes back to the default, which must be the current color.
+  range.defaultValue = String(state.value);
   range.value = String(state.value);
   range.disabled = state.disabled;
   range.setAttribute("aria-label", state.label);

@@ -330,6 +330,17 @@ describe("hp-color-slider", () => {
     });
   });
 
+  it("keeps the range on the color after a form reset", () => {
+    const form = mount<HTMLFormElement>(
+      '<form><hp-color-slider value="#00ffff"></hp-color-slider></form>',
+    );
+    const slider = form.querySelector<HeadlessColorSlider>("hp-color-slider")!;
+    slider.value = "#0000ff";
+    expect(rangeOf(slider).defaultValue).toBe("240");
+    form.reset();
+    expect(rangeOf(slider).value).toBe("240");
+  });
+
   it("follows native changes made by assistive technology", () => {
     const slider = mountSlider('channel="alpha"');
     const events = record(slider);

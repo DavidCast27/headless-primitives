@@ -409,8 +409,8 @@ document.querySelector("#theme-form").addEventListener("submit", (event) => {
 
 :::
 
-::: warning `form.reset()` no está soportado
-El picker conserva el color actual, pero el campo de texto queda vacío hasta que recibe y pierde el foco.
+::: info `form.reset()` no cambia el color
+El picker conserva el color actual y el campo de texto lo sigue mostrando. Solo se descarta el texto pendiente de aplicar. Para volver al color inicial, asigna `value` en el evento `reset`.
 :::
 
 ## Instalación

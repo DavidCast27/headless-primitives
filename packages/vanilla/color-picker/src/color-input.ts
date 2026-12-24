@@ -62,11 +62,13 @@ export class HeadlessColorInput extends ColorElement {
   override connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "color-input");
+    document.addEventListener("reset", this._onFormReset);
   }
 
   override disconnectedCallback() {
     // Not every browser fires blur on removal, so an edit still pending here is dropped.
     this._syncedText = null;
+    document.removeEventListener("reset", this._onFormReset);
     super.disconnectedCallback();
   }
 
@@ -78,6 +80,8 @@ export class HeadlessColorInput extends ColorElement {
 
     if (this._isPending) return;
     this._syncedText = this._currentText;
+    // A form reset goes back to the default, which must be the shown color.
+    input.defaultValue = this._syncedText;
     input.value = this._syncedText;
     this._clearInvalid(input);
   }
@@ -165,6 +169,12 @@ export class HeadlessColorInput extends ColorElement {
     }
     return true;
   }
+
+  /** Runs before the browser resets the fields. */
+  private _onFormReset = (event: Event) => {
+    if (event.defaultPrevented || !this._input || event.target !== this._input.form) return;
+    this._discardEdit();
+  };
 
   private _onInput = (event: Event) => {
     if (this._input && event.target === this._input) this._clearInvalid(this._input);
