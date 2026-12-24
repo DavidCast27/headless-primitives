@@ -21,6 +21,37 @@ const TOOLBAR_ITEM_SELECTOR = [
   "hp-toggle:not([disabled]):not([aria-disabled='true'])",
 ].join(", ");
 
+// Their own `disabled` counts even if a role makes them match. A disabled ancestor
+// does not: it can change without the toolbar noticing.
+const NOT_AN_ITEM = "button[disabled], input[disabled], select[disabled], input[type='hidden']";
+
+// Popups have their own focus rules, so the toolbar leaves the tabindex of their
+// content alone. A stop placed there would be lost when the popup closes.
+// The tags cover popups that have not upgraded yet and so lack their role.
+const POPUP = [
+  "[role='dialog']",
+  "[role='alertdialog']",
+  "[role='menu']",
+  "[role='listbox']",
+  "dialog",
+  "[popover]",
+  "hp-popover-content",
+  "hp-dialog-content",
+  "hp-alert-dialog-content",
+  "hp-drawer-content",
+  "hp-dropdown-menu-content",
+  "hp-select-content",
+].join(", ");
+
+// The outermost toolbar around an element, without leaving the popup it is in.
+function ownerOf(el: Element): Element | null {
+  const next = (from: Element) => from.parentElement?.closest(`hp-toolbar, ${POPUP}`) ?? null;
+  let owner: Element | null = null;
+  for (let ancestor = next(el); ancestor?.localName === "hp-toolbar"; ancestor = next(ancestor))
+    owner = ancestor;
+  return owner;
+}
+
 // Syncs allowed per frame in reaction to mutations; the rest wait for the frame.
 const MAX_SYNCS_PER_FRAME = 10;
 
@@ -41,8 +72,9 @@ const writesOwnTabindex = (el: HTMLElement) => el.localName.startsWith("hp-");
  * Home/End jump to the first/last item.
  *
  * The outermost toolbar owns the tabindex of every item inside it, including
- * those of a nested hp-toggle-group or hp-toolbar. The tab stop is the focused
- * item, else the last one used, else the default (see `_pickTabStop`).
+ * those of a nested hp-toggle-group or hp-toolbar, but not the content of
+ * popups. The tab stop is the focused item, else the last one used, else the
+ * default (see `_pickTabStop`).
  *
  * @element hp-toolbar
  *
@@ -98,19 +130,17 @@ export class HeadlessToolbar extends HeadlessElement {
       childList: true,
       attributeFilter: ["tabindex", "disabled", "aria-disabled", "role", "href"],
     });
-    requestAnimationFrame(() => {
-      this._sync();
-      this._syncTabStop();
-    });
+    requestAnimationFrame(() => this._sync());
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener("keydown", this._handleKeyDown);
     this.removeEventListener("focusin", this._handleFocusIn);
+    const rewritten = this._takeRewritten();
     this._observer?.disconnect();
     this._observer = null;
-    this._managed.forEach((el) => this._release(el));
+    this._managed.forEach((el) => this._release(el, rewritten));
   }
 
   private _sync() {
@@ -128,39 +158,44 @@ export class HeadlessToolbar extends HeadlessElement {
 
   private _getItems(): HTMLElement[] {
     return Array.from(this.querySelectorAll<HTMLElement>(TOOLBAR_ITEM_SELECTOR)).filter(
-      (el) => !el.matches(":disabled, input[type='hidden']"),
+      (el) => !el.matches(NOT_AN_ITEM),
     );
   }
 
   // Leaves "0" on one enabled item and "-1" on the others. Only writes values
   // that differ, so it settles in one pass.
-  private _syncTabStop() {
-    // Inside another toolbar the outermost one decides. A single writer is what
-    // keeps nested toolbars from undoing each other's changes.
-    if (!this.isConnected || this.parentElement?.closest("hp-toolbar")) return;
+  private _syncTabStop(records?: MutationRecord[]) {
+    const rewritten = this._takeRewritten(records);
+    if (!this.isConnected) return;
 
-    const items = this._getItems();
+    // A toolbar nested in another one owns nothing. A single writer is what keeps
+    // them from undoing each other's changes.
+    const items = this._getItems().filter((el) => ownerOf(el) === this);
     this._tabStop = this._pickTabStop(items);
 
-    for (const el of items) {
-      if (!originalTabindex.has(el)) originalTabindex.set(el, el.getAttribute("tabindex"));
-      this._managed.add(el);
-    }
+    for (const el of items) this._write(el, el === this._tabStop ? "0" : "-1");
     for (const el of this._managed) {
-      if (!this.contains(el)) {
-        this._release(el);
-        continue;
-      }
-      const tabindex = el.getAttribute("tabindex");
-      if (el === this._tabStop) {
-        if (tabindex !== "0") el.setAttribute("tabindex", "0");
-      } else if (items.includes(el) ? tabindex !== "-1" : tabindex === "0") {
-        // A disabled item only loses a leftover "0"
-        el.setAttribute("tabindex", "-1");
-      }
+      if (items.includes(el)) continue;
+      // It left, or someone else wrote it after it stopped being an item
+      if (ownerOf(el) !== this || rewritten.has(el)) this._release(el, rewritten);
+      else if (el.getAttribute("tabindex") === "0") this._write(el, "-1");
     }
-    // The state is up to date: drop the records of these writes
+    // The state is up to date: drop the records of these writes, so that only
+    // those of others remain
     this._observer?.takeRecords();
+  }
+
+  private _write(el: HTMLElement, tabindex: string) {
+    const current = el.getAttribute("tabindex");
+    if (!originalTabindex.has(el)) originalTabindex.set(el, current);
+    this._managed.add(el);
+    if (current !== tabindex) el.setAttribute("tabindex", tabindex);
+  }
+
+  // Elements whose tabindex was written by someone else since the last sync.
+  // Records also cover elements that have just left the toolbar.
+  private _takeRewritten(records = this._observer?.takeRecords() ?? []): Set<Node> {
+    return new Set(records.filter((r) => r.attributeName === "tabindex").map((r) => r.target));
   }
 
   private _pickTabStop(items: HTMLElement[]): HTMLElement | null {
@@ -207,35 +242,36 @@ export class HeadlessToolbar extends HeadlessElement {
     return items.find((item) => group.contains(item) && isChecked(item)) ?? el;
   }
 
-  // Gives an item that left the toolbar the tabindex it needs on its own.
-  private _release(el: HTMLElement) {
+  // Gives an element back the tabindex it had, unless someone else set one since.
+  private _release(el: HTMLElement, rewritten: Set<Node>) {
     this._managed.delete(el);
     // Another toolbar manages it now, or this one was moved and will reconnect
-    if (el.closest("hp-toolbar")?.isConnected) return;
+    if (ownerOf(el)?.isConnected) return;
 
-    const original = originalTabindex.get(el) ?? null;
+    let tabindex = originalTabindex.get(el) ?? null;
     originalTabindex.delete(el);
-    if (el.localName === "hp-toggle" && !el.closest("hp-toggle-group")) {
-      // Its default inside a toolbar is "-1". Without the attribute it takes the
-      // right default when it connects; if it already has, supply it here.
-      if (el.isConnected && !el.hasAttribute("disabled")) el.setAttribute("tabindex", "0");
-      else el.removeAttribute("tabindex");
-    } else if (!writesOwnTabindex(el)) {
-      if (original === null) el.removeAttribute("tabindex");
-      else el.setAttribute("tabindex", original);
+    if (rewritten.has(el)) return;
+
+    if (writesOwnTabindex(el)) {
+      // It found the toolbar's value and did not write its default, so supply it
+      // here. While detached it is left without one: it writes it on connection.
+      if (el.isConnected) tabindex ??= "0";
+      if (el.matches("[disabled], [aria-disabled='true']") && tabindex === "0") tabindex = null;
     }
+    if (tabindex === null) el.removeAttribute("tabindex");
+    else el.setAttribute("tabindex", tabindex);
   }
 
   // Own writes never come back here, but other code may answer them with its
   // own observer. The limit keeps such a dispute from blocking the page.
-  private _handleMutations = () => {
+  private _handleMutations = (records: MutationRecord[]) => {
     if (this._syncsThisFrame === 0) {
       requestAnimationFrame(() => {
         this._syncsThisFrame = 0;
         this._syncTabStop();
       });
     }
-    if (this._syncsThisFrame++ < MAX_SYNCS_PER_FRAME) this._syncTabStop();
+    if (this._syncsThisFrame++ < MAX_SYNCS_PER_FRAME) this._syncTabStop(records);
   };
 
   private _handleKeyDown = (e: KeyboardEvent) => {

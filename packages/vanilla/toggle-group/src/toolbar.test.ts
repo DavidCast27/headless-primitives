@@ -1,7 +1,16 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./index.js";
 import "../../toolbar/src/index.js";
 import type { HeadlessToggleGroup } from "./toggle-group.js";
+
+// happy-dom only keeps a WeakRef to the listener of a MutationObserver, so any
+// garbage collection silently stops it. Hold it for the duration of the test.
+class StrongRef<T> {
+  constructor(private _value: T) {}
+  deref() {
+    return this._value;
+  }
+}
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
 const stops = () => Array.from(document.querySelectorAll("[tabindex='0']"), (el) => el.textContent);
@@ -27,7 +36,12 @@ async function countWrites(action: () => void): Promise<number> {
   return writes;
 }
 
+beforeEach(() => {
+  vi.stubGlobal("WeakRef", StrongRef);
+});
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   document.body.innerHTML = "";
 });
 

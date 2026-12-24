@@ -21,6 +21,8 @@ class ToggleElement extends HeadlessElement {
   private _reflecting = false;
   // Whether the `disabled` attribute on the element was written by this class.
   private _ownsDisabled = false;
+  // Whether this class supplied the "-1" that is the default inside hp-toolbar.
+  private _toolbarTabindex = false;
 
   @property({ type: Boolean })
   get pressed(): boolean {
@@ -66,6 +68,8 @@ class ToggleElement extends HeadlessElement {
       if (this._grouped === false) this._joinGroup(group);
     } else {
       if (this._grouped) this._leaveGroup();
+      // Outside the toolbar the default is different
+      if (this._toolbarTabindex && !this.closest("hp-toolbar")) this.removeAttribute("tabindex");
       this._pressed = this._detachedPressed ?? this._pressed;
     }
     this._detachedPressed = undefined;
@@ -212,7 +216,8 @@ class ToggleElement extends HeadlessElement {
     if (this.disabled) {
       if (tabindex === "0") this.removeAttribute("tabindex");
     } else if (tabindex === null) {
-      this.setAttribute("tabindex", this.closest("hp-toolbar") ? "-1" : "0");
+      this._toolbarTabindex = this.closest("hp-toolbar") !== null;
+      this.setAttribute("tabindex", this._toolbarTabindex ? "-1" : "0");
     }
   }
 
