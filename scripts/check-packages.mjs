@@ -2,11 +2,18 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, globSync, readFileSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
+import ts from "typescript";
 
 const root = resolve(import.meta.dirname, "..");
 const TEST_FILE = /\.(test|spec)\.(d\.)?[cm]?[jt]sx?$/;
-// Anchored to the line start so that mentions inside comments do not count.
-const REGISTERS_ELEMENT = /^\s*@customElement\(/m;
+const DECLARATION_FILE = /\.d\.[cm]?ts$/;
+// Both patterns are anchored to the line start so that mentions inside comments do not count.
+const REGISTERS_ELEMENT = [
+  /^\s*@customElement\(/m,
+  /^(?![ \t]*(?:\/\/|\/\*|\*)).*\bcustomElements\.define\(/m,
+];
+// Implements the decorator, so its `define` call registers nothing on import.
+const ELEMENT_HELPER = "packages/vanilla/utils/src/custom-element.ts";
 
 const packages = globSync("packages/*/*/package.json", { cwd: root })
   .sort()
@@ -39,17 +46,46 @@ function exportTargets(value, field = "exports") {
   );
 }
 
+function sourceFiles(dir, pattern) {
+  return globSync(pattern, { cwd: join(root, dir) })
+    .map((file) => posix.join(dir, file))
+    .filter((file) => !TEST_FILE.test(file));
+}
+
 function registersElement(dir) {
-  return globSync("src/**/*.ts", { cwd: join(root, dir) }).some(
-    (file) =>
-      !TEST_FILE.test(file) && REGISTERS_ELEMENT.test(readFileSync(join(root, dir, file), "utf8")),
-  );
+  return sourceFiles(dir, "src/**/*.ts")
+    .filter((file) => file !== ELEMENT_HELPER)
+    .some((file) => {
+      const source = readFileSync(join(root, file), "utf8");
+      return REGISTERS_ELEMENT.some((pattern) => pattern.test(source));
+    });
 }
 
 /** Element registration and CSS are side effects that bundlers must keep. */
-function expectedSideEffects(dir, files) {
+function expectedSideEffects(dir, manifest) {
   if (registersElement(dir)) return true;
-  return files.some((file) => file.endsWith(".css")) ? ["**/*.css"] : false;
+  // Read from the manifest and sources: the pack result lacks CSS that "files" wrongly omits.
+  const hasCss =
+    exportTargets(manifest.exports).some(([, target]) => target.endsWith(".css")) ||
+    sourceFiles(dir, "src/**/*.css").length > 0;
+  return hasCss ? ["**/*.css"] : false;
+}
+
+/** Relative specifiers need an extension to resolve under `node16` and `nodenext`. */
+function checkDeclaration(dir, file, files) {
+  const source = readFileSync(join(root, dir, file), "utf8");
+  return ts
+    .preProcessFile(source)
+    .importedFiles.map(({ fileName }) => fileName)
+    .filter((specifier) => /^\.\.?(\/|$)/.test(specifier))
+    .flatMap((specifier) => {
+      if (!/\.([cm]?js|json|css)$/.test(specifier)) {
+        return [`${file} imports "${specifier}" without a file extension`];
+      }
+      const target = posix.join(posix.dirname(file), specifier).replace(/\.([cm]?)js$/, ".d.$1ts");
+      if (files.includes(target)) return [];
+      return [`${file} imports "${specifier}", but ${target} is not published`];
+    });
 }
 
 function checkPackage({ dir, manifest }) {
@@ -67,11 +103,19 @@ function checkPackage({ dir, manifest }) {
     errors.push(`${field} points to ${target}, which is not published (${reason})`);
   }
 
+  if (!manifest.types && sourceFiles(dir, "src/**/*.ts").length > 0) {
+    errors.push('"types" is required for a package with TypeScript sources');
+  }
+
+  for (const file of files.filter((path) => DECLARATION_FILE.test(path))) {
+    errors.push(...checkDeclaration(dir, file, files));
+  }
+
   for (const file of files.filter((path) => TEST_FILE.test(path))) {
     errors.push(`test file ${file} would be published`);
   }
 
-  const expected = JSON.stringify(expectedSideEffects(dir, files));
+  const expected = JSON.stringify(expectedSideEffects(dir, manifest));
   const actual = JSON.stringify(manifest.sideEffects);
   if (actual !== expected) errors.push(`sideEffects should be ${expected}, found ${actual}`);
 

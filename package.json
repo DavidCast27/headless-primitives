@@ -13,7 +13,7 @@
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
     "typecheck": "pnpm -C packages/vanilla/utils run build && pnpm -r run typecheck",
-    "check:packages": "node scripts/check-packages.mjs",
+    "check:packages": "node scripts/check-packages.mjs && node scripts/check-consumer-types.mjs",
     "changeset": "changeset",
     "version": "changeset version",
     "release": "changeset publish",
