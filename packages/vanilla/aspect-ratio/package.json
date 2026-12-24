@@ -1,0 +1,50 @@
+{
+  "name": "@headless-primitives/aspect-ratio",
+  "version": "1.0.0",
+  "description": "Headless aspect ratio primitive",
+  "keywords": [
+    "a11y",
+    "accessibility",
+    "aspect-ratio",
+    "headless",
+    "layout",
+    "web-components"
+  ],
+  "license": "MIT",
+  "author": "David Castrillón",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "require": "./dist/index.umd.cjs",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vite build && tsc",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@headless-primitives/utils": "workspace:*",
+    "lit": "^3.3.2"
+  },
+  "devDependencies": {
+    "happy-dom": "^14.12.3",
+    "vite": "^5.4.2",
+    "vitest": "^2.0.5"
+  },
+  "peerDependencies": {
+    "lit": "^3.3.2"
+  }
+}
