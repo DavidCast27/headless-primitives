@@ -14,6 +14,12 @@ export function createRangeInput(): HTMLInputElement {
   return range;
 }
 
+/** The range input created by `createRangeInput()` inside `root`, ignoring any other input. */
+export function findRange(root: ParentNode, channel?: string): HTMLInputElement | null {
+  const byChannel = channel ? `[data-channel="${channel}"]` : "";
+  return root.querySelector<HTMLInputElement>(`input[${RANGE_ATTRIBUTE}]${byChannel}`);
+}
+
 /**
  * Base of the elements that edit channels by dragging on a surface, with the keyboard, or
  * through native range inputs. Subclasses only map each interaction to channels. Listeners are
@@ -33,10 +39,10 @@ export abstract class ColorRangeElement extends ColorElement {
   }
 
   /** The element that the pointer positions refer to. */
-  protected abstract get surface(): HTMLElement;
+  protected abstract get surface(): HTMLElement | null;
 
   /** The range input to focus when a drag starts. */
-  protected abstract get activeRange(): HTMLInputElement;
+  protected abstract get activeRange(): HTMLInputElement | null;
 
   /** Channels at a position of the surface, as 0-1 ratios from the top left. */
   protected abstract channelsAt(x: number, y: number): Partial<ColorChannels>;
@@ -85,10 +91,10 @@ export abstract class ColorRangeElement extends ColorElement {
   private _onPointerDown = (event: PointerEvent) => {
     if (this.isDisabled || this._dragging || event.button !== 0) return;
     const { surface } = this;
-    if (!surface.contains(event.target as Node)) return;
+    if (!surface?.contains(event.target as Node)) return;
 
     event.preventDefault();
-    this.activeRange.focus({ preventScroll: true });
+    this.activeRange?.focus({ preventScroll: true });
     this._setDragging(true);
 
     // A drag that ended by being disabled is still followed until its pointer is released, to
@@ -116,6 +122,8 @@ export abstract class ColorRangeElement extends ColorElement {
     const channels = this.channelsForKey(event);
     if (!channels) return;
     event.preventDefault();
+    // The pointer owns the gesture until it is released.
+    if (this._dragging) return;
     this._apply(channels);
     this._finish();
   };

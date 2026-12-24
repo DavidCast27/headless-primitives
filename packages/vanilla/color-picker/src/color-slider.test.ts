@@ -131,6 +131,29 @@ describe("hp-color-slider", () => {
       expect(cssX(slider)).toBe("100%");
     });
 
+    it("finds its own range input next to inputs added by the page", () => {
+      const slider = mountSlider();
+      const own = rangeOf(slider);
+      const foreign = document.createElement("input");
+      trackOf(slider).prepend(foreign);
+
+      slider.value = "#00ffff";
+      expect(own.value).toBe("180");
+      expect(foreign.value).toBe("");
+      pointer(trackOf(slider), "pointerdown", 50);
+      expect(document.activeElement).toBe(own);
+    });
+
+    it("builds missing parts when it syncs, not when it is pressed", () => {
+      const slider = mountSlider();
+      trackOf(slider).remove();
+      pointer(slider, "pointerdown", 50);
+      expect(slider.querySelector(TRACK)).toBeNull();
+
+      slider.value = "#00ffff";
+      expect(rangeOf(slider).value).toBe("180");
+    });
+
     it("reuses its parts after reconnecting and works when cloned", () => {
       const slider = mountSlider();
       slider.remove();
@@ -278,6 +301,22 @@ describe("hp-color-slider", () => {
       expect(slider.hasAttribute("data-dragging")).toBe(false);
     });
 
+    it("ignores handled keys until the drag ends", () => {
+      const slider = mountSlider();
+      const events = record(slider);
+      pointer(trackOf(slider), "pointerdown", 50);
+
+      expect(press(slider, "ArrowRight").defaultPrevented).toBe(true);
+      expect(typesOf(events)).toEqual(["hp-input"]);
+      expect(rangeOf(slider).value).toBe("180");
+      expect(slider.hasAttribute("data-dragging")).toBe(true);
+
+      pointer(document, "pointermove", 75);
+      pointer(document, "pointerup", 75);
+      expect(typesOf(events)).toEqual(["hp-input", "hp-input", "hp-change"]);
+      expect(events[2].detail.channels.h).toBe(270);
+    });
+
     it("ignores a second pointer", () => {
       const { picker, slider } = mountInPicker();
       const events = record(picker);
@@ -396,6 +435,16 @@ describe("hp-color-slider", () => {
       pointer(document, "pointerup", 75);
       expect(events).toEqual([]);
       expect(picker.channels.h).toBe(180);
+    });
+
+    it("forgets an uncommitted native change", () => {
+      const { picker, slider } = mountInPicker();
+      const events = record(picker);
+      rangeOf(slider).value = "40";
+      rangeOf(slider).dispatchEvent(new Event("input", { bubbles: true }));
+      slider.remove();
+      picker.commitUserChange();
+      expect(typesOf(events)).toEqual(["hp-input"]);
     });
 
     it("does not cancel the gesture of another primitive when idle", () => {

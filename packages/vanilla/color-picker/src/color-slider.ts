@@ -1,6 +1,6 @@
 import { customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import { ColorRangeElement, createRangeInput } from "./color-range.js";
+import { ColorRangeElement, createRangeInput, findRange } from "./color-range.js";
 import type { ColorChannel, ColorChannels } from "./types.js";
 
 interface ChannelConfig {
@@ -51,12 +51,12 @@ export class HeadlessColorSlider extends ColorRangeElement {
     this.setAttribute("data-hp-component", "color-slider");
   }
 
-  protected override get surface(): HTMLElement {
-    return this.querySelector<HTMLElement>(`[${TRACK_ATTRIBUTE}]`) ?? this._createTrack();
+  protected override get surface(): HTMLElement | null {
+    return this.querySelector<HTMLElement>(`[${TRACK_ATTRIBUTE}]`);
   }
 
-  protected override get activeRange(): HTMLInputElement {
-    return this.surface.querySelector("input")!;
+  protected override get activeRange(): HTMLInputElement | null {
+    return findRange(this);
   }
 
   protected override channelsAt(x: number): Partial<ColorChannels> {
@@ -92,6 +92,7 @@ export class HeadlessColorSlider extends ColorRangeElement {
 
   protected override _sync(): void {
     super._sync();
+    if (!this.surface) this._createTrack();
     const { label, max, unit } = CHANNELS[this._channel];
     const position = this._position;
     const rounded = String(Math.round(position));
@@ -99,7 +100,7 @@ export class HeadlessColorSlider extends ColorRangeElement {
     this.setAttribute("data-channel", this._channel);
     this.style.setProperty("--hp-color-x", `${(position / max) * 100}%`);
 
-    const range = this.activeRange;
+    const range = this.activeRange!;
     // The limit goes first because the browser clamps the value to it.
     range.max = String(max);
     range.value = rounded;
@@ -119,7 +120,7 @@ export class HeadlessColorSlider extends ColorRangeElement {
     return { [key]: position / scale };
   }
 
-  private _createTrack(): HTMLElement {
+  private _createTrack(): void {
     const track = document.createElement("div");
     const thumb = document.createElement("div");
     track.setAttribute(TRACK_ATTRIBUTE, "");
@@ -127,6 +128,5 @@ export class HeadlessColorSlider extends ColorRangeElement {
     thumb.append(createRangeInput());
     track.append(thumb);
     this.append(track);
-    return track;
   }
 }
