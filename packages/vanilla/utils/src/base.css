@@ -130,7 +130,6 @@ hp-toolbar {
 /* --- Botón / Toggle / Trigger interactivos --- */
 hp-button,
 hp-toggle,
-hp-toggle-item,
 hp-accordion-trigger,
 hp-collapsible-trigger,
 hp-tab,
@@ -207,7 +206,6 @@ hp-carousel-dot[data-state="active"] {
 hp-button[disabled],
 hp-button[aria-disabled="true"],
 hp-toggle[aria-disabled="true"],
-hp-toggle-item[aria-disabled="true"],
 hp-tab[aria-disabled="true"] {
   opacity: 0.45;
   cursor: not-allowed;
@@ -215,8 +213,8 @@ hp-tab[aria-disabled="true"] {
 
 /* --- Pressed toggle --- */
 /* :where() keeps the specificity at one element, so any consumer class wins. */
-hp-toggle:where([data-state="on"]),
-hp-toggle-item:where([data-state="on"]) {
+/* Standalone only: grouped toggles are left as they were. */
+hp-toggle:where([data-state="on"]:not(hp-toggle-group *)) {
   box-shadow: inset 0 -3px 0 0 currentColor;
 }
 
@@ -224,8 +222,7 @@ hp-toggle-item:where([data-state="on"]) {
    changed here, so a consumer background can never make the label unreadable.
    Higher specificity than above: a consumer's border must not erase the state. */
 @media (forced-colors: active) {
-  hp-toggle[data-state="on"],
-  hp-toggle-item[data-state="on"] {
+  hp-toggle[data-state="on"]:where(:not(hp-toggle-group *)) {
     border-bottom: 3px solid;
   }
 }
@@ -1923,7 +1920,6 @@ hp-toast-container[data-position="bottom-center"] hp-toast {
   /* Controles interactivos — sin transiciones decorativas */
   hp-button,
   hp-toggle,
-  hp-toggle-item,
   hp-switch,
   hp-checkbox,
   hp-radio,

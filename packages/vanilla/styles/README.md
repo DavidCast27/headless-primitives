@@ -158,9 +158,7 @@ Cada componente gestiona internamente ciertos atributos ARIA de estado (**ARIA_S
 | `aria-label`      | Context | string                     | Libre           | Libre uso por el Consumer                     |
 | `aria-labelledby` | Context | id                         | Libre           | Libre uso por el Consumer (en hp-radio-group) |
 
-### hp-toggle-item / hp-toggle-group
-
-Requiere `@headless-primitives/toggle-group` 1.2.0 o superior.
+### hp-toggle / hp-toggle-group
 
 | Atributo        | Tipo    | Valores              | Condición       | Descripción                    |
 | --------------- | ------- | -------------------- | --------------- | ------------------------------ |

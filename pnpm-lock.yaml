@@ -729,6 +729,9 @@ importers:
 
   packages/vanilla/toggle-group:
     dependencies:
+      '@headless-primitives/toggle':
+        specifier: workspace:*
+        version: link:../toggle
       '@headless-primitives/utils':
         specifier: workspace:*
         version: link:../utils

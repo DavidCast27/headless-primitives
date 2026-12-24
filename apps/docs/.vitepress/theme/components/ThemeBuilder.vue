@@ -1389,10 +1389,10 @@ const totalModified = computed(() => TOKEN_GROUPS.reduce((sum, g) => sum + modif
             <h4 class="tb-preview-section-title">Grupo de alternancia</h4>
             <div class="tb-preview-demo">
               <hp-toggle-group value="b" class="tbp-toggle-group">
-                <hp-toggle-item value="a" class="tbp-toggle">Izquierda</hp-toggle-item>
-                <hp-toggle-item value="b" class="tbp-toggle">Centro</hp-toggle-item>
-                <hp-toggle-item value="c" class="tbp-toggle">Derecha</hp-toggle-item>
-                <hp-toggle-item value="d" disabled class="tbp-toggle">Off</hp-toggle-item>
+                <hp-toggle value="a" class="tbp-toggle">Izquierda</hp-toggle>
+                <hp-toggle value="b" class="tbp-toggle">Centro</hp-toggle>
+                <hp-toggle value="c" class="tbp-toggle">Derecha</hp-toggle>
+                <hp-toggle value="d" disabled class="tbp-toggle">Off</hp-toggle>
               </hp-toggle-group>
             </div>
           </section>
@@ -2206,7 +2206,7 @@ hp-accordion-item,
 hp-accordion-trigger,
 hp-accordion-content,
 hp-toggle-group,
-hp-toggle-item,
+hp-toggle,
 hp-collapsible,
 hp-collapsible-trigger,
 hp-collapsible-content,
@@ -2242,7 +2242,7 @@ hp-stepper-next {
 
 hp-button,
 hp-tab,
-hp-toggle-item,
+hp-toggle,
 hp-accordion-trigger,
 hp-collapsible-trigger,
 hp-checkbox,
@@ -2549,7 +2549,7 @@ hp-toggle-group.tbp-toggle-group {
   overflow: hidden;
 }
 
-hp-toggle-item.tbp-toggle {
+hp-toggle.tbp-toggle {
   display: inline-flex;
   align-items: center;
 }

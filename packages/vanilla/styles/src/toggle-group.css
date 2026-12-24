@@ -1,5 +1,5 @@
 /**
- * @headless-primitives/styles — hp-toggle-group / hp-toggle-item (Req 7)
+ * @headless-primitives/styles — hp-toggle-group / hp-toggle (Req 7)
  *
  * Grupo de botones segmentados con borde exterior compartido.
  */
@@ -14,8 +14,9 @@ hp-toggle-group {
   background-color: var(--hp-surface);
 }
 
-/* Toggle item (Req 7.2) */
-hp-toggle-item {
+/* Toggle item (Req 7.2). Scoped to the group so a standalone hp-toggle is not styled;
+   :where() keeps the specificity of a bare `hp-toggle` selector. */
+:where(hp-toggle-group) hp-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -35,37 +36,37 @@ hp-toggle-item {
   box-sizing: border-box;
 }
 
-hp-toggle-item:last-child {
+:where(hp-toggle-group) hp-toggle:last-child {
   border-right: none;
 }
 
 /* Hover */
-hp-toggle-item:hover:not([aria-disabled="true"]):not([aria-pressed="true"]) {
+:where(hp-toggle-group) hp-toggle:hover:not([aria-disabled="true"]):not([aria-pressed="true"]) {
   background-color: var(--hp-bg-muted);
   color: var(--hp-text);
 }
 
 /* Focus visible (Req 7.5) */
-hp-toggle-item:focus-visible {
+:where(hp-toggle-group) hp-toggle:focus-visible {
   outline: var(--hp-focus-outline-width) solid var(--hp-focus-outline-color);
   outline-offset: -2px;
 }
 
 /* Pressed / Selected (Req 7.3) */
-hp-toggle-item[aria-pressed="true"] {
+:where(hp-toggle-group) hp-toggle[aria-pressed="true"] {
   background-color: var(--hp-bg-muted);
   color: var(--hp-text);
 }
 
 /* Disabled (Req 7.4) */
-hp-toggle-item[aria-disabled="true"] {
+:where(hp-toggle-group) hp-toggle[aria-disabled="true"] {
   opacity: var(--hp-opacity-disabled);
   cursor: not-allowed;
 }
 
 /* === Accesibilidad — prefers-reduced-motion === */
 @media (prefers-reduced-motion: reduce) {
-  hp-toggle-item {
+  :where(hp-toggle-group) hp-toggle {
     transition: none;
   }
 }
