@@ -1205,6 +1205,72 @@ hp-slider[data-orientation="vertical"] [data-hp-slider-thumb] {
   transform: translate(-50%, 50%);
 }
 
+/* --- Color Picker --- */
+/* Structure only: surfaces and thumbs get their colors from the consumer. */
+hp-color-picker,
+hp-color-area,
+hp-color-slider,
+hp-color-input {
+  display: block;
+}
+
+hp-color-swatch {
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  vertical-align: middle;
+}
+
+hp-color-area,
+[data-hp-color-slider-track] {
+  position: relative;
+  touch-action: none;
+  user-select: none;
+}
+
+hp-color-area {
+  height: 150px;
+}
+
+[data-hp-color-slider-track] {
+  height: 24px;
+}
+
+[data-hp-color-area-thumb],
+[data-hp-color-slider-thumb] {
+  position: absolute;
+  left: var(--hp-color-x, 0%);
+  transform: translate(-50%, -50%);
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+}
+
+[data-hp-color-area-thumb] {
+  top: var(--hp-color-y, 0%);
+}
+
+[data-hp-color-slider-thumb] {
+  top: 50%;
+}
+
+/* Visually hidden but focusable. No pointer events, so the native slider never competes with
+   the drag. Kept at the center of the thumb so focusing it never scrolls a container. */
+[data-hp-color-range] {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+  pointer-events: none;
+}
+
 /* --- Badge --- */
 hp-badge {
   display: inline-flex;

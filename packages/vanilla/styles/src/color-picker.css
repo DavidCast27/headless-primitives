@@ -1,0 +1,183 @@
+/**
+ * @headless-primitives/styles — hp-color-picker
+ *
+ * Especificidad mínima: selectores de elemento y atributo.
+ * Sin !important. Sobrescribible por el Consumer.
+ *
+ * Los gradientes y el borde del thumb usan colores fijos a propósito: representan
+ * el espacio de color y deben verse igual en modo claro y oscuro.
+ *
+ * Tokens propios del componente:
+ *   --hp-color-area-height    Alto del área (default 160px)
+ *   --hp-color-track-height   Grosor de las pistas (default 24px)
+ *   --hp-color-thumb-size     Tamaño del thumb (default 24px, nunca menor)
+ *   --hp-color-swatch-size    Tamaño de la muestra (default 32px, nunca menor)
+ */
+
+/* === Contenedor raíz === */
+hp-color-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hp-space-3, 0.75rem);
+}
+
+/* === Superficies de color === */
+hp-color-area,
+[data-hp-color-slider-track] {
+  /* outline y no border: un borde desfasaría el thumb respecto del puntero */
+  outline: 1px solid var(--hp-border, #e2e8f0);
+  cursor: crosshair;
+}
+
+/* Las dos capas reproducen HSB: el negro aporta el brillo, el blanco la saturación */
+hp-color-area {
+  height: var(--hp-color-area-height, 160px);
+  border-radius: var(--hp-radius, 6px);
+  background-image:
+    linear-gradient(to top, #000, transparent),
+    linear-gradient(to right, #fff, hsl(var(--hp-color-hue, 0) 100% 50%));
+}
+
+[data-hp-color-slider-track] {
+  height: var(--hp-color-track-height, 24px);
+  border-radius: var(--hp-radius-full, 9999px);
+}
+
+hp-color-slider[data-channel="hue"] [data-hp-color-slider-track] {
+  background-image: linear-gradient(
+    to right,
+    hsl(0 100% 50%),
+    hsl(60 100% 50%),
+    hsl(120 100% 50%),
+    hsl(180 100% 50%),
+    hsl(240 100% 50%),
+    hsl(300 100% 50%),
+    hsl(360 100% 50%)
+  );
+}
+
+/* Pistas guía: el componente no expone la saturación ni el brillo actuales */
+hp-color-slider[data-channel="saturation"] [data-hp-color-slider-track] {
+  background-image: linear-gradient(to right, #fff, hsl(var(--hp-color-hue, 0) 100% 50%));
+}
+
+hp-color-slider[data-channel="brightness"] [data-hp-color-slider-track] {
+  background-image: linear-gradient(to right, #000, hsl(var(--hp-color-hue, 0) 100% 50%));
+}
+
+/* El tablero de ajedrez hace visible la transparencia */
+hp-color-slider[data-channel="alpha"] [data-hp-color-slider-track] {
+  background:
+    linear-gradient(to right, transparent, var(--hp-color-opaque, #000)),
+    conic-gradient(#cbd5e1 25%, #fff 0 50%, #cbd5e1 0 75%, #fff 0) 0 0 / 8px 8px;
+}
+
+/* === Muestra === */
+hp-color-swatch {
+  width: max(24px, var(--hp-color-swatch-size, 32px));
+  height: max(24px, var(--hp-color-swatch-size, 32px));
+  box-sizing: border-box;
+  border: 1px solid var(--hp-border-strong, #64748b);
+  border-radius: var(--hp-radius, 6px);
+  background:
+    linear-gradient(var(--hp-color-value, transparent), var(--hp-color-value, transparent)),
+    conic-gradient(#cbd5e1 25%, #fff 0 50%, #cbd5e1 0 75%, #fff 0) 0 0 / 8px 8px;
+}
+
+hp-color-swatch[role="button"] {
+  cursor: pointer;
+}
+
+/* === Thumb === */
+/* Blanco con contorno oscuro: visible sobre cualquier color */
+[data-hp-color-area-thumb],
+[data-hp-color-slider-thumb] {
+  width: max(24px, var(--hp-color-thumb-size, 24px));
+  height: max(24px, var(--hp-color-thumb-size, 24px));
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px #0f172a,
+    inset 0 0 0 1px #0f172a;
+}
+
+/* El foco vive en el input oculto, por eso se usa :focus-within */
+[data-hp-color-area-thumb]:focus-within,
+[data-hp-color-slider-thumb]:focus-within {
+  outline: 3px solid var(--hp-focus-outline-color, #2563eb);
+  outline-offset: 3px;
+  box-shadow:
+    0 0 0 1px #0f172a,
+    0 0 0 3px #fff,
+    inset 0 0 0 1px #0f172a;
+}
+
+/* === Campo de texto === */
+hp-color-input input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2rem;
+}
+
+/* === Estado deshabilitado === */
+/* No se atenúa el picker: la opacidad se multiplicaría con la de sus hijos */
+hp-color-area[data-disabled],
+hp-color-slider[data-disabled],
+hp-color-swatch[data-disabled],
+hp-color-input[data-disabled] {
+  opacity: var(--hp-opacity-disabled, 0.5);
+}
+
+hp-color-area[data-disabled],
+hp-color-slider[data-disabled] [data-hp-color-slider-track],
+hp-color-swatch[role="button"][data-disabled] {
+  cursor: not-allowed;
+}
+
+/* === Accesibilidad — forced-colors === */
+@media (forced-colors: active) {
+  /* Los colores son la información: no deben reemplazarse */
+  hp-color-area,
+  [data-hp-color-slider-track],
+  hp-color-swatch {
+    forced-color-adjust: none;
+  }
+
+  hp-color-area,
+  [data-hp-color-slider-track] {
+    outline-color: CanvasText;
+  }
+
+  hp-color-swatch {
+    border-color: CanvasText;
+  }
+
+  /* El thumb hereda forced-color-adjust: necesita colores del sistema explícitos */
+  [data-hp-color-area-thumb],
+  [data-hp-color-slider-thumb] {
+    border-color: CanvasText;
+    box-shadow:
+      0 0 0 2px Canvas,
+      inset 0 0 0 2px Canvas;
+  }
+
+  [data-hp-color-area-thumb]:focus-within,
+  [data-hp-color-slider-thumb]:focus-within {
+    outline-color: Highlight;
+    box-shadow:
+      0 0 0 3px Canvas,
+      inset 0 0 0 2px Canvas;
+  }
+
+  hp-color-area[data-disabled],
+  hp-color-slider[data-disabled] [data-hp-color-slider-track],
+  hp-color-slider[data-disabled] [data-hp-color-slider-thumb] {
+    outline-color: GrayText;
+  }
+
+  hp-color-area[data-disabled] [data-hp-color-area-thumb],
+  hp-color-slider[data-disabled] [data-hp-color-slider-thumb],
+  hp-color-swatch[data-disabled] {
+    border-color: GrayText;
+  }
+}
