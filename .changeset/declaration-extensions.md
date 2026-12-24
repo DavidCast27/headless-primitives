@@ -1,4 +1,6 @@
 ---
+"@headless-primitives/stepper": patch
+"@headless-primitives/tabs": patch
 "@headless-primitives/utils": patch
 ---
 
