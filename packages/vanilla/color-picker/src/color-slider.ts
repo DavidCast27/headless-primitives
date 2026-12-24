@@ -1,6 +1,6 @@
 import { customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import { ColorRangeElement, createRangeInput, findRange } from "./color-range.js";
+import { ColorRangeElement, createRangeInput, findRange, syncRange } from "./color-range.js";
 import type { ColorChannel, ColorChannels } from "./types.js";
 
 interface ChannelConfig {
@@ -95,18 +95,18 @@ export class HeadlessColorSlider extends ColorRangeElement {
     if (!this.surface) this._createTrack();
     const { label, max, unit } = CHANNELS[this._channel];
     const position = this._position;
-    const rounded = String(Math.round(position));
+    const value = Math.round(position);
 
     this.setAttribute("data-channel", this._channel);
     this.style.setProperty("--hp-color-x", `${(position / max) * 100}%`);
 
-    const range = this.activeRange!;
-    // The limit goes first because the browser clamps the value to it.
-    range.max = String(max);
-    range.value = rounded;
-    range.disabled = this.isDisabled;
-    range.setAttribute("aria-label", this._label || label);
-    range.setAttribute("aria-valuetext", `${rounded}${unit}`);
+    syncRange(this.activeRange!, {
+      max,
+      value,
+      disabled: this.isDisabled,
+      label: this._label || label,
+      valueText: `${value}${unit}`,
+    });
   }
 
   /** Unrounded channel value in range units. */

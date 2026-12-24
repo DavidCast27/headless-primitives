@@ -1,9 +1,10 @@
 import { customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import { ColorRangeElement, createRangeInput, findRange } from "./color-range.js";
+import { ColorRangeElement, createRangeInput, findRange, syncRange } from "./color-range.js";
 import type { ColorChannels } from "./types.js";
 
-type AreaChannel = "saturation" | "brightness";
+const AREA_CHANNELS = ["saturation", "brightness"] as const;
+type AreaChannel = (typeof AREA_CHANNELS)[number];
 
 const THUMB_ATTRIBUTE = "data-hp-color-area-thumb";
 const DEFAULT_SATURATION_LABEL = "Saturation";
@@ -18,6 +19,11 @@ export class HeadlessColorArea extends ColorRangeElement {
   private _saturationLabel = DEFAULT_SATURATION_LABEL;
   private _brightnessLabel = DEFAULT_BRIGHTNESS_LABEL;
   private _activeChannel: AreaChannel = "saturation";
+
+  constructor() {
+    super();
+    this.addEventListener("focusin", this._onFocusIn);
+  }
 
   @property({ type: String, attribute: "saturation-label" })
   get saturationLabel(): string {
@@ -104,25 +110,30 @@ export class HeadlessColorArea extends ColorRangeElement {
     const saturation = Math.round(s);
     const brightness = Math.round(b);
     const valueText = `${this._saturationLabel} ${saturation}%, ${this._brightnessLabel} ${brightness}%`;
-    this._syncRange("saturation", this._saturationLabel, saturation, valueText);
-    this._syncRange("brightness", this._brightnessLabel, brightness, valueText);
+    const shared = { max: 100, disabled: this.isDisabled, valueText };
+    syncRange(findRange(this, "saturation")!, {
+      ...shared,
+      value: saturation,
+      label: this._saturationLabel,
+    });
+    syncRange(findRange(this, "brightness")!, {
+      ...shared,
+      value: brightness,
+      label: this._brightnessLabel,
+    });
     this._activate(this._activeChannel);
   }
 
-  private _syncRange(channel: AreaChannel, label: string, value: number, valueText: string): void {
-    const range = findRange(this, channel)!;
-    // The limit goes first because the browser clamps the value to it.
-    range.max = "100";
-    range.value = String(value);
-    range.disabled = this.isDisabled;
-    range.setAttribute("aria-label", label);
-    range.setAttribute("aria-valuetext", valueText);
-  }
+  /** Scripts and assistive technology can focus the input that is out of the tab order. */
+  private _onFocusIn = (event: FocusEvent) => {
+    const channel = AREA_CHANNELS.find((name) => findRange(this, name) === event.target);
+    if (channel) this._activate(channel);
+  };
 
   /** Moves the tab order to the input of `channel`. */
   private _activate(channel: AreaChannel): void {
     this._activeChannel = channel;
-    for (const name of ["saturation", "brightness"] as const) {
+    for (const name of AREA_CHANNELS) {
       findRange(this, name)?.setAttribute("tabindex", name === channel ? "0" : "-1");
     }
   }
@@ -130,7 +141,7 @@ export class HeadlessColorArea extends ColorRangeElement {
   private _createThumb(): void {
     const thumb = document.createElement("div");
     thumb.setAttribute(THUMB_ATTRIBUTE, "");
-    for (const channel of ["saturation", "brightness"] as const) {
+    for (const channel of AREA_CHANNELS) {
       const range = createRangeInput();
       range.dataset.channel = channel;
       if (channel === "brightness") range.setAttribute("aria-orientation", "vertical");

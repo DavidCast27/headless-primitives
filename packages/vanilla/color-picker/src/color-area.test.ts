@@ -259,6 +259,14 @@ describe("hp-color-area", () => {
       expect(tabOrder(area)).toEqual(["0", "-1"]);
     });
 
+    it("makes an input focused by other means the active one", () => {
+      const { area } = mountInPicker();
+      brightnessOf(area).focus();
+      expect(tabOrder(area)).toEqual(["-1", "0"]);
+      saturationOf(area).focus();
+      expect(tabOrder(area)).toEqual(["0", "-1"]);
+    });
+
     it("moves focus even when the value is at its limit", () => {
       const { picker, area } = mountInPicker();
       picker.setChannels({ b: 100 });

@@ -20,6 +20,24 @@ export function findRange(root: ParentNode, channel?: string): HTMLInputElement 
   return root.querySelector<HTMLInputElement>(`input[${RANGE_ATTRIBUTE}]${byChannel}`);
 }
 
+export interface RangeState {
+  max: number;
+  value: number;
+  disabled: boolean;
+  label: string;
+  valueText: string;
+}
+
+/** Writes the current state to a range input. */
+export function syncRange(range: HTMLInputElement, state: RangeState): void {
+  // The limit goes first because the browser clamps the value to it.
+  range.max = String(state.max);
+  range.value = String(state.value);
+  range.disabled = state.disabled;
+  range.setAttribute("aria-label", state.label);
+  range.setAttribute("aria-valuetext", state.valueText);
+}
+
 /**
  * Base of the elements that edit channels by dragging on a surface, with the keyboard, or
  * through native range inputs. Subclasses only map each interaction to channels. Listeners are
