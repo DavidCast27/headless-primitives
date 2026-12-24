@@ -9,6 +9,8 @@ import { property } from "lit/decorators.js";
 import type { CalloutLive, CalloutSeverity } from "./types.js";
 
 const GENERATED_ATTR = "data-hp-generated";
+/** Holds the role this element set itself. It lives in the DOM so that clones carry it. */
+const OWN_ROLE_ATTR = "data-hp-role";
 const DEFAULT_LABEL = "Dismiss";
 
 /** Any letter or digit names a button, except a lone "x" drawn as a close glyph. */
@@ -36,8 +38,6 @@ export class HeadlessCallout extends HeadlessElement {
   private _severity: CalloutSeverity = "info";
   private _live: CalloutLive = "polite";
   private _dismissible = false;
-  /** The role this element set itself. Any other role belongs to the consumer. */
-  private _ownRole: string | null | undefined;
   private _observer = new MutationObserver(() => this._syncDismiss());
 
   @property({ type: String })
@@ -69,11 +69,6 @@ export class HeadlessCallout extends HeadlessElement {
 
   connectedCallback() {
     super.connectedCallback();
-    if (this._ownRole === undefined) {
-      // A clone carries the role its original set, and must keep updating it.
-      const cloned = this.hasAttribute("data-hp-component");
-      this._ownRole = cloned ? this._liveRole : null;
-    }
     this.setAttribute("data-hp-component", "callout");
     if (!this.hasAttribute("data-state")) this.setAttribute("data-state", "open");
     this.addEventListener("click", this._onClick);
@@ -111,10 +106,15 @@ export class HeadlessCallout extends HeadlessElement {
     this.setAttribute("aria-live", role ? politeness[role] : "off");
 
     const current = this.getAttribute("role");
-    if (current !== null && current !== this._ownRole) return;
-    if (role) this.setAttribute("role", role);
-    else this.removeAttribute("role");
-    this._ownRole = role;
+    if (current !== null && current !== this.getAttribute(OWN_ROLE_ATTR)) {
+      // The consumer's role. Drop any old record, so it cannot match a later one.
+      this.removeAttribute(OWN_ROLE_ATTR);
+      return;
+    }
+    for (const name of ["role", OWN_ROLE_ATTR]) {
+      if (role) this.setAttribute(name, role);
+      else this.removeAttribute(name);
+    }
   }
 
   /** Dismiss buttons belonging to this callout, excluding those of nested callouts. */

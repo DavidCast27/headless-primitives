@@ -116,12 +116,57 @@ describe("HeadlessCallout", () => {
     expect(el.getAttribute("role")).toBe("status");
   });
 
-  it("updates the role of a cloned callout", () => {
-    const original = mount('<hp-callout severity="error">Message</hp-callout>');
+  const liveRegion = (el: Element) => [el.getAttribute("role"), el.getAttribute("aria-live")];
+
+  function expectRoleFollowsLive(el: HeadlessCallout) {
+    el.severity = "error";
+    el.live = "assertive";
+    expect(liveRegion(el)).toEqual(["alert", "assertive"]);
+    el.live = "off";
+    expect(liveRegion(el)).toEqual([null, "off"]);
+    el.live = "polite";
+    expect(liveRegion(el)).toEqual(["status", "polite"]);
+  }
+
+  it("resets the role of a clone that does not inherit the original's properties", () => {
+    const original = mount("<hp-callout>Message</hp-callout>");
+    original.severity = "error";
+    original.live = "assertive";
     const clone = original.cloneNode(true) as HeadlessCallout;
-    document.body.append(clone);
-    clone.live = "assertive";
     expect(clone.getAttribute("role")).toBe("alert");
+    document.body.append(clone);
+    expect(liveRegion(clone)).toEqual(["status", "polite"]);
+    expectRoleFollowsLive(clone);
+  });
+
+  it("updates the role of a clone whose attributes change before it is added", () => {
+    const original = mount("<hp-callout>Message</hp-callout>");
+    const clone = original.cloneNode(true) as HeadlessCallout;
+    clone.setAttribute("severity", "error");
+    clone.setAttribute("live", "assertive");
+    document.body.append(clone);
+    expect(liveRegion(clone)).toEqual(["alert", "assertive"]);
+    expectRoleFollowsLive(clone);
+  });
+
+  it.each(["region", "status", "alert"])("keeps a consumer role=%s on a clone", (role) => {
+    const clone = withRole(role).cloneNode(true) as HeadlessCallout;
+    document.body.append(clone);
+    clone.severity = "error";
+    clone.live = "assertive";
+    expect(clone.getAttribute("role")).toBe(role);
+    clone.live = "off";
+    expect(clone.getAttribute("role")).toBe(role);
+  });
+
+  it("respects a role the consumer changes, even back to one it once set itself", () => {
+    const el = mount("<hp-callout>Message</hp-callout>");
+    el.setAttribute("role", "note");
+    el.severity = "error";
+    expect(el.getAttribute("role")).toBe("note");
+    el.setAttribute("role", "status");
+    el.live = "off";
+    expect(el.getAttribute("role")).toBe("status");
   });
 
   it("does not add a dismiss button unless dismissible", () => {

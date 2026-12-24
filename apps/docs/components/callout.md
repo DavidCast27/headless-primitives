@@ -147,7 +147,7 @@ callout.addEventListener("hp-dismiss", (event) => {
 | `polite`    | cualquiera          | `status` | `polite`    |
 | `off`       | cualquiera          | ninguno  | `off`       |
 
-Si defines tu propio `role`, se conserva; `aria-live` sigue dependiendo de `live` y `severity`.
+Si defines tu propio `role`, se conserva; `aria-live` sigue dependiendo de `live` y `severity`. El componente anota en `data-hp-role` el `role` que asignó él mismo, para distinguirlo del tuyo: no modifiques ese atributo.
 
 - `data-state` - `"open"` | `"closed"`. El elemento no se elimina del DOM: `base.css` oculta `[data-state="closed"]` con `display: none`. Si le asignas otro `display`, oculta tú ese estado. Para reabrirlo, vuelve a asignar `data-state="open"`.
 
