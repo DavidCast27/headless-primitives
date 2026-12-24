@@ -79,7 +79,7 @@ hp-tab-panel[data-state="selected"] {
     transition: none;
   }
 
-  hp-tab-panel {
+  hp-tab-panel[data-state] {
     animation: none;
   }
 }

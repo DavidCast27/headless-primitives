@@ -147,7 +147,7 @@
   /* --- Reduced motion --- */
   @media (prefers-reduced-motion: reduce) {
     hp-navigation-menu-trigger,
-    hp-navigation-menu-content,
+    hp-navigation-menu-content[data-state],
     hp-navigation-menu-link,
     hp-navigation-menu-indicator {
       transition: none;

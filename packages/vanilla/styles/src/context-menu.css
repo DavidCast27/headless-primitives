@@ -99,7 +99,7 @@
   /* --- Reduced motion --- */
   @media (prefers-reduced-motion: reduce) {
     hp-context-menu-trigger,
-    hp-context-menu-content,
+    hp-context-menu-content[data-state],
     hp-context-menu-item {
       transition: none;
       animation: none;

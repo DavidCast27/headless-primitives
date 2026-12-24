@@ -95,7 +95,7 @@
   /* --- Reduced motion --- */
   @media (prefers-reduced-motion: reduce) {
     hp-select-trigger,
-    hp-select-content,
+    hp-select-content[data-state],
     hp-select-item {
       transition: none;
       animation: none;

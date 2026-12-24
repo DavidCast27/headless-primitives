@@ -311,6 +311,8 @@ Si decides no cargar `@styles`, `base.css` por sí solo es suficiente para que l
 @import "@headless-primitives/utils/base.css";
 ```
 
+> **Paneles flotantes:** `hp-select-content`, `hp-combobox-content`, `hp-dropdown-menu-content`, `hp-context-menu-content` y `hp-navigation-menu-content` no tienen fondo, borde, radio ni sombra en `base.css`, por lo que se ven transparentes. Define esas propiedades en tu CSS o carga el archivo correspondiente de `@styles`.
+
 Las siguientes reglas ya están en `base.css` y no necesitas añadirlas manualmente:
 
 ```css

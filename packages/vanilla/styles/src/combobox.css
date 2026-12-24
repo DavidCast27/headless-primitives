@@ -64,7 +64,7 @@
 
   /* --- Reduced motion --- */
   @media (prefers-reduced-motion: reduce) {
-    hp-combobox-content,
+    hp-combobox-content[data-state],
     hp-combobox-option {
       transition: none;
       animation: none;
