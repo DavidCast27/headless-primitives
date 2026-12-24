@@ -20,6 +20,10 @@ export class HeadlessResizablePanel extends HeadlessElement {
   private _collapsedSize = 0;
   private _host: ResizeHost | null = null;
 
+  static get observedAttributes() {
+    return [...super.observedAttributes, "id"];
+  }
+
   @property({ attribute: "default-size", converter: numeric })
   get defaultSize(): number | null {
     return this._defaultSize;
@@ -86,6 +90,13 @@ export class HeadlessResizablePanel extends HeadlessElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._host = null;
+  }
+
+  attributeChangedCallback(name: string, old: string | null, value: string | null) {
+    super.attributeChangedCallback(name, old, value);
+    if (name !== "id" || !this.isConnected) return;
+    if (!this.id) this.id = this.hpId;
+    this._host?.sync?.(); // the handles next to it refer to the id
   }
 
   private _sync() {

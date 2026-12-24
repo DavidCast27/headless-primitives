@@ -323,6 +323,21 @@ describe("hp-resizable", () => {
       expect(second.hasAttribute("aria-label")).toBe(false);
     });
 
+    it("follows panel ids that change after connecting", () => {
+      const root = mount(THREE);
+      const [first, second] = root.querySelectorAll("hp-resizable-handle");
+      const [a, b, c] = panelsOf(root);
+      b.id = "middle";
+      expect(first.getAttribute("aria-controls")).toBe(`${a.id} middle`);
+      expect(second.getAttribute("aria-controls")).toBe(`middle ${c.id}`);
+
+      b.removeAttribute("id");
+      expect(b.id).not.toBe("");
+      expect(b.id).not.toBe("middle");
+      expect(first.getAttribute("aria-controls")).toBe(`${a.id} ${b.id}`);
+      expect(second.getAttribute("aria-controls")).toBe(`${b.id} ${c.id}`);
+    });
+
     it("names an unnamed handle", () => {
       expect(handleOf(mount(BASE)).getAttribute("aria-label")).toBe("Resize");
     });
@@ -1396,6 +1411,17 @@ describe("hp-resizable", () => {
       panelsOf(root)[1].minSize = 10;
       move(handle, 810);
       expect(root.sizes).toEqual([71, 29]);
+    });
+
+    it("does not restart the measurement when a panel id changes", () => {
+      const { root, handle } = mountMeasured();
+      down(handle);
+      move(handle, 800);
+      expect(root.sizes).toEqual([70, 30]);
+      panelsOf(root)[0].id = "renamed";
+      root.sizes = [70, 30]; // refreshes the group without changing it
+      move(handle, 750);
+      expect(root.sizes).toEqual([70, 30]);
     });
 
     it("continues after a panel is added", () => {

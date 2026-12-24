@@ -267,7 +267,7 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
   private _snapshot(): string {
     return JSON.stringify(
       Array.from(this._layouts, ([panel, { size, collapsed }]) => [
-        panel.id,
+        panel.hpId,
         round(size),
         collapsed,
         panel.config,
