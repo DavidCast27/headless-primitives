@@ -19,6 +19,12 @@ const FLAT_TYPES_PACKAGES = new Set(
 // Implements the decorator, so its `define` call registers nothing on import.
 const ELEMENT_HELPER = "packages/vanilla/utils/src/custom-element.ts";
 
+// The docs app registers the primitives from a module that only the browser loads.
+const DOCS_THEME = "apps/docs/.vitepress/theme/index.ts";
+const DOCS_REGISTRATION = "apps/docs/.vitepress/theme/register-primitives.ts";
+// Anchored like above, so that a commented out line does not count.
+const LOADS_REGISTRATION = /^[^/\n]*\bimport\(["']\.\/register-primitives(\.[jt]s)?["']\)/m;
+
 const packages = globSync("packages/*/*/package.json", { cwd: root })
   .sort()
   .map((manifestPath) => ({
@@ -154,14 +160,38 @@ function checkPackage({ dir, manifest }) {
   return errors;
 }
 
-let errorCount = 0;
-for (const pkg of packages) {
-  for (const error of checkPackage(pkg)) {
-    errorCount += 1;
-    const prefix = process.env.GITHUB_ACTIONS ? `::error file=${pkg.manifestPath}::` : "";
-    process.stderr.write(`${prefix}${pkg.manifest.name}: ${error}\n`);
+/** Nothing else fails when the docs stop registering a component: the page just does nothing. */
+function checkDocsRegistration() {
+  const read = (file) =>
+    existsSync(join(root, file)) ? readFileSync(join(root, file), "utf8") : "";
+  const imported = new Set(
+    ts.preProcessFile(read(DOCS_REGISTRATION)).importedFiles.map(({ fileName }) => fileName),
+  );
+  const errors = packages
+    .filter(({ dir }) => registersElement(dir))
+    .filter(({ manifest }) => !imported.has(manifest.name))
+    .map(({ manifest }) => [DOCS_REGISTRATION, `${manifest.name} is not imported`]);
+
+  if (!LOADS_REGISTRATION.test(read(DOCS_THEME))) {
+    errors.push([
+      DOCS_THEME,
+      'register-primitives is not loaded with import("./register-primitives")',
+    ]);
   }
+  return errors;
 }
+
+let errorCount = 0;
+function report(file, message) {
+  errorCount += 1;
+  const prefix = process.env.GITHUB_ACTIONS ? `::error file=${file}::` : "";
+  process.stderr.write(`${prefix}${message}\n`);
+}
+
+for (const pkg of packages) {
+  for (const error of checkPackage(pkg)) report(pkg.manifestPath, `${pkg.manifest.name}: ${error}`);
+}
+for (const [file, error] of checkDocsRegistration()) report(file, `${file}: ${error}`);
 
 if (errorCount > 0) {
   process.stderr.write(`\nFound ${errorCount} packaging problems. Did you run \`pnpm build\`?\n`);
