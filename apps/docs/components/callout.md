@@ -67,22 +67,31 @@
 ::: code-group
 
 ```bash [pnpm]
-pnpm add @headless-primitives/callout
+pnpm add @headless-primitives/callout @headless-primitives/utils
 ```
 
 ```bash [npm]
-npm install @headless-primitives/callout
+npm install @headless-primitives/callout @headless-primitives/utils
 ```
 
 ```bash [yarn]
-yarn add @headless-primitives/callout
+yarn add @headless-primitives/callout @headless-primitives/utils
 ```
 
 ```bash [bun]
-bun add @headless-primitives/callout
+bun add @headless-primitives/callout @headless-primitives/utils
 ```
 
 :::
+
+::: warning `base.css` es obligatorio
+Las reglas que muestran el callout como bloque y lo ocultan al cerrarlo viven en `base.css`. Sin esa hoja de estilos, **el callout sigue visible después de cerrarlo**.
+:::
+
+```js
+import "@headless-primitives/utils/base.css";
+import "@headless-primitives/callout";
+```
 
 ## Features
 
@@ -120,6 +129,15 @@ Contenedor raíz del mensaje.
 | ------------ | ------- | --------------------------------------------- |
 | `hp-dismiss` | —       | Se emite cuando el usuario cierra el callout. |
 
+`hp-dismiss` burbujea. Si anidas callouts, comprueba `event.target` para no reaccionar al cierre de uno interior:
+
+```js
+callout.addEventListener("hp-dismiss", (event) => {
+  if (event.target !== callout) return;
+  // ...
+});
+```
+
 #### Atributos ARIA gestionados automáticamente
 
 | `live`      | `severity`          | `role`   | `aria-live` |
@@ -128,6 +146,8 @@ Contenedor raíz del mensaje.
 | `assertive` | `info` / `success`  | `status` | `polite`    |
 | `polite`    | cualquiera          | `status` | `polite`    |
 | `off`       | cualquiera          | ninguno  | `off`       |
+
+Si defines tu propio `role`, se conserva; `aria-live` sigue dependiendo de `live` y `severity`.
 
 - `data-state` - `"open"` | `"closed"`. El elemento no se elimina del DOM: `base.css` oculta `[data-state="closed"]` con `display: none`. Si le asignas otro `display`, oculta tú ese estado. Para reabrirlo, vuelve a asignar `data-state="open"`.
 
@@ -142,7 +162,7 @@ Botón de cierre. Solo está activo si el callout es `dismissible`; si no, queda
 #### Atributos ARIA gestionados automáticamente
 
 - `role="button"` y `tabindex="0"`.
-- `aria-label="Dismiss"` - Solo mientras el botón no tenga nombre accesible: sin `aria-label`, `aria-labelledby` ni `title`, y sin contenido que lo nombre (texto o `alt` no oculto). Un símbolo como `×` o una `x` suelta no cuentan como nombre. Para traducirlo, define tu propio `aria-label`.
+- `aria-label="Dismiss"` - Solo mientras el botón no tenga nombre accesible: sin `aria-label`, `aria-labelledby` ni `title` con valor, y sin contenido que lo nombre (texto o `alt` no oculto). Un símbolo como `×` o una `x` suelta no cuentan como nombre. Para traducirlo, define tu propio `aria-label`. Hazlo también si ocultas el texto con CSS (`display: none` o `visibility: hidden`): el componente lo cuenta como nombre, pero los lectores de pantalla no lo leen.
 
 ## Accesibilidad
 
