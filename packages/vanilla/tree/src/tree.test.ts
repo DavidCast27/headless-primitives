@@ -670,6 +670,12 @@ describe("Tree View", () => {
       return document.querySelector<HeadlessTreeItem>("hp-tree-item")!;
     };
 
+    // Leaves the attributes as they are in the HTML before the elements are defined
+    const revertUpgrade = (item: HeadlessTreeItem) => {
+      item.removeAttribute("data-state");
+      item.querySelector("hp-tree-group")!.removeAttribute("data-hp-component");
+    };
+
     beforeEach(() => {
       style = document.createElement("style");
       // happy-dom matches every element against a selector list that spans several lines
@@ -699,8 +705,19 @@ describe("Tree View", () => {
       expect(groupDisplay()).toBe("none");
     });
 
-    it("shows the group of an expanded item that has no data-state yet", () => {
-      mount("expanded").removeAttribute("data-state");
+    it("shows the group of an expanded item before the upgrade", () => {
+      revertUpgrade(mount("expanded"));
+      expect(groupDisplay()).toBe("block");
+    });
+
+    it("hides the group of an item that is neither upgraded nor expanded", () => {
+      revertUpgrade(mount());
+      expect(groupDisplay()).toBe("none");
+    });
+
+    it("keeps a group visible when it is not a direct child of an item", () => {
+      document.body.innerHTML =
+        "<hp-tree><hp-tree-group><hp-tree-item>A</hp-tree-item></hp-tree-group></hp-tree>";
       expect(groupDisplay()).toBe("block");
     });
 

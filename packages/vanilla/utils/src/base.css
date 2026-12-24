@@ -1744,13 +1744,16 @@ hp-tree-item[disabled] {
   pointer-events: none;
 }
 
-/* Group — hidden by default; prevents flash-of-expanded-tree before JS loads */
+/* Group — once upgraded it is visible, unless it is a direct child of a collapsed item */
 hp-tree-group {
+  display: block;
+}
+
+/* Hidden before the upgrade, when it gets data-hp-component; prevents flash-of-expanded-tree */
+hp-tree-group:not([data-hp-component]) {
   display: none;
 }
 
-/* Repeated with the item state, so that a consumer `display` on the group cannot
-   reveal the content of a collapsed item */
 hp-tree-item[data-state="closed"] > hp-tree-group,
 hp-tree-item[data-state="leaf"] > hp-tree-group {
   display: none;

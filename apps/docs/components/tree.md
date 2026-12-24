@@ -228,6 +228,8 @@ Nodo del árbol (hoja o padre expandible).
 
 Contenedor de nodos hijos (sub-tree). Renderizado por el nodo padre.
 
+Debe ser hijo directo de su `hp-tree-item`. Si lo envuelves en otro elemento, `base.css` no lo oculta al colapsar el nodo y las flechas del teclado no llegan a sus items.
+
 #### Atributos ARIA gestionados automáticamente
 
 - `role="group"` — Siempre presente.
