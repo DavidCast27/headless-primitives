@@ -12,6 +12,9 @@ const dismissOf = (el: Element) =>
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
+/** Lets MutationObserver callbacks run. */
+const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
+
 const press = (el: Element, key: string) =>
   el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 
@@ -121,14 +124,14 @@ describe("HeadlessCallout", () => {
     const el = mount(
       "<hp-callout dismissible><hp-callout-dismiss>Got it</hp-callout-dismiss></hp-callout>",
     );
-    await nextFrame();
+    await tick();
     expect(dismissOf(el)!.hasAttribute("aria-label")).toBe(false);
   });
 
   it("keeps a consumer label set after connection", async () => {
     const el = mount("<hp-callout dismissible>Message</hp-callout>");
     dismissOf(el)!.setAttribute("aria-label", "Close banner");
-    await nextFrame();
+    await tick();
     expect(dismissOf(el)!.getAttribute("aria-label")).toBe("Close banner");
   });
 
@@ -136,7 +139,7 @@ describe("HeadlessCallout", () => {
     const el = mount(
       '<hp-callout dismissible><hp-callout-dismiss aria-labelledby="x"></hp-callout-dismiss></hp-callout>',
     );
-    await nextFrame();
+    await tick();
     expect(dismissOf(el)!.hasAttribute("aria-label")).toBe(false);
   });
 
@@ -193,10 +196,174 @@ describe("HeadlessCallout", () => {
     expect(el.querySelectorAll("hp-callout-dismiss")).toHaveLength(1);
   });
 
+  it("restores the generated button when the content is replaced", async () => {
+    const el = mount("<hp-callout dismissible>Message</hp-callout>");
+    await nextFrame();
+    el.textContent = "New message";
+    await tick();
+    expect(el.querySelectorAll("hp-callout-dismiss")).toHaveLength(1);
+    expect(el.lastChild).toBe(dismissOf(el));
+    expect(el.textContent).toBe("New message×");
+  });
+
+  it("generates a button when the consumer one is removed", async () => {
+    const el = mount(
+      '<hp-callout dismissible>Message<hp-callout-dismiss id="own">×</hp-callout-dismiss></hp-callout>',
+    );
+    await nextFrame();
+    dismissOf(el)!.remove();
+    await tick();
+    expect(el.querySelectorAll("hp-callout-dismiss")).toHaveLength(1);
+    expect(dismissOf(el)!.hasAttribute("data-hp-generated")).toBe(true);
+  });
+
+  it("keeps the generated button after content appended after the first frame", async () => {
+    const el = mount("<hp-callout dismissible>Message</hp-callout>");
+    await nextFrame();
+    el.append(document.createElement("p"));
+    await tick();
+    expect(el.lastChild).toBe(dismissOf(el));
+  });
+
+  it("keeps the generated button after a text node filled in later", async () => {
+    const el = mount("<hp-callout dismissible>Message</hp-callout>");
+    await nextFrame();
+    const text = document.createTextNode("");
+    el.append(text);
+    await tick();
+    text.data = "Loaded";
+    await tick();
+    expect(el.lastChild).toBe(dismissOf(el));
+  });
+
+  it("keeps focus on the generated button when it is moved", async () => {
+    const el = mount("<hp-callout dismissible>Message</hp-callout>");
+    await nextFrame();
+    dismissOf(el)!.focus();
+    el.append(document.createElement("p"));
+    await tick();
+    expect(document.activeElement).toBe(dismissOf(el));
+  });
+
+  it("settles after its own DOM changes", async () => {
+    const el = mount(
+      "<hp-callout dismissible>Outer<hp-callout dismissible>Inner</hp-callout></hp-callout>",
+    );
+    await nextFrame();
+    await tick();
+    const records: MutationRecord[] = [];
+    const observer = new MutationObserver((list) => records.push(...list));
+    observer.observe(el, { childList: true, subtree: true });
+    el.append("More");
+    await tick();
+    await tick();
+    observer.disconnect();
+    // The appended text, then one removal and one insertion of the outer button.
+    expect(records.length).toBeLessThanOrEqual(3);
+  });
+
+  it.each(["click", "Enter"])("dismisses by %s after being moved while open", (action) => {
+    const el = mount("<hp-callout dismissible>Message</hp-callout>");
+    const spy = vi.fn();
+    el.addEventListener("hp-dismiss", spy);
+    const wrapper = document.createElement("div");
+    document.body.append(wrapper);
+    wrapper.append(el);
+    if (action === "click") dismissOf(el)!.click();
+    else press(dismissOf(el)!, action);
+    expect(el.getAttribute("data-state")).toBe("closed");
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("can be reopened and dismissed again", () => {
+    const el = mount("<hp-callout dismissible>Message</hp-callout>");
+    const spy = vi.fn();
+    el.addEventListener("hp-dismiss", spy);
+    dismissOf(el)!.click();
+    el.setAttribute("data-state", "open");
+    dismissOf(el)!.click();
+    expect(el.getAttribute("data-state")).toBe("closed");
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+
+  it("reflects the dismissible attribute", async () => {
+    const el = mount("<hp-callout>Message</hp-callout>");
+    el.dismissible = true;
+    await el.updateComplete;
+    expect(el.hasAttribute("dismissible")).toBe(true);
+    el.dismissible = false;
+    await el.updateComplete;
+    expect(el.hasAttribute("dismissible")).toBe(false);
+  });
+
   it("identifies the title part", () => {
     const el = mount("<hp-callout><hp-callout-title>Heads up</hp-callout-title></hp-callout>");
     expect(el.querySelector("hp-callout-title")!.getAttribute("data-hp-component")).toBe(
       "callout-title",
     );
+  });
+});
+
+describe("HeadlessCalloutDismiss accessible name", () => {
+  async function dismissWith(content: string, attrs = "") {
+    const el = mount(
+      `<hp-callout dismissible><hp-callout-dismiss ${attrs}>${content}</hp-callout-dismiss></hp-callout>`,
+    );
+    await tick();
+    return dismissOf(el)!;
+  }
+
+  it.each([
+    "",
+    "×",
+    "✕",
+    "x",
+    '<span aria-hidden="true">close</span>',
+    "<span hidden>close</span>",
+    '<svg aria-hidden="true"><title>close</title></svg>',
+    '<img alt="">',
+  ])("defaults the label when %j gives no name", async (content) => {
+    expect((await dismissWith(content)).getAttribute("aria-label")).toBe("Dismiss");
+  });
+
+  it.each([
+    "Got it",
+    "關",
+    "7",
+    '<img alt="Cerrar">',
+    '<span aria-label="Cerrar">×</span>',
+    "<svg><title>Cerrar</title></svg>",
+    '<span aria-hidden="true">×</span> Close',
+  ])("leaves the name to the content %j", async (content) => {
+    expect((await dismissWith(content)).hasAttribute("aria-label")).toBe(false);
+  });
+
+  it("never replaces a consumer title", async () => {
+    expect((await dismissWith("×", 'title="Cerrar"')).hasAttribute("aria-label")).toBe(false);
+  });
+
+  it("removes the default when text is set after the first frame", async () => {
+    const button = await dismissWith("×");
+    await nextFrame();
+    button.textContent = "Got it";
+    await tick();
+    expect(button.hasAttribute("aria-label")).toBe(false);
+    button.textContent = "×";
+    await tick();
+    expect(button.getAttribute("aria-label")).toBe("Dismiss");
+  });
+
+  it("follows changes to existing text and image alternatives", async () => {
+    const button = await dismissWith('×<img alt="">');
+    button.querySelector("img")!.setAttribute("alt", "Cerrar");
+    await tick();
+    expect(button.hasAttribute("aria-label")).toBe(false);
+  });
+
+  it("restores the default when a consumer label is removed", async () => {
+    const button = await dismissWith("×", 'aria-label="Cerrar"');
+    button.removeAttribute("aria-label");
+    await tick();
+    expect(button.getAttribute("aria-label")).toBe("Dismiss");
   });
 });

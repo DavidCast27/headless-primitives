@@ -152,7 +152,7 @@ Botón de cierre. Solo está activo si el callout es `dismissible`; si no, queda
 #### Atributos ARIA gestionados automáticamente
 
 - `role="button"` y `tabindex="0"`.
-- `aria-label="Dismiss"` - Solo si no tiene texto ni etiqueta propia. Para traducirlo, define tu propio `aria-label`.
+- `aria-label="Dismiss"` - Solo mientras el botón no tenga nombre accesible: sin `aria-label`, `aria-labelledby` ni `title`, y sin contenido que lo nombre (texto o `alt` no oculto). Un símbolo como `×` o una `x` suelta no cuentan como nombre. Para traducirlo, define tu propio `aria-label`.
 
 ## Accesibilidad
 

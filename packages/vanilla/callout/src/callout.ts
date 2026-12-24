@@ -11,14 +11,29 @@ import type { CalloutLive, CalloutSeverity } from "./types";
 const GENERATED_ATTR = "data-hp-generated";
 const DEFAULT_LABEL = "Dismiss";
 
-/** At least two consecutive letters or digits: a word, not a glyph such as "×" or "X". */
-const HAS_TEXT = /[\p{L}\p{N}]{2,}/u;
+/** Any letter or digit names a button, except a lone "x" drawn as a close glyph. */
+const HAS_NAME = /^(?!\s*x\s*$).*[\p{L}\p{N}]/isu;
+
+/** Naming attributes; a change in any of them can add or withdraw the default label. */
+const NAME_ATTRS = ["aria-label", "aria-labelledby", "aria-hidden", "hidden", "title", "alt"];
+
+/** Text that content contributes to a name: skips hidden nodes, reads alternatives. */
+function contentName(node: Node): string {
+  if (node instanceof Text) return node.data;
+  if (!(node instanceof Element) || node.matches('[aria-hidden="true"], [hidden]')) return "";
+  return (
+    node.getAttribute("aria-label") ||
+    node.getAttribute("alt") ||
+    Array.from(node.childNodes, contentName).join("")
+  );
+}
 
 @customElement("hp-callout")
 export class HeadlessCallout extends HeadlessElement {
   private _severity: CalloutSeverity = "info";
   private _live: CalloutLive = "polite";
   private _dismissible = false;
+  private _observer = new MutationObserver(() => this._syncDismiss());
 
   @property({ type: String })
   get severity(): CalloutSeverity {
@@ -52,6 +67,8 @@ export class HeadlessCallout extends HeadlessElement {
     this.setAttribute("data-hp-component", "callout");
     if (!this.hasAttribute("data-state")) this.setAttribute("data-state", "open");
     this.addEventListener("click", this._onClick);
+    // characterData: frameworks insert empty text nodes and fill them in later.
+    this._observer.observe(this, { childList: true, characterData: true, subtree: true });
     this._sync();
     requestAnimationFrame(() => this._sync());
   }
@@ -59,6 +76,7 @@ export class HeadlessCallout extends HeadlessElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener("click", this._onClick);
+    this._observer.disconnect();
   }
 
   /** @internal Also called by hp-callout-dismiss when it connects. */
@@ -91,6 +109,7 @@ export class HeadlessCallout extends HeadlessElement {
     );
   }
 
+  /** Runs on every child change, so it must mutate the DOM only when something is off. */
   private _syncDismiss() {
     let buttons = this._dismissButtons;
     let generated = buttons.find((button) => button.hasAttribute(GENERATED_ATTR));
@@ -108,8 +127,10 @@ export class HeadlessCallout extends HeadlessElement {
       buttons = [generated];
       this.append(generated);
     } else if (generated && this._hasContentAfter(generated)) {
-      // Content parsed after the button was generated must stay before it.
+      // Content added after the button was generated must stay before it.
+      const focused = document.activeElement === generated;
       this.append(generated);
+      if (focused) generated.focus();
     }
 
     for (const button of buttons) {
@@ -147,6 +168,7 @@ export class HeadlessCalloutTitle extends HeadlessElement {
 @customElement("hp-callout-dismiss")
 export class HeadlessCalloutDismiss extends HeadlessElement {
   private _hasDefaultLabel = false;
+  private _observer = new MutationObserver(() => this._syncLabel());
 
   connectedCallback() {
     super.connectedCallback();
@@ -154,35 +176,38 @@ export class HeadlessCalloutDismiss extends HeadlessElement {
     if (!this.hasAttribute("role")) this.setAttribute("role", "button");
     if (!this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
     this.addEventListener("keydown", this._onKeyDown);
+    // Attributes and content may arrive or change after the element connects.
+    this._observer.observe(this, {
+      attributeFilter: NAME_ATTRS,
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
     this._syncLabel();
-    // Text content may be parsed after the element connects.
-    requestAnimationFrame(() => this._syncLabel());
     this.closest<HeadlessCallout>("hp-callout")?._sync?.();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener("keydown", this._onKeyDown);
+    this._observer.disconnect();
   }
 
-  /**
-   * Adds a default name only when the consumer supplies none. Attributes and text
-   * may arrive after the element connects, so the default is withdrawn if they do.
-   */
+  /** Names the button only while neither the consumer nor its content does. */
   private _syncLabel() {
-    const named = this.hasAttribute("aria-labelledby") || HAS_TEXT.test(this.textContent ?? "");
+    const named =
+      this.hasAttribute("aria-labelledby") ||
+      this.hasAttribute("title") ||
+      HAS_NAME.test(Array.from(this.childNodes, contentName).join(""));
     const label = this.getAttribute("aria-label");
 
     if (named) {
       if (this._hasDefaultLabel && label === DEFAULT_LABEL) this.removeAttribute("aria-label");
       this._hasDefaultLabel = false;
-      return;
+    } else if (label === null) {
+      this.setAttribute("aria-label", DEFAULT_LABEL);
+      this._hasDefaultLabel = true;
     }
-
-    if (label !== null) return;
-
-    this.setAttribute("aria-label", DEFAULT_LABEL);
-    this._hasDefaultLabel = true;
   }
 
   private _onKeyDown = (event: KeyboardEvent) => {
