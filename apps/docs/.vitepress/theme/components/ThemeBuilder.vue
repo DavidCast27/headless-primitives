@@ -3287,7 +3287,7 @@ hp-tree-group.tbp-tree-group {
 }
 
 hp-tree-item.tbp-tree-item[data-state="open"] > hp-tree-group.tbp-tree-group,
-hp-tree-item.tbp-tree-item[expanded] > hp-tree-group.tbp-tree-group {
+hp-tree-item.tbp-tree-item[expanded]:not([data-state="closed"]) > hp-tree-group.tbp-tree-group {
   display: block;
 }
 
