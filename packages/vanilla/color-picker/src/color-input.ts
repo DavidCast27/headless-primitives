@@ -10,19 +10,8 @@ const INPUT_ATTRIBUTE = "data-hp-color-input";
 const DISABLED_MARKER = "data-hp-auto-disabled";
 /** Marks an input whose `aria-invalid` is ours, and holds the value of the consumer, if any. */
 const INVALID_MARKER = "data-hp-auto-invalid";
-/** Types that cannot hold the text of a color. */
-const OTHER_TYPES = new Set([
-  "hidden",
-  "checkbox",
-  "radio",
-  "range",
-  "color",
-  "file",
-  "button",
-  "submit",
-  "reset",
-  "image",
-]);
+/** Types worth adopting. Others hold no free text, and some erase a color written to them. */
+const TEXT_TYPES = new Set(["text", "search"]);
 const DEFAULT_LABEL = "Color";
 
 /** Text field for the color. The text is applied on Enter and blur, never while typing. */
@@ -103,8 +92,8 @@ export class HeadlessColorInput extends ColorElement {
   }
 
   private _resolveInput(): HTMLInputElement {
-    const inputs = Array.from(this.querySelectorAll("input")).filter(
-      (input) => !OTHER_TYPES.has(input.type),
+    const inputs = Array.from(this.querySelectorAll("input")).filter((input) =>
+      TEXT_TYPES.has(input.type),
     );
     const adopted = inputs.find((input) => input !== this._createdInput);
     if (adopted) {

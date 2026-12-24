@@ -100,6 +100,16 @@ describe("hp-color-input", () => {
       "submit",
       "reset",
       "image",
+      "number",
+      "date",
+      "time",
+      "datetime-local",
+      "month",
+      "week",
+      "email",
+      "url",
+      "tel",
+      "password",
     ])("does not adopt an input of type %s", (inputType) => {
       const other = `<input type="${inputType}" id="other">`;
       const beside = mountInput("", `${other}<input id="field">`);

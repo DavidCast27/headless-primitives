@@ -111,6 +111,7 @@ export abstract class ColorElement extends HeadlessElement {
     this.style.setProperty("--hp-color-value", formatColor(channels, format));
     this.style.setProperty("--hp-color-opaque", formatColor({ ...channels, a: 1 }, format));
     this.style.setProperty("--hp-color-hue", String(channels.h));
+    this.style.setProperty("--hp-color-saturation", String(channels.s));
     this.toggleAttribute("data-disabled", this.isDisabled);
   }
 

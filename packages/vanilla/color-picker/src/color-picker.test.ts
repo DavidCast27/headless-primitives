@@ -98,6 +98,14 @@ describe("hp-color-picker", () => {
       expect(picker.format).toBe("hex");
     });
 
+    it("exposes the unrounded saturation on itself and its children", () => {
+      const picker = mountPicker("", "<test-color-probe></test-color-probe>");
+      picker.setChannels({ s: 50.4, b: 60 });
+      for (const element of [picker, probeIn(picker)]) {
+        expect(element.style.getPropertyValue("--hp-color-saturation")).toBe("50.4");
+      }
+    });
+
     it("sets partial channels and returns a copy of them", () => {
       const picker = mountPicker('value="#ff0000"');
       picker.setChannels({ h: 120, a: 0.5 });

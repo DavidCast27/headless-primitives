@@ -113,6 +113,9 @@ describe("hp-color-swatch", () => {
       expect([swatch.value, cssColor(swatch)]).toEqual(["#0000ff80", "#0000ff80"]);
       expect(swatch.style.getPropertyValue("--hp-color-opaque")).toBe("#0000ff");
       expect(swatch.style.getPropertyValue("--hp-color-hue")).toBe("240");
+      expect(swatch.style.getPropertyValue("--hp-color-saturation")).toBe("100");
+      picker.setChannels({ s: 25 });
+      expect(swatch.style.getPropertyValue("--hp-color-saturation")).toBe("100");
     });
 
     it("keeps an explicit value that equals the default color", () => {
