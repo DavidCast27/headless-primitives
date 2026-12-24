@@ -28,8 +28,7 @@ const POPUP =
 const originalTabindex = new WeakMap<Element, string | null>();
 
 const isUsable = (el: HTMLElement) =>
-  !el.matches(":disabled") &&
-  (el.checkVisibility?.({ visibilityProperty: true, checkVisibilityCSS: true }) ?? true);
+  !el.matches(":disabled") && (el.checkVisibility?.({ checkVisibilityCSS: true }) ?? true);
 
 /**
  * hp-toolbar
@@ -149,6 +148,10 @@ export class HeadlessToolbar extends HeadlessElement {
   // Gives "0" to one item when no usable item has it. Never takes it away from
   // others, so it cannot compete with the components or code that also write it.
   private _ensureTabStop() {
+    // An outer toolbar counts these items as its own, except in a popup
+    const outer = this.parentElement?.closest("hp-toolbar");
+    if (outer && !outer.contains(this.closest(POPUP))) return;
+
     const items = this._getItems();
     if (items.some((el) => el.getAttribute("tabindex") === "0" && isUsable(el))) return;
 
@@ -217,9 +220,14 @@ export class HeadlessToolbar extends HeadlessElement {
     if (items.length === 0) return;
 
     const target = e.target as HTMLElement;
+    // The trigger used this key to open its popup, whose items follow it. Skipping
+    // the ones not shown yet would move focus past the popup.
+    const opensPopup = e.defaultPrevented && target.matches("[aria-haspopup], [role='combobox']");
     // Rebuild roving tabindex with current items in case DOM changed. Focusing
     // an item that is not usable does nothing, so navigation would get stuck on it.
-    this._rovingTabindex.updateElements(items.filter((el) => el === target || isUsable(el)));
+    this._rovingTabindex.updateElements(
+      items.filter((el) => el === target || opensPopup || isUsable(el)),
+    );
 
     // Only handle navigation keys if focus is inside a toolbar item
     const isFocusedItem = items.includes(target);

@@ -26,7 +26,8 @@ beforeEach(() => {
   vi.stubGlobal("MutationObserver", BrowserLikeObserver);
   // Not implemented by happy-dom
   Object.assign(HTMLElement.prototype, {
-    checkVisibility(this: HTMLElement) {
+    checkVisibility(this: HTMLElement, options?: CheckVisibilityOptions) {
+      if (options?.checkVisibilityCSS && this.style.visibility === "hidden") return false;
       return this.isConnected && !this.closest("[hidden]");
     },
   });
@@ -92,6 +93,13 @@ describe("hp-toolbar tab stop — recovery", () => {
     expect(stops()).toEqual(["a"]);
   });
 
+  it("gives it to another item when its item gets visibility: hidden", async () => {
+    await mount(buttons("a", "b"));
+    get("a").style.visibility = "hidden";
+    await settle();
+    expect(stops()).toContain("b");
+  });
+
   it("gives it to an item added to an empty toolbar, and the arrow keys work", async () => {
     const toolbar = await mount("");
     toolbar.innerHTML = buttons("a", "b");
@@ -154,6 +162,21 @@ describe("hp-toolbar tab stop — which item gets it", () => {
     expect(stops()).not.toContain("r1");
   });
 
+  it.each([
+    `<div role="dialog">${buttons("m")}</div>`,
+    `<div role="alertdialog">${buttons("m")}</div>`,
+    `<div role="listbox">${buttons("m")}</div>`,
+    `<dialog open>${buttons("m")}</dialog>`,
+    `<div popover>${buttons("m")}</div>`,
+  ])("avoids the content of %s", async (popup) => {
+    await mount(popup + buttons("a", "b"));
+    get("a").focus();
+    get("a").disabled = true;
+    await settle();
+    expect(stops()).toContain("b");
+    expect(stops()).not.toContain("m");
+  });
+
   it("avoids popup content unless there is nothing else", async () => {
     await mount(`<div role="menu">${buttons("m")}</div>${buttons("a", "b")}`);
     get("a").focus();
@@ -197,11 +220,15 @@ describe("hp-toolbar tab stop — what it leaves alone", () => {
     expect(stops()).toEqual(["c"]);
   });
 
-  it("does not hang the page when other code undoes every write", async () => {
+  it("writes once per frame when other code undoes every write", async () => {
     await mount(buttons("a", "b"));
+    let frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
+      frames.push(callback),
+    );
     let writes = 0;
     const rival = new MutationObserver(() => {
-      if (writes >= 10_000) return;
+      if (writes >= 1000) return;
       for (const el of container.querySelectorAll("[tabindex='0']")) {
         writes++;
         el.setAttribute("tabindex", "-1");
@@ -209,10 +236,18 @@ describe("hp-toolbar tab stop — what it leaves alone", () => {
     });
     rival.observe(container, { subtree: true, attributes: true });
     get("a").setAttribute("tabindex", "-1");
-    await settle();
+    for (let i = 0; i < 10; i++) {
+      await settle();
+      const current = frames;
+      frames = [];
+      for (const callback of current) {
+        callback(0);
+        await Promise.resolve();
+      }
+    }
     rival.disconnect();
-    expect(writes).toBeGreaterThan(0);
-    expect(writes).toBeLessThan(10_000);
+    expect(writes).toBeGreaterThan(5);
+    expect(writes).toBeLessThanOrEqual(10);
   });
 });
 
@@ -228,6 +263,20 @@ describe("hp-toolbar tab stop — items that leave", () => {
     container.append(get("x"));
     await settle();
     expect(get("x").getAttribute("tabindex")).toBe(expected);
+  });
+
+  it.each([
+    ["focus", () => get("b").focus()],
+    ["an arrow key", () => press("ArrowRight", get("a"))],
+  ])("restores an item added later that lost its tabindex to %s", async (_, navigate) => {
+    const toolbar = await mount(buttons("a", "b"));
+    get("a").focus();
+    toolbar.insertAdjacentHTML("beforeend", `<button id="x" tabindex="3"></button>`);
+    navigate();
+    expect(get("x").getAttribute("tabindex")).toBe("-1");
+    container.append(get("x"));
+    await settle();
+    expect(get("x").getAttribute("tabindex")).toBe("3");
   });
 
   it("restores the content of a removed wrapper", async () => {
@@ -280,7 +329,59 @@ describe("hp-toolbar tab stop — items that leave", () => {
   });
 });
 
+describe("hp-toolbar tab stop — nested toolbars", () => {
+  const nested = (html: string) => `<hp-toolbar id="inner">${html}</hp-toolbar>`;
+
+  it("leaves the tab stop to the outer toolbar", async () => {
+    await mount(buttons("a", "b") + nested(buttons("m", "n")));
+    get("a").focus();
+    press("ArrowRight", get("a"));
+    await settle();
+    press("Tab");
+    expect(stops()).toEqual(["b"]);
+  });
+
+  it("gets one from the outer toolbar when no outer item is usable", async () => {
+    await mount(buttons("a") + nested(buttons("m", "n")));
+    get("a").focus();
+    get("a").disabled = true;
+    await settle();
+    expect(stops()).toContain("m");
+  });
+
+  it("recovers its own in popup content of the outer toolbar", async () => {
+    await mount(`${buttons("a")}<div role="dialog">${nested(buttons("m", "n"))}</div>`);
+    get("a").focus();
+    await settle();
+    expect(stops()).toEqual(["a", "m"]);
+  });
+
+  it("recovers its own after leaving the outer toolbar", async () => {
+    await mount(buttons("a") + nested(buttons("m", "n")));
+    get("a").focus();
+    container.append(get("inner"));
+    get("m").disabled = true;
+    await settle();
+    expect(stops()).toContain("n");
+  });
+});
+
 describe("hp-toolbar tab stop — connection", () => {
+  it("does nothing while disconnected", async () => {
+    // Without it, detached items count as visible
+    Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility");
+    const toolbar = await mount(buttons("a"));
+    toolbar.remove();
+    const item = toolbar.querySelector("button") as HTMLButtonElement;
+    item.setAttribute("tabindex", "-1");
+    // Any observed change, as the observers of the tests watch the document
+    container.setAttribute("title", "x");
+    await settle();
+    expect(item.getAttribute("tabindex")).toBe("-1");
+    press("Tab");
+    expect(item.getAttribute("tabindex")).toBe("-1");
+  });
+
   it("stops while disconnected and works again when reconnected", async () => {
     const toolbar = await mount(buttons("a", "b"));
     toolbar.remove();
@@ -364,5 +465,48 @@ describe("hp-toolbar arrow keys — items that cannot take focus", () => {
     const { focused } = await navigate(buttons("a") + hidden("h"), "a", "ArrowRight");
     expect(focused).toBe("a");
     expect(stops()).toEqual(["a"]);
+  });
+
+  it("continues from the focused item when it was just hidden", async () => {
+    await mount(buttons("a", "b", "c"));
+    get("b").focus();
+    get("b").style.visibility = "hidden";
+    press("ArrowRight", get("b"));
+    expect(document.activeElement).toBe(get("c"));
+  });
+
+  it.each([`aria-haspopup="menu" role="button"`, `role="combobox"`])(
+    "does not move past the popup that a trigger with %s opens",
+    async (attributes) => {
+      await mount(
+        `${buttons("a")}<div id="t" tabindex="0" ${attributes}></div>${hidden("h")}${buttons("b")}`,
+      );
+      get("h").focus = () => {};
+      const trigger = get("t");
+      const open = (e: Event) => e.preventDefault();
+      const key = () =>
+        trigger.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
+        );
+      trigger.addEventListener("keydown", open);
+      trigger.focus();
+      key();
+      expect(document.activeElement).toBe(trigger);
+
+      trigger.removeEventListener("keydown", open);
+      key();
+      expect(document.activeElement).toBe(get("b"));
+    },
+  );
+
+  it("still skips hidden items when a control without a popup handled the key", async () => {
+    await mount(buttons("a") + hidden("h") + buttons("b"));
+    get("h").focus = () => {};
+    get("a").addEventListener("keydown", (e) => e.preventDefault());
+    get("a").focus();
+    get("a").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(get("b"));
   });
 });
