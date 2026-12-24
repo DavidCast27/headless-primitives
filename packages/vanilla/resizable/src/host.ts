@@ -8,6 +8,7 @@ export type HandleAction =
 export interface ResizeHost extends HTMLElement {
   orientation: ResizableOrientation;
   refresh(): void; // a child connected or its configuration changed
+  act(handle: HTMLElement, action: HandleAction): void; // user input on a handle
 }
 
 /** The group an element is a direct child of. It may not be upgraded yet. */

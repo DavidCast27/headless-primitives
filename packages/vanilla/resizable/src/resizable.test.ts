@@ -39,6 +39,23 @@ function createPanel(attributes: Record<string, string> = {}): HeadlessResizable
 
 const createHandle = () => document.createElement("hp-resizable-handle");
 
+function press(target: Element, key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+  target.dispatchEvent(event);
+  return event;
+}
+
+// Every resize event that reaches the element, in order.
+function record(element: Element) {
+  const events: { type: string; detail: unknown; target: EventTarget | null }[] = [];
+  for (const type of ["hp-resize", "hp-resize-end"]) {
+    element.addEventListener(type, (event) =>
+      events.push({ type, detail: (event as CustomEvent).detail, target: event.target }),
+    );
+  }
+  return events;
+}
+
 describe("hp-resizable", () => {
   afterEach(() => {
     document.body.innerHTML = "";
@@ -404,6 +421,259 @@ describe("hp-resizable", () => {
       panelsOf(root)[1].remove();
       await macrotask();
       expect(root.sizes).toEqual([100]);
+    });
+  });
+
+  describe("keyboard", () => {
+    it.each([
+      ["ArrowRight", false, [26, 74]],
+      ["ArrowLeft", false, [24, 76]],
+      ["ArrowRight", true, [35, 65]],
+      ["ArrowLeft", true, [15, 85]],
+    ])("moves with %s, shift %s", (key, shiftKey, expected) => {
+      const root = mount(BASE);
+      const event = press(handleOf(root), key, { shiftKey });
+      expect(root.sizes).toEqual(expected);
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it("ignores the vertical arrows in a horizontal group", () => {
+      const root = mount(BASE);
+      for (const key of ["ArrowUp", "ArrowDown"]) {
+        expect(press(handleOf(root), key).defaultPrevented).toBe(false);
+      }
+      expect(root.sizes).toEqual([25, 75]);
+    });
+
+    it("uses the vertical arrows in a vertical group", () => {
+      const root = mount(group(PANEL_A + HANDLE + PANEL_B, 'orientation="vertical"'));
+      for (const key of ["ArrowLeft", "ArrowRight"]) {
+        expect(press(handleOf(root), key).defaultPrevented).toBe(false);
+      }
+      expect(root.sizes).toEqual([25, 75]);
+      expect(press(handleOf(root), "ArrowDown").defaultPrevented).toBe(true);
+      expect(root.sizes).toEqual([26, 74]);
+      press(handleOf(root), "ArrowUp");
+      expect(root.sizes).toEqual([25, 75]);
+    });
+
+    it("mirrors right-to-left", () => {
+      const root = mount(BASE);
+      root.style.direction = "rtl";
+      press(handleOf(root), "ArrowRight");
+      expect(root.sizes).toEqual([24, 76]);
+      press(handleOf(root), "ArrowLeft");
+      expect(root.sizes).toEqual([25, 75]);
+    });
+
+    it("does not mirror a vertical group", () => {
+      const root = mount(group(PANEL_A + HANDLE + PANEL_B, 'orientation="vertical"'));
+      root.style.direction = "rtl";
+      press(handleOf(root), "ArrowDown");
+      expect(root.sizes).toEqual([26, 74]);
+    });
+
+    it.each([
+      ["Home", [15, 85]],
+      ["End", [70, 30]],
+    ])("jumps to the limit with %s", (key, expected) => {
+      const root = mount(BASE);
+      expect(press(handleOf(root), key).defaultPrevented).toBe(true);
+      expect(root.sizes).toEqual(expected);
+    });
+
+    it.each([
+      ["Home", [15, 85]],
+      ["End", [70, 30]],
+    ])("leaves a collapsed panel for the expanded limit with %s", (key, expected) => {
+      const root = mount(BASE);
+      root.sizes = [0, 100];
+      press(handleOf(root), key);
+      expect(root.sizes).toEqual(expected);
+      expect(panelsOf(root)[0].getAttribute("data-state")).toBe("expanded");
+    });
+
+    it("collapses and restores", () => {
+      const root = mount(BASE);
+      const [a] = panelsOf(root);
+      expect(press(handleOf(root), "Enter").defaultPrevented).toBe(true);
+      expect(root.sizes).toEqual([0, 100]);
+      expect(a.getAttribute("data-state")).toBe("collapsed");
+      expect(a.hasAttribute("data-empty")).toBe(true);
+      press(handleOf(root), "Enter");
+      expect(root.sizes).toEqual([25, 75]);
+      expect(a.getAttribute("data-state")).toBe("expanded");
+    });
+
+    it("restores the size a write collapsed", () => {
+      const root = mount(group(PANEL_A + HANDLE + PANEL_B));
+      root.sizes = [40, 60];
+      root.sizes = [0, 100];
+      press(handleOf(root), "Enter");
+      expect(root.sizes).toEqual([40, 60]);
+      root.sizes = [25, 75];
+      root.sizes = [0, 100];
+      press(handleOf(root), "Enter");
+      expect(root.sizes).toEqual([25, 75]);
+    });
+
+    it("forgets the layout of a partly rendered group when restoring", () => {
+      const root = mount(group(PANEL_A));
+      root.sizes = [0, 100];
+      root.insertAdjacentHTML("beforeend", HANDLE + PANEL_B);
+      expect(root.sizes).toEqual([0, 100]);
+      press(handleOf(root), "Enter");
+      expect(root.sizes).toEqual([25, 75]);
+    });
+
+    it("updates ARIA", () => {
+      const handle = handleOf(mount(BASE));
+      press(handle, "ArrowRight");
+      expect(handle.getAttribute("aria-valuenow")).toBe("26");
+    });
+
+    it.each(["ctrlKey", "altKey", "metaKey"])("ignores arrows with %s", (modifier) => {
+      const root = mount(BASE);
+      const event = press(handleOf(root), "ArrowRight", { [modifier]: true });
+      expect(root.sizes).toEqual([25, 75]);
+      expect(event.defaultPrevented).toBe(false);
+      press(handleOf(root), "ArrowRight");
+      expect(root.sizes).toEqual([26, 74]);
+    });
+
+    it("ignores keys from controls in panels and handles", () => {
+      const root = mount(BASE);
+      const input = panelsOf(root)[0].appendChild(document.createElement("input"));
+      const button = handleOf(root).appendChild(document.createElement("button"));
+      for (const control of [input, button]) {
+        for (const key of ["ArrowRight", "Enter", "Home"]) {
+          expect(press(control, key).defaultPrevented).toBe(false);
+        }
+      }
+      expect(root.sizes).toEqual([25, 75]);
+      press(handleOf(root), "ArrowRight");
+      expect(root.sizes).toEqual([26, 74]);
+    });
+
+    it("respects disabled", () => {
+      const root = mount(BASE);
+      const handle = handleOf(root);
+      handle.disabled = true;
+      for (const key of ["ArrowRight", "Enter", "Home"]) {
+        expect(press(handle, key).defaultPrevented).toBe(false);
+      }
+      expect(root.sizes).toEqual([25, 75]);
+      handle.disabled = false;
+      press(handle, "ArrowRight");
+      expect(root.sizes).toEqual([26, 74]);
+    });
+
+    it("leaves the keys alone without two panels", () => {
+      const root = mount(group(PLAIN + HANDLE));
+      expect(press(handleOf(root), "ArrowRight").defaultPrevented).toBe(false);
+      root.append(createPanel());
+      expect(press(handleOf(root), "ArrowRight").defaultPrevented).toBe(true);
+      expect(root.sizes).toEqual([51, 49]);
+    });
+
+    it("moves only the panels next to the handle", () => {
+      const root = mount(THREE);
+      root.sizes = [20, 30, 50];
+      press(root.querySelectorAll("hp-resizable-handle")[1], "ArrowRight");
+      expect(root.sizes).toEqual([20, 31, 49]);
+    });
+
+    it("skips a panel removed just before the key", () => {
+      const root = mount(THREE);
+      root.sizes = [20, 30, 50];
+      const events = record(root);
+      panelsOf(root)[1].remove();
+      // Still before the observer reports the removal.
+      press(handleOf(root), "ArrowRight");
+      const sizes = [29.5714, 70.4286];
+      expect(root.sizes).toEqual(sizes);
+      expect(events.map((event) => event.detail)).toEqual([{ sizes }, { sizes }]);
+    });
+
+    it("ends the initial layout phase", () => {
+      const root = mount(group(PLAIN + HANDLE + PLAIN));
+      press(handleOf(root), "ArrowRight");
+      panelsOf(root)[0].defaultSize = 80;
+      expect(root.sizes).toEqual([51, 49]);
+    });
+
+    it("discards held sizes", () => {
+      const root = mount(group(PLAIN + HANDLE + PLAIN));
+      root.sizes = [10, 20, 70];
+      press(handleOf(root), "ArrowRight");
+      root.append(createPanel());
+      expect(root.sizes).toEqual([34, 32.6667, 33.3333]);
+    });
+
+    it("listens once after reconnecting", () => {
+      const root = mount(BASE);
+      root.remove();
+      document.body.append(root);
+      const events = record(root);
+      press(handleOf(root), "ArrowRight");
+      expect(root.sizes).toEqual([26, 74]);
+      expect(events).toHaveLength(2);
+    });
+  });
+
+  describe("events", () => {
+    it("emits once per key", () => {
+      const root = mount(BASE);
+      const events = record(root);
+      press(handleOf(root), "ArrowRight");
+      const detail = { sizes: [26, 74] };
+      expect(events).toEqual([
+        { type: "hp-resize", detail, target: root },
+        { type: "hp-resize-end", detail, target: root },
+      ]);
+    });
+
+    it("is up to date when the events fire", () => {
+      const root = mount(BASE);
+      const handle = handleOf(root);
+      const seen: unknown[] = [];
+      for (const type of ["hp-resize", "hp-resize-end"]) {
+        root.addEventListener(type, () =>
+          seen.push([root.sizes, handle.getAttribute("aria-valuenow")]),
+        );
+      }
+      press(handle, "ArrowRight");
+      expect(seen).toEqual(Array(2).fill([[26, 74], "26"]));
+    });
+
+    it("rounds the event sizes", () => {
+      const root = mount(THREE);
+      const events = record(root);
+      press(handleOf(root), "ArrowRight");
+      expect(events[0].detail).toEqual({ sizes: [34.3333, 32.3333, 33.3333] });
+    });
+
+    it("stays silent without a change", () => {
+      const root = mount(BASE);
+      root.sizes = [15, 85];
+      const events = record(root);
+      expect(press(handleOf(root), "ArrowLeft").defaultPrevented).toBe(true);
+      expect(events).toEqual([]);
+      press(handleOf(root), "ArrowRight");
+      expect(events).toHaveLength(2);
+    });
+
+    it("comes only from the inner group for a nested handle", () => {
+      const inner = group(PLAIN + HANDLE + PLAIN);
+      const root = mount(
+        group(PANEL_A + HANDLE + `<hp-resizable-panel>${inner}</hp-resizable-panel>`),
+      );
+      const nested = root.querySelector<HeadlessResizable>("hp-resizable")!;
+      const events = record(root);
+      press(handleOf(nested), "ArrowRight");
+      expect(nested.sizes).toEqual([51, 49]);
+      expect(root.sizes).toEqual([25, 75]);
+      expect(events.map((event) => event.target)).toEqual([nested, nested]);
     });
   });
 });

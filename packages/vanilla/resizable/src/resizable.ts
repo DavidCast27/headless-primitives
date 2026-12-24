@@ -6,19 +6,24 @@
  */
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { ResizeHost } from "./host.js";
+import type { HandleAction, ResizeHost } from "./host.js";
 import {
+  edgePair,
   fitLayout,
   initialLayout,
   joinLayout,
   keepRestore,
   pairRange,
   requestLayout,
+  stepPair,
+  togglePair,
+  type Pair,
+  type PairResult,
   type PanelLayout,
 } from "./layout.js";
 import type { HeadlessResizableHandle } from "./resizable-handle.js";
 import type { HeadlessResizablePanel } from "./resizable-panel.js";
-import type { ResizableOrientation } from "./types.js";
+import type { ResizableOrientation, ResizeDetail } from "./types.js";
 
 const round = (size: number) => Math.round(size * 1e4) / 1e4;
 
@@ -27,6 +32,12 @@ const isPanel = (element: Element): element is HeadlessResizablePanel =>
   element.localName === "hp-resizable-panel" && "config" in element;
 const isHandle = (element: Element): element is HeadlessResizableHandle =>
   element.localName === "hp-resizable-handle" && "disabled" in element;
+
+function applyAction(pair: Pair, action: HandleAction): PairResult {
+  if (action.type === "step") return stepPair(pair, action.delta);
+  if (action.type === "edge") return edgePair(pair, action.edge);
+  return togglePair(pair);
+}
 
 @customElement("hp-resizable")
 export class HeadlessResizable extends HeadlessElement implements ResizeHost {
@@ -105,6 +116,49 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
     this._sync();
   }
 
+  /** @internal User input on a handle. */
+  act(handle: HTMLElement, action: HandleAction) {
+    this.refresh(); // removals reach the observer late
+    const found = this._neighbours(handle);
+    if (!found) return;
+    if (this._apply(found.panels, applyAction(found.pair, action))) this._emit("resize-end");
+  }
+
+  /** Every user-driven change goes through here. False when nothing changes. */
+  private _apply(panels: HeadlessResizablePanel[], result: PairResult): boolean {
+    if (!result) return false;
+    panels.forEach((panel, index) => this._layouts.set(panel, result[index]));
+    this._pending = null;
+    this._initial = false;
+    this._sync();
+    this._emit("resize");
+    return true;
+  }
+
+  private _emit(name: "resize" | "resize-end") {
+    const detail: ResizeDetail = { sizes: this.sizes };
+    this.emit(name, detail);
+  }
+
+  /** The panels a handle sits between, or null without one on each side. */
+  private _neighbours(handle: Element) {
+    const children = Array.from(this.children);
+    const index = children.indexOf(handle);
+    const prev = children.slice(0, index).findLast(isPanel);
+    const next = children.slice(index + 1).find(isPanel);
+    const prevLayout = prev && this._layouts.get(prev);
+    const nextLayout = next && this._layouts.get(next);
+    if (!prevLayout || !nextLayout) return null;
+
+    const pair: Pair = {
+      prev: prevLayout,
+      next: nextLayout,
+      prevConfig: prev.config,
+      nextConfig: next.config,
+    };
+    return { panels: [prev, next], pair };
+  }
+
   private _sync() {
     this.setAttribute("data-orientation", this._orientation);
 
@@ -116,28 +170,19 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
       panel.toggleAttribute("data-empty", round(size) === 0);
     }
 
-    const children = Array.from(this.children);
-    children.forEach((child, index) => {
-      if (!isHandle(child)) return;
-      const prev = children.slice(0, index).findLast(isPanel);
-      const next = children.slice(index + 1).find(isPanel);
-      this._syncHandle(child, prev, next);
-    });
+    Array.from(this.children)
+      .filter(isHandle)
+      .forEach((handle) => this._syncHandle(handle));
   }
 
-  private _syncHandle(
-    handle: HeadlessResizableHandle,
-    prev?: HeadlessResizablePanel,
-    next?: HeadlessResizablePanel,
-  ) {
+  private _syncHandle(handle: HeadlessResizableHandle) {
     handle.setAttribute("data-orientation", this._orientation);
     // The bar is perpendicular to the direction the panels are laid out in.
     const bar = this._orientation === "horizontal" ? "vertical" : "horizontal";
     handle.setAttribute("aria-orientation", bar);
 
-    const prevLayout = prev && this._layouts.get(prev);
-    const nextLayout = next && this._layouts.get(next);
-    const disabled = handle.disabled || !prevLayout || !nextLayout;
+    const found = this._neighbours(handle);
+    const disabled = handle.disabled || !found;
 
     handle.toggleAttribute("data-disabled", disabled);
     if (disabled) {
@@ -148,21 +193,16 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
       handle.setAttribute("tabindex", "0");
     }
 
-    if (!prevLayout || !nextLayout) {
+    if (!found) {
       for (const name of ["aria-controls", "aria-valuenow", "aria-valuemin", "aria-valuemax"]) {
         handle.removeAttribute(name);
       }
       return;
     }
 
-    const { min, max } = pairRange({
-      prev: prevLayout,
-      next: nextLayout,
-      prevConfig: prev.config,
-      nextConfig: next.config,
-    });
-    handle.setAttribute("aria-controls", `${prev.id} ${next.id}`);
-    handle.setAttribute("aria-valuenow", String(Math.round(prevLayout.size)));
+    const { min, max } = pairRange(found.pair);
+    handle.setAttribute("aria-controls", found.panels.map((panel) => panel.id).join(" "));
+    handle.setAttribute("aria-valuenow", String(Math.round(found.pair.prev.size)));
     handle.setAttribute("aria-valuemin", String(Math.round(min)));
     handle.setAttribute("aria-valuemax", String(Math.round(max)));
   }
