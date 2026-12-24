@@ -27,6 +27,13 @@ hp-skeleton[data-state="loading"][as="rect"] {
   height: 6rem;
 }
 
+/* Forced colors remove backgrounds, so outline the placeholder instead */
+@media (forced-colors: active) {
+  hp-skeleton[data-state="loading"].skeleton {
+    border: 1px solid CanvasText;
+  }
+}
+
 /* Shimmer only for users who have not requested reduced motion */
 @media (prefers-reduced-motion: no-preference) {
   hp-skeleton[data-state="loading"].skeleton {

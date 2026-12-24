@@ -55,6 +55,13 @@ Mientras carga, `base.css` oculta el contenido y el elemento no tiene tamaño ni
   height: 1rem;
 }
 
+/* Forced colors remove backgrounds, so outline the placeholder instead */
+@media (forced-colors: active) {
+  .my-skeleton[data-state="loading"] {
+    border: 1px solid CanvasText;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .my-skeleton[data-state="loading"] {
     animation: pulse 1.5s ease-in-out infinite;
@@ -79,7 +86,7 @@ Mientras carga, `base.css` oculta el contenido y el elemento no tiene tamaño ni
 ```html [index.html]
 <hp-skeleton
   as="text"
-  class="data-[state=loading]:h-4 data-[state=loading]:w-48 data-[state=loading]:rounded data-[state=loading]:bg-gray-200 motion-safe:data-[state=loading]:animate-pulse"
+  class="data-[state=loading]:h-4 data-[state=loading]:w-48 data-[state=loading]:rounded data-[state=loading]:bg-gray-200 forced-colors:data-[state=loading]:border motion-safe:data-[state=loading]:animate-pulse"
 >
   Ada Lovelace
 </hp-skeleton>
@@ -96,22 +103,31 @@ Mientras carga, `base.css` oculta el contenido y el elemento no tiene tamaño ni
 ::: code-group
 
 ```bash [pnpm]
-pnpm add @headless-primitives/skeleton
+pnpm add @headless-primitives/skeleton @headless-primitives/utils
 ```
 
 ```bash [npm]
-npm install @headless-primitives/skeleton
+npm install @headless-primitives/skeleton @headless-primitives/utils
 ```
 
 ```bash [yarn]
-yarn add @headless-primitives/skeleton
+yarn add @headless-primitives/skeleton @headless-primitives/utils
 ```
 
 ```bash [bun]
-bun add @headless-primitives/skeleton
+bun add @headless-primitives/skeleton @headless-primitives/utils
 ```
 
 :::
+
+::: warning `base.css` es obligatorio
+Las reglas que muestran el elemento como bloque y ocultan el contenido mientras carga viven en `base.css`. Sin esa hoja de estilos, **el contenido pendiente se ve y recibe foco**.
+:::
+
+```js
+import "@headless-primitives/utils/base.css";
+import "@headless-primitives/skeleton";
+```
 
 ## Features
 
@@ -151,13 +167,22 @@ Elemento único que envuelve el contenido real.
 
 El contenido se oculta con `content-visibility: hidden`, por lo que no ocupa espacio mientras carga. Define `width` y `height` sobre `[data-state="loading"]`. El elemento debe ser de bloque o inline-block: con `display: inline` o `display: contents` el contenido no se oculta.
 
+#### Antes de que cargue el script
+
+`base.css` también oculta el contenido mientras el componente no está registrado, salvo con `loading="false"`. Así no se ve ni recibe foco antes de tiempo.
+
+::: warning Si el script no carga, el contenido no aparece
+Con JavaScript desactivado o si falla la descarga, el contenido queda oculto y sin placeholder, porque todavía no hay `data-state`. No envuelvas contenido esencial que ya venga en el HTML, o márcalo con `loading="false"`.
+:::
+
 #### Navegadores sin `content-visibility`
 
 En esos navegadores el contenido pendiente seguiría visible y con foco, así que `base.css` aplica este fallback:
 
 ```css
 @supports not (content-visibility: hidden) {
-  hp-skeleton[data-state="loading"] {
+  hp-skeleton[data-state="loading"],
+  hp-skeleton:not(:defined):not([loading="false"]) {
     visibility: hidden;
   }
 }
@@ -190,6 +215,11 @@ Si una región vuelve a `loading`, el foco que estaba dentro se pierde y pasa a 
 .demo-skeleton[data-state="loading"][as="text"] {
   width: 12rem;
   height: 1rem;
+}
+@media (forced-colors: active) {
+  .demo-skeleton[data-state="loading"] {
+    border: 1px solid CanvasText;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .demo-skeleton[data-state="loading"] {
