@@ -764,6 +764,8 @@ describe("hp-resizable", () => {
       const event = new PointerEvent(type, {
         pointerId: 1,
         button: 0,
+        // Moves report the held buttons; the primary one is down for the whole drag.
+        buttons: type === "pointerdown" || type === "pointermove" ? 1 : 0,
         clientX: x,
         bubbles: true,
         cancelable: true,
@@ -959,6 +961,17 @@ describe("hp-resizable", () => {
       expect(dragging(root, handle)).toEqual([false, false]);
       move(handle, 400);
       up(handle, 400);
+      expect(root.sizes).toEqual([30, 70]);
+      expect(ends(events)).toEqual([{ sizes: [30, 70] }]);
+    });
+
+    // A release outside the handle goes unheard when the capture failed.
+    it("ends on a move with no button pressed", () => {
+      const { root, handle, events } = mountMeasured();
+      down(handle);
+      move(handle, 300);
+      move(handle, 400, { buttons: 0 });
+      expect(dragging(root, handle)).toEqual([false, false]);
       expect(root.sizes).toEqual([30, 70]);
       expect(ends(events)).toEqual([{ sizes: [30, 70] }]);
     });

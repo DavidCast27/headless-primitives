@@ -96,7 +96,10 @@ export class HeadlessResizableHandle extends HeadlessElement {
   };
 
   private _onPointerMove = (event: PointerEvent) => {
-    if (this._ownsDrag(event)) this._host?.moveDrag(event);
+    if (!this._ownsDrag(event)) return;
+    // Released outside the handle without the capture, the pointerup never arrived.
+    if (event.buttons === 0) this._host?.endDrag();
+    else this._host?.moveDrag(event);
   };
 
   private _onPointerEnd = (event: PointerEvent) => {
