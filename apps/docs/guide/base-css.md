@@ -266,18 +266,18 @@ La reducción visual de opacidad para los estados deshabilitados proviene de `@s
 
 Todas las definiciones de `@keyframes` viven en `base.css` porque son reglas de movimiento estructural, independientes del color o el tema. Los archivos de componentes de `@styles` activan estas animaciones mediante declaraciones `animation:`.
 
-| `@keyframes`                             | Usado por                                                    |
-| ---------------------------------------- | ------------------------------------------------------------ |
-| `hp-backdrop-in` / `hp-backdrop-out`     | `hp-dialog-backdrop`                                         |
-| `hp-dialog-in` / `hp-dialog-out`         | `hp-dialog-content`                                          |
-| `hp-overlay-in` / `hp-overlay-out`       | `hp-popover-content` (lado: abajo)                           |
-| `hp-overlay-in-up` / `hp-overlay-out-up` | `hp-popover-content` (lado: arriba)                          |
-| `hp-floating-in` / `hp-floating-out`     | Paneles de select, combobox y menús (con `@styles`)          |
-| `hp-tooltip-in` / `hp-tooltip-out`       | `hp-tooltip-content`                                         |
-| `hp-toast-in` / `hp-toast-out`           | `hp-toast`                                                   |
-| `hp-toast-in-center`                     | `hp-toast` (contenedor arriba/abajo centrado)                |
-| `hp-panel-in`                            | Reservado para fade-in de paneles mediante `@starting-style` |
-| `hp-progress-indeterminate`              | `hp-progress-indicator[data-indeterminate]`                  |
+| `@keyframes`                             | Usado por                                                |
+| ---------------------------------------- | -------------------------------------------------------- |
+| `hp-backdrop-in` / `hp-backdrop-out`     | `hp-dialog-backdrop`                                     |
+| `hp-dialog-in` / `hp-dialog-out`         | `hp-dialog-content`                                      |
+| `hp-overlay-in` / `hp-overlay-out`       | `hp-popover-content` (lado: abajo)                       |
+| `hp-overlay-in-up` / `hp-overlay-out-up` | `hp-popover-content` (lado: arriba)                      |
+| `hp-floating-in` / `hp-floating-out`     | Paneles de select, combobox y menús (con `@styles`)      |
+| `hp-tooltip-in` / `hp-tooltip-out`       | `hp-tooltip-content`                                     |
+| `hp-toast-in` / `hp-toast-out`           | `hp-toast`                                               |
+| `hp-toast-in-center`                     | `hp-toast` (contenedor arriba/abajo centrado)            |
+| `hp-panel-in`                            | Paneles de accordion, collapsible y tabs (con `@styles`) |
+| `hp-progress-indeterminate`              | `hp-progress-indicator[data-indeterminate]`              |
 
 Todas las animaciones apuntan **únicamente a `transform`, `translate`, `scale` y `opacity`** — sin propiedades que disparen reflow — garantizando un rendimiento de 60fps compuesto por GPU.
 
