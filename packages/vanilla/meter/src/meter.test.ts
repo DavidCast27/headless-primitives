@@ -71,6 +71,13 @@ describe("hp-meter", () => {
     expect(meter.percentage).toBe(0);
   });
 
+  it("re-syncs when only min changes", () => {
+    const meter = render('value="60"');
+    meter.min = 20;
+    expect(meter.getAttribute("aria-valuemin")).toBe("20");
+    expect(percentage(meter)).toBe("50%");
+  });
+
   it("gives the same result regardless of assignment order", () => {
     meter.value = 150;
     meter.max = 200;
@@ -147,6 +154,9 @@ describe("hp-meter data-range", () => {
     ['low="25" high="75" optimum="999" value="80"', "optimum"],
     ['low="25" high="75" optimum="-999" value="20"', "optimum"],
     ['low="200" optimum="0" value="100"', "optimum"],
+    ['low="-20" optimum="-50" value="10"', "optimum"],
+    ['low="25" high="500" optimum="600" value="80"', "optimum"],
+    ['low="200" optimum="100" value="50"', "sub-optimum"],
   ])("resolves %s as %s", (attributes, expected) => {
     expect(range(render(attributes))).toBe(expected);
   });

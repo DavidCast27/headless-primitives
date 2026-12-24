@@ -12,8 +12,24 @@ Así se ve usando únicamente la capa base estructural.
   <hp-meter value="60" aria-label="Espacio usado"><hp-meter-track><hp-meter-fill></hp-meter-fill></hp-meter-track></hp-meter>
 </div>
 
-> **¿Quieres agregar colores?** Usa el atributo `data-range` que el componente setea automáticamente.
-> Por ejemplo: `hp-meter[data-range="even-less-good"] hp-meter-fill { background: #dc2626; }`.
+> **Sin estilos, el meter es invisible:** la demo anterior se ve vacía porque ni `base.css` ni el componente definen la altura o el fondo de `hp-meter-track` y `hp-meter-fill`. Define ambos, y usa `data-range` (que el componente setea automáticamente) para los colores:
+>
+> ```css
+> hp-meter-track {
+>   display: block;
+>   height: 8px;
+>   background: #e5e7eb;
+> }
+> hp-meter-fill {
+>   display: block;
+>   width: var(--hp-meter-percentage, 0%);
+>   height: 100%;
+>   background: #16a34a;
+> }
+> hp-meter[data-range="even-less-good"] hp-meter-fill {
+>   background: #dc2626;
+> }
+> ```
 
 ### Con estilos personalizados
 
@@ -150,16 +166,18 @@ Contenedor raíz. Calcula el rango y expone los atributos ARIA.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo                  | Por Defecto | Descripción                             |
-| -------------------- | --------------------- | ----------- | --------------------------------------- |
-| `value`              | `number`              | `0`         | Valor medido. Se limita a `[min, max]`. |
-| `min`                | `number`              | `0`         | Límite inferior.                        |
-| `max`                | `number`              | `100`       | Límite superior. Nunca menor que `min`. |
-| `low`                | `number \| undefined` | `min`       | Límite superior de la zona baja.        |
-| `high`               | `number \| undefined` | `max`       | Límite inferior de la zona alta.        |
-| `optimum`            | `number \| undefined` | punto medio | Indica qué zona del rango es la óptima. |
+| Atributo / Propiedad | Tipo                  | Por Defecto | Descripción                               |
+| -------------------- | --------------------- | ----------- | ----------------------------------------- |
+| `value`              | `number`              | `0`         | Valor medido. Conserva el valor asignado. |
+| `min`                | `number`              | `0`         | Límite inferior.                          |
+| `max`                | `number`              | `100`       | Límite superior. Nunca menor que `min`.   |
+| `low`                | `number \| undefined` | `min`       | Límite superior de la zona baja.          |
+| `high`               | `number \| undefined` | `max`       | Límite inferior de la zona alta.          |
+| `optimum`            | `number \| undefined` | punto medio | Indica qué zona del rango es la óptima.   |
 
 > A diferencia del elemento nativo `<meter>`, `max` es `100` por defecto (no `1`).
+
+El recorte a `[min, max]` se aplica a los atributos ARIA, a `percentage` y a `data-range`. La propiedad `value` sigue devolviendo el valor asignado (por ejemplo, `150` con `max="100"`).
 
 #### Propiedades de solo lectura
 
