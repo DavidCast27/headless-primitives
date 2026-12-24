@@ -1140,8 +1140,25 @@ Contenedor raíz con `role="toolbar"`. Gestiona roving tabindex en todos sus ite
 
 - `role="toolbar"` con `aria-label` o `aria-labelledby` para identificar el propósito del toolbar.
 - **Roving tabindex**: solo un item tiene `tabindex="0"` en cada momento. El resto tienen `tabindex="-1"`. Esto evita que el usuario tenga que hacer Tab por cada control del toolbar.
+- **Tab stop automático**: mientras haya un item habilitado, la toolbar mantiene exactamente uno con `tabindex="0"`, también cuando los items se añaden, se quitan, se mueven o cambian de `disabled` después de la carga. Nunca mueve el foco.
 - Las teclas de flecha correctas para cada orientación navegarán secuencialmente; las flechas en la dirección opuesta no hacen nada, preservando el comportamiento esperado.
 - El foco de teclado actualiza roving tabindex de forma síncrona, sin necesidad de async.
+
+### Qué item recibe el tab stop
+
+La toolbar gestiona el `tabindex` de todos sus items, a cualquier profundidad. Elige en este orden:
+
+1. El item que tiene el foco.
+2. El último que tuvo el foco, o un elemento nativo al que tu código asigne `tabindex="0"` después de la carga.
+3. El primer elemento nativo que tenga `tabindex="0"` en el marcado. En los elementos `hp-*` ese valor no se tiene en cuenta, porque lo escriben ellos mismos.
+4. El primer item habilitado. Si pertenece a un `hp-toggle-group` o a un `radiogroup`, el que esté presionado o marcado en ese grupo.
+
+- Dentro de una toolbar, `hp-toggle-group` conserva su estado y su teclado, pero el tab stop lo decide la toolbar.
+- Con toolbars anidadas decide la exterior: hay un único tab stop para todo el conjunto.
+- Un item que sale de la toolbar recupera su `tabindex` original. Un `hp-toggle` suelto vuelve a `0`.
+
+**Limitaciones**: un item oculto con CSS o con `hidden` sigue contando como item, así que conviene no dejarlo en primer lugar. Un `textarea` o un elemento `contenteditable` no es un item y conserva su propio tab stop.
+
 - Los separadores deben tener `role="separator"` con `aria-orientation` apropiada para comunicar la división a tecnologías asistivas.
 
 <script setup>

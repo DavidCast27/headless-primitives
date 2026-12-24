@@ -209,7 +209,7 @@ Toggle individual. El elemento lo define [`@headless-primitives/toggle`](/compon
 - `aria-pressed` — `"true"` | `"false"`.
 - `aria-disabled` — Sincronizado con `disabled`.
 - `data-state` — `"on"` | `"off"`.
-- `tabindex` — `0` para el presionado, `-1` para los demás (roving).
+- `tabindex` — `0` para el presionado, `-1` para los demás (roving). Dentro de `hp-toolbar`, la toolbar decide cuál tiene `0`.
 
 ## Accesibilidad
 
