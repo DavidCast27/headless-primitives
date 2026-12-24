@@ -1142,7 +1142,7 @@ Contenedor raíz con `role="toolbar"`. Gestiona roving tabindex en todos sus ite
 
 - `role="toolbar"` con `aria-label` o `aria-labelledby` para identificar el propósito del toolbar.
 - **Roving tabindex**: cuando un item recibe el foco, obtiene `tabindex="0"` y el resto `tabindex="-1"`. Esto evita que el usuario tenga que hacer Tab por cada control del toolbar.
-- **Siempre alcanzable con `Tab`**: si ningún item utilizable (habilitado y visible) tiene `tabindex="0"`, el toolbar se lo asigna a uno: el último usado, el marcado de su grupo o el primero. Ocurre, por ejemplo, cuando el item que lo tenía se deshabilita, se oculta o se elimina.
+- **Recuperación del acceso con `Tab`**: si ningún item utilizable (habilitado y visible) tiene `tabindex="0"`, el toolbar se lo asigna a uno: el último usado, el marcado de su grupo o el primero. Ocurre, por ejemplo, cuando el item que lo tenía se deshabilita, se oculta o se elimina.
 - Las teclas de flecha correctas para cada orientación navegarán secuencialmente; las flechas en la dirección opuesta no hacen nada, preservando el comportamiento esperado.
 - Las flechas, `Home` y `End` omiten los items ocultos y los deshabilitados mediante un `<fieldset disabled>`. El `index` de `hp-focus-change` sigue contándolos.
 - El foco de teclado actualiza roving tabindex de forma síncrona, sin necesidad de async.
@@ -1150,8 +1150,10 @@ Contenedor raíz con `role="toolbar"`. Gestiona roving tabindex en todos sus ite
 
 ### Límites
 
-- Puede haber más de un `tabindex="0"` hasta que un item recibe el foco: por ejemplo, con varios toggles marcados, con toolbars anidados o cuando un item deshabilitado vuelve a habilitarse.
+- Puede haber más de un `tabindex="0"`: por ejemplo, con varios toggles marcados, con toolbars anidados, con items agregados después o cuando un item deshabilitado vuelve a habilitarse. Cada vez que un item recibe el foco, los demás pasan a `-1`, pero un cambio posterior puede volver a crear varios.
 - El toolbar observa sus propios atributos y descendientes. Los cambios externos, como un `<fieldset>` contenedor o una hoja de estilos, se comprueban al pulsar `Tab`.
+- Los items dentro de un contenedor `inert` se consideran utilizables. Si uno de ellos tiene el `tabindex="0"`, el toolbar puede quedar inaccesible con `Tab`.
+- Las flechas omiten un item oculto aunque un listener de `hp-focus-change` lo muestre al recibir el evento. Hay que mostrarlo antes.
 - Asignar `tabindex="-1"` a todos los items no saca el toolbar de la secuencia de Tab.
 - Un `hp-toggle` que sale del toolbar puede conservar su `tabindex="-1"`. En ese caso, hay que asignarle `tabindex="0"`.
 
