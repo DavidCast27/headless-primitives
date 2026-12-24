@@ -37,6 +37,7 @@ import "@headless-primitives/tree";
 import "@headless-primitives/stepper";
 import "@headless-primitives/scroll-area";
 import "@headless-primitives/toolbar";
+import "@headless-primitives/visually-hidden";
 
 import { Shell } from "./components/Shell";
 import { ComponentDemo } from "./types";
@@ -76,6 +77,7 @@ import { stepperDemo } from "./demos/stepper.demo";
 import { navigationMenuDemo } from "./demos/navigation-menu.demo";
 import { scrollAreaDemo } from "./demos/scroll-area.demo";
 import { toolbarDemo } from "./demos/toolbar.demo";
+import { visuallyHiddenDemo } from "./demos/visually-hidden.demo";
 
 // --- Route Registry ---
 const ROUTES: Record<string, ComponentDemo> = {
@@ -113,6 +115,7 @@ const ROUTES: Record<string, ComponentDemo> = {
   "navigation-menu": navigationMenuDemo,
   "scroll-area": scrollAreaDemo,
   toolbar: toolbarDemo,
+  "visually-hidden": visuallyHiddenDemo,
 };
 
 function renderRoute(compId: string) {
