@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index";
-import type { HeadlessMeter } from "./meter";
+import "./index.js";
+import type { HeadlessMeter } from "./meter.js";
 
 const render = (attributes = ""): HeadlessMeter => {
   document.body.innerHTML = `

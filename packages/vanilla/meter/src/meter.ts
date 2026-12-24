@@ -1,6 +1,6 @@
 import { customElement, HeadlessElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { MeterRange } from "./types";
+import type { MeterRange } from "./types.js";
 
 /** Returns a finite number, or undefined when the input cannot be parsed. */
 function parseNumber(input: unknown): number | undefined {
