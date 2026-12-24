@@ -37,10 +37,12 @@ export abstract class ColorElement extends HeadlessElement {
     this.refresh();
   }
 
+  /** @internal */
   get colorState(): ColorState {
     return this._state;
   }
 
+  /** @internal */
   get outputFormat(): ColorFormat {
     return "hex";
   }
@@ -74,7 +76,10 @@ export abstract class ColorElement extends HeadlessElement {
     this._owner = this;
   }
 
-  /** Applies a user-driven change and emits `hp-input` when the color changed. Call on `owner`. */
+  /**
+   * Applies a user-driven change and emits `hp-input` when the color changed. Call on `owner`.
+   * @internal
+   */
   applyUserChange(partial: Partial<ColorChannels>): void {
     const previous = this._state.channels;
     if (!this._state.set(partial)) return;
@@ -82,7 +87,10 @@ export abstract class ColorElement extends HeadlessElement {
     this.emit("input", this._changeDetail());
   }
 
-  /** Ends the gesture and emits `hp-change` when it moved the color. Call on `owner`. */
+  /**
+   * Ends the gesture and emits `hp-change` when it moved the color. Call on `owner`.
+   * @internal
+   */
   commitUserChange(): void {
     const start = this._gestureStart;
     this._gestureStart = null;
@@ -91,7 +99,10 @@ export abstract class ColorElement extends HeadlessElement {
     }
   }
 
-  /** Forgets the gesture without emitting. The color stays. Call on `owner`. */
+  /**
+   * Forgets the gesture without emitting. The color stays. Call on `owner`.
+   * @internal
+   */
   cancelUserChange(): void {
     this._gestureStart = null;
   }

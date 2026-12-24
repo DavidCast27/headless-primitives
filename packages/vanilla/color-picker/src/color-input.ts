@@ -54,6 +54,7 @@ export class HeadlessColorInput extends ColorElement {
     this.refresh();
   }
 
+  /** @internal */
   override get outputFormat(): ColorFormat {
     if (this._format) return this._format;
     return this.owner === this ? "hex" : this.owner.outputFormat;

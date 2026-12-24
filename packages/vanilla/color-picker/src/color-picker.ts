@@ -33,6 +33,7 @@ export class HeadlessColorPicker extends ColorElement {
     return this.colorState.channels;
   }
 
+  /** @internal */
   override get outputFormat(): ColorFormat {
     return this._format;
   }
