@@ -60,13 +60,18 @@ export class HeadlessToggle extends HeadlessElement {
 
   // Only supplies the default. A value set by the consumer or by a managing
   // parent is never overwritten, and only "0" is withdrawn while disabled.
+  // Inside hp-toolbar the default is "-1" when the toolbar has a tab stop, or
+  // has not upgraded yet and will pick one itself.
   private _syncTabindex() {
     if (!this.isConnected) return;
     const tabindex = this.getAttribute("tabindex");
     if (this.disabled) {
       if (tabindex === "0") this.removeAttribute("tabindex");
     } else if (tabindex === null) {
-      this.setAttribute("tabindex", "0");
+      const toolbar = this.closest("hp-toolbar");
+      const deferred =
+        toolbar && (!toolbar.matches(":defined") || toolbar.querySelector('[tabindex="0"]'));
+      this.setAttribute("tabindex", deferred ? "-1" : "0");
     }
   }
 
