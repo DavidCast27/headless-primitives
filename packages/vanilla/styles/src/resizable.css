@@ -22,7 +22,8 @@ hp-resizable-handle {
   transition: background-color var(--hp-duration, 150ms) var(--hp-ease, ease);
 }
 
-hp-resizable-handle[data-orientation="vertical"] {
+hp-resizable-handle[data-orientation="vertical"],
+hp-resizable[orientation="vertical"]:not(:defined) > hp-resizable-handle {
   width: auto;
   height: var(--hp-resizable-handle-size, 1px);
 }
@@ -38,7 +39,8 @@ hp-resizable-handle::before {
   transform: translateX(-50%);
 }
 
-hp-resizable-handle[data-orientation="vertical"]::before {
+hp-resizable-handle[data-orientation="vertical"]::before,
+hp-resizable[orientation="vertical"]:not(:defined) > hp-resizable-handle::before {
   top: 50%;
   bottom: auto;
   left: 0;

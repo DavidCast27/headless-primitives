@@ -1271,7 +1271,8 @@ hp-resizable-handle {
   user-select: none;
   cursor: col-resize;
 }
-hp-resizable-handle[data-orientation="vertical"] {
+hp-resizable-handle[data-orientation="vertical"],
+hp-resizable[orientation="vertical"]:not(:defined) > hp-resizable-handle {
   cursor: row-resize;
 }
 hp-resizable-handle[data-disabled] {
