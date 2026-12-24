@@ -42,6 +42,15 @@ describe("hp-aspect-ratio", () => {
     expect(styleRatio(el)).toBe(ratio.replace(/\s/g, ""));
   });
 
+  // No styleRatio helper here: stripping whitespace would hide what CSS receives
+  it.each(["16\u00a0/\u00a09", "16\u2009/\u20099", "16\v/\v9", "\ufeff16/9", " 16 / 9 "])(
+    "writes a CSS-safe value to the style for %j",
+    (ratio) => {
+      el.setAttribute("ratio", ratio);
+      expect(el.style.aspectRatio).toBe("16/9");
+    },
+  );
+
   it.each([
     "",
     "abc",

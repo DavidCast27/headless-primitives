@@ -122,7 +122,7 @@ Este componente no emite eventos.
 #### Atributos gestionados automáticamente
 
 - `data-hp-component="aspect-ratio"` - Identifica el componente.
-- `style="aspect-ratio: …"` - Sincronizado con `ratio`. El resto de tus estilos inline se conserva.
+- `style="aspect-ratio: …"` - Sincronizado con `ratio`. El resto de tus estilos inline se conserva. Si reemplazas el atributo `style` completo (`setAttribute("style", …)`), la proporción se pierde hasta que `ratio` cambie o el elemento se vuelva a conectar; modifica propiedades individuales (`element.style.width = "200px"`).
 
 ::: tip
 El elemento necesita `display: block` (incluido en `base.css`). Si el contenido es más alto que la proporción, CSS hace crecer el contenedor; añade `overflow: hidden` para evitarlo.

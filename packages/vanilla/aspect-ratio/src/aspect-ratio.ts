@@ -7,9 +7,15 @@ const RATIO_PATTERN = /^\s*(\d*\.?\d+)\s*\/\s*(\d*\.?\d+)\s*$/;
 
 const isPositive = (value: number) => Number.isFinite(value) && value > 0;
 
-const isValidRatio = (value: unknown): value is AspectRatioValue => {
+/**
+ * Returns the value as CSS should receive it, or null when invalid. Rebuilt from the
+ * captured numbers because `\s` matches characters CSS does not treat as whitespace.
+ */
+const toCssRatio = (value: unknown): string | null => {
   const match = typeof value === "string" ? RATIO_PATTERN.exec(value) : null;
-  return match !== null && isPositive(Number(match[1])) && isPositive(Number(match[2]));
+  if (!match) return null;
+  const [, width, height] = match;
+  return isPositive(Number(width)) && isPositive(Number(height)) ? `${width}/${height}` : null;
 };
 
 @customElement("hp-aspect-ratio")
@@ -21,7 +27,7 @@ export class HeadlessAspectRatio extends HeadlessElement {
     return this._ratio;
   }
   set ratio(value: AspectRatioValue) {
-    this._ratio = isValidRatio(value) ? value : DEFAULT_RATIO;
+    this._ratio = toCssRatio(value) === null ? DEFAULT_RATIO : value;
     this.setAttribute("ratio", this._ratio);
     this._sync();
   }
@@ -34,6 +40,6 @@ export class HeadlessAspectRatio extends HeadlessElement {
   }
 
   private _sync() {
-    this.style.aspectRatio = this._ratio;
+    this.style.aspectRatio = toCssRatio(this._ratio) ?? DEFAULT_RATIO;
   }
 }
