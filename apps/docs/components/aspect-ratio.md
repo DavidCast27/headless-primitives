@@ -16,7 +16,7 @@ El componente `hp-aspect-ratio` es un primitivo estructural que mantiene su cont
 
 <div class="hp-demo-card">
   <div style="width: 100%; max-width: 320px;">
-    <hp-aspect-ratio class="demo-aspect-ratio" ratio="16/9"><div class="demo-aspect-ratio-content">16/9</div></hp-aspect-ratio>
+    <hp-aspect-ratio class="demo-aspect-ratio" ratio="16/9"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='800'%3E%3Crect width='1200' height='800' fill='%23fdba74'/%3E%3Ccircle cx='820' cy='300' r='110' fill='%23fff7ed'/%3E%3Cpath d='M0 800 400 260l250 330 180-210 370 420z' fill='%23475569'/%3E%3C/svg%3E" alt="Montañas al amanecer" /></hp-aspect-ratio>
   </div>
 </div>
 
@@ -39,9 +39,6 @@ El componente `hp-aspect-ratio` es un primitivo estructural que mantiene su cont
 }
 
 .media > img {
-  display: block;
-  width: 100%;
-  height: 100%;
   object-fit: cover;
 }
 ```
@@ -56,7 +53,7 @@ El componente `hp-aspect-ratio` es un primitivo estructural que mantiene su cont
 
 ```html [index.html]
 <hp-aspect-ratio class="overflow-hidden rounded-lg" ratio="16/9">
-  <img class="block h-full w-full object-cover" src="/photo.jpg" alt="Montañas al amanecer" />
+  <img class="object-cover" src="/photo.jpg" alt="Montañas al amanecer" />
 </hp-aspect-ratio>
 ```
 
@@ -71,22 +68,31 @@ El componente `hp-aspect-ratio` es un primitivo estructural que mantiene su cont
 ::: code-group
 
 ```bash [pnpm]
-pnpm add @headless-primitives/aspect-ratio
+pnpm add @headless-primitives/aspect-ratio @headless-primitives/utils
 ```
 
 ```bash [npm]
-npm install @headless-primitives/aspect-ratio
+npm install @headless-primitives/aspect-ratio @headless-primitives/utils
 ```
 
 ```bash [yarn]
-yarn add @headless-primitives/aspect-ratio
+yarn add @headless-primitives/aspect-ratio @headless-primitives/utils
 ```
 
 ```bash [bun]
-bun add @headless-primitives/aspect-ratio
+bun add @headless-primitives/aspect-ratio @headless-primitives/utils
 ```
 
 :::
+
+::: warning `base.css` es obligatorio
+El componente solo escribe la proporción. Las reglas que lo muestran como bloque y ajustan imágenes, videos e iframes viven en `base.css`. Sin esa hoja de estilos, **la proporción no se aplica**.
+:::
+
+```js
+import "@headless-primitives/utils/base.css";
+import "@headless-primitives/aspect-ratio";
+```
 
 ## Features
 
@@ -105,7 +111,7 @@ bun add @headless-primitives/aspect-ratio
 
 ### `hp-aspect-ratio`
 
-Contenedor único; su contenido va como hijo directo.
+Contenedor único; su contenido va como hijo directo. Los `img`, `video` e `iframe` que sean hijos directos llenan el contenedor. Si los envuelves en otro elemento (`<picture>`, `<a>`), ajusta tú su tamaño.
 
 #### Atributos / Propiedades
 
@@ -125,7 +131,9 @@ Este componente no emite eventos.
 - `style="aspect-ratio: …"` - Sincronizado con `ratio`. El resto de tus estilos inline se conserva. Si reemplazas el atributo `style` completo (`setAttribute("style", …)`), la proporción se pierde hasta que `ratio` cambie o el elemento se vuelva a conectar; modifica propiedades individuales (`element.style.width = "200px"`).
 
 ::: tip
-El elemento necesita `display: block` (incluido en `base.css`). Si el contenido es más alto que la proporción, CSS hace crecer el contenedor; añade `overflow: hidden` para evitarlo.
+`base.css` no define `object-fit`: por defecto el navegador deforma la imagen para llenar el contenedor. Usa `object-fit: cover` para recortarla o `contain` para verla completa.
+
+Si un contenido sin `img`, `video` ni `iframe` es más alto que la proporción, el contenedor crece; añade `overflow: hidden` para recortarlo.
 :::
 
 ## Accesibilidad
@@ -138,13 +146,7 @@ El componente es puramente estructural: no añade `role` ni atributos ARIA y no 
   border: 1px solid var(--vp-c-divider);
   border-radius: 8px;
 }
-.demo-aspect-ratio-content {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  background: var(--vp-c-bg-soft);
-  color: var(--vp-c-text-1);
+.demo-aspect-ratio > img {
+  object-fit: cover;
 }
 </style>

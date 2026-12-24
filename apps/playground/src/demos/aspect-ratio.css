@@ -22,7 +22,11 @@
   border-radius: 8px;
 }
 
-.aspect-ratio > * {
+.aspect-ratio > img {
+  object-fit: cover;
+}
+
+.aspect-ratio > div {
   display: flex;
   align-items: center;
   justify-content: center;
