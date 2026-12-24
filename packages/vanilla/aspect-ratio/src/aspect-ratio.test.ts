@@ -171,6 +171,16 @@ describe("hp-aspect-ratio", () => {
       expect(declared(img, "width")).toBeUndefined();
     });
 
+    // Outside :where(), `[hidden]` would add specificity and a single class could not override the
+    // rule. happy-dom does not compute that specificity, so this checks the selector.
+    it("keeps the media rule overridable with a single class", () => {
+      const rule = rules.find(({ selectorText }) => selectorText.startsWith("hp-aspect-ratio >"));
+
+      expect(rule?.selectorText).toBe(
+        "hp-aspect-ratio > :is(img, video, iframe):not(:where([hidden]))",
+      );
+    });
+
     // happy-dom does not support :has(), so this looks the rule up by its selector
     it("drops the automatic minimum height of boxes that hold media", () => {
       const rule = rules.find(({ selectorText }) => selectorText.includes("hp-aspect-ratio:has("));
