@@ -1749,12 +1749,20 @@ hp-tree-group {
   display: none;
 }
 
+/* Repeated with the item state, so that a consumer `display` on the group cannot
+   reveal the content of a collapsed item */
+hp-tree-item[data-state="closed"] > hp-tree-group,
+hp-tree-item[data-state="leaf"] > hp-tree-group {
+  display: none;
+}
+
 hp-tree-item[data-state="open"] > hp-tree-group {
   display: block;
 }
 
-/* SSR fallback: items with [expanded] start visible before JS initializes */
-hp-tree-item[expanded] > hp-tree-group {
+/* SSR fallback: items with [expanded] start visible before JS initializes.
+   Once hydrated, data-state wins: [expanded] is reflected late and may linger. */
+hp-tree-item[expanded]:not([data-state="closed"]) > hp-tree-group {
   display: block;
 }
 
