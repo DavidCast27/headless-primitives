@@ -153,7 +153,7 @@ El contenido se oculta con `content-visibility: hidden`, por lo que no ocupa esp
 
 #### Navegadores sin `content-visibility`
 
-En esos navegadores el contenido pendiente seguiría visible y con foco, así que se usa este fallback:
+En esos navegadores el contenido pendiente seguiría visible y con foco, así que `base.css` aplica este fallback:
 
 ```css
 @supports not (content-visibility: hidden) {
