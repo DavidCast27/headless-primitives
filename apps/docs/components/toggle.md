@@ -113,7 +113,7 @@ bun add @headless-primitives/toggle
 
 :::
 
-> **Compatibilidad:** si también usas `@headless-primitives/toggle-group`, necesitas la versión 1.2.0 o superior. Las versiones anteriores registran el mismo tag `hp-toggle`, y el que se cargue primero se queda con él.
+> **Compatibilidad:** `@headless-primitives/toggle-group` 1.1.x o anterior registra su propio `hp-toggle`, así que choca con este paquete: el que se cargue primero se queda con el tag. Si usas ambos, necesitas `toggle-group` 1.2.0 o superior.
 
 ## Features
 
@@ -129,6 +129,23 @@ bun add @headless-primitives/toggle
 <hp-toggle></hp-toggle>
 ```
 
+## Solo o dentro de un grupo
+
+`<hp-toggle>` es un único elemento. El modo depende de si tiene un `<hp-toggle-group>` como ancestro, y se actualiza al moverlo.
+
+|                                | Solo                                  | Dentro de `hp-toggle-group`                       |
+| ------------------------------ | ------------------------------------- | ------------------------------------------------- |
+| Dueño del estado               | El toggle                             | El grupo (`value`)                                |
+| Click                          | `hp-change` y luego `hp-toggle-press` | `hp-toggle-press`; el grupo emite `hp-change`     |
+| `Space` / `Enter`              | Igual que el click                    | Los gestiona el grupo (sin `hp-toggle-press`)     |
+| `toggle()`                     | Alterna y emite `hp-change`           | Pide el cambio al grupo (emite `hp-toggle-press`) |
+| Asignar `pressed`              | Cambia el estado                      | Se ignora: usa `group.value`                      |
+| Asignar `disabled` (propiedad) | Deshabilita                           | Solo bloquea el click: usa el atributo `disabled` |
+| Rol                            | `button` + `aria-pressed`             | `radio` (`type="single"`) o `button` (`multiple`) |
+| `tabindex`                     | `0` (`-1` dentro de `hp-toolbar`)     | `0` si está presionado, `-1` si no                |
+
+`setPressed(valor)` cambia el estado sin emitir eventos en ambos modos; dentro de un grupo, la siguiente sincronización del grupo lo sobrescribe. Al entrar en un grupo, un toggle suelto descarta su estado y toma el de `group.value`; al salir, conserva el estado visible.
+
 ## API Reference
 
 ### `hp-toggle`
@@ -141,18 +158,21 @@ Botón presionable con `role="button"` y estado `aria-pressed`. Activable con cl
 | -------------------- | --------- | ----------- | ---------------------------------------------------------- |
 | `pressed`            | `boolean` | `false`     | Estado presionado del toggle (sirve también como inicial). |
 | `disabled`           | `boolean` | `false`     | Quita `tabindex`, añade `aria-disabled`.                   |
+| `value`              | `string`  | `""`        | Identifica al toggle dentro de un grupo.                   |
 
 #### Métodos
 
-| Método     | Descripción                                                  |
-| ---------- | ------------------------------------------------------------ |
-| `toggle()` | Alterna `pressed` si no está `disabled` y emite `hp-change`. |
+| Método              | Descripción                                                  |
+| ------------------- | ------------------------------------------------------------ |
+| `toggle()`          | Alterna `pressed` si no está `disabled` y emite `hp-change`. |
+| `setPressed(valor)` | Cambia el estado sin emitir eventos.                         |
 
 #### Eventos
 
-| Evento      | Detalle                | Descripción                                                              |
-| ----------- | ---------------------- | ------------------------------------------------------------------------ |
-| `hp-change` | `{ pressed: boolean }` | Se emite con click, teclado o `toggle()`. Asignar `pressed` no lo emite. |
+| Evento            | Detalle                | Descripción                                                              |
+| ----------------- | ---------------------- | ------------------------------------------------------------------------ |
+| `hp-change`       | `{ pressed: boolean }` | Se emite con click, teclado o `toggle()`. Asignar `pressed` no lo emite. |
+| `hp-toggle-press` | `{ value: string }`    | Activación del usuario (click o teclado), después de `hp-change`.        |
 
 #### Atributos ARIA gestionados automáticamente
 
@@ -177,11 +197,11 @@ Mantener la tecla presionada alterna una sola vez.
 
 ### ¿Cuándo usar `hp-toggle` vs `hp-switch`?
 
-| Caso                                                                     | Usa                                    |
-| ------------------------------------------------------------------------ | -------------------------------------- |
-| Activar un setting persistente del sistema (modo oscuro, notificaciones) | `hp-switch`                            |
-| Botón de formato (Bold, Italic), filtro activo, "mostrar contraseña"     | `hp-toggle`                            |
-| Conjunto de varios toggles relacionados (toolbar, alineación)            | `hp-toggle-group` con `hp-toggle-item` |
+| Caso                                                                     | Usa                               |
+| ------------------------------------------------------------------------ | --------------------------------- |
+| Activar un setting persistente del sistema (modo oscuro, notificaciones) | `hp-switch`                       |
+| Botón de formato (Bold, Italic), filtro activo, "mostrar contraseña"     | `hp-toggle`                       |
+| Conjunto de varios toggles relacionados (toolbar, alineación)            | `hp-toggle-group` con `hp-toggle` |
 
 ## Ejemplos
 

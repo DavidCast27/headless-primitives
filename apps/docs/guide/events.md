@@ -11,8 +11,8 @@ Todos los eventos de Headless Primitives son **Custom Events nativos del navegad
 | `hp-switch`          | `hp-change`       | `{ checked: boolean }`                                                               | Cambia el estado on/off       |
 | `hp-radio-group`     | `hp-change`       | `{ value: string }`                                                                  | Cambia la opción seleccionada |
 | `hp-toggle-group`    | `hp-change`       | `{ value: string[] }`                                                                | Cambia la selección del grupo |
-| `hp-toggle`          | `hp-change`       | `{ pressed: boolean }`                                                               | Cambia el estado on/off       |
-| `hp-toggle-item`     | `hp-toggle-press` | `{ value: string }`                                                                  | El usuario activa un item     |
+| `hp-toggle`          | `hp-change`       | `{ pressed: boolean }`                                                               | Cambia un toggle suelto       |
+| `hp-toggle`          | `hp-toggle-press` | `{ value: string }`                                                                  | El usuario activa un toggle   |
 | `hp-tabs`            | `hp-change`       | `{ value: string }`                                                                  | Cambia la pestaña activa      |
 | `hp-accordion`       | `hp-change`       | `{ open: boolean, value: string }`                                                   | Cambia cualquier panel        |
 | `hp-accordion-item`  | `hp-open`         | `{ value: string }`                                                                  | Un panel se expande           |
@@ -200,7 +200,7 @@ collapsible.addEventListener("hp-close", () => console.log("cerrado"));
 
 ### `hp-toggle-group`
 
-El grupo dispara `hp-change` con el array completo de valores activos. Cada `hp-toggle-item` dispara `hp-toggle-press` con su propio valor:
+El grupo dispara `hp-change` con el array completo de valores activos. Cada toggle dispara `hp-toggle-press` con su propio valor:
 
 ```js
 // Cambio en el grupo
@@ -209,12 +209,14 @@ document.querySelector("hp-toggle-group").addEventListener("hp-change", (e) => {
 });
 
 // Activación individual
-document.querySelector("hp-toggle-item").addEventListener("hp-toggle-press", (e) => {
-  console.log(e.detail.value); // string — el value del item
+document.querySelector("hp-toggle").addEventListener("hp-toggle-press", (e) => {
+  console.log(e.detail.value); // string — el value del toggle
 });
 ```
 
 ### `hp-toggle`
+
+Fuera de un grupo, el toggle es dueño de su estado y emite `hp-change`:
 
 ```js
 document.querySelector("hp-toggle").addEventListener("hp-change", (e) => {

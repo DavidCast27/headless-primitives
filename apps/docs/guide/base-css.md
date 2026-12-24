@@ -193,7 +193,7 @@ hp-toast-container[data-position="top-center"] {
 
 ---
 
-### Controles interactivos — `hp-button`, `hp-switch`, `hp-checkbox`, `hp-radio`, `hp-toggle`, `hp-toggle-item`
+### Controles interactivos — `hp-button`, `hp-switch`, `hp-checkbox`, `hp-radio`, `hp-toggle`
 
 La sección de "apariencia mínima" en `base.css` provee una base visual funcional que funciona **sin `@styles`** cargado. Usa únicamente `currentColor`, `Canvas` y `CanvasText` — palabras clave de color del sistema del navegador que se adaptan automáticamente al modo oscuro/claro — junto con `color-mix()` para estados translúcidos.
 
@@ -201,7 +201,6 @@ La sección de "apariencia mínima" en `base.css` provee una base visual funcion
 /* Todos los triggers interactivos comparten una base estructural */
 hp-button,
 hp-toggle,
-hp-toggle-item,
 hp-accordion-trigger,
 hp-collapsible-trigger,
 hp-tab,
