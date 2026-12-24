@@ -185,6 +185,16 @@ Con `base.css` como única hoja, el área, las pistas y las muestras no tienen c
 
 Envuelve el `hp-popover` con el picker. Así la muestra del botón, que no tiene `value`, sigue al color actual sin código adicional.
 
+El popover es [otro componente](/components/popover) y se instala aparte:
+
+```bash
+pnpm add @headless-primitives/popover
+```
+
+```js
+import "@headless-primitives/popover";
+```
+
 <div class="hp-demo-card">
   <hp-color-picker class="accent-picker" value="#db2777">
     <hp-popover>
@@ -259,8 +269,9 @@ popover.addEventListener("hp-close", () => {
 
 :::
 
+- `popover.css` reutiliza las clases `color-panel` y `color-swatch` del [primer ejemplo](#con-estilos-personalizados): incluye también ese CSS.
 - `hp-popover` no devuelve el foco al cerrarse; el script anterior lo hace.
-- Los thumbs sobresalen de las superficies. Si el contenido del popover tiene scroll, deja al menos `12px` de padding para no recortarlos.
+- Los thumbs sobresalen de las superficies. Si el contenido del popover tiene scroll, deja al menos `18px` de padding para no recortarlos: la mitad del thumb más los `6px` del anillo de foco.
 - Soltar un arrastre fuera del panel no cierra el popover.
 
 ### Primitivas independientes
@@ -413,6 +424,10 @@ document.querySelector("#theme-form").addEventListener("submit", (event) => {
 El picker conserva el color actual y el campo de texto lo sigue mostrando. Solo se descarta el texto pendiente de aplicar. Para volver al color inicial, asigna `value` en el evento `reset`.
 :::
 
+::: warning `<fieldset disabled>` no basta
+Un `<fieldset disabled>` nativo no impide la interacción con el puntero. Usa `disabled` en el picker.
+:::
+
 ## Instalación
 
 ::: code-group
@@ -441,6 +456,26 @@ import "@headless-primitives/color-picker";
 ```
 
 Los estilos opcionales, con los gradientes, los thumbs y el foco, están en otro paquete, `@headless-primitives/styles`:
+
+::: code-group
+
+```bash [pnpm]
+pnpm add @headless-primitives/styles
+```
+
+```bash [npm]
+npm install @headless-primitives/styles
+```
+
+```bash [yarn]
+yarn add @headless-primitives/styles
+```
+
+```bash [bun]
+bun add @headless-primitives/styles
+```
+
+:::
 
 ```js
 import "@headless-primitives/styles/color-picker.css";
@@ -490,6 +525,7 @@ Todas las piezas son opcionales y pueden ir a cualquier profundidad dentro del p
 `channels` es `{ h, s, b, a }`: tono `0–360`, saturación y brillo `0–100`, alpha `0–1`, sin redondear.
 
 - **Quién emite:** dentro de un picker, solo el picker. Fuera, cada pieza.
+- **Componentes anidados:** los que pongas dentro del picker, como un `hp-toggle-group`, pueden propagar su propio `hp-change`. Comprueba que `event.target` sea el picker.
 - **Cambios por código:** asignar propiedades o llamar a `setChannels()` nunca emite.
 - **Gestos sin efecto:** si un arrastre termina en el color inicial, no hay `hp-change`.
 
@@ -565,11 +601,11 @@ Muestra de color. Sin `value`, muestra el color actual del picker.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo      | Por Defecto      | Descripción                                                                       |
-| -------------------- | --------- | ---------------- | --------------------------------------------------------------------------------- |
-| `value`              | `string`  | Color del picker | Color propio, también dentro de un picker. Vacío, vuelve a mostrar el del picker. |
-| `selectable`         | `boolean` | `false`          | La convierte en un botón.                                                         |
-| `disabled`           | `boolean` | `false`          | Deshabilita la selección.                                                         |
+| Atributo / Propiedad | Tipo      | Por Defecto      | Descripción                                                                                                                                                                          |
+| -------------------- | --------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `value`              | `string`  | Color del picker | Color propio, también dentro de un picker. Vacío, vuelve a mostrar el del picker. Un color no admitido, como un nombre CSS, se ignora: sin otro color propio, muestra el del picker. |
+| `selectable`         | `boolean` | `false`          | La convierte en un botón.                                                                                                                                                            |
+| `disabled`           | `boolean` | `false`          | Deshabilita la selección.                                                                                                                                                            |
 
 #### Atributos ARIA gestionados automáticamente
 
@@ -621,15 +657,18 @@ El componente las actualiza en cada elemento. Úsalas para pintar superficies, n
 
 #### Atributos `data-*`
 
-| Atributo                                                    | Elementos                          | Descripción                                  |
-| ----------------------------------------------------------- | ---------------------------------- | -------------------------------------------- |
-| `data-disabled`                                             | Todos                              | Deshabilitado, por sí mismo o por el picker. |
-| `data-dragging`                                             | `hp-color-area`, `hp-color-slider` | Hay un arrastre en curso.                    |
-| `data-channel`                                              | `hp-color-slider`                  | Canal actual.                                |
-| `data-state="on \| off"`                                    | `hp-color-swatch`                  | Si es el color actual del picker.            |
-| `data-hp-color-area-thumb`                                  | Thumb del área                     | Parte creada por el componente.              |
-| `data-hp-color-slider-track` / `data-hp-color-slider-thumb` | Pista y thumb del slider           | Partes creadas por el componente.            |
-| `data-hp-color-input`                                       | `<input>` de `hp-color-input`      | Campo en uso, propio o creado.               |
+| Atributo                                                    | Elementos                                    | Descripción                                                       |
+| ----------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------- |
+| `data-hp-component`                                         | Todos                                        | Nombre de la pieza, por ejemplo `color-area`.                     |
+| `data-disabled`                                             | Todos                                        | Deshabilitado, por sí mismo o por el picker.                      |
+| `data-dragging`                                             | `hp-color-area`, `hp-color-slider`           | Hay un arrastre en curso.                                         |
+| `data-channel`                                              | `hp-color-slider`                            | Canal actual.                                                     |
+| `data-state="on \| off"`                                    | `hp-color-swatch`                            | Solo con `selectable` dentro de un picker: si es el color actual. |
+| `data-hp-color-area-thumb`                                  | Thumb del área                               | Parte creada por el componente.                                   |
+| `data-hp-color-slider-track` / `data-hp-color-slider-thumb` | Pista y thumb del slider                     | Partes creadas por el componente.                                 |
+| `data-hp-color-input`                                       | `<input>` de `hp-color-input`                | Campo en uso, propio o creado.                                    |
+| `data-hp-color-range`                                       | `<input type="range">` del área y del slider | Input nativo que recibe el foco.                                  |
+| `data-hp-color-picker-input`                                | `<input type="hidden">` de `hp-color-picker` | Campo del formulario, solo con `name`.                            |
 
 #### Tokens de los estilos opcionales
 
@@ -644,7 +683,7 @@ El componente las actualiza en cada elemento. Úsalas para pintar superficies, n
 
 No existe un patrón WAI-ARIA APG para selectores de color. El área y los sliders siguen el [patrón Slider](https://www.w3.org/WAI/ARIA/apg/patterns/slider/) mediante inputs `range` nativos.
 
-- **Nombra el panel.** El picker no tiene rol propio: añade `role="group"` y `aria-label`, o ponle título al popover.
+- **Nombra el panel.** El picker no tiene rol propio: añade `role="group"` y `aria-labelledby` con el `id` de un título visible, o `aria-label` si no lo hay. Dentro de un popover basta con su título.
 - **Traduce los nombres.** Los textos por defecto están en inglés.
 - **Nombra las muestras.** Un lector de pantalla lee `#dc2626` si no defines `aria-label="Rojo"`.
 - **Incluye `hp-color-input`.** Permite escribir un color exacto sin arrastrar.

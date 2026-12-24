@@ -110,7 +110,7 @@ Inside a picker only the root emits. Standalone primitives emit from themselves.
 
 ## Styling contract
 
-- Every primitive exposes `--hp-color-value`, `--hp-color-opaque` (color without alpha) and `--hp-color-hue`. Area and slider also expose `--hp-color-x`, and the area `--hp-color-y`, as percentages for thumb position.
+- Every primitive exposes `--hp-color-value`, `--hp-color-opaque` (color without alpha), `--hp-color-hue` and `--hp-color-saturation`. Area and slider also expose `--hp-color-x`, and the area `--hp-color-y`, as percentages for thumb position.
 - State hooks: `data-disabled`, `data-dragging`, `data-channel`, `data-state`, and `data-hp-color-area-thumb` / `data-hp-color-slider-thumb`.
 - `utils/src/base.css`: positioning, hidden inputs and `touch-action: none` only.
 - `styles/color-picker.css`: gradients, checkerboard, sizes, focus ring and forced-colors support.
