@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./index.js";
 import type { NavigationMenu } from "./navigation-menu.js";
 import type { NavigationMenuItem } from "./navigation-menu.js";
@@ -406,5 +406,47 @@ describe("NavigationMenuIndicator", () => {
 
   it("sets aria-hidden=true", () => {
     expect(indicator.getAttribute("aria-hidden")).toBe("true");
+  });
+});
+
+// A browser upgrades a parent before its children when markup is inserted after registration.
+// happy-dom cannot reproduce that order (its `customElements.upgrade` does nothing), so these
+// tests simulate it: the items look not upgraded until the menu calls `upgrade`.
+describe("items that are not upgraded yet", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.innerHTML = "";
+  });
+
+  function buildMenu() {
+    const menu = document.createElement("hp-navigation-menu");
+    menu.innerHTML = `
+      <hp-navigation-menu-list>
+        <hp-navigation-menu-item value="a">
+          <hp-navigation-menu-trigger>A</hp-navigation-menu-trigger>
+          <hp-navigation-menu-content>Panel</hp-navigation-menu-content>
+        </hp-navigation-menu-item>
+      </hp-navigation-menu-list>`;
+    const item = menu.querySelector("hp-navigation-menu-item")!;
+    Object.defineProperty(item, "getTrigger", { value: undefined, configurable: true });
+    vi.spyOn(customElements, "upgrade").mockImplementation(() => {
+      Reflect.deleteProperty(item, "getTrigger");
+    });
+    return menu;
+  }
+
+  const expanded = (menu: Element) =>
+    menu.querySelector("hp-navigation-menu-trigger")?.getAttribute("aria-expanded");
+
+  it("connects without a value attribute", () => {
+    const menu = buildMenu();
+    document.body.appendChild(menu);
+    expect(expanded(menu)).toBe("false");
+  });
+
+  it("applies a value attribute that is set before connecting", () => {
+    const menu = buildMenu();
+    menu.setAttribute("value", "a");
+    expect(expanded(menu)).toBe("true");
   });
 });

@@ -382,13 +382,21 @@ Edita `apps/docs/.vitepress/config.ts` y añade la entrada en la sección `sideb
 { text: "<Nombre>", link: "/components/<nombre>" }
 ```
 
-### 6.3 Importar en VitePress theme
+### 6.3 Registrar el primitivo en la documentación
 
-Edita `apps/docs/.vitepress/theme/index.ts` y añade el import del paquete:
+Añade la dependencia en `apps/docs/package.json` y ejecuta `pnpm install` desde la raíz:
+
+```json
+"@headless-primitives/<nombre>": "workspace:*"
+```
+
+Luego añade el import en `apps/docs/.vitepress/theme/register-primitives.ts`:
 
 ```typescript
 import "@headless-primitives/<nombre>";
 ```
+
+**Nota:** no lo importes en `theme/index.ts`. Los paquetes necesitan el DOM y un import estático rompe el build SSR (`HTMLElement is not defined`); `index.ts` carga `register-primitives.ts` solo en el navegador.
 
 ---
 
