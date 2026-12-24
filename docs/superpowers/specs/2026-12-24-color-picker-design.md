@@ -1,13 +1,13 @@
 # Color Picker Design
 
 **Issue:** [#71](https://github.com/DavidCast27/headless-primitives/issues/71)
-**Status:** Awaiting approval
+**Status:** Approved on 2026-12-24
 
 Items marked _(call)_ were chosen by the author of this document, not by the maintainer.
 
 ## Intent
 
-Add `@headless-primitives/color-picker`: unstyled, accessible color primitives that work alone or synchronized by an optional root. Consumers assemble the picker they need instead of configuring a monolith.
+Add `@headless-primitives/color-picker`: unstyled, accessible color primitives that work alone or synchronized by an optional root. Consumers assemble the picker they need instead of configuring a monolith. It is the stylable equivalent of `<input type="color">`; no existing component changes its color handling.
 
 ## Goals
 
@@ -17,6 +17,8 @@ Add `@headless-primitives/color-picker`: unstyled, accessible color primitives t
 - Full mouse, touch, keyboard and screen reader operation.
 
 ## Non-goals
+
+A built-in trigger and popup: the package provides the panel, and consumers compose it with `hp-popover` (approved by the maintainer).
 
 Color wheel, P3 or wide gamut, EyeDropper, named CSS colors, RTL mirroring and vertical sliders _(call)_. All can be added later without breaking the API.
 
@@ -124,7 +126,7 @@ Inside a picker only the root emits. Standalone primitives emit from themselves.
 
 - ADR 0014 on composable versus monolithic architecture, in Spanish like the other ADRs.
 - Package, Vitest tests, base and optional styles, changesets.
-- Premium v2 docs page, playground demo, and the registrations made in the skeleton PR (#77).
+- Premium v2 docs page and playground demo, both including a button that opens the picker in `hp-popover`, and the registrations made in the skeleton PR (#77).
 - One pull request to `main` for the component.
 
 Tests cover conversion, achromatic preservation, keyboard, drag with a mocked `getBoundingClientRect`, synchronization, single emission, standalone use, form value, invalid input and reconnection. The playground demo is also checked in a real browser because happy-dom has no layout.
