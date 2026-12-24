@@ -221,10 +221,11 @@ hp-toggle-item:where([data-state="on"]) {
 }
 
 /* Box shadows are dropped in forced-colors mode; borders are kept. No color is
-   changed here, so a consumer background can never make the label unreadable. */
+   changed here, so a consumer background can never make the label unreadable.
+   Higher specificity than above: a consumer's border must not erase the state. */
 @media (forced-colors: active) {
-  hp-toggle:where([data-state="on"]),
-  hp-toggle-item:where([data-state="on"]) {
+  hp-toggle[data-state="on"],
+  hp-toggle-item[data-state="on"] {
     border-bottom: 3px solid;
   }
 }
