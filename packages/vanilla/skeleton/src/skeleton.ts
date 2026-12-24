@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { SkeletonShape } from "./types";
+import type { SkeletonShape } from "./types.js";
 
 // Unlike Lit's Boolean converter, the literal string "false" means false.
 const loadingConverter = {

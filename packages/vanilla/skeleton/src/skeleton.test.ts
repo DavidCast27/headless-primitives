@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index";
-import type { HeadlessSkeleton } from "./skeleton";
+import "./index.js";
+import type { HeadlessSkeleton } from "./skeleton.js";
 
 describe("hp-skeleton", () => {
   let el: HeadlessSkeleton;
