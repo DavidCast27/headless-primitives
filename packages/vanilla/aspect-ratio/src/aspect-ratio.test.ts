@@ -1,4 +1,6 @@
+/// <reference types="vite/client" />
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import baseCss from "@headless-primitives/utils/base.css?raw";
 import "./index.js";
 import type { HeadlessAspectRatio } from "./aspect-ratio.js";
 
@@ -109,5 +111,53 @@ describe("hp-aspect-ratio", () => {
   it("adds no role or ARIA attributes, being purely structural", () => {
     expect(el.hasAttribute("role")).toBe(false);
     expect(el.getAttributeNames().filter((name) => name.startsWith("aria-"))).toEqual([]);
+  });
+
+  // Reads the declarations of base.css: happy-dom reports `display: block` without any rule
+  describe("base.css", () => {
+    let style: HTMLStyleElement;
+    let rules: CSSStyleRule[];
+
+    beforeEach(() => {
+      style = document.createElement("style");
+      // happy-dom matches every element against a selector list that spans several lines
+      style.textContent = baseCss.replace(/,\s+/g, ", ");
+      document.head.appendChild(style);
+      rules = Array.from(style.sheet!.cssRules as Iterable<CSSRule>).filter(
+        (rule): rule is CSSStyleRule => "selectorText" in rule,
+      );
+    });
+
+    afterEach(() => {
+      style.remove();
+    });
+
+    const declared = (target: Element, property: string) =>
+      rules
+        .filter(({ selectorText }) => target.matches(selectorText))
+        .map((rule) => rule.style.getPropertyValue(property))
+        .findLast(Boolean);
+
+    it("displays the element as a block", () => {
+      expect(declared(el, "display")).toBe("block");
+    });
+
+    it.each(["img", "video", "iframe"])("makes a direct %s child fill the box", (tag) => {
+      const media = document.createElement(tag);
+      el.appendChild(media);
+
+      expect(declared(media, "display")).toBe("block");
+      expect(declared(media, "box-sizing")).toBe("border-box");
+      expect(declared(media, "width")).toBe("100%");
+      expect(declared(media, "height")).toBe("100%");
+    });
+
+    // happy-dom does not support :has(), so this looks the rule up by its selector
+    it("drops the automatic minimum height of boxes that hold media", () => {
+      const rule = rules.find(({ selectorText }) => selectorText.includes("hp-aspect-ratio:has("));
+
+      expect(rule?.selectorText).toBe(":where(hp-aspect-ratio:has(> :is(img, video, iframe)))");
+      expect(rule?.style.minHeight).toBe("0");
+    });
   });
 });
