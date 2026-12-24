@@ -976,6 +976,16 @@ describe("hp-resizable", () => {
       expect(ends(events)).toEqual([{ sizes: [30, 70] }]);
     });
 
+    it("ends when the primary button is released while another one is held", () => {
+      const { root, handle, events } = mountMeasured();
+      down(handle);
+      move(handle, 300, { buttons: 3 });
+      move(handle, 400, { buttons: 2 });
+      expect(dragging(root, handle)).toEqual([false, false]);
+      expect(root.sizes).toEqual([30, 70]);
+      expect(ends(events)).toEqual([{ sizes: [30, 70] }]);
+    });
+
     it("focuses without scrolling or showing the focus ring", () => {
       const { handle } = mountMeasured();
       const focus = vi.spyOn(handle, "focus");
