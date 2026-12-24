@@ -128,6 +128,6 @@ export class HeadlessResizableHandle extends HeadlessElement {
 
   /** The group writes the separator state: it depends on both neighbouring panels. */
   private _sync() {
-    this._host?.refresh?.();
+    this._host?.sync?.();
   }
 }

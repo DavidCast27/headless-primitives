@@ -963,6 +963,63 @@ describe("hp-resizable", () => {
       expect(ends(events)).toEqual([{ sizes: [30, 70] }]);
     });
 
+    // Limits that cannot hold together: fitting the dragged layout again would move it.
+    describe("with contradictory limits", () => {
+      const tight = '<hp-resizable-panel min-size="100"></hp-resizable-panel>';
+      const HTML = group(
+        '<hp-resizable-panel default-size="50" min-size="80" collapsible></hp-resizable-panel>' +
+          HANDLE +
+          PLAIN +
+          tight +
+          tight,
+      );
+      const COLLAPSED = [0, 28.5714, 35.7143, 35.7143];
+      const mountTight = () => mountMeasured(HTML, 286, 0, 357, 357);
+
+      it.each([
+        ["release", (handle: HTMLElement) => void up(handle, 240)],
+        ["pointercancel", (handle: HTMLElement) => void pointer(handle, "pointercancel")],
+        ["disabling", (handle: HeadlessResizableHandle) => void (handle.disabled = true)],
+        ["handle removal", (handle: HTMLElement) => handle.remove()],
+      ])("keeps the dragged sizes on %s", async (_, end) => {
+        const { root, handle, events } = mountTight();
+        await macrotask(); // the refresh queued on connect refits, so let it run first
+        down(handle);
+        move(handle, 240);
+        expect(root.sizes).toEqual(COLLAPSED);
+        end(handle);
+        await macrotask();
+        expect(root.sizes).toEqual(COLLAPSED);
+        expect(ends(events)).toEqual([{ sizes: COLLAPSED }]);
+      });
+
+      it("reports and keeps what a key press did", () => {
+        const { root, handle, events } = mountTight();
+        press(handle, "Enter");
+        expect(root.sizes).toEqual(COLLAPSED);
+        expect(events.map((event) => event.detail)).toEqual([
+          { sizes: COLLAPSED },
+          { sizes: COLLAPSED },
+        ]);
+      });
+
+      it("does not refit on a key press that changes nothing", () => {
+        const { root, handle } = mountTight();
+        down(handle);
+        move(handle, 240);
+        up(handle, 240);
+        press(handle, "ArrowRight");
+        expect(root.sizes).toEqual(COLLAPSED);
+      });
+    });
+
+    it("reports the order a resize handler leaves", () => {
+      const { root, handle, events } = mountMeasured();
+      root.addEventListener("hp-resize", () => root.append(panelsOf(root)[0]), { once: true });
+      press(handle, "ArrowRight");
+      expect(ends(events)).toEqual([{ sizes: [74, 26] }]);
+    });
+
     // Touch captures the touched child; moving the capture to the handle bubbles this from it.
     it("keeps dragging when a child of the handle loses the capture", () => {
       const { root, handle, events } = mountMeasured();

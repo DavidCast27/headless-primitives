@@ -7,7 +7,8 @@ export type HandleAction =
 
 export interface ResizeHost extends HTMLElement {
   orientation: ResizableOrientation;
-  refresh(): void; // a child connected or its configuration changed
+  refresh(): void; // a panel connected or its configuration changed
+  sync(): void; // a handle connected or changed: sizes stay unless the panels did
   act(handle: HTMLElement, action: HandleAction): void; // user input on a handle
   startDrag(handle: HTMLElement, event: PointerEvent): boolean; // false: the drag did not start
   moveDrag(event: PointerEvent): void;

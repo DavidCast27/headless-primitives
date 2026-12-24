@@ -65,7 +65,7 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
   private _initial = true; // until sizes are written, the layout follows the defaults
   private _drag: Drag | null = null;
   // Additions are seen when the child connects; removals only here.
-  private _observer = new MutationObserver(() => this.refresh());
+  private _observer = new MutationObserver(() => this.sync());
 
   @property({ type: String })
   get orientation(): ResizableOrientation {
@@ -140,9 +140,15 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
     else this._followLayout();
   }
 
+  /** @internal A handle or the list of children changed: refits only if the panels did. */
+  sync() {
+    this._catchUp();
+    this._sync();
+  }
+
   /** @internal User input on a handle. */
   act(handle: HTMLElement, action: HandleAction) {
-    this.refresh(); // removals reach the observer late
+    this._catchUp();
     const found = this._neighbours(handle);
     if (!found) return;
     if (this._apply(found.panels, applyAction(found.pair, action))) this._emit("resize-end");
@@ -206,12 +212,13 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
     this._finishDrag();
   }
 
-  // Removals reach the observer late. Refreshing without one would refit what the pointer
-  // just did when the limits contradict each other, and the origin could not be restored.
+  // Removals reach the observer late. Refreshing when the panels are the same would refit
+  // what the user just did if the limits contradict each other.
   private _catchUp() {
     const panels = Array.from(this.children).filter(isPanel);
+    const known = Array.from(this._layouts.keys());
     const stale =
-      panels.length !== this._layouts.size || panels.some((panel) => !this._layouts.has(panel));
+      panels.length !== known.length || panels.some((panel, index) => panel !== known[index]);
     if (stale) this.refresh();
   }
 
@@ -219,7 +226,7 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
   private _finishDrag(dragged?: number[]) {
     const drag = this._releaseDrag();
     if (!drag?.resized || !this.isConnected) return;
-    this.refresh(); // removals reach the observer late
+    this._catchUp();
     if (!sameSizes(dragged ?? this.sizes, drag.startSizes)) this._emit("resize-end");
   }
 
@@ -279,7 +286,7 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
 
   private _emit(name: "resize" | "resize-end") {
     // A `resize` handler may have removed or moved a panel; the observer has not run yet.
-    if (name === "resize-end") this.refresh();
+    if (name === "resize-end") this._catchUp();
     const detail: ResizeDetail = { sizes: this.sizes };
     this.emit(name, detail);
   }
