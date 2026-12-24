@@ -1,0 +1,49 @@
+/**
+ * Docs demo styles: breadcrumb
+ */
+
+.demo-breadcrumb-container {
+  padding: 2rem;
+  background-color: var(--hp-bg);
+  border-radius: var(--hp-radius-md, 8px);
+  border: 1px solid var(--hp-border);
+}
+
+/* ── Demo breadcrumb layout ─────────────────────────────────────────────── */
+.demo-bc-list {
+  display: flex;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.demo-bc-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.demo-bc {
+  font-size: 0.875rem;
+}
+
+.demo-bc hp-breadcrumb-link {
+  color: var(--hp-accent);
+  text-decoration: none;
+}
+
+.demo-bc hp-breadcrumb-link:hover {
+  text-decoration: underline;
+}
+
+.demo-bc hp-breadcrumb-page {
+  color: var(--hp-text-secondary);
+  font-weight: 500;
+}
+
+.demo-bc hp-breadcrumb-separator,
+.demo-bc hp-breadcrumb-ellipsis {
+  color: var(--hp-text-disabled);
+}

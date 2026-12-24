@@ -1,0 +1,12 @@
+/**
+ * Docs demo styles: aspect-ratio
+ */
+
+.demo-aspect-ratio {
+  overflow: hidden;
+  border: 1px solid var(--hp-border);
+  border-radius: 8px;
+}
+.demo-aspect-ratio > img {
+  object-fit: cover;
+}
