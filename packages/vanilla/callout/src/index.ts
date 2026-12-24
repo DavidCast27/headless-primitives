@@ -1,2 +1,2 @@
-export * from "./callout";
-export * from "./types";
+export * from "./callout.js";
+export * from "./types.js";

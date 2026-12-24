@@ -6,7 +6,7 @@
  */
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { CalloutLive, CalloutSeverity } from "./types";
+import type { CalloutLive, CalloutSeverity } from "./types.js";
 
 const GENERATED_ATTR = "data-hp-generated";
 const DEFAULT_LABEL = "Dismiss";
