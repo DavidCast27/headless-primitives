@@ -187,15 +187,21 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
     const vertical = this._orientation === "vertical";
     const axis = vertical ? "y" : "x";
     const pixels = (drag.pointer[axis] - drag.from[axis]) * (isMirrored(this) ? -1 : 1);
-    const space = Array.from(this._layouts.keys()).reduce((total, panel) => {
+    // Panels that are not rendered leave their share of the space to the others.
+    let space = 0;
+    let percent = 0;
+    for (const [panel, { size }] of this._layouts) {
       const { width, height } = panel.getBoundingClientRect();
-      return total + (vertical ? height : width);
-    }, 0);
+      const length = vertical ? height : width;
+      if (length <= 0) continue;
+      space += length;
+      percent += size;
+    }
     if (space <= 0) return; // nothing is laid out to measure against
 
     const { prev, next } = drag.origin;
     // Back where it started, the pointer asks for the origin, even if that breaks a limit.
-    const moved = pixels !== 0 && dragPair(drag.origin, prev.size + (pixels * 100) / space);
+    const moved = pixels !== 0 && dragPair(drag.origin, prev.size + (pixels * percent) / space);
     const target = moved || [prev, next];
     const unchanged = drag.panels.every((panel, index) => {
       const current = this._layouts.get(panel)!;

@@ -866,6 +866,37 @@ describe("hp-resizable", () => {
       expect(root.sizes).toEqual([38.3333, 28.3333, 33.3333]);
     });
 
+    // Rendered panels share the whole space, although their sizes add up to less than 100.
+    it("follows the pointer while another panel is not rendered", () => {
+      const html = group(
+        '<hp-resizable-panel default-size="40"></hp-resizable-panel>' +
+          HANDLE +
+          '<hp-resizable-panel default-size="30"></hp-resizable-panel>' +
+          HANDLE +
+          '<hp-resizable-panel default-size="30"></hp-resizable-panel>',
+      );
+      const { root } = mountMeasured(html, 0, 500, 500);
+      const second = root.querySelectorAll("hp-resizable-handle")[1];
+      down(second, 500);
+      move(second, 600);
+      // 600 and 400 of the 1000 px that the remaining 60% takes.
+      expect(root.sizes).toEqual([40, 36, 24]);
+    });
+
+    it("measures against 100% when the missing panel is at size 0", () => {
+      const { root, handle } = mountMeasured(THREE, 0, 500, 500);
+      root.sizes = [0, 50, 50];
+      const second = root.querySelectorAll("hp-resizable-handle")[1];
+      down(second, 500);
+      move(second, 600);
+      expect(root.sizes).toEqual([0, 60, 40]);
+      up(second, 600);
+      measure(root, 0, 600, 400);
+      down(handle, 0);
+      move(handle, 100);
+      expect(root.sizes).toEqual([10, 50, 40]);
+    });
+
     it("starts only with the primary button", () => {
       const { root, handle } = mountMeasured();
       down(handle, 250, { button: 2 });
@@ -1151,6 +1182,7 @@ describe("hp-resizable", () => {
       move(handle, 300);
       root.append(createPanel({ "default-size": "20" }));
       expect(root.sizes).toEqual([24, 56, 20]);
+      measure(root, 240, 560, 200);
       move(handle, 310);
       expect(root.sizes).toEqual([25, 55, 20]);
     });
