@@ -1,6 +1,8 @@
+/// <reference types="vite/client" />
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index";
-import type { HeadlessVisuallyHidden } from "./visually-hidden";
+import baseCss from "@headless-primitives/utils/base.css?raw";
+import "./index.js";
+import type { HeadlessVisuallyHidden } from "./visually-hidden.js";
 
 describe("hp-visually-hidden", () => {
   let el: HeadlessVisuallyHidden;
@@ -52,5 +54,36 @@ describe("hp-visually-hidden", () => {
 
     expect(status.getAttribute("role")).toBe("status");
     expect(status.getAttribute("aria-live")).toBe("polite");
+  });
+
+  describe("with base.css", () => {
+    let style: HTMLStyleElement;
+
+    beforeEach(() => {
+      style = document.createElement("style");
+      style.textContent = baseCss;
+      document.head.appendChild(style);
+    });
+
+    afterEach(() => {
+      style.remove();
+    });
+
+    it("is clipped to a single pixel", () => {
+      const styles = getComputedStyle(el);
+
+      expect(styles.position).toBe("absolute");
+      expect(styles.width).toBe("1px");
+      expect(styles.height).toBe("1px");
+      expect(styles.overflow).toBe("hidden");
+      expect(styles.clip).toBe("rect(0, 0, 0, 0)");
+    });
+
+    it("is not hidden from the accessibility tree", () => {
+      const styles = getComputedStyle(el);
+
+      expect(styles.display).not.toBe("none");
+      expect(styles.visibility).not.toBe("hidden");
+    });
   });
 });
