@@ -1,0 +1,160 @@
+/**
+ * Headless Resizable Primitive
+ *
+ * Group of panels sharing 100% of its space. The group owns every size; panels hold
+ * configuration and handles are the separators between them.
+ */
+import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import { property } from "lit/decorators.js";
+import type { ResizeHost } from "./host.js";
+import {
+  fitLayout,
+  initialLayout,
+  joinLayout,
+  pairRange,
+  requestLayout,
+  type PanelLayout,
+} from "./layout.js";
+import type { HeadlessResizableHandle } from "./resizable-handle.js";
+import type { HeadlessResizablePanel } from "./resizable-panel.js";
+import type { ResizableOrientation } from "./types.js";
+
+const round = (size: number) => Math.round(size * 1e4) / 1e4;
+
+// A child that is not upgraded yet has no API; it calls refresh() once it is.
+const isPanel = (element: Element): element is HeadlessResizablePanel =>
+  element.localName === "hp-resizable-panel" && "config" in element;
+const isHandle = (element: Element): element is HeadlessResizableHandle =>
+  element.localName === "hp-resizable-handle" && "disabled" in element;
+
+@customElement("hp-resizable")
+export class HeadlessResizable extends HeadlessElement implements ResizeHost {
+  private _orientation: ResizableOrientation = "horizontal";
+  private _layouts = new Map<HeadlessResizablePanel, PanelLayout>(); // in DOM order
+  private _pending: number[] | null = null; // written sizes waiting for their panels
+  private _initial = true; // until sizes are written, the layout follows the defaults
+  // Additions are seen when the child connects; removals only here.
+  private _observer = new MutationObserver(() => this.refresh());
+
+  @property({ type: String })
+  get orientation(): ResizableOrientation {
+    return this._orientation;
+  }
+  set orientation(value: ResizableOrientation | null) {
+    this._orientation = value === "vertical" ? "vertical" : "horizontal";
+    this._sync();
+  }
+
+  /** One percentage per panel, in DOM order. */
+  @property({ attribute: false })
+  get sizes(): number[] {
+    return Array.from(this._layouts.values(), (panel) => round(panel.size));
+  }
+  set sizes(value: number[]) {
+    if (!Array.isArray(value) || !value.every((size) => Number.isFinite(size) && size >= 0)) return;
+    this._pending = null;
+    const current = this.sizes;
+    const unchanged =
+      value.length === current.length && value.every((size, index) => size === current[index]);
+    if (unchanged) return;
+    this._pending = [...value];
+    this.refresh();
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute("data-hp-component", "resizable");
+    this._observer.observe(this, { childList: true });
+    this.refresh();
+    requestAnimationFrame(() => this.refresh());
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._observer.disconnect();
+  }
+
+  /** @internal Recomputes the layout from the current children. */
+  refresh() {
+    const panels = Array.from(this.children).filter(isPanel);
+    const configs = panels.map((panel) => panel.config);
+    const known = panels.map((panel) => this._layouts.get(panel) ?? null);
+
+    let layout: PanelLayout[];
+    if (this._pending && panels.length > 0 && this._pending.length === panels.length) {
+      layout = requestLayout(this._pending, configs);
+      this._pending = null;
+      this._initial = false;
+    } else if (this._initial) {
+      layout = initialLayout(configs);
+    } else if (known.includes(null)) {
+      layout = joinLayout(known, configs);
+    } else {
+      layout = fitLayout(known as PanelLayout[], configs);
+    }
+
+    this._layouts = new Map(panels.map((panel, index) => [panel, layout[index]]));
+    this._sync();
+  }
+
+  private _sync() {
+    this.setAttribute("data-orientation", this._orientation);
+
+    for (const [panel, { size, collapsed }] of this._layouts) {
+      panel.style.setProperty("--hp-resizable-size", String(size));
+      panel.setAttribute("data-orientation", this._orientation);
+      panel.setAttribute("data-state", collapsed ? "collapsed" : "expanded");
+      panel.toggleAttribute("data-empty", round(size) === 0);
+    }
+
+    const children = Array.from(this.children);
+    children.forEach((child, index) => {
+      if (!isHandle(child)) return;
+      const prev = children.slice(0, index).findLast(isPanel);
+      const next = children.slice(index + 1).find(isPanel);
+      this._syncHandle(child, prev, next);
+    });
+  }
+
+  private _syncHandle(
+    handle: HeadlessResizableHandle,
+    prev?: HeadlessResizablePanel,
+    next?: HeadlessResizablePanel,
+  ) {
+    handle.setAttribute("data-orientation", this._orientation);
+    // The bar is perpendicular to the direction the panels are laid out in.
+    const bar = this._orientation === "horizontal" ? "vertical" : "horizontal";
+    handle.setAttribute("aria-orientation", bar);
+
+    const prevLayout = prev && this._layouts.get(prev);
+    const nextLayout = next && this._layouts.get(next);
+    const disabled = handle.disabled || !prevLayout || !nextLayout;
+
+    handle.toggleAttribute("data-disabled", disabled);
+    if (disabled) {
+      handle.setAttribute("aria-disabled", "true");
+      handle.removeAttribute("tabindex");
+    } else {
+      handle.removeAttribute("aria-disabled");
+      handle.setAttribute("tabindex", "0");
+    }
+
+    if (!prevLayout || !nextLayout) {
+      for (const name of ["aria-controls", "aria-valuenow", "aria-valuemin", "aria-valuemax"]) {
+        handle.removeAttribute(name);
+      }
+      return;
+    }
+
+    const { min, max } = pairRange({
+      prev: prevLayout,
+      next: nextLayout,
+      prevConfig: prev.config,
+      nextConfig: next.config,
+    });
+    handle.setAttribute("aria-controls", `${prev.id} ${next.id}`);
+    handle.setAttribute("aria-valuenow", String(Math.round(prevLayout.size)));
+    handle.setAttribute("aria-valuemin", String(Math.round(min)));
+    handle.setAttribute("aria-valuemax", String(Math.round(max)));
+  }
+}
