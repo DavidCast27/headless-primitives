@@ -33,4 +33,4 @@
 "@headless-primitives/tree": patch
 ---
 
-Publish the TypeScript declarations that `types` points to. They were missing from the package.
+Publish the TypeScript declarations that `types` points to. They were missing from the package. The declarations are for ES modules; CommonJS consumers keep getting `any`.

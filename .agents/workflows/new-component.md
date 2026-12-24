@@ -39,8 +39,11 @@ mkdir -p packages/vanilla/<nombre>/src
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "types": "./dist/index.umd.cjs"
     }
   },
   "files": ["dist"],
@@ -75,6 +78,8 @@ mkdir -p packages/vanilla/<nombre>/src
 ```
 
 **Nota:** `sideEffects` debe ser `true` en los componentes: importar el paquete registra el custom element, y con `false` los bundlers pueden eliminar `import "@headless-primitives/<nombre>"`.
+
+**Nota:** las declaraciones son solo para ESM, por eso van anidadas bajo `import`. La condición `types` final apunta al bundle UMD sin declaraciones: un consumidor CommonJS de TypeScript recibe `any` en lugar de un error `TS1479`. No la cambies a un `.d.ts`.
 
 ### `tsconfig.json`
 

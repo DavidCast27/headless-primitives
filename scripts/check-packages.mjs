@@ -12,6 +12,10 @@ const REGISTERS_ELEMENT = [
   /^\s*@customElement\(/m,
   /^(?![ \t]*(?:\/\/|\/\*|\*)).*\bcustomElements\.define\(/m,
 ];
+// Published declarations before the nested shape, and CommonJS consumers already resolved them.
+const FLAT_TYPES_PACKAGES = new Set(
+  ["stepper", "tabs", "utils"].map((name) => `@headless-primitives/${name}`),
+);
 // Implements the decorator, so its `define` call registers nothing on import.
 const ELEMENT_HELPER = "packages/vanilla/utils/src/custom-element.ts";
 
@@ -88,6 +92,30 @@ function checkDeclaration(dir, file, files) {
     });
 }
 
+/** The declaration file TypeScript would pick up for a published target. */
+function declarationFor(target) {
+  return posix.normalize(target).replace(/(\.d)?\.([cm]?)[jt]s$/, ".d.$2ts");
+}
+
+/** Declarations are ESM, so CommonJS consumers must not reach them. */
+function checkTypeConditions(manifest, files) {
+  const entry = manifest.exports?.["."];
+  if (!entry) return ['exports["."] is required for a package with TypeScript sources'];
+
+  const esmTypes = entry.import?.types ?? entry.types;
+  if (!DECLARATION_FILE.test(esmTypes ?? "")) {
+    return ['exports["."] should give ESM consumers a declaration file'];
+  }
+  // A flat entry hands the same declarations to everyone.
+  if (typeof entry.import !== "object") {
+    return FLAT_TYPES_PACKAGES.has(manifest.name) ? [] : ['types should be nested under "import"'];
+  }
+  const fallback = entry.require ?? entry.types;
+  if (!fallback) return ["CommonJS consumers need a require or types condition"];
+  if (!files.includes(declarationFor(fallback))) return [];
+  return [`CommonJS consumers would get ESM declarations through ${fallback}`];
+}
+
 function checkPackage({ dir, manifest }) {
   const files = publishedFiles.get(manifest.name);
   if (!files) return ["npm pack returned no result for this package"];
@@ -103,8 +131,9 @@ function checkPackage({ dir, manifest }) {
     errors.push(`${field} points to ${target}, which is not published (${reason})`);
   }
 
-  if (!manifest.types && sourceFiles(dir, "src/**/*.ts").length > 0) {
-    errors.push('"types" is required for a package with TypeScript sources');
+  if (sourceFiles(dir, "src/**/*.ts").length > 0) {
+    if (!manifest.types) errors.push('"types" is required for a package with TypeScript sources');
+    errors.push(...checkTypeConditions(manifest, files));
   }
 
   for (const file of files.filter((path) => DECLARATION_FILE.test(path))) {
