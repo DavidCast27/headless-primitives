@@ -232,6 +232,8 @@ export class NavigationMenu extends HeadlessElement {
     this.addEventListener("keydown", this._onDelegatedKeyDown);
     this.addEventListener("mouseenter", this._onDelegatedMouseEnter, true);
     this.addEventListener("mouseleave", this._onDelegatedMouseLeave, true);
+    // Markup inserted after registration connects the parent before its children are upgraded
+    customElements.upgrade(this);
     this._setupRefs();
     this._sync();
     requestAnimationFrame(() => {
