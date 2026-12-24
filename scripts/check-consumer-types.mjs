@@ -15,10 +15,18 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-const RESOLUTIONS = [
-  { moduleResolution: "bundler", module: "esnext" },
-  { moduleResolution: "nodenext", module: "nodenext" },
+// ESM consumers must get types, so these run in strict mode. CommonJS consumers only have to
+// keep compiling: they get `any`, which strict mode would reject.
+const CONSUMERS = [
+  { moduleResolution: "bundler", module: "esnext", file: "index.ts", strict: true },
+  { moduleResolution: "node16", module: "node16", file: "index.ts", strict: true },
+  { moduleResolution: "nodenext", module: "nodenext", file: "index.ts", strict: true },
+  { moduleResolution: "node16", module: "node16", file: "index.cts", strict: false },
 ];
+// Published ESM declarations before this check existed, so node16 CommonJS never compiled.
+const ESM_ONLY = new Set(
+  ["stepper", "tabs", "utils"].map((name) => `@headless-primitives/${name}`),
+);
 
 const root = resolve(import.meta.dirname, "..");
 const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
@@ -82,20 +90,27 @@ try {
   ]);
   writeFileSync(join(consumer, "package.json"), JSON.stringify({ type: "module" }));
   writeFileSync(join(consumer, "index.ts"), `${source.join("\n")}\n`);
+  const commonJs = packages
+    .filter(({ manifest }) => !ESM_ONLY.has(manifest.name))
+    .flatMap(({ manifest }, index) => [
+      `import * as p${index} from "${manifest.name}";`,
+      `import r${index} = require("${manifest.name}");`,
+      `export const v${index} = [p${index}, r${index}];`,
+    ]);
+  writeFileSync(join(consumer, "index.cts"), `${commonJs.join("\n")}\n`);
 
-  for (const resolution of RESOLUTIONS) {
+  for (const { file, ...options } of CONSUMERS) {
     const compilerOptions = {
-      ...resolution,
+      ...options,
       target: "esnext",
       lib: ["esnext", "dom", "dom.iterable"],
-      strict: true,
       noEmit: true,
       skipLibCheck: false,
       types: [],
     };
     writeFileSync(
       join(consumer, "tsconfig.json"),
-      JSON.stringify({ compilerOptions, files: ["index.ts"] }),
+      JSON.stringify({ compilerOptions, files: [file] }),
     );
     const result = spawnSync(process.execPath, [tsc, "-p", "tsconfig.json"], {
       cwd: consumer,
@@ -104,7 +119,7 @@ try {
     if (result.status === 0) continue;
     failed = true;
     process.stderr.write(
-      `Consumer type check failed with moduleResolution ${resolution.moduleResolution}:\n`,
+      `Consumer type check of ${file} failed with moduleResolution ${options.moduleResolution}:\n`,
     );
     process.stderr.write(`${result.stdout}${result.stderr}\n`);
   }
@@ -114,7 +129,7 @@ try {
 
 if (failed) process.exit(1);
 process.stdout.write(
-  `Type checked a consumer of ${packages.length} packages with ${RESOLUTIONS.map(
-    ({ moduleResolution }) => moduleResolution,
-  ).join(" and ")}.\n`,
+  `Type checked consumers of ${packages.length} packages: ${CONSUMERS.map(
+    ({ moduleResolution, file }) => `${moduleResolution} ${file}`,
+  ).join(", ")}.\n`,
 );
