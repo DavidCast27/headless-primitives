@@ -89,6 +89,29 @@ describe("hp-color-input", () => {
       expect(input.value).toBe("#ff0000");
     });
 
+    it.each([
+      "hidden",
+      "checkbox",
+      "radio",
+      "range",
+      "color",
+      "file",
+      "button",
+      "submit",
+      "reset",
+      "image",
+    ])("does not adopt an input of type %s", (inputType) => {
+      const other = `<input type="${inputType}" id="other">`;
+      const beside = mountInput("", `${other}<input id="field">`);
+      expect(nativeOf(beside).id).toBe("field");
+      expect(beside.querySelectorAll("input")).toHaveLength(2);
+
+      const alone = mountInput("", other);
+      expect(nativeOf(alone).type).toBe("text");
+      expect(alone.querySelectorAll("input")).toHaveLength(2);
+      expect(alone.querySelector("#other")!.hasAttribute("data-hp-color-input")).toBe(false);
+    });
+
     it("adopts one that arrives after connecting", async () => {
       const element = mountInput('value="#ff0000"');
       const own = document.createElement("input");
@@ -238,6 +261,31 @@ describe("hp-color-input", () => {
       expect(picker.channels).toMatchObject({ h: 0.05, b: 99.95 });
     });
 
+    it.each([
+      ["#3b82f6", "hsl", "hsl(217 91% 60%)", "hsl(217, 91%, 60%)"],
+      ["#3b82f6", "hsl", "hsl(217 91% 60%)", "hsl(217 91% 60%) "],
+      ["#ff00004b", "rgb", "rgb(255 0 0 / 0.29)", "rgba(255, 0, 0, 0.29)"],
+    ])("keeps %s when its rounded %s text %s is typed as '%s'", (value, format, shown, text) => {
+      const { picker, input } = mountInPicker(`value="${value}"`, `format="${format}"`);
+      const { channels } = picker;
+      const events = record(picker);
+      expect(input.value).toBe(shown);
+      type(input, text);
+      press(input, "Enter");
+      expect(input.value).toBe(shown);
+      expect(events).toEqual([]);
+      expect(picker.channels).toEqual(channels);
+    });
+
+    it("applies a typed hex that its own format shows like the current color", () => {
+      const { picker, input } = mountInPicker('value="#3b82f6"', 'format="hsl"');
+      const events = record(picker);
+      type(input, "#3c83f6");
+      press(input, "Enter");
+      expect(picker.value).toBe("#3c83f6");
+      expect(typesOf(events)).toEqual(["hp-input", "hp-change"]);
+    });
+
     it("applies a change that hex cannot represent but its own format can", () => {
       const { picker, input } = mountInPicker('value="hsl(20 50% 1%)"', 'format="hsl"');
       expect([input.value, picker.value]).toEqual(["hsl(20 50% 1%)", "#040201"]);
@@ -273,6 +321,16 @@ describe("hp-color-input", () => {
       expect(press(input, "Enter").prevented).toBe(false);
       type(input, "nope");
       expect(press(input, "Enter").prevented).toBe(true);
+    });
+
+    it("does not submit the form while the Enter that committed is held", () => {
+      const { input } = mountInPicker();
+      type(input, "#f00");
+      press(input, "Enter");
+      expect(press(input, "Enter", { repeat: true }).prevented).toBe(true);
+      expect(press(input, "Enter", { repeat: true }).prevented).toBe(true);
+      expect(press(input, "Enter").prevented).toBe(false);
+      expect(press(input, "Enter", { repeat: true }).prevented).toBe(false);
     });
 
     it("ignores the Enter and Escape keys of an input method", () => {
@@ -315,6 +373,26 @@ describe("hp-color-input", () => {
       expect(events).toEqual([]);
     });
 
+    it.each(["true", "false"])("restores the aria-invalid=%s of the consumer", (value) => {
+      const { input } = mountInPicker("", "", `<input aria-invalid="${value}">`);
+      type(input, "nope");
+      press(input, "Enter");
+      press(input, "Enter");
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      type(input, "nop");
+      expect(input.getAttribute("aria-invalid")).toBe(value);
+    });
+
+    it("is cleared in a clone", () => {
+      const { element, input } = mountInPicker('value="#ff0000"');
+      type(input, "nope");
+      press(input, "Enter");
+      const clone = element.cloneNode(true) as HeadlessColorInput;
+      document.body.append(clone);
+      expect(nativeOf(clone).value).toBe("#000000");
+      expect(nativeOf(clone).hasAttribute("aria-invalid")).toBe(false);
+    });
+
     it("leaves an aria-invalid of the consumer alone", () => {
       const { picker, input } = mountInPicker("", "", '<input aria-invalid="true">');
       picker.value = "#ff0000";
@@ -330,7 +408,7 @@ describe("hp-color-input", () => {
       type(input, "#00");
       picker.value = "#0000ff";
       expect(input.value).toBe("#00");
-      expect(press(input, "Escape").propagated).toBe(false);
+      expect(press(input, "Escape")).toEqual({ prevented: true, propagated: false });
       expect(input.value).toBe("#0000ff");
       picker.value = "#00ff00";
       expect(input.value).toBe("#00ff00");
@@ -348,7 +426,7 @@ describe("hp-color-input", () => {
     it("is discarded by Escape, which otherwise propagates", () => {
       const { picker, input } = mountInPicker('value="#ff0000"');
       const events = record(picker);
-      expect(press(input, "Escape").propagated).toBe(true);
+      expect(press(input, "Escape")).toEqual({ prevented: false, propagated: true });
       type(input, "nope");
       press(input, "Enter");
       expect(press(input, "Escape").propagated).toBe(false);

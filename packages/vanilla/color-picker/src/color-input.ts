@@ -2,12 +2,27 @@ import { customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import { syncAutoLabel } from "./auto-label.js";
 import { ColorElement } from "./color-element.js";
-import { formatColor, isColorFormat, isSameHex } from "./color.js";
+import { formatColor, isColorFormat, notationOf } from "./color.js";
 import type { ColorFormat } from "./types.js";
 
 const INPUT_ATTRIBUTE = "data-hp-color-input";
 /** Marks an input disabled by the component, not by the consumer. Also works in cloned markup. */
 const DISABLED_MARKER = "data-hp-auto-disabled";
+/** Marks an input whose `aria-invalid` is ours, and holds the value of the consumer, if any. */
+const INVALID_MARKER = "data-hp-auto-invalid";
+/** Types that cannot hold the text of a color. */
+const OTHER_TYPES = new Set([
+  "hidden",
+  "checkbox",
+  "radio",
+  "range",
+  "color",
+  "file",
+  "button",
+  "submit",
+  "reset",
+  "image",
+]);
 const DEFAULT_LABEL = "Color";
 
 /** Text field for the color. The text is applied on Enter and blur, never while typing. */
@@ -20,7 +35,8 @@ export class HeadlessColorInput extends ColorElement {
   private _createdInput: HTMLInputElement | null = null;
   /** Last text written to the input. Null when the next sync must write it again. */
   private _syncedText: string | null = null;
-  private _isMarkedInvalid = false;
+  /** True from an Enter that applied the text until the next key press. */
+  private _isEnterSpent = false;
 
   constructor() {
     super();
@@ -74,7 +90,7 @@ export class HeadlessColorInput extends ColorElement {
     if (this._isPending) return;
     this._syncedText = this._currentText;
     input.value = this._syncedText;
-    this._markInvalid(false);
+    this._clearInvalid(input);
   }
 
   private get _currentText(): string {
@@ -87,7 +103,9 @@ export class HeadlessColorInput extends ColorElement {
   }
 
   private _resolveInput(): HTMLInputElement {
-    const inputs = Array.from(this.querySelectorAll("input"));
+    const inputs = Array.from(this.querySelectorAll("input")).filter(
+      (input) => !OTHER_TYPES.has(input.type),
+    );
     const adopted = inputs.find((input) => input !== this._createdInput);
     if (adopted) {
       this._createdInput?.remove();
@@ -102,7 +120,6 @@ export class HeadlessColorInput extends ColorElement {
     if (input !== this._input) {
       this._input = input;
       this._syncedText = null;
-      this._isMarkedInvalid = false;
       input.setAttribute(INPUT_ATTRIBUTE, "");
       if (!input.hasAttribute("spellcheck")) input.setAttribute("spellcheck", "false");
       if (!input.hasAttribute("autocomplete")) input.setAttribute("autocomplete", "off");
@@ -120,11 +137,18 @@ export class HeadlessColorInput extends ColorElement {
     }
   }
 
-  private _markInvalid(invalid: boolean): void {
-    if (invalid === this._isMarkedInvalid) return;
-    this._isMarkedInvalid = invalid;
-    if (invalid) this._input?.setAttribute("aria-invalid", "true");
-    else this._input?.removeAttribute("aria-invalid");
+  private _markInvalid(input: HTMLInputElement): void {
+    if (input.hasAttribute(INVALID_MARKER)) return;
+    input.setAttribute(INVALID_MARKER, input.getAttribute("aria-invalid") ?? "");
+    input.setAttribute("aria-invalid", "true");
+  }
+
+  private _clearInvalid(input: HTMLInputElement): void {
+    const previous = input.getAttribute(INVALID_MARKER);
+    if (previous === null) return;
+    input.removeAttribute(INVALID_MARKER);
+    if (previous) input.setAttribute("aria-invalid", previous);
+    else input.removeAttribute("aria-invalid");
   }
 
   /** Ends the edit and shows the current color. */
@@ -141,9 +165,10 @@ export class HeadlessColorInput extends ColorElement {
     const next = owner.colorState.resolve(text);
     if (!next) return false;
 
-    // Another notation of the shown color must not replace its unrounded channels.
-    const isSameColor =
-      isSameHex(next, previous) && formatColor(next, this.outputFormat) === this._currentText;
+    // Typed text is as rounded as its notation, so the comparison must be too. Otherwise typing
+    // the shown color again would replace its unrounded channels.
+    const notation = notationOf(text);
+    const isSameColor = formatColor(next, notation) === formatColor(previous, notation);
     this._discardEdit();
     if (!isSameColor) {
       owner.applyUserChange(next);
@@ -153,17 +178,25 @@ export class HeadlessColorInput extends ColorElement {
   }
 
   private _onInput = (event: Event) => {
-    if (event.target === this._input) this._markInvalid(false);
+    if (this._input && event.target === this._input) this._clearInvalid(this._input);
   };
 
   private _onKeyDown = (event: KeyboardEvent) => {
     const input = this._input;
-    if (!input || event.target !== input || event.isComposing || !this._isPending) return;
+    if (!input || event.target !== input || event.isComposing) return;
+    if (!event.repeat) this._isEnterSpent = false;
+
     if (event.key === "Enter") {
+      // Holding the key that applied the text must not go on to submit the form.
+      if (this._isEnterSpent) event.preventDefault();
+      if (!this._isPending) return;
       event.preventDefault();
-      if (!this._commitEdit(input.value)) this._markInvalid(true);
-    } else if (event.key === "Escape") {
+      this._isEnterSpent = this._commitEdit(input.value);
+      if (!this._isEnterSpent) this._markInvalid(input);
+    } else if (event.key === "Escape" && this._isPending) {
       event.stopPropagation();
+      // Keeps native dialogs and auto popovers open.
+      event.preventDefault();
       this._discardEdit();
     }
   };

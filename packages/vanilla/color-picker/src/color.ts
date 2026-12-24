@@ -98,6 +98,12 @@ function parseHsl(tokens: string[], alpha: number): ColorChannels | null {
   };
 }
 
+/** Format whose notation a color string uses. Meaningful only for strings that parse. */
+export function notationOf(input: string): ColorFormat {
+  const functional = FUNCTIONAL.exec(input.trim());
+  return functional ? (functional[1].toLowerCase() as ColorFormat) : "hex";
+}
+
 /** Parses hex, rgb() or hsl() notation. Returns null for anything else. */
 export function parseColor(input: string): ColorChannels | null {
   const text = input.trim();
