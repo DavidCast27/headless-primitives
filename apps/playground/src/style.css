@@ -44,6 +44,20 @@
 
   --hp-focus-outline-color: #10b981;
 
+  --hp-text-error: #f87171;
+  --hp-color-success-bg: #052e16;
+  --hp-color-success: #4ade80;
+  --hp-color-success-border: #166534;
+  --hp-color-warning-bg: #1c1107;
+  --hp-color-warning: #fbbf24;
+  --hp-color-warning-border: #92400e;
+  --hp-color-danger-bg: #1f0707;
+  --hp-color-danger: #f87171;
+  --hp-color-danger-border: #7f1d1d;
+  --hp-color-info-bg: #0c1a3a;
+  --hp-color-info: #60a5fa;
+  --hp-color-info-border: #1e3a8a;
+
   --hp-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
   --hp-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.5), 0 1px 2px -1px rgb(0 0 0 / 0.5);
   --hp-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.5), 0 2px 4px -2px rgb(0 0 0 / 0.5);

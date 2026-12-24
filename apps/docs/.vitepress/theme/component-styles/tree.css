@@ -1,0 +1,78 @@
+/**
+ * Docs demo styles: tree
+ */
+
+.demo-tree {
+  border: 1px solid var(--hp-border);
+  border-radius: 0.375rem;
+  background: var(--hp-bg-subtle);
+  padding: 0.5rem;
+  max-width: 340px;
+}
+
+.demo-tree-item {
+  display: block;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.875rem;
+  color: var(--hp-text);
+  border-radius: 0.25rem;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s;
+}
+
+.demo-tree-item:hover:not([aria-disabled="true"]) {
+  background: var(--hp-bg-muted);
+}
+
+.demo-tree-item:focus-visible {
+  outline: 2px solid var(--hp-focus-outline-color);
+  outline-offset: -2px;
+}
+
+.demo-tree-item[aria-selected="true"] {
+  background: var(--hp-bg-muted);
+  color: var(--hp-accent);
+  font-weight: 500;
+}
+
+.demo-tree-item[aria-disabled="true"] {
+  opacity: var(--hp-opacity-disabled, 0.45);
+  cursor: not-allowed;
+}
+
+.demo-tree-item[aria-expanded]::before {
+  content: "▶";
+  display: inline-block;
+  margin-right: 0.375rem;
+  font-size: 0.6rem;
+  transition: transform 0.15s;
+  color: var(--hp-text-secondary);
+  vertical-align: middle;
+}
+
+.demo-tree-item[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+
+.demo-tree-item[data-state="leaf"]::before {
+  content: "•";
+  display: inline-block;
+  margin-right: 0.375rem;
+  font-size: 0.7rem;
+  color: var(--hp-text-secondary);
+  vertical-align: middle;
+}
+
+.demo-tree-group {
+  padding-left: 1.25rem;
+  border-left: 1px solid var(--hp-border);
+  margin-left: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-tree-item,
+  .demo-tree-item::before {
+    transition: none;
+  }
+}

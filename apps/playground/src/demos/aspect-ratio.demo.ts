@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "./aspect-ratio.css";
+import "../styles/aspect-ratio.css";
 
 export const aspectRatioDemo: ComponentDemo = {
   title: "Aspect Ratio primitive",

@@ -201,34 +201,3 @@ Si una región vuelve a `loading`, el foco que estaba dentro se pierde y pasa a 
 | Tecla | Acción                                                  |
 | ----- | ------------------------------------------------------- |
 | `Tab` | Omite el contenido oculto mientras `loading` es `true`. |
-
-<style>
-.demo-skeleton[data-state="loading"] {
-  background: var(--vp-c-default-soft);
-  border-radius: 6px;
-}
-.demo-skeleton[data-state="loading"][as="circle"] {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-}
-.demo-skeleton[data-state="loading"][as="text"] {
-  width: 12rem;
-  height: 1rem;
-}
-@media (forced-colors: active) {
-  .demo-skeleton[data-state="loading"] {
-    border: 1px solid CanvasText;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .demo-skeleton[data-state="loading"] {
-    animation: demo-skeleton-pulse 1.5s ease-in-out infinite;
-  }
-}
-@keyframes demo-skeleton-pulse {
-  50% {
-    opacity: 0.5;
-  }
-}
-</style>

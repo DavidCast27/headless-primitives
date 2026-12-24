@@ -155,6 +155,20 @@ Slide vertical + scale leve. Salida es más rápida que la entrada (patrón est�
 }
 ```
 
+### Overlays: Select, Combobox y menús
+
+Las activa `@headless-primitives/styles`. Animan `translate` y `scale` en lugar de `transform`, así que conservan el `transform` que definas en el panel:
+
+```css
+@keyframes hp-floating-in {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+    scale: 0.97;
+  }
+}
+```
+
 ### Tooltip
 
 Igual que el popover pero más corto y preserva el `translateX(-50%)` del centrado horizontal:

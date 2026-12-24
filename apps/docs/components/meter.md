@@ -242,35 +242,3 @@ Adhiere al [patrón WAI-ARIA APG para Meter](https://www.w3.org/WAI/ARIA/apg/pat
 ### Navegación por teclado
 
 El meter no es interactivo: no recibe foco ni responde al teclado.
-
-<style>
-hp-meter {
-  width: 100%;
-  max-width: 300px;
-}
-.demo-meter hp-meter-track {
-  height: 8px;
-  background: var(--vp-c-divider);
-  border-radius: 999px;
-  overflow: hidden;
-}
-.demo-meter hp-meter-fill {
-  height: 100%;
-  background: #16a34a;
-  transition: width 0.3s ease;
-}
-.demo-meter[data-range="sub-optimum"] hp-meter-fill {
-  background: #d97706;
-}
-.demo-meter[data-range="even-less-good"] hp-meter-fill {
-  background: #dc2626;
-}
-@media (forced-colors: active) {
-  .demo-meter hp-meter-track {
-    border: 1px solid CanvasText;
-  }
-  .demo-meter[data-range] hp-meter-fill {
-    background: CanvasText;
-  }
-}
-</style>

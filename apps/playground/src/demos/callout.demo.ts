@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "./callout.css";
+import "../styles/callout.css";
 
 export const calloutDemo: ComponentDemo = {
   title: "Callout",

@@ -266,19 +266,20 @@ La reducción visual de opacidad para los estados deshabilitados proviene de `@s
 
 Todas las definiciones de `@keyframes` viven en `base.css` porque son reglas de movimiento estructural, independientes del color o el tema. Los archivos de componentes de `@styles` activan estas animaciones mediante declaraciones `animation:`.
 
-| `@keyframes`                             | Usado por                                                    |
-| ---------------------------------------- | ------------------------------------------------------------ |
-| `hp-backdrop-in` / `hp-backdrop-out`     | `hp-dialog-backdrop`                                         |
-| `hp-dialog-in` / `hp-dialog-out`         | `hp-dialog-content`                                          |
-| `hp-overlay-in` / `hp-overlay-out`       | `hp-popover-content` (lado: abajo)                           |
-| `hp-overlay-in-up` / `hp-overlay-out-up` | `hp-popover-content` (lado: arriba)                          |
-| `hp-tooltip-in` / `hp-tooltip-out`       | `hp-tooltip-content`                                         |
-| `hp-toast-in` / `hp-toast-out`           | `hp-toast`                                                   |
-| `hp-toast-in-center`                     | `hp-toast` (contenedor arriba/abajo centrado)                |
-| `hp-panel-in`                            | Reservado para fade-in de paneles mediante `@starting-style` |
-| `hp-progress-indeterminate`              | `hp-progress-indicator[data-indeterminate]`                  |
+| `@keyframes`                             | Usado por                                                |
+| ---------------------------------------- | -------------------------------------------------------- |
+| `hp-backdrop-in` / `hp-backdrop-out`     | `hp-dialog-backdrop`                                     |
+| `hp-dialog-in` / `hp-dialog-out`         | `hp-dialog-content`                                      |
+| `hp-overlay-in` / `hp-overlay-out`       | `hp-popover-content` (lado: abajo)                       |
+| `hp-overlay-in-up` / `hp-overlay-out-up` | `hp-popover-content` (lado: arriba)                      |
+| `hp-floating-in` / `hp-floating-out`     | Paneles de select, combobox y menús (con `@styles`)      |
+| `hp-tooltip-in` / `hp-tooltip-out`       | `hp-tooltip-content`                                     |
+| `hp-toast-in` / `hp-toast-out`           | `hp-toast`                                               |
+| `hp-toast-in-center`                     | `hp-toast` (contenedor arriba/abajo centrado)            |
+| `hp-panel-in`                            | Paneles de accordion, collapsible y tabs (con `@styles`) |
+| `hp-progress-indeterminate`              | `hp-progress-indicator[data-indeterminate]`              |
 
-Todas las animaciones apuntan **únicamente a `transform` y `opacity`** — sin propiedades que disparen reflow — garantizando un rendimiento de 60fps compuesto por GPU.
+Todas las animaciones apuntan **únicamente a `transform`, `translate`, `scale` y `opacity`** — sin propiedades que disparen reflow — garantizando un rendimiento de 60fps compuesto por GPU.
 
 ### `prefers-reduced-motion`
 
@@ -310,6 +311,8 @@ Si decides no cargar `@styles`, `base.css` por sí solo es suficiente para que l
 /* Importación mínima viable — todo funciona, sin tema visual */
 @import "@headless-primitives/utils/base.css";
 ```
+
+> **Paneles flotantes:** `hp-select-content`, `hp-combobox-content`, `hp-dropdown-menu-content`, `hp-context-menu-content` y `hp-navigation-menu-content` no tienen fondo, borde, radio ni sombra en `base.css`, por lo que se ven transparentes. Define esas propiedades en tu CSS o carga el archivo correspondiente de `@styles`.
 
 Las siguientes reglas ya están en `base.css` y no necesitas añadirlas manualmente:
 

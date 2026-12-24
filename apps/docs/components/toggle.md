@@ -17,7 +17,7 @@ Así se ve `hp-toggle` usando únicamente `@headless-primitives/utils/base.css`.
 ### Con estilos personalizados
 
 <div class="hp-demo-card">
-  <div style="display: flex; gap: 0.5rem; align-items: center;">
+  <div class="toggle-page-row">
     <hp-toggle class="toggle-page-demo"><b>B</b></hp-toggle>
     <hp-toggle class="toggle-page-demo" pressed><i>I</i></hp-toggle>
     <hp-toggle class="toggle-page-demo"><u>U</u></hp-toggle>
@@ -265,32 +265,3 @@ t.addEventListener("hp-change", (e) => {
   });
 </script>
 ```
-
-<style>
-.toggle-page-demo {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 6px;
-  background: var(--vp-c-bg);
-  color: var(--vp-c-text-1);
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
-}
-.toggle-page-demo[data-state="on"] {
-  background: var(--vp-c-brand-1);
-  border-color: var(--vp-c-brand-1);
-  color: #fff;
-}
-.toggle-page-demo:focus-visible {
-  outline: 2px solid var(--vp-c-brand-1);
-  outline-offset: 2px;
-}
-.toggle-page-demo[aria-disabled="true"] {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-</style>
