@@ -18,9 +18,9 @@ Así se ve `hp-toggle` usando únicamente `@headless-primitives/utils/base.css`.
 
 <div class="hp-demo-card">
   <div style="display: flex; gap: 0.5rem; align-items: center;">
-    <hp-toggle class="demo-toggle"><b>B</b></hp-toggle>
-    <hp-toggle class="demo-toggle" pressed><i>I</i></hp-toggle>
-    <hp-toggle class="demo-toggle"><u>U</u></hp-toggle>
+    <hp-toggle class="toggle-page-demo"><b>B</b></hp-toggle>
+    <hp-toggle class="toggle-page-demo" pressed><i>I</i></hp-toggle>
+    <hp-toggle class="toggle-page-demo"><u>U</u></hp-toggle>
   </div>
 </div>
 
@@ -113,6 +113,8 @@ bun add @headless-primitives/toggle
 
 :::
 
+> **Compatibilidad:** si también usas `@headless-primitives/toggle-group`, necesitas la versión 1.2.0 o superior. Las versiones anteriores registran el mismo tag `hp-toggle`, y el que se cargue primero se queda con él.
+
 ## Features
 
 - ⌨️ Activación por teclado con `Space` y `Enter`.
@@ -148,16 +150,16 @@ Botón presionable con `role="button"` y estado `aria-pressed`. Activable con cl
 
 #### Eventos
 
-| Evento      | Detalle                | Descripción                                                  |
-| ----------- | ---------------------- | ------------------------------------------------------------ |
-| `hp-change` | `{ pressed: boolean }` | Se emite cuando el estado cambia por interacción de usuario. |
+| Evento      | Detalle                | Descripción                                                              |
+| ----------- | ---------------------- | ------------------------------------------------------------------------ |
+| `hp-change` | `{ pressed: boolean }` | Se emite con click, teclado o `toggle()`. Asignar `pressed` no lo emite. |
 
 #### Atributos ARIA gestionados automáticamente
 
 - `role="button"` — Asignado si no se especifica.
 - `aria-pressed` — Sincronizado con `pressed` (`"true"` / `"false"`).
 - `aria-disabled` — Sincronizado con `disabled`.
-- `tabindex="0"` — Asignado cuando no está deshabilitado y no hay un valor previo. Un `tabindex` existente (propio o gestionado por `hp-toolbar`) se conserva; dentro de una toolbar con tab stop se asigna `-1`.
+- `tabindex="0"` — Valor por defecto cuando no hay otro. Un `tabindex` propio o gestionado por un contenedor (por ejemplo `hp-toolbar`) no se sobrescribe; al deshabilitar solo se retira el valor `0`.
 - `data-state` — `"on"` | `"off"`.
 
 ## Accesibilidad
@@ -170,6 +172,8 @@ Adhiere al patrón WAI-ARIA de [Button con `aria-pressed`](https://www.w3.org/WA
 | ------- | ----------------------------- |
 | `Space` | Alterna el estado del toggle. |
 | `Enter` | Alterna el estado del toggle. |
+
+Mantener la tecla presionada alterna una sola vez.
 
 ### ¿Cuándo usar `hp-toggle` vs `hp-switch`?
 
@@ -214,7 +218,7 @@ t.addEventListener("hp-change", (e) => {
 ```
 
 <style>
-.demo-toggle {
+.toggle-page-demo {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -227,16 +231,16 @@ t.addEventListener("hp-change", (e) => {
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
-.demo-toggle[data-state="on"] {
+.toggle-page-demo[data-state="on"] {
   background: var(--vp-c-brand-1);
   border-color: var(--vp-c-brand-1);
   color: #fff;
 }
-.demo-toggle:focus-visible {
+.toggle-page-demo:focus-visible {
   outline: 2px solid var(--vp-c-brand-1);
   outline-offset: 2px;
 }
-.demo-toggle[aria-disabled="true"] {
+.toggle-page-demo[aria-disabled="true"] {
   opacity: 0.4;
   cursor: not-allowed;
 }
