@@ -16,13 +16,10 @@ Así se ve usando únicamente la capa base estructural.
 >
 > ```css
 > hp-meter-track {
->   display: block;
 >   height: 8px;
 >   background: #e5e7eb;
 > }
 > hp-meter-fill {
->   display: block;
->   width: var(--hp-meter-percentage, 0%);
 >   height: 100%;
 >   background: #16a34a;
 > }
@@ -66,12 +63,6 @@ Así se ve usando únicamente la capa base estructural.
 ```
 
 ```css [style.css]
-.my-meter,
-.my-meter hp-meter-track,
-.my-meter hp-meter-fill {
-  display: block;
-}
-
 .my-meter hp-meter-track {
   height: 8px;
   background: #e5e7eb;
@@ -80,7 +71,6 @@ Así se ve usando únicamente la capa base estructural.
 }
 
 .my-meter hp-meter-fill {
-  width: var(--hp-meter-percentage, 0%);
   height: 100%;
   background: #16a34a;
 }
@@ -103,10 +93,10 @@ Así se ve usando únicamente la capa base estructural.
 ::: code-group
 
 ```html [index.html]
-<hp-meter class="group block" value="65" low="50" high="80" optimum="0" aria-label="Espacio usado">
-  <hp-meter-track class="block h-2 w-full overflow-hidden rounded-full bg-gray-200">
+<hp-meter class="group" value="65" low="50" high="80" optimum="0" aria-label="Espacio usado">
+  <hp-meter-track class="h-2 overflow-hidden rounded-full bg-gray-200">
     <hp-meter-fill
-      class="block h-full w-[var(--hp-meter-percentage)] bg-green-600 group-data-[range=sub-optimum]:bg-amber-600 group-data-[range=even-less-good]:bg-red-600"
+      class="h-full bg-green-600 group-data-[range=sub-optimum]:bg-amber-600 group-data-[range=even-less-good]:bg-red-600"
     ></hp-meter-fill>
   </hp-meter-track>
 </hp-meter>
@@ -211,7 +201,7 @@ Pista del medidor. No tiene atributos, propiedades ni eventos.
 
 ### `hp-meter-fill`
 
-Relleno proporcional. Dimensiónalo con `width: var(--hp-meter-percentage)`. No tiene atributos, propiedades ni eventos.
+Relleno proporcional. `base.css` le asigna `width: var(--hp-meter-percentage)`. No tiene atributos, propiedades ni eventos.
 
 ## Accesibilidad
 
@@ -226,17 +216,9 @@ Adhiere al [patrón WAI-ARIA APG para Meter](https://www.w3.org/WAI/ARIA/apg/pat
 El meter no es interactivo: no recibe foco ni responde al teclado.
 
 <style>
-hp-meter,
-hp-meter-track,
-hp-meter-fill {
-  display: block;
-}
 hp-meter {
   width: 100%;
   max-width: 300px;
-}
-hp-meter-fill {
-  width: var(--hp-meter-percentage, 0%);
 }
 .demo-meter hp-meter-track {
   height: 8px;
