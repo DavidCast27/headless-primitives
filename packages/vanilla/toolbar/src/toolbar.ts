@@ -216,10 +216,11 @@ export class HeadlessToolbar extends HeadlessElement {
     const items = this._getItems();
     if (items.length === 0) return;
 
-    // Rebuild roving tabindex with current items in case DOM changed
-    this._rovingTabindex.updateElements(items);
-
     const target = e.target as HTMLElement;
+    // Rebuild roving tabindex with current items in case DOM changed. Focusing
+    // an item that is not usable does nothing, so navigation would get stuck on it.
+    this._rovingTabindex.updateElements(items.filter((el) => el === target || isUsable(el)));
+
     // Only handle navigation keys if focus is inside a toolbar item
     const isFocusedItem = items.includes(target);
     if (!isFocusedItem) return;

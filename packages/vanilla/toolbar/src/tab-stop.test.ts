@@ -306,3 +306,63 @@ describe("hp-toolbar tab stop — connection", () => {
     expect(stops()).toContain("b");
   });
 });
+
+describe("hp-toolbar arrow keys — items that cannot take focus", () => {
+  const hidden = (...ids: string[]) =>
+    ids.map((id) => `<button id="${id}" hidden></button>`).join("");
+
+  /** Presses `key` on item `from`; returns the focused item and the hp-focus-change details. */
+  async function navigate(html: string, from: string, key: string) {
+    const toolbar = await mount(html);
+    get(from).focus();
+    // happy-dom focuses hidden elements, browsers do not
+    for (const el of toolbar.querySelectorAll<HTMLElement>("[hidden]")) el.focus = () => {};
+    const events: [string, number][] = [];
+    toolbar.addEventListener("hp-focus-change", (e) => {
+      const { item, index } = (e as CustomEvent).detail;
+      events.push([item.id, index]);
+    });
+    press(key, get(from));
+    return { focused: document.activeElement?.id, events };
+  }
+
+  it.each([
+    ["in the middle", buttons("a") + hidden("h") + buttons("b"), "a", "ArrowRight", "b", 2],
+    ["in the middle", buttons("a") + hidden("h") + buttons("b"), "b", "ArrowLeft", "a", 0],
+    ["several in a row", buttons("a") + hidden("h", "i") + buttons("b"), "a", "ArrowRight", "b", 3],
+    ["at the start, Home", hidden("h") + buttons("a", "b"), "b", "Home", "a", 1],
+    ["at the end, End", buttons("a", "b") + hidden("h"), "a", "End", "b", 1],
+    ["at the end, wrapping", buttons("a", "b") + hidden("h"), "b", "ArrowRight", "a", 0],
+    ["at the start, wrapping", hidden("h") + buttons("a", "b"), "a", "ArrowLeft", "b", 2],
+  ])("skips hidden items %s (%s, %s, %s)", async (_, html, from, key, expected, index) => {
+    const { focused, events } = await navigate(html, from, key);
+    expect(focused).toBe(expected);
+    expect(events).toEqual([[expected, index]]);
+  });
+
+  it("skips items disabled by a fieldset", async () => {
+    // happy-dom does not apply fieldset[disabled] to :disabled
+    const matches = HTMLElement.prototype.matches;
+    const spy = vi.spyOn(HTMLElement.prototype, "matches").mockImplementation(function (
+      this: HTMLElement,
+      selector: string,
+    ) {
+      if (selector === ":disabled") return this.closest("fieldset[disabled]") !== null;
+      return matches.call(this, selector);
+    });
+    const { focused, events } = await navigate(
+      `${buttons("a")}<fieldset disabled>${buttons("f")}</fieldset>${buttons("b")}`,
+      "a",
+      "ArrowRight",
+    );
+    spy.mockRestore();
+    expect(focused).toBe("b");
+    expect(events).toEqual([["b", 2]]);
+  });
+
+  it("keeps focus in place when no other item can take it", async () => {
+    const { focused } = await navigate(buttons("a") + hidden("h"), "a", "ArrowRight");
+    expect(focused).toBe("a");
+    expect(stops()).toEqual(["a"]);
+  });
+});
