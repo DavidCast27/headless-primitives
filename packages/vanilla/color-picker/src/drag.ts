@@ -1,7 +1,7 @@
 export interface DragHandlers {
   /** Position on the surface as 0-1 ratios from its top left corner, clamped. */
   onMove(x: number, y: number): void;
-  /** The pointer was released or canceled by the browser. */
+  /** The pointer was released, canceled by the browser, or its capture was lost. */
   onEnd(): void;
 }
 
@@ -35,17 +35,35 @@ export function startDrag(
     handlers.onEnd();
   };
 
+  // Only for a pointer that was taken away: after a normal release `stop` has already run.
+  const onCaptureLost = (lostEvent: PointerEvent) => {
+    // Touch first captures the pointed element, which loses the pointer to the surface.
+    if (lostEvent.target === surface) end(lostEvent);
+  };
+
   const stop = () => {
     document.removeEventListener("pointermove", move);
     document.removeEventListener("pointerup", end);
     document.removeEventListener("pointercancel", end);
+    surface.removeEventListener("lostpointercapture", onCaptureLost);
   };
 
   document.addEventListener("pointermove", move);
   document.addEventListener("pointerup", end);
   document.addEventListener("pointercancel", end);
+  surface.addEventListener("lostpointercapture", onCaptureLost);
+  capturePointer(surface, pointerId);
   move(event);
   return stop;
+}
+
+/** Keeps the events coming while the pointer is over an iframe, which would receive them. */
+function capturePointer(surface: HTMLElement, pointerId: number): void {
+  try {
+    surface.setPointerCapture(pointerId);
+  } catch {
+    // Missing in test environments, and it rejects the pointer of a synthetic event.
+  }
 }
 
 /**

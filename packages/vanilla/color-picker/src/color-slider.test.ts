@@ -341,6 +341,57 @@ describe("hp-color-slider", () => {
     expect(rangeOf(slider).value).toBe("240");
   });
 
+  describe("pointer capture", () => {
+    /** happy-dom does not implement pointer capture. */
+    function mountCapturing(setPointerCapture: (id: number) => void) {
+      const slider = mountSlider();
+      const track = trackOf(slider);
+      track.setPointerCapture = setPointerCapture;
+      return { slider, track, events: record(slider) };
+    }
+
+    it("captures the pointer on the track", () => {
+      const capture = vi.fn();
+      const { track } = mountCapturing(capture);
+      pointer(track, "pointerdown", 50, { pointerId: 7 });
+      expect(capture.mock.calls).toEqual([[7]]);
+    });
+
+    it("still drags when the capture throws", () => {
+      const { track, events } = mountCapturing(() => {
+        throw new DOMException("No active pointer", "NotFoundError");
+      });
+      pointer(track, "pointerdown", 50);
+      pointer(document, "pointerup", 50);
+      expect(typesOf(events)).toEqual(["hp-input", "hp-change"]);
+    });
+
+    it("commits once when the capture is lost", () => {
+      const { slider, track, events } = mountCapturing(vi.fn());
+      pointer(track, "pointerdown", 50);
+      pointer(track, "lostpointercapture", 0, { pointerId: 2 });
+      expect(slider.hasAttribute("data-dragging")).toBe(true);
+      // Touch captures the pointed element first, which loses it to the track.
+      pointer(rangeOf(slider), "lostpointercapture");
+      expect(slider.hasAttribute("data-dragging")).toBe(true);
+
+      pointer(track, "lostpointercapture");
+      expect(slider.hasAttribute("data-dragging")).toBe(false);
+      pointer(document, "pointermove", 75);
+      pointer(document, "pointerup", 75);
+      expect(typesOf(events)).toEqual(["hp-input", "hp-change"]);
+      expect(events[1].detail.channels.h).toBe(180);
+    });
+
+    it("does not end twice when it is lost after the release", () => {
+      const { track, events } = mountCapturing(vi.fn());
+      pointer(track, "pointerdown", 50);
+      pointer(track, "pointerup", 50);
+      pointer(track, "lostpointercapture");
+      expect(typesOf(events)).toEqual(["hp-input", "hp-change"]);
+    });
+  });
+
   it("follows native changes made by assistive technology", () => {
     const slider = mountSlider('channel="alpha"');
     const events = record(slider);
