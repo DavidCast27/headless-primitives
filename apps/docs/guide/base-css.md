@@ -272,13 +272,14 @@ Todas las definiciones de `@keyframes` viven en `base.css` porque son reglas de 
 | `hp-dialog-in` / `hp-dialog-out`         | `hp-dialog-content`                                          |
 | `hp-overlay-in` / `hp-overlay-out`       | `hp-popover-content` (lado: abajo)                           |
 | `hp-overlay-in-up` / `hp-overlay-out-up` | `hp-popover-content` (lado: arriba)                          |
+| `hp-floating-in` / `hp-floating-out`     | Paneles de select, combobox y menús (con `@styles`)          |
 | `hp-tooltip-in` / `hp-tooltip-out`       | `hp-tooltip-content`                                         |
 | `hp-toast-in` / `hp-toast-out`           | `hp-toast`                                                   |
 | `hp-toast-in-center`                     | `hp-toast` (contenedor arriba/abajo centrado)                |
 | `hp-panel-in`                            | Reservado para fade-in de paneles mediante `@starting-style` |
 | `hp-progress-indeterminate`              | `hp-progress-indicator[data-indeterminate]`                  |
 
-Todas las animaciones apuntan **únicamente a `transform` y `opacity`** — sin propiedades que disparen reflow — garantizando un rendimiento de 60fps compuesto por GPU.
+Todas las animaciones apuntan **únicamente a `transform`, `translate`, `scale` y `opacity`** — sin propiedades que disparen reflow — garantizando un rendimiento de 60fps compuesto por GPU.
 
 ### `prefers-reduced-motion`
 

@@ -82,12 +82,12 @@
 
   hp-navigation-menu-content[data-state="open"] {
     box-shadow: var(--hp-shadow-lg, 0 8px 32px rgb(0 0 0 / 0.12), 0 2px 8px rgb(0 0 0 / 0.08));
-    animation: hp-overlay-in var(--hp-duration, 150ms)
-      var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+    animation: hp-floating-in var(--hp-duration, 150ms)
+      var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
   }
 
   hp-navigation-menu-content[data-state="closed"] {
-    animation: hp-overlay-out var(--hp-duration-fast, 100ms) var(--hp-ease, ease) both;
+    animation: hp-floating-out var(--hp-duration-fast, 100ms) var(--hp-ease, ease) forwards;
   }
 
   /* --- Link --- */

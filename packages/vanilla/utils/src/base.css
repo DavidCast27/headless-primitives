@@ -1648,6 +1648,29 @@ hp-context-menu-label {
   }
 }
 
+/* Paneles anclados (Select, Combobox, Dropdown, Context y Navigation Menu).
+   Animan `translate` y `scale` y parten de los valores del panel, para no pisar un
+   `transform` del consumidor. */
+@keyframes hp-floating-in {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+    scale: 0.97;
+  }
+}
+
+@keyframes hp-floating-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    translate: 0 -4px;
+    scale: 0.97;
+  }
+}
+
 /* Tooltip — preserva translateX(-50%) del centrado horizontal */
 @keyframes hp-tooltip-in {
   from {

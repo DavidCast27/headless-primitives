@@ -40,12 +40,12 @@
   }
 
   hp-context-menu-content[data-state="open"] {
-    animation: hp-overlay-in var(--hp-duration, 150ms)
-      var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+    animation: hp-floating-in var(--hp-duration, 150ms)
+      var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
   }
 
   hp-context-menu-content[data-state="closed"] {
-    animation: hp-overlay-out var(--hp-duration-fast, 100ms) var(--hp-ease, ease) both;
+    animation: hp-floating-out var(--hp-duration-fast, 100ms) var(--hp-ease, ease) forwards;
   }
 
   /* --- Menu item --- */
