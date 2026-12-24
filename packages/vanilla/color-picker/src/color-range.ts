@@ -50,6 +50,9 @@ export abstract class ColorRangeElement extends ColorElement {
   /** Channels after a key press, or null when the key is not handled. */
   protected abstract channelsForKey(event: KeyboardEvent): Partial<ColorChannels> | null;
 
+  /** Runs before a handled key is applied, so a subclass can move focus. */
+  protected onHandledKey(_channels: Partial<ColorChannels>): void {}
+
   /** Channels that a native range input stands for. */
   protected abstract channelsFromRange(range: HTMLInputElement): Partial<ColorChannels>;
 
@@ -124,6 +127,7 @@ export abstract class ColorRangeElement extends ColorElement {
     event.preventDefault();
     // The pointer owns the gesture until it is released.
     if (this._dragging) return;
+    this.onHandledKey(channels);
     this._apply(channels);
     this._finish();
   };
