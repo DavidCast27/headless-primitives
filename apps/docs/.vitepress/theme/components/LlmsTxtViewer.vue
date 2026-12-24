@@ -42,10 +42,12 @@ packages/vanilla/
   utils/          # @headless-primitives/utils — HeadlessElement, base.css, utilidades
   styles/         # @headless-primitives/styles — tokens --hp-*, CSS por componente
   accordion/      # @headless-primitives/accordion
+  aspect-ratio/   # @headless-primitives/aspect-ratio
   avatar/         # @headless-primitives/avatar
   badge/          # @headless-primitives/badge
   breadcrumb/     # @headless-primitives/breadcrumb
   button/         # @headless-primitives/button
+  callout/        # @headless-primitives/callout
   checkbox/       # @headless-primitives/checkbox
   collapsible/    # @headless-primitives/collapsible
   combobox/       # @headless-primitives/combobox
@@ -55,6 +57,7 @@ packages/vanilla/
   dropdown-menu/  # @headless-primitives/dropdown-menu
   field/          # @headless-primitives/field
   label/          # @headless-primitives/label
+  meter/          # @headless-primitives/meter
   navigation-menu/ # @headless-primitives/navigation-menu
   pin-input/      # @headless-primitives/pin-input
   popover/        # @headless-primitives/popover
@@ -62,6 +65,7 @@ packages/vanilla/
   radio-group/    # @headless-primitives/radio-group
   select/         # @headless-primitives/select
   separator/      # @headless-primitives/separator
+  skeleton/       # @headless-primitives/skeleton
   slider/         # @headless-primitives/slider
   stepper/        # @headless-primitives/stepper
   scroll-area/    # @headless-primitives/scroll-area
@@ -72,6 +76,7 @@ packages/vanilla/
   toggle-group/   # @headless-primitives/toggle-group
   tooltip/        # @headless-primitives/tooltip
   tree/           # @headless-primitives/tree
+  visually-hidden/ # @headless-primitives/visually-hidden
 
 apps/
   playground/     # App de desarrollo con demos interactivos
