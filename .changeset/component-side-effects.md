@@ -35,4 +35,4 @@
 "@headless-primitives/tree": patch
 ---
 
-Mark the package as having side effects, so that bundlers keep a bare import such as `import "@headless-primitives/button"`, which registers the custom element.
+Mark the package as having side effects, so that bundlers keep a bare import such as `import "@headless-primitives/<component>"`, which registers the custom element.
