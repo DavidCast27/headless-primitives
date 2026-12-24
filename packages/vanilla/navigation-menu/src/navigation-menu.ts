@@ -232,8 +232,6 @@ export class NavigationMenu extends HeadlessElement {
     this.addEventListener("keydown", this._onDelegatedKeyDown);
     this.addEventListener("mouseenter", this._onDelegatedMouseEnter, true);
     this.addEventListener("mouseleave", this._onDelegatedMouseLeave, true);
-    // Markup inserted after registration connects the parent before its children are upgraded
-    customElements.upgrade(this);
     this._setupRefs();
     this._sync();
     requestAnimationFrame(() => {
@@ -253,6 +251,9 @@ export class NavigationMenu extends HeadlessElement {
   }
 
   private _setupRefs() {
+    // Markup inserted after registration upgrades the parent before its children, and both the
+    // `value` setter and `connectedCallback` reach them through here.
+    customElements.upgrade(this);
     const list = this.querySelector("hp-navigation-menu-list");
     this._items = list
       ? Array.from(list.children).filter(
