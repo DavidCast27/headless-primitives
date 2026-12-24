@@ -8,6 +8,8 @@ El componente `hp-navigation-menu` implementa una barra de navegación con flyou
 
 Así se ve `hp-navigation-menu` usando únicamente `@headless-primitives/utils/base.css`. Los flyouts, delays y navegación por teclado funcionan completamente.
 
+> El fondo y el borde del panel los añade esta documentación para que la demo sea legible: `base.css` lo deja transparente.
+
 <div class="hp-demo-card">
   <hp-navigation-menu aria-label="Demo Nav Bare">
     <hp-navigation-menu-list class="demo-nm-bare-list">

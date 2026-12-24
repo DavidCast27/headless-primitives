@@ -1,5 +1,5 @@
 /**
- * @headless-primitives/demo-styles — popover
+ * Docs demo styles: popover
  */
 
 hp-popover {
@@ -21,6 +21,12 @@ hp-popover-content.popover-content {
   min-width: 200px;
   z-index: var(--hp-z-index-popover, 1200);
   border: 1px solid var(--hp-border);
+}
+
+/* Beats the .vp-doc h3 margin */
+.vp-doc .popover-content h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
 }
 
 .popover-content p {

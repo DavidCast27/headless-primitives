@@ -3,7 +3,7 @@ import type { Theme } from "vitepress";
 
 // Base functional CSS for headless components
 import "@headless-primitives/utils/base.css";
-// Bridge: maps VitePress tokens → --hp-* so demo-styles works in light/dark.
+// Bridge: maps VitePress tokens → --hp-* so the demos follow light/dark mode.
 // If @headless-primitives/styles/theme.css is ever imported here, delete hp-docs-bridge.css.
 import "./hp-docs-bridge.css";
 import "./docs-demos.css";

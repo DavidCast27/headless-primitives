@@ -8,6 +8,8 @@ El componente `hp-combobox` implementa el patrón [WAI-ARIA Combobox](https://ww
 
 Así se ve `hp-combobox` usando únicamente `@headless-primitives/utils/base.css`. El filtrado, la navegación por teclado y la gestión de estados funcionan completamente sin estilos adicionales.
 
+> El fondo y el borde del panel los añade esta documentación para que la demo sea legible: `base.css` lo deja transparente.
+
 <div class="hp-demo-card">
   <hp-combobox placeholder="Busca una fruta...">
     <hp-combobox-input><input type="text" placeholder="Escribe para filtrar..." /></hp-combobox-input>

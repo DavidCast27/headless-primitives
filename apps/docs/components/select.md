@@ -6,6 +6,8 @@ El componente `hp-select` implementa el patrón [WAI-ARIA Select-only Combobox](
 
 ### Sin estilos (solo base.css)
 
+> El fondo y el borde del panel los añade esta documentación para que la demo sea legible: `base.css` lo deja transparente.
+
 <div class="hp-demo-card">
   <hp-select>
     <hp-select-trigger>

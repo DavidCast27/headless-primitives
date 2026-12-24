@@ -24,7 +24,7 @@ Así se ve `hp-dialog` usando únicamente `@headless-primitives/utils/base.css`.
 <div class="hp-demo-card">
   <hp-dialog>
     <hp-dialog-trigger>
-      <button class="btn">Abrir Diálogo</button>
+      <button class="btn btn-primary">Abrir Diálogo</button>
     </hp-dialog-trigger>
     <hp-dialog-backdrop class="dialog-backdrop"></hp-dialog-backdrop>
     <hp-dialog-content class="dialog-content">

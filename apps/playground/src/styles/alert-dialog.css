@@ -73,7 +73,6 @@ hp-alert-dialog-action.btn {
 hp-alert-dialog-cancel.btn:hover,
 hp-alert-dialog-cancel.btn:focus-visible {
   background-color: var(--hp-bg-muted);
-  outline: none;
 }
 
 hp-alert-dialog-cancel.btn:focus-visible,

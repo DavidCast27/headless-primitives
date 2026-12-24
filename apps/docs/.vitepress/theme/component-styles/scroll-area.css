@@ -1,9 +1,10 @@
 /**
- * @headless-primitives/demo-styles — scroll-area
+ * Docs demo styles: scroll-area
  */
 
-.demo-sa,
-.scroll-box {
+.demo-sa {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   max-width: 400px;
   height: 200px;
@@ -12,75 +13,13 @@
   background: var(--hp-bg-subtle);
 }
 
-.demo-sa hp-scroll-area-content p,
-.scroll-box hp-scroll-area-content p {
+.demo-sa hp-scroll-area-content p {
   margin: 0;
   padding: 0.5rem 1rem;
   font-size: 0.875rem;
   color: var(--hp-text-secondary);
   border-bottom: 1px solid var(--hp-border);
   white-space: nowrap;
-}
-
-.scroll-box hp-scroll-area-content p:last-child {
-  border-bottom: none;
-}
-
-.scroll-box-h {
-  width: 100%;
-  max-width: 400px;
-  height: 60px;
-  border: 1px solid var(--hp-border);
-  border-radius: 0.5rem;
-  background: var(--hp-bg-subtle);
-}
-
-.h-content {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 0;
-  white-space: nowrap;
-  width: max-content;
-}
-
-.h-content span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 1.5rem;
-  height: 60px;
-  font-size: 0.875rem;
-  color: var(--hp-text-secondary);
-  border-right: 1px solid var(--hp-border);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.h-content span:last-child {
-  border-right: none;
-}
-
-.both-content {
-  width: 700px;
-}
-
-.both-content p {
-  margin: 0;
-  padding: 0.5rem 1rem;
-  font-size: 0.875rem;
-  color: var(--hp-text-secondary);
-  border-bottom: 1px solid var(--hp-border);
-  white-space: nowrap;
-}
-
-.both-content p:last-child {
-  border-bottom: none;
-}
-
-.scroll-box,
-.scroll-box-h {
-  --hp-scroll-area-scrollbar-size: 6px;
 }
 
 /* "Sin estilos" bare demo */

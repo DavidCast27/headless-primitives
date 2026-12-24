@@ -27,7 +27,7 @@ Así se ve `hp-drawer` usando únicamente `@headless-primitives/utils/base.css`.
 <div class="hp-demo-card demo-drw-card">
   <hp-drawer>
     <hp-drawer-trigger>
-      <button class="btn">Left Drawer</button>
+      <button class="btn btn-primary">Left Drawer</button>
     </hp-drawer-trigger>
     <hp-drawer-backdrop class="drawer-backdrop"></hp-drawer-backdrop>
     <hp-drawer-content class="drawer-content" data-position="left">
@@ -40,7 +40,7 @@ Así se ve `hp-drawer` usando únicamente `@headless-primitives/utils/base.css`.
   </hp-drawer>
   <hp-drawer position="right">
     <hp-drawer-trigger>
-      <button class="btn">Right Drawer</button>
+      <button class="btn btn-primary">Right Drawer</button>
     </hp-drawer-trigger>
     <hp-drawer-backdrop class="drawer-backdrop"></hp-drawer-backdrop>
     <hp-drawer-content class="drawer-content" data-position="right">

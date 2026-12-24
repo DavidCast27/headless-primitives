@@ -71,7 +71,7 @@ bun add @headless-primitives/scroll-area
 
 <div class="hp-demo-card">
   <hp-scroll-area class="demo-sa">
-    <hp-scroll-area-viewport>
+    <hp-scroll-area-viewport class="demo-sa-viewport">
       <hp-scroll-area-content>
         <p>Elemento 1 — Scroll para ver más</p>
         <p>Elemento 2</p>
@@ -83,8 +83,8 @@ bun add @headless-primitives/scroll-area
         <p>Elemento 8 — Fin del contenido</p>
       </hp-scroll-area-content>
     </hp-scroll-area-viewport>
-    <hp-scroll-area-scrollbar orientation="vertical">
-      <hp-scroll-area-thumb></hp-scroll-area-thumb>
+    <hp-scroll-area-scrollbar orientation="vertical" class="demo-sa-scrollbar">
+      <hp-scroll-area-thumb class="demo-sa-thumb"></hp-scroll-area-thumb>
     </hp-scroll-area-scrollbar>
   </hp-scroll-area>
 </div>

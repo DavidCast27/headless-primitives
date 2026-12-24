@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from "vue";
+import { ref, computed, onBeforeUnmount, onMounted, watch } from "vue";
 
 // ---------------------------------------------------------------------------
 // DEFINICIÓN DE TOKENS
@@ -570,7 +570,7 @@ const TOKEN_GROUPS: TokenGroup[] = [
 // Mapa plano de nombre de token -> valor actual, inicializado con los valores por defecto
 const tokenValues = ref<Record<string, string>>({});
 
-// Defaults leídos en runtime desde :root (theme.css). Vacío hasta onMounted.
+// Defaults leídos en runtime desde :root (hp-docs-bridge.css y base.css). Vacío hasta onMounted.
 const runtimeDefaults: Record<string, string> = {};
 
 function initTokenValues() {
@@ -654,7 +654,7 @@ function applyTokens() {
 watch(tokenValues, applyTokens, { deep: true });
 
 onMounted(() => {
-  // Leer valores reales de theme.css desde :root (antes de aplicar sobreescrituras)
+  // Leer los valores reales desde :root (antes de aplicar sobreescrituras)
   const computedStyles = getComputedStyle(document.documentElement);
   for (const group of TOKEN_GROUPS) {
     for (const token of group.tokens) {
@@ -667,6 +667,13 @@ onMounted(() => {
     tokenValues.value[name] = value;
   }
   applyTokens();
+});
+
+// Los demos de todas las páginas usan --hp-*: sin esto, los tokens quedarían fijados al
+// navegar, y al volver se leerían como valores por defecto.
+onBeforeUnmount(() => {
+  styleEl?.remove();
+  styleEl = null;
 });
 
 // ---------------------------------------------------------------------------

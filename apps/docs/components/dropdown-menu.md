@@ -8,6 +8,8 @@ El componente `hp-dropdown-menu` muestra un menú de acciones al hacer clic en u
 
 Así se ve `hp-dropdown-menu` usando únicamente `@headless-primitives/utils/base.css`. El trigger, navegación por teclado y visibilidad funcionan completamente.
 
+> El fondo y el borde del panel los añade esta documentación para que la demo sea legible: `base.css` lo deja transparente.
+
 <div class="hp-demo-card">
   <hp-dropdown-menu>
     <hp-dropdown-menu-trigger><button>Opciones (sin estilos)</button></hp-dropdown-menu-trigger>

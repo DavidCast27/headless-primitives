@@ -1,6 +1,6 @@
 /* hp-docs-bridge.css
-   Maps VitePress design tokens → --hp-* tokens so that demo-styles and
-   base component styles work in docs light/dark mode without importing
+   Maps VitePress design tokens → --hp-* tokens so that the demos
+   (component-styles/) and base.css follow docs light/dark mode without importing
    @headless-primitives/styles/theme.css (which uses @media prefers-color-scheme,
    not VitePress's .dark class).
 
@@ -28,6 +28,9 @@
   --hp-font-size-xs: var(--vp-custom-block-font-size, 0.75rem);
   --hp-font-size-sm: 0.875rem;
   --hp-opacity-disabled: 0.45;
+  --hp-text-error: var(--hp-color-danger);
+  --hp-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --hp-shadow-md: 0 4px 8px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
   --hp-shadow-lg: 0 4px 20px rgba(0, 0, 0, 0.1), 0 1px 5px rgba(0, 0, 0, 0.06);
 
   /* Semantic color tokens (light) */

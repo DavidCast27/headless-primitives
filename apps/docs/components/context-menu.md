@@ -8,6 +8,8 @@ El componente `hp-context-menu` muestra un menú contextual posicionado en el cu
 
 Así se ve `hp-context-menu` usando únicamente `@headless-primitives/utils/base.css`. El clic derecho, la navegación por teclado y la visibilidad funcionan completamente sin estilos adicionales.
 
+> El fondo y el borde del panel los añade esta documentación para que la demo sea legible: `base.css` lo deja transparente.
+
 <div class="hp-demo-card">
   <hp-context-menu id="bare-context-menu">
     <hp-context-menu-trigger>

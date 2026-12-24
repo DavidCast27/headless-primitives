@@ -89,6 +89,21 @@
   border-bottom: 1px solid var(--vp-c-divider);
 }
 
+/* ── Floating panels ───────────────────────────────────────────────────── */
+/* base.css leaves these panels without a surface, so the "Sin estilos" demos would show
+   their options over the text below. :where() lets any demo class override this. */
+:where(
+  hp-select-content,
+  hp-combobox-content,
+  hp-dropdown-menu-content,
+  hp-context-menu-content,
+  hp-navigation-menu-content
+) {
+  background-color: var(--hp-surface);
+  color: var(--hp-text);
+  border: 1px solid var(--hp-border);
+}
+
 /* ── Tree View base styles ─────────────────────────────────────────────── */
 /* Tree visibility rules (hidden-by-default + [expanded] SSR fallback)
    live in base.css to apply globally before custom elements upgrade. */

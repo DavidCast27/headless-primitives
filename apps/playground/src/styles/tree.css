@@ -1,9 +1,8 @@
 /**
- * @headless-primitives/demo-styles — tree
+ * Playground demo styles: tree
  */
 
-.tree-demo,
-.demo-tree {
+.tree-demo {
   border: 1px solid var(--hp-border);
   border-radius: 0.375rem;
   background: var(--hp-bg-subtle);
@@ -11,8 +10,7 @@
   max-width: 340px;
 }
 
-.tree-item,
-.demo-tree-item {
+.tree-item {
   display: block;
   padding: 0.3rem 0.5rem;
   font-size: 0.875rem;
@@ -23,32 +21,27 @@
   transition: background-color 0.15s;
 }
 
-.tree-item,
-.demo-tree-item:hover:not([aria-disabled="true"]) {
+.tree-item:hover:not([aria-disabled="true"]) {
   background: var(--hp-bg-muted);
 }
 
-.tree-item,
-.demo-tree-item:focus-visible {
+.tree-item:focus-visible {
   outline: 2px solid var(--hp-focus-outline-color);
   outline-offset: -2px;
 }
 
-.tree-item,
-.demo-tree-item[aria-selected="true"] {
+.tree-item[aria-selected="true"] {
   background: var(--hp-bg-muted);
   color: var(--hp-accent);
   font-weight: 500;
 }
 
-.tree-item,
-.demo-tree-item[aria-disabled="true"] {
+.tree-item[aria-disabled="true"] {
   opacity: var(--hp-opacity-disabled, 0.45);
   cursor: not-allowed;
 }
 
-.tree-item,
-.demo-tree-item[aria-expanded]::before {
+.tree-item[aria-expanded]::before {
   content: "▶";
   display: inline-block;
   margin-right: 0.375rem;
@@ -58,13 +51,11 @@
   vertical-align: middle;
 }
 
-.tree-item,
-.demo-tree-item[aria-expanded="true"]::before {
+.tree-item[aria-expanded="true"]::before {
   transform: rotate(90deg);
 }
 
-.tree-item,
-.demo-tree-item[data-state="leaf"]::before {
+.tree-item[data-state="leaf"]::before {
   content: "•";
   display: inline-block;
   margin-right: 0.375rem;
@@ -73,18 +64,10 @@
   vertical-align: middle;
 }
 
-.tree-group,
-.demo-tree-group {
-  display: none;
+.tree-group {
   padding-left: 1.25rem;
   border-left: 1px solid var(--hp-border);
   margin-left: 0.75rem;
-}
-
-.tree-item,
-.demo-tree-item[data-state="open"] > .tree-group,
-.demo-tree-group {
-  display: block;
 }
 
 .event-log {
@@ -110,9 +93,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .tree-item,
-  .demo-tree-item,
-  .tree-item,
-  .demo-tree-item::before {
+  .tree-item::before {
     transition: none;
   }
 }
