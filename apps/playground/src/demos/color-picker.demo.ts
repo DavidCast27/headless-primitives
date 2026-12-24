@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "./color-picker.css";
+import "../styles/color-picker.css";
 import type { ColorChangeDetail } from "@headless-primitives/color-picker";
 
 export const colorPickerDemo: ComponentDemo = {
