@@ -17,10 +17,13 @@ const HAS_NAME = /^(?!\s*x\s*$).*[\p{L}\p{N}]/isu;
 /** Naming attributes; a change in any of them can add or withdraw the default label. */
 const NAME_ATTRS = ["aria-label", "aria-labelledby", "aria-hidden", "hidden", "title", "alt"];
 
+/** Content that never contributes to a name. An SVG `desc` is a description, not a name. */
+const UNNAMED = '[aria-hidden="true"], [hidden], desc, metadata, script, style';
+
 /** Text that content contributes to a name: skips hidden nodes, reads alternatives. */
 function contentName(node: Node): string {
   if (node instanceof Text) return node.data;
-  if (!(node instanceof Element) || node.matches('[aria-hidden="true"], [hidden]')) return "";
+  if (!(node instanceof Element) || node.matches(UNNAMED)) return "";
   return (
     node.getAttribute("aria-label") ||
     node.getAttribute("alt") ||
@@ -33,6 +36,8 @@ export class HeadlessCallout extends HeadlessElement {
   private _severity: CalloutSeverity = "info";
   private _live: CalloutLive = "polite";
   private _dismissible = false;
+  /** The role this element set itself. Any other role belongs to the consumer. */
+  private _ownRole: string | null | undefined;
   private _observer = new MutationObserver(() => this._syncDismiss());
 
   @property({ type: String })
@@ -64,6 +69,11 @@ export class HeadlessCallout extends HeadlessElement {
 
   connectedCallback() {
     super.connectedCallback();
+    if (this._ownRole === undefined) {
+      // A clone carries the role its original set, and must keep updating it.
+      const cloned = this.hasAttribute("data-hp-component");
+      this._ownRole = cloned ? this._liveRole : null;
+    }
     this.setAttribute("data-hp-component", "callout");
     if (!this.hasAttribute("data-state")) this.setAttribute("data-state", "open");
     this.addEventListener("click", this._onClick);
@@ -88,18 +98,23 @@ export class HeadlessCallout extends HeadlessElement {
     this._syncDismiss();
   }
 
-  private _syncLiveRegion() {
-    if (this._live === "off") {
-      this.removeAttribute("role");
-      this.setAttribute("aria-live", "off");
-      return;
-    }
-
+  private get _liveRole() {
+    if (this._live === "off") return null;
     const urgent =
       this._live === "assertive" && (this._severity === "error" || this._severity === "warning");
+    return urgent ? "alert" : "status";
+  }
 
-    this.setAttribute("role", urgent ? "alert" : "status");
-    this.setAttribute("aria-live", urgent ? "assertive" : "polite");
+  private _syncLiveRegion() {
+    const role = this._liveRole;
+    const politeness = { alert: "assertive", status: "polite" } as const;
+    this.setAttribute("aria-live", role ? politeness[role] : "off");
+
+    const current = this.getAttribute("role");
+    if (current !== null && current !== this._ownRole) return;
+    if (role) this.setAttribute("role", role);
+    else this.removeAttribute("role");
+    this._ownRole = role;
   }
 
   /** Dismiss buttons belonging to this callout, excluding those of nested callouts. */
@@ -196,8 +211,8 @@ export class HeadlessCalloutDismiss extends HeadlessElement {
   /** Names the button only while neither the consumer nor its content does. */
   private _syncLabel() {
     const named =
-      this.hasAttribute("aria-labelledby") ||
-      this.hasAttribute("title") ||
+      Boolean(this.getAttribute("aria-labelledby")?.trim()) ||
+      Boolean(this.getAttribute("title")?.trim()) ||
       HAS_NAME.test(Array.from(this.childNodes, contentName).join(""));
     const label = this.getAttribute("aria-label");
 

@@ -68,6 +68,62 @@ describe("HeadlessCallout", () => {
     expect(el.getAttribute("aria-live")).toBe("assertive");
   });
 
+  /** Sets the role before connecting: happy-dom connects parsed elements before their attributes. */
+  function withRole(role: string, attrs: Record<string, string> = {}) {
+    const el = document.createElement("hp-callout") as HeadlessCallout;
+    for (const [name, value] of Object.entries({ role, ...attrs })) el.setAttribute(name, value);
+    document.body.append(el);
+    return el;
+  }
+
+  it.each(["region", "status"])(
+    "keeps a consumer role=%s while live and severity change",
+    (role) => {
+      const el = withRole(role);
+      expect(el.getAttribute("role")).toBe(role);
+      el.severity = "error";
+      el.live = "assertive";
+      expect(el.getAttribute("role")).toBe(role);
+      expect(el.getAttribute("aria-live")).toBe("assertive");
+      el.live = "off";
+      expect(el.getAttribute("role")).toBe(role);
+      expect(el.getAttribute("aria-live")).toBe("off");
+    },
+  );
+
+  it("keeps a consumer role after reconnecting", () => {
+    const el = withRole("status");
+    el.remove();
+    document.body.append(el);
+    el.live = "off";
+    expect(el.getAttribute("role")).toBe("status");
+  });
+
+  it("keeps a consumer role set after connecting", () => {
+    const el = mount("<hp-callout>Message</hp-callout>");
+    el.setAttribute("role", "note");
+    el.live = "off";
+    expect(el.getAttribute("role")).toBe("note");
+  });
+
+  it("updates its own role in both directions, also after reconnecting", () => {
+    const el = mount('<hp-callout severity="error">Message</hp-callout>');
+    el.live = "assertive";
+    expect(el.getAttribute("role")).toBe("alert");
+    el.remove();
+    document.body.append(el);
+    el.severity = "info";
+    expect(el.getAttribute("role")).toBe("status");
+  });
+
+  it("updates the role of a cloned callout", () => {
+    const original = mount('<hp-callout severity="error">Message</hp-callout>');
+    const clone = original.cloneNode(true) as HeadlessCallout;
+    document.body.append(clone);
+    clone.live = "assertive";
+    expect(clone.getAttribute("role")).toBe("alert");
+  });
+
   it("does not add a dismiss button unless dismissible", () => {
     const el = mount("<hp-callout>Message</hp-callout>");
     expect(dismissOf(el)).toBeNull();
@@ -158,9 +214,16 @@ describe("HeadlessCallout", () => {
     const el = mount("<hp-callout dismissible>Message</hp-callout>");
     const spy = vi.fn();
     el.addEventListener("hp-dismiss", spy);
-    press(dismissOf(el)!, key);
+    // A cancelled event returns false: Space must not scroll the page.
+    expect(press(dismissOf(el)!, key)).toBe(false);
     expect(el.getAttribute("data-state")).toBe("closed");
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves other keys alone", () => {
+    const el = mount("<hp-callout dismissible>Message</hp-callout>");
+    expect(press(dismissOf(el)!, "Tab")).toBe(true);
+    expect(el.getAttribute("data-state")).toBe("open");
   });
 
   it("disables a consumer dismiss button when not dismissible", () => {
@@ -186,14 +249,45 @@ describe("HeadlessCallout", () => {
     expect(outer.getAttribute("data-state")).toBe("open");
   });
 
-  it("stays closed when moved in the DOM", () => {
+  it("gives each nested callout its own dismiss button", async () => {
+    const outer = mount(
+      "<hp-callout dismissible>Outer<hp-callout dismissible>Inner</hp-callout></hp-callout>",
+    );
+    await nextFrame();
+    await tick();
+    const parents = Array.from(
+      outer.querySelectorAll("hp-callout-dismiss"),
+      (b) => b.parentElement,
+    );
+    expect(parents).toHaveLength(2);
+    expect(parents).toContain(outer);
+    expect(parents).toContain(outer.querySelector("hp-callout"));
+  });
+
+  it("does not disable the button of a nested callout", async () => {
+    const outer = mount("<hp-callout>Outer<hp-callout dismissible>Inner</hp-callout></hp-callout>");
+    await nextFrame();
+    await tick();
+    expect(dismissOf(outer)!.getAttribute("data-state")).toBe("open");
+    expect(dismissOf(outer)!.getAttribute("tabindex")).toBe("0");
+  });
+
+  it("stays closed when removed and added again", () => {
     const el = mount("<hp-callout dismissible>Message</hp-callout>");
     dismissOf(el)!.click();
-    const wrapper = document.createElement("div");
-    document.body.append(wrapper);
-    wrapper.append(el);
+    el.remove();
+    document.body.append(el);
     expect(el.getAttribute("data-state")).toBe("closed");
     expect(el.querySelectorAll("hp-callout-dismiss")).toHaveLength(1);
+  });
+
+  it("stops watching its content once removed", async () => {
+    const el = mount("<hp-callout dismissible>Message</hp-callout>");
+    await nextFrame();
+    el.remove();
+    el.textContent = "New message";
+    await tick();
+    expect(dismissOf(el)).toBeNull();
   });
 
   it("restores the generated button when the content is replaced", async () => {
@@ -239,10 +333,23 @@ describe("HeadlessCallout", () => {
   it("keeps focus on the generated button when it is moved", async () => {
     const el = mount("<hp-callout dismissible>Message</hp-callout>");
     await nextFrame();
-    dismissOf(el)!.focus();
+    const button = dismissOf(el)!;
+    button.focus();
+    // Browsers blur a moved element, happy-dom does not, so check the call.
+    const focus = vi.spyOn(button, "focus");
     el.append(document.createElement("p"));
     await tick();
-    expect(document.activeElement).toBe(dismissOf(el));
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("does not take focus when the generated button is moved", async () => {
+    const el = mount("<hp-callout dismissible>Message</hp-callout>");
+    await nextFrame();
+    const focus = vi.spyOn(dismissOf(el)!, "focus");
+    el.append(document.createElement("p"));
+    await tick();
+    expect(focus).not.toHaveBeenCalled();
   });
 
   it("settles after its own DOM changes", async () => {
@@ -322,6 +429,10 @@ describe("HeadlessCalloutDismiss accessible name", () => {
     "<span hidden>close</span>",
     '<svg aria-hidden="true"><title>close</title></svg>',
     '<img alt="">',
+    "<svg><desc>A diagonal cross</desc></svg>",
+    "<svg><metadata>Icon set 2</metadata></svg>",
+    "<svg><style>.a { fill: red }</style></svg>",
+    "<script>const a = 1;</script>",
   ])("defaults the label when %j gives no name", async (content) => {
     expect((await dismissWith(content)).getAttribute("aria-label")).toBe("Dismiss");
   });
@@ -337,6 +448,18 @@ describe("HeadlessCalloutDismiss accessible name", () => {
   ])("leaves the name to the content %j", async (content) => {
     expect((await dismissWith(content)).hasAttribute("aria-label")).toBe(false);
   });
+
+  it("reads the title of an SVG that also has other metadata", async () => {
+    const svg = "<svg><title>Cerrar</title><desc>A cross</desc></svg>";
+    expect((await dismissWith(svg)).hasAttribute("aria-label")).toBe(false);
+  });
+
+  it.each(['title=""', 'title=" "', 'aria-labelledby=""', 'aria-labelledby=" "'])(
+    "defaults the label when %s is blank",
+    async (attrs) => {
+      expect((await dismissWith("×", attrs)).getAttribute("aria-label")).toBe("Dismiss");
+    },
+  );
 
   it("never replaces a consumer title", async () => {
     expect((await dismissWith("×", 'title="Cerrar"')).hasAttribute("aria-label")).toBe(false);
