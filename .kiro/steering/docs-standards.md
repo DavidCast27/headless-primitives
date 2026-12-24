@@ -1,6 +1,6 @@
 ---
 inclusion: auto
-description: Estructura de páginas de docs, demo "Sin estilos" primero, flavors CSS/Tailwind/base-css y advertencias sobre <style> scoped en VitePress.
+description: Estructura de páginas de docs, demo "Sin estilos" primero, flavors CSS/Tailwind/base-css y ubicación de los estilos de las demos.
 ---
 
 # Estándares de Documentación — headless-primitives
@@ -19,15 +19,16 @@ Va **dentro de `## Demostración`** como primera subsección. Patrón del demo e
 <div class="hp-demo-card" style="overflow:visible;align-items:flex-start;min-height:220px;">
   <!-- custom elements sin clases decorativas, solo clases de layout -->
 </div>
+```
 
-<style>
-  /* Solo layout y visibilidad — tokens vp-c-* para colores */
-  .nmb-nav {
-    position: relative;
-    display: block;
-  }
-  /* ... */
-</style>
+El CSS de layout va en `component-styles/<name>.css`:
+
+```css
+/* Solo layout y visibilidad — tokens vp-c-* para colores */
+.nmb-nav {
+  position: relative;
+  display: block;
+}
 ```
 
 **Reglas críticas para el demo en VitePress:**
@@ -68,26 +69,12 @@ Va **dentro de `## Demostración`** como primera subsección. Patrón del demo e
 - `position: static` en items para que los panels floten correctamente
 - Para demos con sub-paneles: usar estado Vue reactivo, no `hp-navigation-menu` anidados
 
-## Advertencia sobre `<style>` scoped en VitePress
+## Estilos de las demos
 
-VitePress puede scopear bloques `<style>` via el mecanismo de Vue, lo que rompe selectores de atributo (ej: `[data-variant="success"]`) en custom elements.
+Los estilos van en `apps/docs/.vitepress/theme/component-styles/<name>.css`, importado desde `index.css`. No uses bloques `<style>` en las páginas.
 
-**Usar inline styles para colores que varían por variante:**
-
-```html
-<!-- ✅ Correcto -->
-<hp-badge variant="success" style="background: #f0fdf4; color: #16a34a;">Success</hp-badge>
-
-<!-- ❌ Puede no funcionar -->
-<hp-badge class="demo-badge" variant="success">Success</hp-badge>
-<style>
-  .demo-badge[data-variant="success"] {
-    background: #f0fdf4;
-  }
-</style>
-```
-
-El bloque `<style>` sigue siendo válido para estilos **estructurales** (display, border-radius, padding).
+- Los archivos se cargan en todas las páginas: limita cada selector a una clase propia de la demo.
+- Los selectores de atributo funcionan, por ejemplo `.demo-badge[data-variant="success"]`.
 
 ## Sección "Sin estilos" — tip obligatorio
 

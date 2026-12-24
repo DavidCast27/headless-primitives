@@ -51,13 +51,17 @@ set value(v) { this._value = v; this._sync(); }
 
 Never use `updated()` or `willUpdate()` for ARIA/state sync.
 
+**Never declare a reactive property as a class field** (`@property() value = ""`). The build emits native fields that shadow the Lit accessor, so a value set as a property (what React 19 and Vue do) updates and reflects nothing. Always use getter/setter, even if the property does not touch the DOM. Several existing components still have this pattern ([#82](https://github.com/DavidCast27/headless-primitives/issues/82)): do not copy it.
+
 **Registration:** Use `@customElement("hp-name")` decorator from utils. Never call `customElements.define()` manually.
 
-**Events:** Use `this.emit("name", detail)` — it auto-adds the `hp-` prefix. Never use `new CustomEvent(...)` directly.
+**Events:** Use `this.emit("name", detail)` — it auto-adds the `hp-` prefix. Never use `new CustomEvent(...)` directly. `hp-*` events bubble, so containers must ignore the ones from nested components.
 
 **Visibility:** Always use `data-state="open|closed"` + CSS. Never use inline `style.display`, `style.visibility`, or `style.opacity`.
 
 **VitePress compatibility:** Call `_sync()` in `connectedCallback()` AND inside `requestAnimationFrame(() => this._sync())`. Never use `Promise.resolve().then()`.
+
+**Demo styles:** Playground CSS goes in `apps/playground/src/styles/{name}.css` and docs CSS in `apps/docs/.vitepress/theme/component-styles/{name}.css` (imported from its `index.css`). Never add `<style>` blocks to docs pages. Scope selectors to a demo class: the docs files load on every page.
 
 **Tests:** Import `"./index.js"` (triggers decorator registration), use type-only imports for the class.
 
