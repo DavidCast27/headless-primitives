@@ -34,6 +34,12 @@ Así se ve `hp-toggle` usando únicamente `@headless-primitives/utils/base.css`.
 <hp-toggle class="my-toggle">
   <b>B</b>
 </hp-toggle>
+<script type="module" src="/main.js"></script>
+```
+
+```js [main.js]
+import "@headless-primitives/toggle";
+import "./style.css";
 ```
 
 ```css [style.css]
@@ -83,6 +89,12 @@ Así se ve `hp-toggle` usando únicamente `@headless-primitives/utils/base.css`.
 >
   <b>B</b>
 </hp-toggle>
+<script type="module" src="/main.js"></script>
+```
+
+```js [main.js]
+import "@headless-primitives/toggle";
+import "./style.css"; // tu hoja de estilos con Tailwind
 ```
 
 :::
@@ -126,25 +138,32 @@ bun add @headless-primitives/toggle
 ## Anatomía
 
 ```html
-<hp-toggle></hp-toggle>
+<hp-toggle>Texto del botón</hp-toggle>
+
+<script type="module">
+  import "@headless-primitives/toggle";
+</script>
 ```
+
+Los ejemplos con imports usan el nombre del paquete, así que necesitan un bundler (por ejemplo Vite).
 
 ## Solo o dentro de un grupo
 
 `<hp-toggle>` es un único elemento. El modo depende de si tiene un `<hp-toggle-group>` como ancestro, y se actualiza al moverlo.
 
-|                                | Solo                                  | Dentro de `hp-toggle-group`                       |
-| ------------------------------ | ------------------------------------- | ------------------------------------------------- |
-| Dueño del estado               | El toggle                             | El grupo (`value`)                                |
-| Click                          | `hp-change` y luego `hp-toggle-press` | `hp-toggle-press`; el grupo emite `hp-change`     |
-| `Space` / `Enter`              | Igual que el click                    | Los gestiona el grupo (sin `hp-toggle-press`)     |
-| `toggle()`                     | Alterna y emite `hp-change`           | Pide el cambio al grupo (emite `hp-toggle-press`) |
-| Asignar `pressed`              | Cambia el estado                      | Se ignora: usa `group.value`                      |
-| Asignar `disabled` (propiedad) | Deshabilita                           | Solo bloquea el click: usa el atributo `disabled` |
-| Rol                            | `button` + `aria-pressed`             | `radio` (`type="single"`) o `button` (`multiple`) |
-| `tabindex`                     | `0` (`-1` dentro de `hp-toolbar`)     | `0` si está presionado, `-1` si no                |
+|                                | Solo                                  | Dentro de `hp-toggle-group`                         |
+| ------------------------------ | ------------------------------------- | --------------------------------------------------- |
+| Dueño del estado               | El toggle                             | El grupo (`value`)                                  |
+| Click                          | `hp-change` y luego `hp-toggle-press` | `hp-toggle-press`; el grupo emite `hp-change`       |
+| `Space` / `Enter`              | Igual que el click                    | Los gestiona el grupo (sin `hp-toggle-press`)       |
+| `toggle()`                     | Alterna y emite `hp-change`           | Pide el cambio al grupo (emite `hp-toggle-press`)   |
+| Asignar `pressed`              | Cambia el estado                      | Se ignora: usa `group.value`                        |
+| Asignar `disabled` (propiedad) | Deshabilita                           | Solo bloquea el click: usa el atributo `disabled`   |
+| Asignar `disabled = false`     | Habilita                              | Retira el atributo solo si lo puso el propio toggle |
+| Rol                            | `button` + `aria-pressed`             | `radio` (`type="single"`) o `button` (`multiple`)   |
+| `tabindex`                     | `0` (`-1` dentro de `hp-toolbar`)     | `0` si está presionado, `-1` si no                  |
 
-`setPressed(valor)` cambia el estado sin emitir eventos en ambos modos; dentro de un grupo, la siguiente sincronización del grupo lo sobrescribe. Al entrar en un grupo, un toggle suelto descarta su estado y toma el de `group.value`; al salir, conserva el estado visible.
+`setPressed(valor)` cambia el estado sin emitir eventos en ambos modos; dentro de un grupo, la siguiente sincronización del grupo lo sobrescribe. Al entrar en un grupo, también la primera vez, un toggle descarta el `pressed` que se le haya asignado fuera y toma el de `group.value`; al salir, conserva el estado visible. Al moverlo de un grupo a otro conserva su estado hasta que el grupo de destino cambie de valor.
 
 ## API Reference
 
@@ -195,6 +214,8 @@ Adhiere al patrón WAI-ARIA de [Button con `aria-pressed`](https://www.w3.org/WA
 
 Mantener la tecla presionada alterna una sola vez.
 
+Un click no cancela la acción por defecto, y las teclas pulsadas en contenido enfocable dentro del toggle se ignoran.
+
 ### ¿Cuándo usar `hp-toggle` vs `hp-switch`?
 
 | Caso                                                                     | Usa                               |
@@ -208,6 +229,8 @@ Mantener la tecla presionada alterna una sola vez.
 ### Control programático
 
 ```javascript
+import "@headless-primitives/toggle";
+
 const t = document.querySelector("hp-toggle");
 
 // Cambiar estado
@@ -228,7 +251,9 @@ t.addEventListener("hp-change", (e) => {
 <input id="pw" type="password" />
 <hp-toggle id="eye" aria-label="Mostrar contraseña">👁</hp-toggle>
 
-<script>
+<script type="module">
+  import "@headless-primitives/toggle";
+
   const eye = document.getElementById("eye");
   const pw = document.getElementById("pw");
   eye.addEventListener("hp-change", (e) => {
