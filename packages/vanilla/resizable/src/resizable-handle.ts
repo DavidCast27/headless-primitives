@@ -100,6 +100,8 @@ export class HeadlessResizableHandle extends HeadlessElement {
   };
 
   private _onPointerEnd = (event: PointerEvent) => {
+    // Touch captures the touched child, which loses it to the handle: that loss bubbles here.
+    if (event.type === "lostpointercapture" && event.target !== this) return;
     if (this._ownsDrag(event)) this._host?.endDrag();
   };
 

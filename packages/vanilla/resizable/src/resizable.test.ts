@@ -963,6 +963,30 @@ describe("hp-resizable", () => {
       expect(ends(events)).toEqual([{ sizes: [30, 70] }]);
     });
 
+    // Touch captures the touched child; moving the capture to the handle bubbles this from it.
+    it("keeps dragging when a child of the handle loses the capture", () => {
+      const { root, handle, events } = mountMeasured();
+      const grip = handle.appendChild(document.createElement("span"));
+      down(grip);
+      pointer(grip, "lostpointercapture");
+      expect(dragging(root, handle)).toEqual([true, true]);
+      move(grip, 300);
+      expect(root.sizes).toEqual([30, 70]);
+      expect(ends(events)).toEqual([]);
+    });
+
+    it("drags from a child of the handle", () => {
+      const { root, handle, events } = mountMeasured();
+      const grip = handle.appendChild(document.createElement("span"));
+      down(grip);
+      expect(dragging(root, handle)).toEqual([true, true]);
+      move(grip, 300);
+      up(grip, 300);
+      expect(root.sizes).toEqual([30, 70]);
+      expect(dragging(root, handle)).toEqual([false, false]);
+      expect(ends(events)).toEqual([{ sizes: [30, 70] }]);
+    });
+
     it("keeps dragging when another handle is removed or disabled", () => {
       const { root, handle } = mountMeasured(THREE, 250, 250, 500);
       const second = root.querySelectorAll<HeadlessResizableHandle>("hp-resizable-handle")[1];
