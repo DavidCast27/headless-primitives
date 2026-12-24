@@ -32,6 +32,9 @@ jobs:
       - name: Build
         run: pnpm run build
 
+      - name: Build docs
+        run: pnpm --filter @headless-primitives/docs run docs:build
+
       - name: Format check
         run: pnpm run format:check
 
