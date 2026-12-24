@@ -1,9 +1,9 @@
 import { customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import { ColorElement } from "./color-element.js";
+import { isColorFormat } from "./color.js";
 import type { ColorChannels, ColorFormat } from "./types.js";
 
-const FORMATS: readonly ColorFormat[] = ["hex", "rgb", "hsl"];
 const INPUT_ATTRIBUTE = "data-hp-color-picker-input";
 
 @customElement("hp-color-picker")
@@ -16,7 +16,7 @@ export class HeadlessColorPicker extends ColorElement {
     return this._format;
   }
   set format(value: ColorFormat) {
-    this._format = FORMATS.includes(value) ? value : "hex";
+    this._format = isColorFormat(value) ? value : "hex";
     this.refresh();
   }
 

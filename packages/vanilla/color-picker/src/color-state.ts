@@ -35,8 +35,17 @@ export class ColorState {
   /** `format` identifies the current serialized value, which is a no-op to preserve precision. */
   setFromString(value: string, format: ColorFormat): boolean {
     if (value === formatColor(this._channels, format)) return false;
+    const next = this.resolve(value);
+    return next !== null && this.set(next);
+  }
+
+  /**
+   * Channels that a color string would set, without setting them: grays keep the current hue, and
+   * black also the saturation. Null when the string is not a color.
+   */
+  resolve(value: string): ColorChannels | null {
     const parsed = parseColor(value);
-    return parsed !== null && this.set(preserveAchromatic(parsed, this._channels));
+    return parsed && preserveAchromatic(parsed, this._channels);
   }
 
   subscribe(listener: () => void): () => void {

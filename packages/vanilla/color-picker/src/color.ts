@@ -1,5 +1,7 @@
 import type { ColorChannels, ColorFormat } from "./types.js";
 
+const FORMATS: readonly unknown[] = ["hex", "rgb", "hsl"] satisfies ColorFormat[];
+
 export const DEFAULT_CHANNELS: Readonly<ColorChannels> = Object.freeze({
   h: 0,
   s: 0,
@@ -10,6 +12,8 @@ export const DEFAULT_CHANNELS: Readonly<ColorChannels> = Object.freeze({
 const HEX = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const FUNCTIONAL = /^(rgb|hsl)a?\((.*)\)$/i;
 const NUMBER = /^[+-]?(\d+(\.\d+)?|\.\d+)(e[+-]?\d+)?$/i;
+
+export const isColorFormat = (value: unknown): value is ColorFormat => FORMATS.includes(value);
 
 const clamp = (value: number, max: number): number => Math.min(Math.max(value, 0), max);
 
