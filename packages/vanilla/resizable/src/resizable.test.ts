@@ -335,6 +335,26 @@ describe("hp-resizable", () => {
       expect(handle.getAttribute("aria-label")).toBe("Resize");
     });
 
+    it("names the handle again when the consumer's label is removed", () => {
+      const handle = handleOf(
+        mount(group(PLAIN + HANDLE.replace(">", ' aria-label="Sidebar width">') + PLAIN)),
+      );
+      handle.setAttribute("aria-label", "Panel width");
+      expect(handle.getAttribute("aria-label")).toBe("Panel width");
+      handle.removeAttribute("aria-label");
+      expect(handle.getAttribute("aria-label")).toBe("Resize");
+
+      handle.setAttribute("aria-labelledby", "title");
+      expect(handle.hasAttribute("aria-label")).toBe(false);
+    });
+
+    it("never removes a name the consumer wrote, even if it equals the default", () => {
+      const handle = handleOf(mount(BASE));
+      handle.setAttribute("aria-label", "Resize");
+      handle.setAttribute("aria-labelledby", "title");
+      expect(handle.getAttribute("aria-label")).toBe("Resize");
+    });
+
     it("disables the handle", () => {
       const root = mount(BASE);
       const handle = handleOf(root);

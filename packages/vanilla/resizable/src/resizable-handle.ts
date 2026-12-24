@@ -27,7 +27,7 @@ export class HeadlessResizableHandle extends HeadlessElement {
   private _pointerId: number | null = null; // the pointer of the drag, while data-dragging
 
   static get observedAttributes() {
-    return [...super.observedAttributes, "aria-labelledby"];
+    return [...super.observedAttributes, "aria-label", "aria-labelledby"];
   }
 
   @property({ type: Boolean })
@@ -64,7 +64,10 @@ export class HeadlessResizableHandle extends HeadlessElement {
 
   attributeChangedCallback(name: string, old: string | null, value: string | null) {
     super.attributeChangedCallback(name, old, value);
-    if (name === "aria-labelledby" && this.isConnected) this._syncLabel();
+    if (name !== "aria-label" && name !== "aria-labelledby") return;
+    // Whoever wrote it, the label is the consumer's until _syncLabel() says otherwise.
+    if (name === "aria-label") this._hasDefaultLabel = false;
+    if (this.isConnected) this._syncLabel();
   }
 
   private _onKeyDown = (event: KeyboardEvent) => {
