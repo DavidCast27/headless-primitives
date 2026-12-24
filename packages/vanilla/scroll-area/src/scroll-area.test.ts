@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import "./index";
-import type { HeadlessScrollArea, HeadlessScrollAreaScrollbar } from "./scroll-area";
+import "./index.js";
+import type { HeadlessScrollArea, HeadlessScrollAreaScrollbar } from "./scroll-area.js";
 
 const raf = () => new Promise((r) => requestAnimationFrame(r));
 

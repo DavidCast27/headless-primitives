@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index";
-import type { HeadlessContextMenu } from "./context-menu";
+import "./index.js";
+import type { HeadlessContextMenu } from "./context-menu.js";
 
 describe("HpContextMenu", () => {
   let root: HeadlessContextMenu;

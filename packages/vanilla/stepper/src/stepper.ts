@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { StepCompleteDetail, StepState } from "./types";
+import type { StepCompleteDetail, StepState } from "./types.js";
 
 // ---------------------------------------------------------------------------
 // hp-stepper — root container

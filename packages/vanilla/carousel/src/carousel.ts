@@ -1,7 +1,7 @@
 import { html } from "lit";
 import { property } from "lit/decorators.js";
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
-import { CarouselOrientation } from "./types";
+import { CarouselOrientation } from "./types.js";
 
 /**
  * hp-carousel

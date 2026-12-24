@@ -1,2 +1,2 @@
-export * from "./radio-group";
-export * from "./types";
+export * from "./radio-group.js";
+export * from "./types.js";

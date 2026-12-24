@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index"; // triggers @customElement decorator registration
-import type { Stepper } from "./stepper";
+import "./index.js"; // triggers @customElement decorator registration
+import type { Stepper } from "./stepper.js";
 
 async function waitForUpdate(element?: HTMLElement) {
   if (element && "updateComplete" in element) {

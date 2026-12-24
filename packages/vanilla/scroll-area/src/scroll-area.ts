@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { ScrollAreaOrientation } from "./types";
+import type { ScrollAreaOrientation } from "./types.js";
 
 /**
  * hp-scroll-area

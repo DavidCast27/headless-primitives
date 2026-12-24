@@ -4,7 +4,7 @@ export default defineConfig({
   base: "/headless-primitives/",
   title: "Headless Primitives",
   description: "Web Components agnósticos, accesibles y cero dependencias.",
-  head: [["link", { rel: "icon", href: "/logo.png" }]],
+  head: [["link", { rel: "icon", href: "/headless-primitives/logo.png" }]],
 
   vue: {
     template: {

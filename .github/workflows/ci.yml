@@ -32,6 +32,9 @@ jobs:
       - name: Build
         run: pnpm run build
 
+      - name: Build docs
+        run: pnpm --filter @headless-primitives/docs run docs:build
+
       - name: Format check
         run: pnpm run format:check
 
@@ -44,19 +47,5 @@ jobs:
       - name: Test
         run: pnpm run test
 
-      - name: "Packages: verify publishConfig and sideEffects"
-        run: |
-          set -euo pipefail
-          missing=0
-          for f in packages/vanilla/*/package.json; do
-            [ -f "$f" ] || continue
-            if ! jq -e '.publishConfig.access == "public"' "$f" >/dev/null 2>&1; then
-              echo "::error file=${f}::publishConfig.access should be 'public'"; missing=$((missing+1))
-            fi
-            if ! jq -e '.sideEffects == false' "$f" >/dev/null 2>&1; then
-              echo "::error file=${f}::sideEffects should be false"; missing=$((missing+1))
-            fi
-          done
-          if [ "$missing" -gt 0 ]; then
-            echo "Found $missing package metadata issues" >&2; exit 1
-          fi
+      - name: "Packages: verify published contents"
+        run: pnpm run check:packages

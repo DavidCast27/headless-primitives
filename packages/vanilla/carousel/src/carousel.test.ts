@@ -1,6 +1,6 @@
 import { expect, test, describe, beforeEach } from "vitest";
-import "./index";
-import type { HpCarousel } from "./carousel";
+import "./index.js";
+import type { HpCarousel } from "./carousel.js";
 
 describe("HpCarousel", () => {
   let carousel: HpCarousel;

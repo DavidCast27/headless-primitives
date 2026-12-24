@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 // Import the components to register them
-import "./accordion";
+import "./accordion.js";
 
 describe("Accordion", () => {
   beforeEach(() => {

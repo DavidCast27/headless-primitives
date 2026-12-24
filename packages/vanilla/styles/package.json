@@ -6,7 +6,9 @@
     "src"
   ],
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     "./index.css": "./src/index.css",
     "./theme.css": "./src/theme.css",

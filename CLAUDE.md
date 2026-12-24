@@ -20,6 +20,7 @@ Headless Primitives is a monorepo of accessible, unstyled Web Components built o
 | Lint                | `pnpm lint`                                |
 | Format              | `pnpm format`                              |
 | Typecheck           | `pnpm typecheck` (builds utils first)      |
+| Check packages      | `pnpm check:packages` (after a build)      |
 
 Requires **Node >= 24** and **pnpm** (no npm/yarn). Linting uses **Oxlint**, formatting uses **Oxfmt**. Commits follow **Conventional Commits** enforced by commitlint.
 
@@ -58,7 +59,7 @@ Never use `updated()` or `willUpdate()` for ARIA/state sync.
 
 **VitePress compatibility:** Call `_sync()` in `connectedCallback()` AND inside `requestAnimationFrame(() => this._sync())`. Never use `Promise.resolve().then()`.
 
-**Tests:** Import `"./index"` (triggers decorator registration), use type-only imports for the class.
+**Tests:** Import `"./index.js"` (triggers decorator registration), use type-only imports for the class.
 
 ## Key References
 

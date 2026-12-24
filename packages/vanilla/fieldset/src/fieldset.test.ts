@@ -1,6 +1,6 @@
-import "./index";
-import type { HeadlessFieldset } from "./fieldset";
-import type { HeadlessFieldsetLegend } from "./fieldset-legend";
+import "./index.js";
+import type { HeadlessFieldset } from "./fieldset.js";
+import type { HeadlessFieldsetLegend } from "./fieldset-legend.js";
 import * as fc from "fast-check";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 

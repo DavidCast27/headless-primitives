@@ -1,6 +1,6 @@
 import { expect, test, beforeEach, describe } from "vitest";
-import "./index";
-import type { HeadlessRadioGroup, HeadlessRadio } from "./radio-group";
+import "./index.js";
+import type { HeadlessRadioGroup, HeadlessRadio } from "./radio-group.js";
 
 describe("hp-radio-group", () => {
   let group: HeadlessRadioGroup;

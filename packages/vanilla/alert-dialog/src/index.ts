@@ -1,2 +1,2 @@
-export * from "./alert-dialog";
-export * from "./types";
+export * from "./alert-dialog.js";
+export * from "./types.js";

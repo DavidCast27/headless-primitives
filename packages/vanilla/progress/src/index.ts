@@ -1,2 +1,2 @@
-export * from "./progress";
-export * from "./types";
+export * from "./progress.js";
+export * from "./types.js";

@@ -1,12 +1,12 @@
 import { describe, it, test, expect, beforeEach, afterEach } from "vitest";
-import "./index"; // triggers @customElement decorator registration
+import "./index.js"; // triggers @customElement decorator registration
 import type {
   HeadlessDrawer,
   HeadlessDrawerTrigger,
   HeadlessDrawerContent,
   HeadlessDrawerBackdrop,
   HeadlessDrawerClose,
-} from "./drawer";
+} from "./drawer.js";
 
 describe("HpDrawer", () => {
   let drawer: HeadlessDrawer;

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import "./index"; // triggers @customElement decorator registration
-import type { HeadlessTooltip, HeadlessTooltipTrigger, HeadlessTooltipContent } from "./tooltip";
+import "./index.js"; // triggers @customElement decorator registration
+import type { HeadlessTooltip, HeadlessTooltipTrigger, HeadlessTooltipContent } from "./tooltip.js";
 
 describe("HpTooltip", () => {
   let tooltip: HeadlessTooltip;

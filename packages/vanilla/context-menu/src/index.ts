@@ -5,5 +5,5 @@ export {
   HeadlessContextMenuItem,
   HeadlessContextMenuSeparator,
   HeadlessContextMenuLabel,
-} from "./context-menu";
-export type { ContextMenuSelectDetail, ContextMenuHighlightDetail } from "./types";
+} from "./context-menu.js";
+export type { ContextMenuSelectDetail, ContextMenuHighlightDetail } from "./types.js";

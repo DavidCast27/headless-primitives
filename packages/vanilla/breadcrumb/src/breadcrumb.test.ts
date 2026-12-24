@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index";
+import "./index.js";
 import type {
   HeadlessBreadcrumb,
   HeadlessBreadcrumbLink,
   HeadlessBreadcrumbPage,
-} from "./breadcrumb";
+} from "./breadcrumb.js";
 
 describe("Breadcrumb", () => {
   let breadcrumb: HeadlessBreadcrumb;

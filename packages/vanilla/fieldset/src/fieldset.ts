@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import { ARIA_CONTROL_SELECTOR, NATIVE_CONTROL_SELECTOR } from "./types";
+import { ARIA_CONTROL_SELECTOR, NATIVE_CONTROL_SELECTOR } from "./types.js";
 
 @customElement("hp-fieldset")
 export class HeadlessFieldset extends HeadlessElement {

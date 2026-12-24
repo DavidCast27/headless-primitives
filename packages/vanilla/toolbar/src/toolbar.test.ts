@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index";
-import type { HeadlessToolbar } from "./toolbar";
+import "./index.js";
+import type { HeadlessToolbar } from "./toolbar.js";
 
 let container: HTMLDivElement;
 

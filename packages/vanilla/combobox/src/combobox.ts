@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { ComboboxChangeDetail, ComboboxHighlightDetail } from "./types";
+import type { ComboboxChangeDetail, ComboboxHighlightDetail } from "./types.js";
 
 @customElement("hp-combobox-input")
 export class HeadlessComboboxInput extends HeadlessElement {

@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index"; // triggers @customElement decorator registration
+import "./index.js"; // triggers @customElement decorator registration
 import type {
   HeadlessDialog,
   HeadlessDialogTrigger,
   HeadlessDialogContent,
   HeadlessDialogBackdrop,
   HeadlessDialogClose,
-} from "./dialog";
+} from "./dialog.js";
 
 describe("HpDialog", () => {
   let dialog: HeadlessDialog;

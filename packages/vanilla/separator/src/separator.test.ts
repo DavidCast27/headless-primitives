@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import "./index";
-import type { HeadlessSeparator } from "./separator";
+import "./index.js";
+import type { HeadlessSeparator } from "./separator.js";
 
 describe("hp-separator", () => {
   let sep: HeadlessSeparator;

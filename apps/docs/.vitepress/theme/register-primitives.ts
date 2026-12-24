@@ -1,0 +1,36 @@
+// Registers every primitive. Browser only: the published bundles need the DOM at import time,
+// so the theme loads this module with a dynamic import that the SSR build skips.
+import "@headless-primitives/accordion";
+import "@headless-primitives/alert-dialog";
+import "@headless-primitives/avatar";
+import "@headless-primitives/badge";
+import "@headless-primitives/breadcrumb";
+import "@headless-primitives/button";
+import "@headless-primitives/navigation-menu";
+import "@headless-primitives/checkbox";
+import "@headless-primitives/collapsible";
+import "@headless-primitives/combobox";
+import "@headless-primitives/context-menu";
+import "@headless-primitives/carousel";
+import "@headless-primitives/dialog";
+import "@headless-primitives/drawer";
+import "@headless-primitives/dropdown-menu";
+import "@headless-primitives/field";
+import "@headless-primitives/fieldset";
+import "@headless-primitives/label";
+import "@headless-primitives/popover";
+import "@headless-primitives/progress";
+import "@headless-primitives/radio-group";
+import "@headless-primitives/select";
+import "@headless-primitives/separator";
+import "@headless-primitives/switch";
+import "@headless-primitives/tabs";
+import "@headless-primitives/toast";
+import "@headless-primitives/tooltip";
+import "@headless-primitives/toggle-group";
+import "@headless-primitives/slider";
+import "@headless-primitives/pin-input";
+import "@headless-primitives/tree";
+import "@headless-primitives/stepper";
+import "@headless-primitives/scroll-area";
+import "@headless-primitives/toolbar";

@@ -1,6 +1,6 @@
 import { expect, test, beforeEach, describe } from "vitest";
-import "./index";
-import type { HeadlessCheckbox } from "./checkbox";
+import "./index.js";
+import type { HeadlessCheckbox } from "./checkbox.js";
 
 describe("hp-checkbox", () => {
   let checkbox: HeadlessCheckbox;

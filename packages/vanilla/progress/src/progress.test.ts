@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import "./index";
-import type { HeadlessProgress } from "./progress";
+import "./index.js";
+import type { HeadlessProgress } from "./progress.js";
 
 describe("hp-progress", () => {
   let progress: HeadlessProgress;
