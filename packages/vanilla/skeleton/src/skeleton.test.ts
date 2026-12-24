@@ -97,6 +97,13 @@ describe("hp-skeleton", () => {
     });
   });
 
+  it("keeps the loaded state after disconnect and reconnect", () => {
+    const target = mount('<hp-skeleton loading="false"></hp-skeleton>');
+    target.remove();
+    document.body.appendChild(target);
+    expectLoading(target, false);
+  });
+
   describe("as hint", () => {
     it("is absent by default", () => {
       expect(el.as).toBeUndefined();
@@ -105,6 +112,13 @@ describe("hp-skeleton", () => {
 
     it("reads the initial attribute", () => {
       expect(mount('<hp-skeleton as="circle"></hp-skeleton>').as).toBe("circle");
+    });
+
+    it("clears the property when the attribute is removed", () => {
+      const target = mount('<hp-skeleton as="rect"></hp-skeleton>');
+      target.removeAttribute("as");
+      expect(target.as).toBeUndefined();
+      expect(target.hasAttribute("as")).toBe(false);
     });
 
     it("reflects the property and removes the attribute when unset", () => {

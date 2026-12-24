@@ -151,11 +151,27 @@ Elemento único que envuelve el contenido real.
 
 El contenido se oculta con `content-visibility: hidden`, por lo que no ocupa espacio mientras carga. Define `width` y `height` sobre `[data-state="loading"]`. El elemento debe ser de bloque o inline-block: con `display: inline` o `display: contents` el contenido no se oculta.
 
+#### Navegadores sin `content-visibility`
+
+En esos navegadores el contenido pendiente seguiría visible y con foco, así que se usa este fallback:
+
+```css
+@supports not (content-visibility: hidden) {
+  hp-skeleton[data-state="loading"] {
+    visibility: hidden;
+  }
+}
+```
+
+A cambio, se oculta también el placeholder (fondo, borde y animación del elemento), y un descendiente con `visibility: visible` puede seguir mostrándose.
+
 ## Accesibilidad
 
 El componente no es interactivo y no añade navegación por teclado. Mientras carga, su contenido queda fuera del orden de tabulación y del árbol de accesibilidad.
 
 `aria-busy` no se anuncia de forma consistente en los lectores de pantalla. Si el usuario debe enterarse de la carga, añade un único mensaje con `role="status"` en la región (no uno por skeleton).
+
+Si una región vuelve a `loading`, el foco que estaba dentro se pierde y pasa a `body`. Mantén fuera del skeleton el control que dispara la recarga.
 
 | Tecla | Acción                                                  |
 | ----- | ------------------------------------------------------- |

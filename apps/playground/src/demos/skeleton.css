@@ -7,6 +7,13 @@ hp-skeleton[data-state="loading"] {
   content-visibility: hidden;
 }
 
+/* Fallback: also hides the placeholder visuals in these browsers */
+@supports not (content-visibility: hidden) {
+  hp-skeleton[data-state="loading"] {
+    visibility: hidden;
+  }
+}
+
 /* Placeholder styling */
 hp-skeleton[data-state="loading"].skeleton {
   border-radius: 6px;
