@@ -202,7 +202,7 @@ Botón presionable con `role="button"` y estado `aria-pressed`. Activable con cl
 - `role="button"` — Asignado si no se especifica.
 - `aria-pressed` — Sincronizado con `pressed` (`"true"` / `"false"`).
 - `aria-disabled` — Sincronizado con `disabled`.
-- `tabindex="0"` — Valor por defecto cuando no hay otro. Un `tabindex` propio no se sobrescribe; al deshabilitar solo se retira el valor `0`. Dentro de `hp-toolbar` el `tabindex` lo gestiona la toolbar, incluido uno propio; al salir de ella, el toggle vuelve a `0`.
+- `tabindex="0"` — Valor por defecto cuando no hay otro. Un `tabindex` propio no se sobrescribe; al deshabilitar solo se retira el valor `0`. Dentro de `hp-toolbar` el `tabindex` lo gestiona la toolbar, incluido uno propio; al salir de ella, el toggle recupera el suyo o, si no tenía, `0`.
 - `data-state` — `"on"` | `"off"`.
 
 ## Accesibilidad
