@@ -62,6 +62,10 @@ export abstract class ColorElement extends HeadlessElement {
     });
   }
 
+  /**
+   * Resets `owner` to this element. A subclass with an active gesture must stop it and call
+   * `this.owner.cancelUserChange()` BEFORE `super.disconnectedCallback()`.
+   */
   override disconnectedCallback() {
     super.disconnectedCallback();
     this.cancelUserChange();

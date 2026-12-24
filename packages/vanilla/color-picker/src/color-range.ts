@@ -1,0 +1,138 @@
+import { ColorElement } from "./color-element.js";
+import { startDrag } from "./drag.js";
+import type { ColorChannels } from "./types.js";
+
+const RANGE_ATTRIBUTE = "data-hp-color-range";
+
+/** Creates the native range input that gives a thumb its semantics and focus. */
+export function createRangeInput(): HTMLInputElement {
+  const range = document.createElement("input");
+  range.type = "range";
+  range.min = "0";
+  range.step = "1";
+  range.setAttribute(RANGE_ATTRIBUTE, "");
+  return range;
+}
+
+/**
+ * Base of the elements that edit channels by dragging on a surface, with the keyboard, or
+ * through native range inputs. Subclasses only map each interaction to channels. Listeners are
+ * on the host, so parts can be created or cloned at any time.
+ */
+export abstract class ColorRangeElement extends ColorElement {
+  private _dragging = false;
+  private _editing = false;
+  private _stopDrag: (() => void) | null = null;
+
+  constructor() {
+    super();
+    this.addEventListener("pointerdown", this._onPointerDown);
+    this.addEventListener("keydown", this._onKeyDown);
+    this.addEventListener("input", this._onRangeInput);
+    this.addEventListener("change", this._onRangeChange);
+  }
+
+  /** The element that the pointer positions refer to. */
+  protected abstract get surface(): HTMLElement;
+
+  /** The range input to focus when a drag starts. */
+  protected abstract get activeRange(): HTMLInputElement;
+
+  /** Channels at a position of the surface, as 0-1 ratios from the top left. */
+  protected abstract channelsAt(x: number, y: number): Partial<ColorChannels>;
+
+  /** Channels after a key press, or null when the key is not handled. */
+  protected abstract channelsForKey(event: KeyboardEvent): Partial<ColorChannels> | null;
+
+  /** Channels that a native range input stands for. */
+  protected abstract channelsFromRange(range: HTMLInputElement): Partial<ColorChannels>;
+
+  override disconnectedCallback() {
+    this._stopDrag?.();
+    this._stopDrag = null;
+    this._setDragging(false);
+    if (this._editing) {
+      this._editing = false;
+      this.owner.cancelUserChange();
+    }
+    super.disconnectedCallback();
+  }
+
+  /** Subclasses call this first. */
+  protected override _sync(): void {
+    this.syncHost();
+    // Disabled during a gesture: keep and commit what was already applied.
+    if (this.isDisabled) this._finish();
+  }
+
+  private _apply(channels: Partial<ColorChannels>): void {
+    this._editing = true;
+    this.owner.applyUserChange(channels);
+  }
+
+  private _finish(): void {
+    this._setDragging(false);
+    if (!this._editing) return;
+    this._editing = false;
+    this.owner.commitUserChange();
+  }
+
+  private _setDragging(dragging: boolean): void {
+    this._dragging = dragging;
+    this.toggleAttribute("data-dragging", dragging);
+  }
+
+  private _onPointerDown = (event: PointerEvent) => {
+    if (this.isDisabled || this._dragging || event.button !== 0) return;
+    const { surface } = this;
+    if (!surface.contains(event.target as Node)) return;
+
+    event.preventDefault();
+    this.activeRange.focus({ preventScroll: true });
+    this._setDragging(true);
+
+    // A drag that ended by being disabled is still followed until its pointer is released, to
+    // hide its click. Its handlers must do nothing by then.
+    this._stopDrag?.();
+    this._stopDrag = startDrag(surface, event, {
+      onMove: (x, y) => {
+        if (this._dragging) this._apply(this.channelsAt(x, y));
+      },
+      onEnd: () => {
+        this._stopDrag = null;
+        this._finish();
+      },
+    });
+    // A listener of the first change may have removed this element.
+    if (!this.isConnected) {
+      this._stopDrag();
+      this._stopDrag = null;
+    }
+  };
+
+  private _onKeyDown = (event: KeyboardEvent) => {
+    if (this.isDisabled || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!this._rangeFrom(event)) return;
+    const channels = this.channelsForKey(event);
+    if (!channels) return;
+    event.preventDefault();
+    this._apply(channels);
+    this._finish();
+  };
+
+  private _onRangeInput = (event: Event) => {
+    const range = this._rangeFrom(event);
+    if (range && !this.isDisabled) this._apply(this.channelsFromRange(range));
+  };
+
+  private _onRangeChange = (event: Event) => {
+    if (this._rangeFrom(event)) this._finish();
+  };
+
+  private _rangeFrom(event: Event): HTMLInputElement | null {
+    const { target } = event;
+    return target instanceof HTMLInputElement && target.hasAttribute(RANGE_ATTRIBUTE)
+      ? target
+      : null;
+  }
+}
