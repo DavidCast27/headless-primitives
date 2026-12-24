@@ -13,6 +13,7 @@
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
     "typecheck": "pnpm -C packages/vanilla/utils run build && pnpm -r run typecheck && tsc -p tsconfig.tests.json",
+    "check:packages": "node scripts/check-packages.mjs",
     "changeset": "changeset",
     "version": "changeset version",
     "release": "changeset publish",

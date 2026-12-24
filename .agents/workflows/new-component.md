@@ -44,7 +44,7 @@ mkdir -p packages/vanilla/<nombre>/src
     }
   },
   "files": ["dist"],
-  "sideEffects": false,
+  "sideEffects": true,
   "publishConfig": { "access": "public" },
   "license": "MIT",
   "repository": {
@@ -73,6 +73,8 @@ mkdir -p packages/vanilla/<nombre>/src
   }
 }
 ```
+
+**Nota:** `sideEffects` debe ser `true` en los componentes: importar el paquete registra el custom element, y con `false` los bundlers pueden eliminar `import "@headless-primitives/<nombre>"`.
 
 ### `tsconfig.json`
 
@@ -376,6 +378,7 @@ Antes de hacer commit, verifica:
 - [ ] `pnpm --filter "./packages/vanilla/<nombre>" build` — sin errores
 - [ ] `pnpm --filter "./packages/vanilla/<nombre>" test` — todos los tests pasan
 - [ ] `pnpm --filter "./packages/vanilla/<nombre>" typecheck` — sin errores TypeScript
+- [ ] `pnpm build && pnpm check:packages` — el contenido publicado es correcto
 - [ ] Playground carga y la demo funciona visualmente
 - [ ] Documentación renderiza correctamente en VitePress
 - [ ] Bloques de instalación muestran npm/pnpm/Yarn/Bun
