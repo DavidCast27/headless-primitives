@@ -3,8 +3,7 @@
   "version": "1.1.0",
   "description": "Headless stepper / step-wizard primitive",
   "files": [
-    "dist",
-    "src/styles.css"
+    "dist"
   ],
   "type": "module",
   "sideEffects": false,
@@ -15,8 +14,7 @@
     ".": {
       "import": "./dist/index.js",
       "types": "./dist/index.d.ts"
-    },
-    "./styles.css": "./src/styles.css"
+    }
   },
   "publishConfig": {
     "access": "public"
