@@ -42,7 +42,8 @@
     "@headless-primitives/toolbar": "workspace:*",
     "@headless-primitives/tooltip": "workspace:*",
     "@headless-primitives/tree": "workspace:*",
-    "@headless-primitives/utils": "workspace:*"
+    "@headless-primitives/utils": "workspace:*",
+    "@headless-primitives/visually-hidden": "workspace:*"
   },
   "devDependencies": {
     "vitepress": "^1.5.0",

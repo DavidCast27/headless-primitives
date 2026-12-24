@@ -1034,6 +1034,7 @@ hp-toast {
   outline-offset: 2px;
 }
 
+hp-visually-hidden,
 .hp-visually-hidden {
   position: absolute;
   width: 1px;

@@ -46,6 +46,7 @@ packages/vanilla/
   toggle-group/   # @headless-primitives/toggle-group
   tooltip/        # @headless-primitives/tooltip
   tree/           # @headless-primitives/tree
+  visually-hidden/ # @headless-primitives/visually-hidden
 
 apps/
   playground/     # App de desarrollo con demos interactivos

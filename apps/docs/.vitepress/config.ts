@@ -115,6 +115,7 @@ export default defineConfig({
           { text: "Slider", link: "/components/slider" },
           { text: "Scroll Area", link: "/components/scroll-area" },
           { text: "Toolbar", link: "/components/toolbar" },
+          { text: "Visually Hidden", link: "/components/visually-hidden" },
         ],
       },
     ],

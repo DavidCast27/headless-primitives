@@ -34,3 +34,4 @@ import "@headless-primitives/tree";
 import "@headless-primitives/stepper";
 import "@headless-primitives/scroll-area";
 import "@headless-primitives/toolbar";
+import "@headless-primitives/visually-hidden";
