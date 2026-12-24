@@ -1,5 +1,4 @@
 import { ComponentDemo } from "../types";
-import "@headless-primitives/meter";
 import "./meter.css";
 
 export const meterDemo: ComponentDemo = {

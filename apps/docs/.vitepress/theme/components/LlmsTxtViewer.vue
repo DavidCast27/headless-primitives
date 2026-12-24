@@ -55,6 +55,7 @@ packages/vanilla/
   dropdown-menu/  # @headless-primitives/dropdown-menu
   field/          # @headless-primitives/field
   label/          # @headless-primitives/label
+  meter/          # @headless-primitives/meter
   navigation-menu/ # @headless-primitives/navigation-menu
   pin-input/      # @headless-primitives/pin-input
   popover/        # @headless-primitives/popover
