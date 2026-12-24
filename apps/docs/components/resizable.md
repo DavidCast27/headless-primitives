@@ -38,6 +38,15 @@ onMounted(() => {
   remember();
   reflect();
 
+  const stepped = byId("rsz-docs-step");
+  const STEP = 10;
+  const resizeBy = (delta) => {
+    const size = Math.min(100, Math.max(0, stepped.sizes[0] + delta));
+    stepped.sizes = [size, 100 - size];
+  };
+  byId("rsz-docs-step-shrink").addEventListener("click", () => resizeBy(-STEP));
+  byId("rsz-docs-step-grow").addEventListener("click", () => resizeBy(STEP));
+
   const persisted = byId("rsz-docs-persist");
   const output = byId("rsz-docs-persist-sizes");
   const show = () => {
@@ -94,6 +103,12 @@ onMounted(() => {
 > hp-resizable-handle[data-orientation="vertical"] {
 >   width: auto;
 >   height: 4px;
+> }
+> /* Forced colors remove backgrounds, so use a system color */
+> @media (forced-colors: active) {
+>   hp-resizable-handle {
+>     background: CanvasText;
+>   }
 > }
 > ```
 
@@ -224,7 +239,7 @@ hp-resizable-handle:focus-visible {
     </hp-resizable-panel>
     <hp-resizable-handle
       aria-label="Resize sidebar"
-      class="w-1 bg-slate-300 data-[dragging]:bg-sky-700 focus-visible:bg-blue-600 forced-colors:bg-[CanvasText] forced-colors:data-[dragging]:bg-[Highlight] forced-colors:focus-visible:bg-[Highlight]"
+      class="w-1 bg-slate-300 hover:bg-sky-700 data-[dragging]:bg-sky-700 focus-visible:bg-blue-600 data-[disabled]:pointer-events-none forced-colors:bg-[CanvasText] forced-colors:hover:bg-[Highlight] forced-colors:data-[dragging]:bg-[Highlight] forced-colors:focus-visible:bg-[Highlight]"
     ></hp-resizable-handle>
     <hp-resizable-panel min-size="30">
       <div class="p-4">Content</div>
@@ -332,21 +347,24 @@ Grupo raíz. Es dueño de todos los tamaños.
 - Los porcentajes son del espacio que queda **después de descontar los separadores**, y suman 100.
 - Leer `sizes` devuelve una copia redondeada a 4 decimales: modificar el array no cambia nada, hay que asignarlo.
 - Al asignarlo, los valores se ajustan a los límites de cada panel. Un array con valores negativos o no numéricos se ignora.
+- Si lo asignas antes de insertar el grupo en el documento, se conserva y se aplica al insertarlo, con los límites que tengan entonces los paneles. No importa si escribes antes `sizes` o los límites.
 - Un cambio por código (asignar `sizes`, cambiar un límite, añadir o quitar un panel) **no emite eventos**.
 
 ### `hp-resizable-panel`
 
-| Atributo         | Propiedad       | Tipo      | Por Defecto | Descripción                                                                |
-| ---------------- | --------------- | --------- | ----------- | -------------------------------------------------------------------------- |
-| `default-size`   | `defaultSize`   | `number`  | ver abajo   | Tamaño inicial. Solo cuenta al crear la distribución y al añadir el panel. |
-| `min-size`       | `minSize`       | `number`  | `0`         | Tamaño mínimo mientras está expandido.                                     |
-| `max-size`       | `maxSize`       | `number`  | `100`       | Tamaño máximo.                                                             |
-| `collapsible`    | `collapsible`   | `boolean` | `false`     | Permite colapsarlo.                                                        |
-| `collapsed-size` | `collapsedSize` | `number`  | `0`         | Tamaño cuando está colapsado.                                              |
+| Atributo         | Propiedad       | Tipo      | Por Defecto | Descripción                                             |
+| ---------------- | --------------- | --------- | ----------- | ------------------------------------------------------- |
+| `default-size`   | `defaultSize`   | `number`  | ver abajo   | Tamaño en la distribución inicial y al añadir el panel. |
+| `min-size`       | `minSize`       | `number`  | `0`         | Tamaño mínimo mientras está expandido.                  |
+| `max-size`       | `maxSize`       | `number`  | `100`       | Tamaño máximo.                                          |
+| `collapsible`    | `collapsible`   | `boolean` | `false`     | Permite colapsarlo.                                     |
+| `collapsed-size` | `collapsedSize` | `number`  | `0`         | Tamaño cuando está colapsado.                           |
 
 Todos los tamaños son porcentajes de 0 a 100. El panel recibe un `id` generado si no tiene uno.
 
 Al crear la distribución, los paneles sin `default-size` se reparten a partes iguales lo que dejan libre los demás. Si el total no es 100, todos los tamaños se escalan en proporción.
+
+**La distribución sigue siendo la inicial hasta que el usuario redimensiona o se aplica un `sizes`.** Mientras tanto, cambiar cualquiera de estos atributos la recalcula desde los `default-size`, y eso puede mover, colapsar o expandir paneles. Después, cambiar `default-size` no mueve nada, y cambiar un límite solo ajusta los tamaños actuales. Si reemplazas todos los paneles, el grupo empieza de nuevo con la distribución inicial.
 
 ::: warning `collapsible` necesita un `min-size`
 Un panel solo puede colapsarse si `collapsed-size` es **menor** que `min-size`. Con los valores por defecto (ambos `0`), `collapsible` no hace nada.
@@ -367,7 +385,7 @@ Colapsar un panel no cierra un diálogo, popover o menú abierto desde dentro. S
 
 #### `hidden` no es colapsar
 
-Un panel con `hidden` deja de dibujarse pero **sigue contando** y conserva su entrada en `sizes`. Para retirarlo, colápsalo o quítalo del DOM. Al quitar un panel los demás crecen en proporción; al añadirlo, ceden en proporción. Mientras nadie haya redimensionado ni asignado `sizes`, en cambio, la distribución se recalcula desde los `default-size`.
+Un panel con `hidden` deja de dibujarse pero **sigue contando** y conserva su entrada en `sizes`. Para retirarlo, colápsalo o quítalo del DOM. Al quitar un panel los demás crecen en proporción; al añadirlo, ceden en proporción. Durante la [distribución inicial](#hp-resizable-panel), en cambio, todo se recalcula desde los `default-size`.
 
 ### `hp-resizable-handle`
 
@@ -463,6 +481,60 @@ Un array cuya longitud no coincide con los paneles actuales **no se aplica, pero
 
 :::
 
+### Redimensionar sin arrastrar
+
+Quien usa el puntero pero no puede arrastrar necesita [otra forma de redimensionar](#alternativa-al-arrastre). Dos botones que asignan `sizes` bastan. El tamaño nunca pasa de `max-size`. Desde `min-size`, reducir otra vez colapsa el panel si es colapsable, y ampliar lo restaura.
+
+<div class="hp-demo-card">
+  <div class="rsz-docs-toolbar">
+    <button type="button" class="rsz-docs-button" id="rsz-docs-step-shrink" aria-controls="rsz-docs-step-list">Reducir la lista</button>
+    <button type="button" class="rsz-docs-button" id="rsz-docs-step-grow" aria-controls="rsz-docs-step-list">Ampliar la lista</button>
+  </div>
+  <div class="rsz-docs-frame rsz-docs-frame-short">
+    <hp-resizable class="rsz-docs" id="rsz-docs-step">
+      <hp-resizable-panel id="rsz-docs-step-list" default-size="25" min-size="15" max-size="50" collapsible><div class="rsz-docs-content">Lista</div></hp-resizable-panel>
+      <hp-resizable-handle aria-label="Redimensionar la lista"></hp-resizable-handle>
+      <hp-resizable-panel><div class="rsz-docs-content">Detalle</div></hp-resizable-panel>
+    </hp-resizable>
+  </div>
+</div>
+
+```html
+<button id="shrink-list" aria-controls="list">Shrink list</button>
+<button id="grow-list" aria-controls="list">Grow list</button>
+
+<div style="height: 16rem">
+  <hp-resizable id="list-detail">
+    <hp-resizable-panel id="list" default-size="25" min-size="15" max-size="50" collapsible
+      >…</hp-resizable-panel
+    >
+    <hp-resizable-handle aria-label="Resize list"></hp-resizable-handle>
+    <hp-resizable-panel>…</hp-resizable-panel>
+  </hp-resizable>
+</div>
+```
+
+```js
+const group = document.querySelector("#list-detail");
+
+// More than half of min-size, so that one click is enough to collapse or restore the panel
+const STEP = 10;
+
+function resizeBy(delta) {
+  // Negative values would be ignored; the panel limits are applied by the group
+  const size = Math.min(100, Math.max(0, group.sizes[0] + delta));
+  group.sizes = [size, 100 - size]; // one value per panel
+  // No event is emitted here: if you store the layout, save group.sizes now
+}
+
+document.querySelector("#shrink-list").addEventListener("click", () => resizeBy(-STEP));
+document.querySelector("#grow-list").addEventListener("click", () => resizeBy(STEP));
+```
+
+::: warning Estos cambios no emiten eventos
+Asignar `sizes` no emite `hp-resize` ni `hp-resize-end`. Si [guardas la distribución](#guardar-la-distribucion), guarda `group.sizes` también en estos botones.
+:::
+
 ### Botón para mostrar u ocultar la barra lateral
 
 Asigna `sizes` y lee el estado en `data-state`. Como un cambio por código no emite eventos, actualiza el botón (y guarda la distribución, si lo haces) en el mismo manejador.
@@ -532,6 +604,14 @@ remember();
 reflect();
 ```
 
+### React y Vue
+
+La [guía de frameworks](/guide/frameworks) explica cómo enlazar propiedades y eventos. Con `hp-resizable`, ten en cuenta además lo siguiente.
+
+**Si muestras u ocultas un panel** (junto con su separador) de forma condicional, el grupo reparte el espacio sin emitir eventos, así que tu estado no cambia. Al volver a mostrarlo, el framework compara el estado con el anterior, lo ve igual y **no escribe `sizes`**: el panel aparece con su `default-size` o, si no lo tiene, con una parte igual. Para controlar el resultado, define `default-size` en ese panel o asigna un array nuevo a `sizes` después del cambio, con un valor por cada panel presente.
+
+**Si devuelves `sizes` desde `hp-resize`** (uso controlado), actualiza el estado directamente en el manejador. No lo hagas dentro de `startTransition` ni con un _debounce_: el valor llegaría tarde y devolvería la barra a una posición anterior en pleno arrastre. Si no necesitas cada paso intermedio, usa `hp-resize-end`.
+
 ### HTML renderizado en el servidor
 
 Antes de que cargue el script, los paneles se reparten el espacio a partes iguales. Para evitar el salto, define `--hp-resizable-size` en línea con el mismo valor que la distribución inicial:
@@ -567,14 +647,31 @@ Adhiere al [patrón WAI-ARIA APG para Window Splitter](https://www.w3.org/WAI/AR
 - `aria-orientation` describe la barra, no el grupo: en un grupo horizontal es `vertical`.
 - Deshabilitado, tiene `aria-disabled="true"` y sale del orden de tabulación.
 - **Dale un nombre descriptivo a cada separador** con `aria-label` o `aria-labelledby` (por ejemplo, "Redimensionar la barra lateral"). Si no, recibe el genérico `Resize`, en inglés.
+- El anillo de foco no aparece al arrastrar con el puntero, y sí en cuanto se usa una tecla del separador.
+
+### Alternativa al arrastre
+
+El criterio [2.5.7 Movimientos de arrastre](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html) de WCAG 2.2 (nivel AA) exige que lo que se hace arrastrando se pueda hacer también **con un solo puntero y sin arrastrar**. El teclado no cuenta como alternativa. El componente no dibuja controles adicionales, así que **debes proporcionarla tú**, por ejemplo con [botones para ampliar y reducir](#redimensionar-sin-arrastrar).
+
+### Tamaño de la zona de agarre
+
+El criterio [2.5.8 Tamaño del objetivo](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) (nivel AA) pide 24 × 24 px. La zona de agarre de la hoja opcional mide 12 px por defecto y solo cumple por la excepción de espaciado, es decir, si no hay otros controles demasiado cerca. Para no depender de ella, amplíala:
+
+```css
+hp-resizable {
+  --hp-resizable-handle-hit-area: 24px;
+}
+```
+
+La zona se superpone al borde de los paneles contiguos, 12 px a cada lado: deja ese margen libre de controles. Si no usas la hoja opcional, la zona de agarre es el grosor que le des al separador.
 
 ### Navegación por teclado
 
-| Tecla                                        | Acción                                                                         |
-| -------------------------------------------- | ------------------------------------------------------------------------------ |
-| `←` / `→` (horizontal), `↑` / `↓` (vertical) | Mueve la barra un 1%.                                                          |
-| `Shift` + flechas                            | Mueve la barra un 10%.                                                         |
-| `Home` / `End`                               | Tamaño mínimo / máximo del panel anterior, sin colapsar ningún panel.          |
-| `Enter`                                      | Colapsa o restaura el panel anterior si puede colapsarse; si no, el siguiente. |
+| Tecla                                        | Acción                                                                                                                  |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `←` / `→` (horizontal), `↑` / `↓` (vertical) | Mueve la barra un 1%.                                                                                                   |
+| `Shift` + flechas                            | Mueve la barra un 10%.                                                                                                  |
+| `Home` / `End`                               | Tamaño mínimo / máximo del panel anterior, sin colapsar ningún panel.                                                   |
+| `Enter`                                      | Colapsa o restaura el panel anterior si puede colapsarse; si no, el siguiente. Mantenerla pulsada lo hace una sola vez. |
 
 Las flechas se detienen en `min-size` y nunca colapsan; una que agrande un panel colapsado lo lleva a `min-size`. En grupos horizontales de derecha a izquierda, puntero y flechas siguen la dirección visual.
