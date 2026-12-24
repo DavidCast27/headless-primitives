@@ -121,8 +121,24 @@ hp-scroll-area-content,
 hp-scroll-area-scrollbar,
 hp-scroll-area-thumb,
 hp-scroll-area-corner,
-hp-toolbar {
+hp-toolbar,
+hp-aspect-ratio {
   display: block;
+}
+
+/* --- Aspect Ratio --- */
+/* Media fills the box, unless it has `hidden`. The specificity must beat resets such as
+   `img { height: auto }` and lose to a class, so only the `hidden` check is in :where(). */
+hp-aspect-ratio > :is(img, video, iframe):not(:where([hidden])) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+}
+
+/* Keeps the ratio whatever the media size. Text-only boxes still grow to fit their content. */
+:where(hp-aspect-ratio:has(> :is(img, video, iframe))) {
+  min-height: 0;
 }
 
 /* 3. Apariencia mínima (Fallbacks) */
