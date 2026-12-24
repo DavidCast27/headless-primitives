@@ -117,3 +117,10 @@ hp-toggle.toggle-icon {
 .toggle-eye[data-state="on"] .eye-open {
   display: inline;
 }
+
+/* The demo's own border would otherwise erase base.css's pressed cue, the only one left here. */
+@media (forced-colors: active) {
+  hp-toggle.toggle[data-state="on"] {
+    border-bottom: 3px solid;
+  }
+}
