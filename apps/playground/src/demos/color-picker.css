@@ -1,0 +1,84 @@
+/* Gradients, thumbs and focus rings come from the optional styles package */
+@import "@headless-primitives/styles/color-picker.css";
+
+.color-demo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2.5rem;
+}
+
+.color-demo-section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+  width: 280px;
+}
+
+.color-demo-section > hp-color-picker {
+  width: 100%;
+}
+
+.color-demo > p {
+  flex-basis: 100%;
+}
+
+.color-demo output {
+  font-family: var(--font-mono);
+}
+
+.color-demo-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.color-demo-row hp-color-input {
+  flex: 1;
+}
+
+.color-demo-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--text-secondary);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.color-demo-trigger:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+/* hp-popover computes coordinates relative to itself, so the content cannot stay fixed */
+.color-demo-popover {
+  position: absolute;
+  width: 280px;
+  padding: 1rem;
+  border: 1px solid var(--hp-border);
+  border-radius: 12px;
+  background: var(--hp-surface);
+  color: var(--hp-text);
+}
+
+.color-demo-popover > * + * {
+  margin-top: 0.75rem;
+}
+
+/* The playground input styles hide the native ring and the invalid border */
+.demo-area .color-demo hp-color-input input:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+.demo-area .color-demo hp-color-input input[aria-invalid="true"] {
+  border: 2px solid #f87171;
+}
+
+@media (forced-colors: active) {
+  .demo-area .color-demo hp-color-input input[aria-invalid="true"] {
+    border-style: dashed;
+  }
+}

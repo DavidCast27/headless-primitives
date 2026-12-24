@@ -20,6 +20,7 @@
     "@headless-primitives/carousel": "workspace:*",
     "@headless-primitives/checkbox": "workspace:*",
     "@headless-primitives/collapsible": "workspace:*",
+    "@headless-primitives/color-picker": "workspace:*",
     "@headless-primitives/combobox": "workspace:*",
     "@headless-primitives/context-menu": "workspace:*",
     "@headless-primitives/dialog": "workspace:*",

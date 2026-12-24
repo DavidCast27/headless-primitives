@@ -91,6 +91,7 @@ export default defineConfig({
           { text: "Callout", link: "/components/callout" },
           { text: "Checkbox", link: "/components/checkbox" },
           { text: "Collapsible", link: "/components/collapsible" },
+          { text: "Color Picker", link: "/components/color-picker" },
           { text: "Combobox", link: "/components/combobox" },
           { text: "Context Menu", link: "/components/context-menu" },
           { text: "Carousel", link: "/components/carousel" },

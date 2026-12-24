@@ -80,6 +80,9 @@ importers:
       '@headless-primitives/collapsible':
         specifier: workspace:*
         version: link:../../packages/vanilla/collapsible
+      '@headless-primitives/color-picker':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/color-picker
       '@headless-primitives/combobox':
         specifier: workspace:*
         version: link:../../packages/vanilla/combobox
@@ -213,6 +216,9 @@ importers:
       '@headless-primitives/collapsible':
         specifier: workspace:*
         version: link:../../packages/vanilla/collapsible
+      '@headless-primitives/color-picker':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/color-picker
       '@headless-primitives/combobox':
         specifier: workspace:*
         version: link:../../packages/vanilla/combobox
