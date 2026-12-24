@@ -21,47 +21,15 @@ const TOOLBAR_ITEM_SELECTOR = [
   "hp-toggle:not([disabled]):not([aria-disabled='true'])",
 ].join(", ");
 
-// Their own `disabled` counts even if a role makes them match. A disabled ancestor
-// does not: it can change without the toolbar noticing.
-const NOT_AN_ITEM = "button[disabled], input[disabled], select[disabled], input[type='hidden']";
+const POPUP =
+  "[role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], dialog, [popover]";
 
-// Popups have their own focus rules, so the toolbar leaves the tabindex of their
-// content alone. A stop placed there would be lost when the popup closes.
-// The tags cover popups that have not upgraded yet and so lack their role.
-const POPUP = [
-  "[role='dialog']",
-  "[role='alertdialog']",
-  "[role='menu']",
-  "[role='listbox']",
-  "dialog",
-  "[popover]",
-  "hp-popover-content",
-  "hp-dialog-content",
-  "hp-alert-dialog-content",
-  "hp-drawer-content",
-  "hp-dropdown-menu-content",
-  "hp-select-content",
-].join(", ");
+// Tabindex of each item before a toolbar first wrote it.
+const originalTabindex = new WeakMap<Element, string | null>();
 
-// The outermost toolbar around an element, without leaving the popup it is in.
-function ownerOf(el: Element): Element | null {
-  const next = (from: Element) => from.parentElement?.closest(`hp-toolbar, ${POPUP}`) ?? null;
-  let owner: Element | null = null;
-  for (let ancestor = next(el); ancestor?.localName === "hp-toolbar"; ancestor = next(ancestor))
-    owner = ancestor;
-  return owner;
-}
-
-// Syncs allowed per frame in reaction to mutations; the rest wait for the frame.
-const MAX_SYNCS_PER_FRAME = 10;
-
-// Tabindex that each item had before a toolbar managed it. Shared by all
-// toolbars, so an item moved between two of them keeps its real original value.
-const originalTabindex = new WeakMap<HTMLElement, string | null>();
-
-// `hp-*` elements write their own default tabindex, so a "0" on them does not
-// express a choice of the consumer.
-const writesOwnTabindex = (el: HTMLElement) => el.localName.startsWith("hp-");
+const isUsable = (el: HTMLElement) =>
+  !el.matches(":disabled") &&
+  (el.checkVisibility?.({ visibilityProperty: true, checkVisibilityCSS: true }) ?? true);
 
 /**
  * hp-toolbar
@@ -70,11 +38,7 @@ const writesOwnTabindex = (el: HTMLElement) => el.localName.startsWith("hp-");
  * Manages roving tabindex so only one item is in the tab sequence at a time.
  * Arrow Left/Right (horizontal) or Up/Down (vertical) navigate between items.
  * Home/End jump to the first/last item.
- *
- * The outermost toolbar owns the tabindex of every item inside it, including
- * those of a nested hp-toggle-group or hp-toolbar, but not the content of
- * popups. The tab stop is the focused item, else the last one used, else the
- * default (see `_pickTabStop`).
+ * If the tab stop is lost (disabled, hidden, removed...), another item gets it.
  *
  * @element hp-toolbar
  *
@@ -87,15 +51,13 @@ const writesOwnTabindex = (el: HTMLElement) => el.localName.startsWith("hp-");
 export class HeadlessToolbar extends HeadlessElement {
   private _orientation: ToolbarOrientation = "horizontal";
   private _label = "";
-  private _tabStop: HTMLElement | null = null;
-  // Whether the stop was chosen by focus or by the consumer. Otherwise it is
-  // derived from the DOM on each sync, so it does not depend on load order.
-  private _chosen = false;
-  private _managed = new Set<HTMLElement>();
+  private _lastUsed: HTMLElement | null = null;
   private _observer: MutationObserver | null = null;
-  private _syncsThisFrame = 0;
+  private _checkPending = false;
   private _rovingTabindex = new RovingTabindex([], (focused) => {
-    this.emit("focus-change", { index: this._getItems().indexOf(focused), item: focused });
+    const currentItems = this._getItems();
+    const index = currentItems.indexOf(focused);
+    this.emit("focus-change", { index, item: focused });
   });
 
   @property({ type: String, reflect: true })
@@ -121,26 +83,24 @@ export class HeadlessToolbar extends HeadlessElement {
     this.setAttribute("data-hp-component", "toolbar");
     this.setAttribute("role", "toolbar");
     this._sync();
-    this._syncTabStop();
+    this._initRovingTabindex();
     this.addEventListener("keydown", this._handleKeyDown);
     this.addEventListener("focusin", this._handleFocusIn);
+    document.addEventListener("keydown", this._handleTab, { capture: true, signal: this.signal });
     this._observer = new MutationObserver(this._handleMutations);
-    this._observer.observe(this, {
-      subtree: true,
-      childList: true,
-      attributeFilter: ["tabindex", "disabled", "aria-disabled", "role", "href"],
+    this._observer.observe(this, { subtree: true, childList: true, attributes: true });
+    requestAnimationFrame(() => {
+      this._sync();
+      this._initRovingTabindex();
     });
-    requestAnimationFrame(() => this._sync());
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener("keydown", this._handleKeyDown);
     this.removeEventListener("focusin", this._handleFocusIn);
-    const rewritten = this._takeRewritten();
+    if (this._observer) this._restoreDeparted(this._observer.takeRecords());
     this._observer?.disconnect();
-    this._observer = null;
-    this._managed.forEach((el) => this._release(el, rewritten));
   }
 
   private _sync() {
@@ -157,121 +117,99 @@ export class HeadlessToolbar extends HeadlessElement {
   }
 
   private _getItems(): HTMLElement[] {
-    return Array.from(this.querySelectorAll<HTMLElement>(TOOLBAR_ITEM_SELECTOR)).filter(
-      (el) => !el.matches(NOT_AN_ITEM),
-    );
+    return Array.from(this.querySelectorAll<HTMLElement>(TOOLBAR_ITEM_SELECTOR));
   }
 
-  // Leaves "0" on one enabled item and "-1" on the others. Only writes values
-  // that differ, so it settles in one pass.
-  private _syncTabStop(records?: MutationRecord[]) {
-    const rewritten = this._takeRewritten(records);
-    if (!this.isConnected) return;
+  private _initRovingTabindex() {
+    const items = this._getItems();
+    if (items.length === 0) return;
+    this._remember(items);
 
-    // A toolbar nested in another one owns nothing. A single writer is what keeps
-    // them from undoing each other's changes.
-    const items = this._getItems().filter((el) => ownerOf(el) === this);
-    this._tabStop = this._pickTabStop(items);
-
-    for (const el of items) this._write(el, el === this._tabStop ? "0" : "-1");
-    for (const el of this._managed) {
-      if (items.includes(el)) continue;
-      // It left, or someone else wrote it after it stopped being an item
-      if (ownerOf(el) !== this || rewritten.has(el)) this._release(el, rewritten);
-      else if (el.getAttribute("tabindex") === "0") this._write(el, "-1");
-    }
-    // The state is up to date: drop the records of these writes, so that only
-    // those of others remain
-    this._observer?.takeRecords();
-  }
-
-  private _write(el: HTMLElement, tabindex: string) {
-    const current = el.getAttribute("tabindex");
-    if (!originalTabindex.has(el)) originalTabindex.set(el, current);
-    this._managed.add(el);
-    if (current !== tabindex) el.setAttribute("tabindex", tabindex);
-  }
-
-  // Elements whose tabindex was written by someone else since the last sync.
-  // Records also cover elements that have just left the toolbar.
-  private _takeRewritten(records = this._observer?.takeRecords() ?? []): Set<Node> {
-    return new Set(records.filter((r) => r.attributeName === "tabindex").map((r) => r.target));
-  }
-
-  private _pickTabStop(items: HTMLElement[]): HTMLElement | null {
-    const { activeElement } = this.getRootNode() as Document | ShadowRoot;
-    // Managed items other than the stop have "-1", so a "0" was written by the
-    // consumer to move the stop.
-    const chosen =
-      items.find((el) => el === activeElement) ??
-      items.find(
-        (el) =>
-          el !== this._tabStop &&
-          this._managed.has(el) &&
-          !writesOwnTabindex(el) &&
-          el.getAttribute("tabindex") === "0",
-      );
-    if (chosen) {
-      this._chosen = true;
-      return chosen;
-    }
-
-    const current = this._tabStop;
-    if (this._chosen && current && items.includes(current)) {
-      // A group takes the "0" away when another of its toggles is pressed
-      return current.getAttribute("tabindex") === "0" ? current : this._checkedPeer(current, items);
-    }
-
-    // Default: the item authored with tabindex="0", else the first one
-    this._chosen = false;
-    const authored = items.find((el) => {
-      const original = originalTabindex.has(el)
-        ? originalTabindex.get(el)
-        : el.getAttribute("tabindex");
-      return original === "0" && !writesOwnTabindex(el);
-    });
-    return authored ?? (items.length > 0 ? this._checkedPeer(items[0], items) : null);
-  }
-
-  // A toggle or radio group is entered through its pressed or checked item.
-  private _checkedPeer(el: HTMLElement, items: HTMLElement[]): HTMLElement {
-    const group = el.closest("hp-toggle-group, [role='radiogroup']");
-    const isChecked = (item: HTMLElement) =>
-      item.matches("[aria-checked='true'], [aria-pressed='true']");
-    if (!group || isChecked(el)) return el;
-    return items.find((item) => group.contains(item) && isChecked(item)) ?? el;
-  }
-
-  // Gives an element back the tabindex it had, unless someone else set one since.
-  private _release(el: HTMLElement, rewritten: Set<Node>) {
-    this._managed.delete(el);
-    // Another toolbar manages it now, or this one was moved and will reconnect
-    if (ownerOf(el)?.isConnected) return;
-
-    let tabindex = originalTabindex.get(el) ?? null;
-    originalTabindex.delete(el);
-    if (rewritten.has(el)) return;
-
-    if (writesOwnTabindex(el)) {
-      // It found the toolbar's value and did not write its default, so supply it
-      // here. While detached it is left without one: it writes it on connection.
-      if (el.isConnected) tabindex ??= "0";
-      if (el.matches("[disabled], [aria-disabled='true']") && tabindex === "0") tabindex = null;
-    }
-    if (tabindex === null) el.removeAttribute("tabindex");
-    else el.setAttribute("tabindex", tabindex);
-  }
-
-  // Own writes never come back here, but other code may answer them with its
-  // own observer. The limit keeps such a dispute from blocking the page.
-  private _handleMutations = (records: MutationRecord[]) => {
-    if (this._syncsThisFrame === 0) {
-      requestAnimationFrame(() => {
-        this._syncsThisFrame = 0;
-        this._syncTabStop();
+    // Check if any item already has tabindex="0"; if not, set first item
+    const hasFocusable = items.some((el) => el.getAttribute("tabindex") === "0");
+    if (!hasFocusable) {
+      items[0].setAttribute("tabindex", "0");
+      items.slice(1).forEach((el) => el.setAttribute("tabindex", "-1"));
+    } else {
+      // Ensure all non-active items have tabindex="-1"
+      items.forEach((el) => {
+        if (el.getAttribute("tabindex") !== "0") {
+          el.setAttribute("tabindex", "-1");
+        }
       });
     }
-    if (this._syncsThisFrame++ < MAX_SYNCS_PER_FRAME) this._syncTabStop(records);
+  }
+
+  private _remember(items: HTMLElement[]) {
+    for (const el of items) {
+      if (!originalTabindex.has(el)) originalTabindex.set(el, el.getAttribute("tabindex"));
+    }
+  }
+
+  // Gives "0" to one item when no usable item has it. Never takes it away from
+  // others, so it cannot compete with the components or code that also write it.
+  private _ensureTabStop() {
+    const items = this._getItems();
+    if (items.some((el) => el.getAttribute("tabindex") === "0" && isUsable(el))) return;
+
+    const usable = items.filter(isUsable);
+    // A stop inside a popup is lost when it closes
+    const outside = usable.filter((el) => !this.contains(el.closest(POPUP)));
+    const candidates = outside.length > 0 ? outside : usable;
+    const last = candidates.find((el) => el === this._lastUsed);
+    (last ?? this._checkedPeer(candidates))?.setAttribute("tabindex", "0");
+  }
+
+  // The first item or, if it is in a toggle or radio group, the pressed or
+  // checked one of that group.
+  private _checkedPeer(items: HTMLElement[]): HTMLElement | undefined {
+    const group = items[0]?.closest("hp-toggle-group, [role='radiogroup']");
+    const checked = items.find(
+      (el) => group?.contains(el) && el.matches("[aria-checked='true'], [aria-pressed='true']"),
+    );
+    return checked ?? items[0];
+  }
+
+  // Items that left keep the "-1" of the toolbar, which makes them unreachable.
+  private _restoreDeparted(records: MutationRecord[]) {
+    const departed = new Set<Element>();
+    for (const { type, attributeName, target, removedNodes } of records) {
+      // Written after it left, so not by the toolbar
+      if (attributeName === "tabindex") departed.delete(target as Element);
+      if (type !== "childList") continue;
+      for (const node of removedNodes) {
+        if (node instanceof Element)
+          [node, ...node.querySelectorAll("*")].forEach((el) => departed.add(el));
+      }
+    }
+    for (const el of departed) {
+      const original = originalTabindex.get(el);
+      if (original === undefined || el.closest("hp-toolbar")) continue;
+      originalTabindex.delete(el);
+      if (el.getAttribute("tabindex") !== "-1") continue;
+
+      if (original !== null) el.setAttribute("tabindex", original);
+      else if (el.matches("button, input, select, a[href]")) el.removeAttribute("tabindex");
+      else if (!el.matches("[disabled], [aria-disabled='true']")) el.setAttribute("tabindex", "0");
+    }
+  }
+
+  // Checking once per frame keeps the page responsive even if other code
+  // answers each write with another one.
+  private _handleMutations = (records: MutationRecord[]) => {
+    this._restoreDeparted(records);
+    if (this._checkPending) return;
+    this._checkPending = true;
+    requestAnimationFrame(() => {
+      this._checkPending = false;
+      this._ensureTabStop();
+    });
+  };
+
+  // Changes outside the toolbar (an ancestor, a stylesheet) are not observed, so
+  // check again right before the browser moves focus.
+  private _handleTab = (e: KeyboardEvent) => {
+    if (e.key === "Tab") this._ensureTabStop();
   };
 
   private _handleKeyDown = (e: KeyboardEvent) => {
@@ -285,6 +223,7 @@ export class HeadlessToolbar extends HeadlessElement {
     // Only handle navigation keys if focus is inside a toolbar item
     const isFocusedItem = items.includes(target);
     if (!isFocusedItem) return;
+    this._remember(items);
 
     const isHorizontal = this._orientation === "horizontal";
     const prevKey = isHorizontal ? "ArrowLeft" : "ArrowUp";
@@ -295,8 +234,17 @@ export class HeadlessToolbar extends HeadlessElement {
     }
   };
 
-  // When an item receives focus (e.g. via click), it becomes the tab stop
-  private _handleFocusIn = () => {
-    this._syncTabStop();
+  private _handleFocusIn = (e: FocusEvent) => {
+    const items = this._getItems();
+    if (items.length === 0) return;
+
+    const target = e.target as HTMLElement;
+    if (!items.includes(target)) return;
+    this._remember(items);
+    this._lastUsed = target;
+
+    // When an item receives focus (e.g. via click), update roving tabindex state
+    items.forEach((el) => el.setAttribute("tabindex", "-1"));
+    target.setAttribute("tabindex", "0");
   };
 }

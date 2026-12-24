@@ -1140,32 +1140,9 @@ Contenedor raíz con `role="toolbar"`. Gestiona roving tabindex en todos sus ite
 
 - `role="toolbar"` con `aria-label` o `aria-labelledby` para identificar el propósito del toolbar.
 - **Roving tabindex**: solo un item tiene `tabindex="0"` en cada momento. El resto tienen `tabindex="-1"`. Esto evita que el usuario tenga que hacer Tab por cada control del toolbar.
-- **Tab stop automático**: mientras haya un item habilitado, la toolbar mantiene uno solo con `tabindex="0"`, también cuando los items se añaden, se quitan, se mueven o cambian de `disabled` después de la carga. Nunca mueve el foco. Consulta las [limitaciones](#limitaciones).
 - Las teclas de flecha correctas para cada orientación navegarán secuencialmente; las flechas en la dirección opuesta no hacen nada, preservando el comportamiento esperado.
 - El foco de teclado actualiza roving tabindex de forma síncrona, sin necesidad de async.
 - Los separadores deben tener `role="separator"` con `aria-orientation` apropiada para comunicar la división a tecnologías asistivas.
-
-### Qué item recibe el tab stop
-
-La toolbar gestiona el `tabindex` de todos sus items, a cualquier profundidad, salvo el contenido de popups. Elige en este orden:
-
-1. El item que tiene el foco.
-2. El último que tuvo el foco, o un elemento nativo al que tu código asigne `tabindex="0"` después de la carga. Si su `hp-toggle-group` presiona otro toggle, el tab stop pasa a ese.
-3. El primer elemento nativo que tenga `tabindex="0"` en el marcado. En los elementos `hp-*` ese valor no se tiene en cuenta, porque lo escriben ellos mismos.
-4. El primer item habilitado. Si pertenece a un `hp-toggle-group` o a un `role="radiogroup"`, el que tenga `aria-pressed="true"` o `aria-checked="true"` en ese grupo.
-
-Cualquier otro valor que escribas en el `tabindex` de un item se sustituye.
-
-- **`hp-toggle-group`**: conserva su estado y su teclado, pero el tab stop lo decide la toolbar.
-- **Toolbars anidadas**: decide la exterior, con un único tab stop para todo el conjunto.
-- **Popups** (`role="dialog"`, `alertdialog`, `menu` o `listbox`, `<dialog>`, `popover` y los `hp-*-content` equivalentes): la toolbar no pone ahí su tab stop. Las flechas sí recorren los controles que contienen y, al hacerlo, dejan en `-1` los demás.
-- **Items que salen de la toolbar**: recuperan el `tabindex` que tenían. Un elemento `hp-*` que no tenía ninguno queda en `0`.
-
-### Limitaciones
-
-- Un item oculto con CSS o con `hidden`, o deshabilitado por un `<fieldset disabled>`, sigue contando como item. Si es el que recibe el tab stop, no se puede entrar en la toolbar con `Tab`: evita dejarlo en primer lugar.
-- Los radios nativos (`<input type="radio">`) no se eligen por su estado `checked`.
-- Un `textarea`, un elemento `contenteditable` o un trigger sin rol de item (por ejemplo `hp-popover-trigger`) no es un item y conserva su propio tab stop.
 
 <script setup>
 import { onMounted } from 'vue'

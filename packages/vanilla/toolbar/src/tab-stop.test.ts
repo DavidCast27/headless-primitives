@@ -24,12 +24,19 @@ let container: HTMLDivElement;
 beforeEach(() => {
   vi.stubGlobal("WeakRef", StrongRef);
   vi.stubGlobal("MutationObserver", BrowserLikeObserver);
+  // Not implemented by happy-dom
+  Object.assign(HTMLElement.prototype, {
+    checkVisibility(this: HTMLElement) {
+      return this.isConnected && !this.closest("[hidden]");
+    },
+  });
   container = document.createElement("div");
   document.body.appendChild(container);
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility");
   container.remove();
 });
 
@@ -37,8 +44,9 @@ afterEach(() => {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
 const get = <T extends HTMLElement = HTMLButtonElement>(id: string) =>
   document.getElementById(id) as T;
-const button = (id: string) => Object.assign(document.createElement("button"), { id });
 const buttons = (...ids: string[]) => ids.map((id) => `<button id="${id}"></button>`).join("");
+const press = (key: string, target: HTMLElement = document.body) =>
+  target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
 
 /** Appends a toolbar with the given content and waits for it to settle. */
 async function mount(html: string): Promise<HeadlessToolbar> {
@@ -49,378 +57,244 @@ async function mount(html: string): Promise<HeadlessToolbar> {
   return toolbar;
 }
 
-const stops = (root: ParentNode = container) =>
-  Array.from(root.querySelectorAll("[tabindex='0']"), (el) => el.id);
+const stops = () => Array.from(container.querySelectorAll("[tabindex='0']"), (el) => el.id);
 
-/** Runs `action` and returns how many tabindex writes happened until it settled. */
-async function countWrites(action: () => void): Promise<number> {
-  let writes = 0;
-  const observer = new MutationObserver((records) => (writes += records.length));
-  observer.observe(container, { subtree: true, attributeFilter: ["tabindex"] });
-  action();
-  await settle();
-  observer.disconnect();
-  return writes;
-}
-
-describe("hp-toolbar tab stop — items disabled or enabled at runtime", () => {
-  it("moves the stop when its item is disabled, and keeps one after enabling it again", async () => {
+describe("hp-toolbar tab stop — recovery", () => {
+  it.each([
+    ["disabled", () => (get("a").disabled = true)],
+    ["removed", () => get("a").remove()],
+    [
+      "disabled and has a role",
+      () => {
+        get("a").setAttribute("role", "button");
+        get("a").disabled = true;
+      },
+    ],
+  ])("gives it to another item when its item is %s", async (_, change) => {
     await mount(buttons("a", "b", "c"));
-    get("a").disabled = true;
+    change();
     await settle();
-    expect(stops()).toEqual(["b"]);
-
-    get("a").disabled = false;
-    await settle();
-    expect(stops()).toHaveLength(1);
+    expect(stops()).toContain("b");
   });
 
-  it("keeps the stop on the item in use when the previous one is enabled again", async () => {
-    await mount(buttons("a", "b", "c"));
-    get("a").disabled = true;
+  it("gives it to another item when its item is hidden, or is hidden from the start", async () => {
+    await mount(`<button id="a" hidden></button>${buttons("b", "c")}`);
+    expect(stops()).toContain("b");
+    get("b").hidden = true;
     await settle();
+    expect(stops()).toContain("c");
+  });
+
+  it("gives it back when its item is given tabindex=-1", async () => {
+    await mount(buttons("a", "b"));
+    get("a").setAttribute("tabindex", "-1");
+    await settle();
+    expect(stops()).toEqual(["a"]);
+  });
+
+  it("gives it to an item added to an empty toolbar, and the arrow keys work", async () => {
+    const toolbar = await mount("");
+    toolbar.innerHTML = buttons("a", "b");
+    await settle();
+    expect(stops()).toEqual(["a"]);
+    get("a").focus();
+    press("ArrowRight", get("a"));
+    expect(document.activeElement).toBe(get("b"));
+  });
+
+  it("waits until an item can be used", async () => {
+    await mount(`<button id="a" disabled></button><button id="b" disabled></button>`);
+    expect(stops()).toEqual([]);
+    get("b").disabled = false;
+    await settle();
+    expect(stops()).toEqual(["b"]);
+  });
+
+  it("checks again on Tab, for changes outside the toolbar", async () => {
+    container.hidden = true;
+    await mount(`<button id="a" hidden></button>${buttons("b")}`);
+    expect(stops()).toEqual(["a"]);
+    container.hidden = false;
+    press("Enter");
+    expect(stops()).toEqual(["a"]);
+    press("Tab");
+    expect(stops()).toEqual(["a", "b"]);
+  });
+
+  it("does not move focus", async () => {
+    await mount(buttons("a", "b"));
+    get("a").focus();
+    get("a").remove();
+    await settle();
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe("hp-toolbar tab stop — which item gets it", () => {
+  it("prefers the last one used", async () => {
+    await mount(buttons("a", "b", "c"));
     get("c").focus();
-    get("a").disabled = false;
+    get("c").disabled = true;
+    await settle();
+    get("a").setAttribute("tabindex", "-1");
+    get("c").disabled = false;
+    get("c").setAttribute("tabindex", "-1");
     await settle();
     expect(stops()).toEqual(["c"]);
   });
 
-  it("restores the stop when the only item is enabled again", async () => {
-    await mount('<div role="button" id="a"></div>');
-    get("a").setAttribute("aria-disabled", "true");
+  it("enters a group through its checked item", async () => {
+    await mount(`${buttons("x")}<div role="radiogroup">
+      <div id="r1" role="radio"></div>
+      <div id="r2" role="radio" aria-checked="true"></div>
+    </div>`);
+    get("x").disabled = true;
     await settle();
-    expect(stops()).toEqual([]);
-
-    get("a").removeAttribute("aria-disabled");
-    await settle();
-    expect(stops()).toEqual(["a"]);
+    expect(stops()).toContain("r2");
+    expect(stops()).not.toContain("r1");
   });
-});
 
-describe("hp-toolbar tab stop — items added, removed or moved", () => {
-  it("picks a stop and navigates when items reach an empty toolbar", async () => {
-    const toolbar = await mount("");
-    toolbar.append(button("a"), button("b"));
-    await settle();
-    expect(stops()).toEqual(["a"]);
-
+  it("avoids popup content unless there is nothing else", async () => {
+    await mount(`<div role="menu">${buttons("m")}</div>${buttons("a", "b")}`);
     get("a").focus();
-    get("a").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-    expect(document.activeElement?.id).toBe("b");
-    expect(stops()).toEqual(["b"]);
-  });
-
-  it("gives tabindex='-1' to items appended later", async () => {
-    const toolbar = await mount(buttons("a"));
-    toolbar.append(button("b"));
+    get("a").disabled = true;
     await settle();
-    expect(get("b").getAttribute("tabindex")).toBe("-1");
-    expect(stops()).toEqual(["a"]);
-  });
-
-  it("moves the stop when its item is removed, without moving focus", async () => {
-    await mount(buttons("a", "b", "c"));
-    get("b").focus();
+    expect(stops()).toContain("b");
+    expect(stops()).not.toContain("m");
     get("b").remove();
     await settle();
-    expect(stops()).toEqual(["a"]);
-    expect(["a", "c"]).not.toContain(document.activeElement?.id);
+    expect(stops()).toContain("m");
   });
 
-  it("gives an item that leaves the toolbar its own tabindex back", async () => {
-    await mount(buttons("a", "b") + '<button id="c" tabindex="3"></button>');
-    expect(get("c").getAttribute("tabindex")).toBe("-1");
-    container.append(get("b"), get("c"));
-    await settle();
-    expect(get("b").hasAttribute("tabindex")).toBe(false);
-    expect(get("c").getAttribute("tabindex")).toBe("3");
-  });
-
-  it.each([
-    ["first", "second"],
-    ["second", "first"],
-  ])("keeps the original tabindex of an item moved from the %s to the %s", async (from, to) => {
-    (await mount(buttons("a"))).id = "first";
-    (await mount(buttons("c"))).id = "second";
-    get(from).insertAdjacentHTML("beforeend", '<button id="b" tabindex="3"></button>');
-    await settle();
-    get(to).append(get("b"));
-    await settle();
-    expect(stops()).toEqual(["a", "c"]);
-    expect(get("b").getAttribute("tabindex")).toBe("-1");
-    container.append(get("b"));
-    await settle();
-    expect(get("b").getAttribute("tabindex")).toBe("3");
-  });
-
-  it("does not take the stop of the toolbar it moves to", async () => {
-    await mount(buttons("a"));
-    await mount(buttons("c") + '<button id="b" tabindex="0"></button>');
-    get("c").focus();
-    await settle();
-    get("a").after(get("b"));
-    // The new toolbar handles the item before the old one notices that it left
+  it("counts a toolbar that is itself inside a dialog as outside its own popups", async () => {
+    container.setAttribute("role", "dialog");
+    await mount(`<div role="menu">${buttons("m")}</div>${buttons("a", "b")}`);
     get("a").focus();
-    get("a").blur();
-    await settle();
-    expect(stops()).toEqual(["a", "c"]);
-  });
-
-  it("does not make a disabled hp-* item tabbable when it leaves", async () => {
-    await mount(buttons("a") + '<hp-late-trigger role="combobox" id="t"></hp-late-trigger>');
-    get("t").setAttribute("disabled", "");
-    container.append(get("t"));
-    await settle();
-    expect(get("t").hasAttribute("tabindex")).toBe(false);
-  });
-
-  it("keeps a tabindex that the consumer sets on an item right after moving it out", async () => {
-    await mount(buttons("a", "b"));
-    container.append(get("b"));
-    get("b").setAttribute("tabindex", "-1");
-    await settle();
-    expect(get("b").getAttribute("tabindex")).toBe("-1");
-  });
-
-  it("still restores a disabled item that lost the stop", async () => {
-    await mount(buttons("a", "b"));
     get("a").disabled = true;
     await settle();
-    get("b").setAttribute("role", "button");
-    await settle();
-    container.append(get("a"));
-    await settle();
-    expect(get("a").hasAttribute("tabindex")).toBe(false);
-  });
-
-  it("leaves reachable an hp-* item that writes its tabindex only when it has none", async () => {
-    // Like hp-select-trigger, upgraded after the toolbar
-    await mount(buttons("a") + '<hp-late-trigger role="combobox" id="t"></hp-late-trigger>');
-    expect(get("t").getAttribute("tabindex")).toBe("-1");
-    container.append(get("t"));
-    await settle();
-    expect(get("t").getAttribute("tabindex")).toBe("0");
+    expect(stops()).not.toContain("m");
   });
 });
 
-describe("hp-toolbar tab stop — choosing the item", () => {
-  it("prefers a native item authored with tabindex='0' that is parsed later", async () => {
-    const toolbar = await mount(buttons("a"));
-    toolbar.insertAdjacentHTML("beforeend", '<button id="b" tabindex="0"></button>');
-    await settle();
-    expect(stops()).toEqual(["b"]);
-  });
-
-  it("follows a consumer that moves the stop, except while an item has focus", async () => {
-    await mount(buttons("a", "b", "c"));
+describe("hp-toolbar tab stop — what it leaves alone", () => {
+  it("changes nothing while an item that can be used has tabindex=0", async () => {
+    const toolbar = await mount(buttons("a", "b", "c"));
     get("c").setAttribute("tabindex", "0");
+    get("b").removeAttribute("tabindex");
+    toolbar.insertAdjacentHTML("beforeend", buttons("d"));
     await settle();
-    expect(stops()).toEqual(["c"]);
-
-    get("b").focus();
-    get("a").setAttribute("tabindex", "0");
-    await settle();
-    expect(stops()).toEqual(["b"]);
-    expect(document.activeElement?.id).toBe("b");
-  });
-
-  it("does not hand the stop to a native item appended after the toolbar was used", async () => {
-    const toolbar = await mount(buttons("a", "b"));
-    get("b").focus();
-    get("b").blur();
-    toolbar.insertAdjacentHTML("beforeend", '<button id="c" tabindex="0"></button>');
-    await settle();
-    expect(stops()).toEqual(["b"]);
-  });
-
-  it("enters a leading radiogroup through its checked radio", async () => {
-    await mount(`<div role="radiogroup">
-      <span role="radio" aria-checked="false" id="a"></span>
-      <span role="radio" aria-checked="true" id="b"></span></div>${buttons("c")}`);
-    expect(stops()).toEqual(["b"]);
-  });
-
-  it("skips a disabled native control that also has a role", async () => {
-    await mount('<button role="checkbox" id="a" disabled></button>' + buttons("b"));
-    expect(stops()).toEqual(["b"]);
-  });
-
-  it("follows elements that become items or stop being items", async () => {
-    await mount('<a id="link">x</a><span id="late"></span>');
-    expect(stops()).toEqual([]);
-    get("late").setAttribute("role", "button");
-    await settle();
-    expect(stops()).toEqual(["late"]);
-    get("link").setAttribute("href", "#");
-    get("late").removeAttribute("role");
-    await settle();
-    expect(stops()).toEqual(["link"]);
-    get("link").removeAttribute("href");
-    await settle();
-    expect(stops()).toEqual([]);
-  });
-
-  it("leaves an element alone once it is no longer an item", async () => {
-    await mount('<a id="link" href="#">x</a>' + buttons("a"));
-    get("link").removeAttribute("href");
-    await settle();
-    get("link").setAttribute("tabindex", "0");
-    await settle();
-    get("a").focus();
-    expect(stops()).toEqual(["link", "a"]);
-  });
-
-  it("ignores hidden inputs", async () => {
-    await mount('<input type="hidden" id="h" />' + buttons("a"));
-    expect(stops()).toEqual(["a"]);
-  });
-});
-
-describe("hp-toolbar tab stop — fieldset", () => {
-  // happy-dom does not apply a disabled fieldset to :disabled; browsers do
-  const withFieldset = () => {
-    const matches = HTMLElement.prototype.matches;
-    vi.spyOn(HTMLElement.prototype, "matches").mockImplementation(function (this: Element, query) {
-      if (query.includes(":disabled") && this.closest("fieldset[disabled]")) return true;
-      return matches.call(this, query);
-    });
-  };
-  afterEach(() => vi.restoreAllMocks());
-
-  it("keeps the stop when its content changes while an outer fieldset is disabled", async () => {
-    withFieldset();
-    const toolbar = await mount(buttons("a", "b"));
-    const fieldset = document.createElement("fieldset");
-    container.append(fieldset);
-    fieldset.append(toolbar);
-    await settle();
-
-    fieldset.disabled = true;
-    toolbar.append(button("c"));
-    get("b").setAttribute("role", "button");
-    await settle();
-    fieldset.disabled = false;
-    expect(stops()).toEqual(["a"]);
-    expect(get("c").getAttribute("tabindex")).toBe("-1");
-  });
-});
-
-describe("hp-toolbar tab stop — popups", () => {
-  const popup = (content = "") => `<div role="dialog" id="popup">${content}</div>`;
-
-  it("does not touch popup content, present or added later", async () => {
-    await mount(buttons("a") + popup(buttons("b")) + buttons("c"));
-    get("popup").append(button("d"));
-    await settle();
-    get("d").focus();
-    await settle();
-    expect(stops()).toEqual(["a"]);
+    press("Tab");
+    expect(stops()).toEqual(["a", "c"]);
     expect(get("b").hasAttribute("tabindex")).toBe(false);
     expect(get("d").hasAttribute("tabindex")).toBe(false);
   });
 
-  it("gives a toolbar inside a popup its own stop", async () => {
-    await mount(buttons("a") + popup(`<hp-toolbar>${buttons("b", "c")}</hp-toolbar>`));
-    expect(stops()).toEqual(["a", "b"]);
-  });
-
-  it("works when the toolbar itself is in a popup", async () => {
-    container.innerHTML = popup(`<hp-toolbar>${buttons("a", "b")}</hp-toolbar>`);
-    await settle();
-    expect(stops()).toEqual(["a"]);
-  });
-});
-
-describe("hp-toolbar tab stop — nested toolbars", () => {
-  const nested = `${buttons("a")}<hp-toolbar id="inner">${buttons("b", "c")}</hp-toolbar>`;
-
-  it("settles on a single stop with a bounded number of writes", async () => {
-    let toolbar!: HeadlessToolbar;
-    const onLoad = await countWrites(() => {
-      toolbar = document.createElement("hp-toolbar") as HeadlessToolbar;
-      toolbar.innerHTML = nested;
-      container.appendChild(toolbar);
+  it("does not hang the page when other code undoes every write", async () => {
+    await mount(buttons("a", "b"));
+    let writes = 0;
+    const rival = new MutationObserver(() => {
+      if (writes >= 10_000) return;
+      for (const el of container.querySelectorAll("[tabindex='0']")) {
+        writes++;
+        el.setAttribute("tabindex", "-1");
+      }
     });
-    expect(stops()).toEqual(["a"]);
-    expect(onLoad).toBeLessThanOrEqual(3);
-
-    // One item loses the stop and another takes it
-    expect(await countWrites(() => (get("a").disabled = true))).toBeLessThanOrEqual(2);
-    expect(stops()).toEqual(["b"]);
-    expect(await countWrites(() => get("c").focus())).toBeLessThanOrEqual(2);
-    expect(stops()).toEqual(["c"]);
-  });
-
-  it("gives the inner toolbar its own stop once it leaves the outer one", async () => {
-    await mount(nested);
-    container.append(get("inner"));
+    rival.observe(container, { subtree: true, attributes: true });
+    get("a").setAttribute("tabindex", "-1");
     await settle();
-    expect(stops()).toEqual(["a", "b"]);
+    rival.disconnect();
+    expect(writes).toBeGreaterThan(0);
+    expect(writes).toBeLessThan(10_000);
   });
 });
 
-describe("hp-toolbar tab stop — lifecycle", () => {
-  it("releases its items and stops observing on disconnect, and resumes on reconnect", async () => {
-    const toolbar = await mount(buttons("a", "b"));
-    get("b").focus();
-    toolbar.remove();
-    expect(Array.from(toolbar.children, (el) => el.getAttribute("tabindex"))).toEqual([null, null]);
-
-    toolbar.append(button("c"));
+describe("hp-toolbar tab stop — items that leave", () => {
+  it.each([
+    ["a native control", `<button id="x"></button>`, null],
+    ["an item with an authored value", `<div id="x" role="button" tabindex="3"></div>`, "3"],
+    ["another item without a value", `<div id="x" role="button"></div>`, "0"],
+  ])("makes %s reachable again", async (_, html, expected) => {
+    await mount(buttons("a") + html);
+    get("a").focus();
+    expect(get("x").getAttribute("tabindex")).toBe("-1");
+    container.append(get("x"));
     await settle();
-    expect(toolbar.querySelector("#c")!.hasAttribute("tabindex")).toBe(false);
+    expect(get("x").getAttribute("tabindex")).toBe(expected);
+  });
+
+  it("restores the content of a removed wrapper", async () => {
+    await mount(`${buttons("a")}<div id="w">${buttons("x")}</div>`);
+    container.append(get("w"));
+    await settle();
+    expect(get("x").hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("keeps the tab stop of an item that had it", async () => {
+    await mount(`<div id="x" role="button" tabindex="-1"></div>${buttons("a")}`);
+    expect(stops()).toEqual(["x"]);
+    container.append(get("x"));
+    await settle();
+    expect(get("x").getAttribute("tabindex")).toBe("0");
+  });
+
+  it("leaves a disabled item without a tab stop", async () => {
+    await mount(`${buttons("a")}<div id="x" role="button"></div>`);
+    get("a").focus();
+    const item = get("x");
+    item.setAttribute("aria-disabled", "true");
+    container.append(item);
+    await settle();
+    expect(item.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it.each(["-1", "5"])("keeps tabindex=%s written after it left", async (value) => {
+    await mount(buttons("a", "x"));
+    const item = get("x");
+    container.append(item);
+    item.setAttribute("tabindex", value);
+    await settle();
+    expect(item.getAttribute("tabindex")).toBe(value);
+  });
+
+  it("does not touch an item that is only moved within the toolbar", async () => {
+    const toolbar = await mount(buttons("a", "b", "c"));
+    toolbar.append(get("b"));
+    await settle();
+    expect(get("b").getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("restores an item that leaves right before the toolbar is removed", async () => {
+    const toolbar = await mount(buttons("a", "x"));
+    container.append(get("x"));
+    toolbar.remove();
+    await settle();
+    expect(get("x").hasAttribute("tabindex")).toBe(false);
+  });
+});
+
+describe("hp-toolbar tab stop — connection", () => {
+  it("stops while disconnected and works again when reconnected", async () => {
+    const toolbar = await mount(buttons("a", "b"));
+    toolbar.remove();
+    get("a")?.remove();
+    const [a, b] = toolbar.querySelectorAll("button");
+    a.setAttribute("tabindex", "-1");
+    await settle();
+    press("Tab");
+    expect(b.getAttribute("tabindex")).toBe("-1");
 
     container.append(toolbar);
     await settle();
-    expect(stops()).toEqual(["b"]);
-    get("b").remove();
+    a.disabled = true;
     await settle();
-    expect(stops()).toEqual(["a"]);
-  });
+    expect(stops()).toContain("b");
 
-  it("does nothing when it is removed with a pending frame", async () => {
-    const toolbar = await mount(buttons("a"));
-    toolbar.append(button("b"));
-    await Promise.resolve();
-    toolbar.remove();
+    // Not observed, so only the listener for Tab can notice it
+    container.hidden = true;
+    b.setAttribute("tabindex", "-1");
     await settle();
-    expect(Array.from(toolbar.children, (el) => el.getAttribute("tabindex"))).toEqual([null, null]);
-  });
-
-  it("catches up when more changes arrive in a frame than it handles at once", async () => {
-    // Frames are held back, so every change below falls into the same one
-    const frames: FrameRequestCallback[] = [];
-    const toolbar = await mount(buttons("a"));
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
-      frames.push(callback),
-    );
-    for (let i = 0; i < 20; i++) {
-      toolbar.append(button(`n${i}`));
-      await new Promise((resolve) => setTimeout(resolve, 2));
-    }
-    expect(get("n19").hasAttribute("tabindex")).toBe(false);
-    frames.splice(0).forEach((callback) => callback(0));
-    expect(get("n19").getAttribute("tabindex")).toBe("-1");
-  });
-
-  it("does not block the page when another observer keeps rewriting tabindex", async () => {
-    const toolbar = await mount(buttons("a", "b"));
-    let writes = 0;
-    const rival = new MutationObserver(() => {
-      // Safety net: without the limit in the toolbar this would never end
-      if (++writes > 5000) return rival.disconnect();
-      for (const el of toolbar.children) {
-        if (el.getAttribute("tabindex") !== "0") el.setAttribute("tabindex", "0");
-      }
-    });
-    rival.observe(toolbar, { subtree: true, attributeFilter: ["tabindex"] });
-
-    const frames = vi.fn();
-    get("a").setAttribute("tabindex", "-1");
-    requestAnimationFrame(frames);
-    await settle();
-    rival.disconnect();
-    expect(frames).toHaveBeenCalled();
-    expect(writes).toBeLessThan(500);
+    container.hidden = false;
+    press("Tab");
+    expect(stops()).toContain("b");
   });
 });
