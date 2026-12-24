@@ -1231,6 +1231,22 @@ hp-pin-input input:disabled {
   pointer-events: none;
 }
 
+/* --- Callout --- */
+hp-callout,
+hp-callout-title {
+  display: block;
+}
+
+hp-callout-dismiss {
+  display: inline-block;
+  cursor: pointer;
+}
+
+hp-callout[data-state="closed"],
+hp-callout-dismiss[data-state="closed"] {
+  display: none;
+}
+
 /* --- Dropdown Menu --- */
 hp-dropdown-menu {
   position: relative;

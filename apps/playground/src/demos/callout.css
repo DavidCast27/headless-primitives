@@ -19,8 +19,8 @@
   font-size: var(--hp-font-size-sm, 0.875rem);
 }
 
-.callout-demo hp-callout[data-state="closed"],
-.callout-demo hp-callout-dismiss[data-state="closed"] {
+/* Needed because the flex display above overrides the base.css rule */
+.callout-demo hp-callout[data-state="closed"] {
   display: none;
 }
 
@@ -48,5 +48,4 @@
 .callout-demo hp-callout-dismiss {
   margin-left: auto;
   padding: 0 0.5rem;
-  cursor: pointer;
 }

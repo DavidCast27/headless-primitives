@@ -33,7 +33,6 @@
 
 ```css [style.css]
 .callout {
-  display: block;
   padding: 0.75rem 1rem;
   border-radius: 6px;
 }
@@ -41,11 +40,6 @@
 .callout[data-severity="success"] {
   background: #f0fdf4;
   color: #15803d;
-}
-
-.callout[data-state="closed"],
-hp-callout-dismiss[data-state="closed"] {
-  display: none;
 }
 ```
 
@@ -58,11 +52,7 @@ hp-callout-dismiss[data-state="closed"] {
 ::: code-group
 
 ```html [index.html]
-<hp-callout
-  class="block rounded-md p-4 bg-green-50 text-green-700 data-[state=closed]:hidden"
-  severity="success"
-  dismissible
->
+<hp-callout class="rounded-md p-4 bg-green-50 text-green-700" severity="success" dismissible>
   Los cambios se guardaron.
 </hp-callout>
 ```
@@ -139,7 +129,7 @@ Contenedor raíz del mensaje.
 | `polite`    | cualquiera          | `status` | `polite`    |
 | `off`       | cualquiera          | ninguno  | `off`       |
 
-- `data-state` - `"open"` | `"closed"`. El elemento no se elimina del DOM: oculta `[data-state="closed"]` con CSS. Para reabrirlo, vuelve a asignar `data-state="open"`.
+- `data-state` - `"open"` | `"closed"`. El elemento no se elimina del DOM: `base.css` oculta `[data-state="closed"]` con `display: none`. Si le asignas otro `display`, oculta tú ese estado. Para reabrirlo, vuelve a asignar `data-state="open"`.
 
 ### `hp-callout-title`
 
@@ -171,11 +161,6 @@ Adhiere al [patrón WAI-ARIA Alert](https://www.w3.org/WAI/ARIA/apg/patterns/ale
 | `Enter` / `Space` | Cierra el callout desde `hp-callout-dismiss`. |
 
 <style>
-hp-callout,
-hp-callout-title {
-  display: block;
-}
-
 .demo-callout {
   padding: 0.75rem 1rem;
   border-radius: 8px;
@@ -187,14 +172,7 @@ hp-callout-title {
 }
 
 hp-callout-dismiss {
-  display: inline-block;
   margin-left: 0.75rem;
   padding: 0 0.5rem;
-  cursor: pointer;
-}
-
-hp-callout[data-state="closed"],
-hp-callout-dismiss[data-state="closed"] {
-  display: none;
 }
 </style>
