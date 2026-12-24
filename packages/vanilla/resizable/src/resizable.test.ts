@@ -976,6 +976,13 @@ describe("hp-resizable", () => {
       expect(ends(events)).toEqual([{ sizes: [30, 70] }]);
     });
 
+    it("focuses without scrolling or showing the focus ring", () => {
+      const { handle } = mountMeasured();
+      const focus = vi.spyOn(handle, "focus");
+      down(handle);
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true, focusVisible: false });
+    });
+
     // Limits that cannot hold together: fitting the dragged layout again would move it.
     describe("with contradictory limits", () => {
       const tight = '<hp-resizable-panel min-size="100"></hp-resizable-panel>';

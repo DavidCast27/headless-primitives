@@ -92,7 +92,12 @@ export class HeadlessResizableHandle extends HeadlessElement {
     } catch {
       // Synthetic pointers cannot be captured; the drag still works over the handle.
     }
-    this.focus({ preventScroll: true });
+    // A ring after a mouse drag would look like keyboard focus.
+    const options: FocusOptions & { focusVisible: boolean } = {
+      preventScroll: true,
+      focusVisible: false,
+    };
+    this.focus(options);
   };
 
   private _onPointerMove = (event: PointerEvent) => {
