@@ -29,6 +29,7 @@ import "@headless-primitives/switch";
 import "@headless-primitives/tabs";
 import "@headless-primitives/toast";
 import "@headless-primitives/tooltip";
+import "@headless-primitives/toggle";
 import "@headless-primitives/toggle-group";
 import "@headless-primitives/slider";
 import "@headless-primitives/pin-input";

@@ -43,6 +43,7 @@ packages/vanilla/
   switch/         # @headless-primitives/switch
   tabs/           # @headless-primitives/tabs
   toast/          # @headless-primitives/toast
+  toggle/         # @headless-primitives/toggle
   toggle-group/   # @headless-primitives/toggle-group
   tooltip/        # @headless-primitives/tooltip
   tree/           # @headless-primitives/tree

@@ -33,6 +33,7 @@ Cada componente implementa el patrón oficial de la **WAI-ARIA Authoring Practic
 | `hp-popover`      | [Disclosure Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)    | `aria-expanded`, `aria-controls`                                          |
 | `hp-tooltip`      | [Tooltip Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/)          | `role="tooltip"`, `aria-describedby`                                      |
 | `hp-collapsible`  | [Disclosure Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)    | `aria-expanded`, `aria-controls`                                          |
+| `hp-toggle`       | [Button Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/button/)            | `role="button"`, `aria-pressed`                                           |
 | `hp-toggle-group` | [Toolbar Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/)          | `role="group"`, `aria-pressed` por item                                   |
 | `hp-progress`     | [Progressbar Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/meter/)        | `role="progressbar"`, `aria-valuenow`, `aria-valuemin`, `aria-valuemax`   |
 
@@ -90,6 +91,12 @@ Todos los componentes interactivos son completamente navegables sin ratón.
 | `Shift+Tab` | Cicla en sentido inverso dentro del alert                      |
 
 > El focus trap está implementado nativamente — al abrir un dialog el foco entra automáticamente y no puede escapar hasta que se cierra. En `hp-alert-dialog` el foco inicial cae en `<hp-alert-dialog-cancel>` (la opción reversible/segura por defecto).
+
+**Toggle**
+
+| Tecla             | Comportamiento               |
+| :---------------- | :--------------------------- |
+| `Enter` / `Space` | Alterna el estado presionado |
 
 **Toggle Group**
 

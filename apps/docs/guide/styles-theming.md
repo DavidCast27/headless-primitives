@@ -299,7 +299,7 @@ Custom override example:
 
 ---
 
-### `hp-toggle-group` / `hp-toggle`
+### `hp-toggle-group` / `hp-toggle-item`
 
 | State        | Tokens used                                                      |
 | ------------ | ---------------------------------------------------------------- |

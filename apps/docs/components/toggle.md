@@ -157,7 +157,7 @@ Botón presionable con `role="button"` y estado `aria-pressed`. Activable con cl
 - `role="button"` — Asignado si no se especifica.
 - `aria-pressed` — Sincronizado con `pressed` (`"true"` / `"false"`).
 - `aria-disabled` — Sincronizado con `disabled`.
-- `tabindex="0"` — Habilitado cuando no está deshabilitado.
+- `tabindex="0"` — Asignado cuando no está deshabilitado y no hay un valor previo. Un `tabindex` existente (propio o gestionado por `hp-toolbar`) se conserva; dentro de una toolbar con tab stop se asigna `-1`.
 - `data-state` — `"on"` | `"off"`.
 
 ## Accesibilidad
