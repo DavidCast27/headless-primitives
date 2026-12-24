@@ -57,7 +57,15 @@ El componente `hp-aspect-ratio` es un primitivo estructural que mantiene su cont
 </hp-aspect-ratio>
 ```
 
+```css [style.css]
+/* Tailwind v4 */
+@import "tailwindcss";
+@import "@headless-primitives/utils/base.css" layer(base);
+```
+
 :::
+
+En Tailwind v4, carga `base.css` así, después de `tailwindcss`, **en lugar de** importarlo desde JavaScript. Las utilidades de v4 viven en una capa CSS, y el CSS sin capa siempre les gana: con el import de JavaScript, clases como `w-1/2` o `hidden` no tienen efecto sobre la imagen.
 
 </Flavor>
 
@@ -94,6 +102,8 @@ import "@headless-primitives/utils/base.css";
 import "@headless-primitives/aspect-ratio";
 ```
 
+Con Tailwind v4, importa `base.css` desde tu CSS, como en el ejemplo de Tailwind.
+
 ## Features
 
 - 📐 Cualquier proporción con el formato `"<ancho>/<alto>"`.
@@ -111,7 +121,7 @@ import "@headless-primitives/aspect-ratio";
 
 ### `hp-aspect-ratio`
 
-Contenedor único; su contenido va como hijo directo. Los `img`, `video` e `iframe` que sean hijos directos llenan el contenedor. Si los envuelves en otro elemento (`<picture>`, `<a>`), ajusta tú su tamaño.
+Contenedor único; su contenido va como hijo directo. Los `img`, `video` e `iframe` que sean hijos directos llenan el contenedor. Si los envuelves en otro elemento (`<picture>`, `<a>`), ajusta tú su tamaño. Una sola clase basta para cambiar el tamaño de un hijo directo; si usas Tailwind v4, carga antes `base.css` en la capa `base`, como en el ejemplo de Tailwind.
 
 #### Atributos / Propiedades
 
