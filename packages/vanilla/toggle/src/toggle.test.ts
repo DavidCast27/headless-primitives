@@ -194,6 +194,30 @@ describe("hp-toggle", () => {
     });
   });
 
+  // hp-toolbar is deliberately not registered here, so only the toggle's own default shows.
+  describe("default tabindex inside hp-toolbar", () => {
+    const inToolbar = () => document.querySelector("hp-toolbar hp-toggle") as HeadlessToggle;
+
+    it("should be -1, leaving the tab stop to the toolbar", () => {
+      document.body.innerHTML =
+        "<hp-toolbar><button>x</button><hp-toggle>a</hp-toggle></hp-toolbar>";
+      expect(inToolbar().getAttribute("tabindex")).toBe("-1");
+
+      inToolbar().disabled = true;
+      inToolbar().disabled = false;
+      expect(inToolbar().getAttribute("tabindex")).toBe("-1");
+    });
+
+    it("should be -1 when a property was set before insertion", () => {
+      document.body.innerHTML = "<hp-toolbar></hp-toolbar>";
+      const t = document.createElement("hp-toggle") as HeadlessToggle;
+      t.pressed = true;
+      document.querySelector("hp-toolbar")!.appendChild(t);
+
+      expect(t.getAttribute("tabindex")).toBe("-1");
+    });
+  });
+
   describe("held keys", () => {
     it.each([" ", "Enter"])("should ignore repeated %j keydown events", (key) => {
       const handler = vi.fn();
