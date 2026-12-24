@@ -4,6 +4,10 @@ Headless Primitives son **Web Components estándar**. Funcionan en cualquier fra
 
 Esta guía cubre los patrones de integración para React, Vue 3 y Angular, incluyendo el manejo de eventos personalizados, bindings de propiedades y declaraciones de tipos TypeScript.
 
+En los tres casos, importa también `base.css` una sola vez. Contiene los estilos estructurales: sin ella, los paneles y diálogos cerrados quedan visibles. Para el aspecto visual, añade [`@headless-primitives/styles`](/guide/styles-theming) o tu propio CSS.
+
+> **Los eventos `hp-*` burbujean.** Un `hp-change` de un `hp-select` dentro de un `hp-tabs` también llega a los listeners de `hp-tabs`. Si un componente contiene a otros, comprueba que `event.target` sea el elemento que escuchas.
+
 ---
 
 ## React
@@ -14,6 +18,7 @@ Instala el paquete y regístralo una sola vez en tu punto de entrada:
 
 ```tsx
 // main.tsx  o  App.tsx
+import "@headless-primitives/utils/base.css";
 import "@headless-primitives/button";
 import "@headless-primitives/checkbox";
 import "@headless-primitives/dialog";
@@ -22,22 +27,23 @@ import "@headless-primitives/dialog";
 
 #### TypeScript — declarar los elementos en JSX
 
-React no conoce las etiquetas `hp-*` por defecto. Añade un archivo de declaración global:
+React no conoce las etiquetas `hp-*` por defecto. Añade un archivo de declaración:
 
 ```ts
 // src/hp-elements.d.ts
-import type { HTMLAttributes } from "react";
+import type { DetailedHTMLProps, HTMLAttributes } from "react";
 
-type HpProps = HTMLAttributes<HTMLElement> & {
+type HpProps = DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & {
   [attr: string]: unknown;
 };
 
-declare global {
+declare module "react" {
   namespace JSX {
     interface IntrinsicElements {
       "hp-button": HpProps;
       "hp-checkbox": HpProps;
       "hp-switch": HpProps;
+      "hp-slider": HpProps;
       "hp-dialog": HpProps;
       "hp-dialog-backdrop": HpProps;
       "hp-dialog-content": HpProps;
@@ -62,13 +68,13 @@ declare global {
 }
 ```
 
-> **Tip:** puedes ampliar `HpProps` con las props específicas de cada elemento (`value`, `checked`, `open`, etc.) para obtener autocompletado más preciso.
+> **Tip:** puedes ampliar `HpProps` con las props específicas de cada elemento (`value`, `checked`, `disabled`, etc.) para obtener autocompletado más preciso.
 
 ---
 
 ### Eventos personalizados
 
-Los eventos `hp-*` son **Custom Events nativos** con prefijo propio. React no los conoce de forma nativa (hasta React 19), por lo que debes usar `ref` + `addEventListener`:
+Los eventos `hp-*` son **Custom Events nativos** con prefijo propio. React 18 no permite enlazarlos desde JSX, por lo que debes usar `ref` + `addEventListener`. El mismo patrón funciona en React 19:
 
 ```tsx
 import { useRef, useEffect } from "react";
@@ -100,7 +106,7 @@ Para no repetir el patrón en cada componente, extráelo a un hook:
 
 ```tsx
 // hooks/useHpEvent.ts
-import { useEffect, RefObject } from "react";
+import { useEffect, type RefObject } from "react";
 
 export function useHpEvent<T = unknown>(
   ref: RefObject<HTMLElement | null>,
@@ -111,7 +117,10 @@ export function useHpEvent<T = unknown>(
     const el = ref.current;
     if (!el) return;
 
-    const listener = (e: Event) => handler((e as CustomEvent<T>).detail);
+    const listener = (e: Event) => {
+      // Ignora los eventos que burbujean desde otros componentes hp-*
+      if (e.target === el) handler((e as CustomEvent<T>).detail);
+    };
     el.addEventListener(event, listener);
     return () => el.removeEventListener(event, listener);
   }, [ref, event, handler]);
@@ -123,6 +132,7 @@ Uso:
 ```tsx
 import { useRef } from "react";
 import { useHpEvent } from "../hooks/useHpEvent";
+import "@headless-primitives/slider";
 
 export function VolumeSlider() {
   const ref = useRef<HTMLElement>(null);
@@ -144,17 +154,16 @@ import { useRef, useState } from "react";
 import { useHpEvent } from "../hooks/useHpEvent";
 import "@headless-primitives/checkbox";
 import "@headless-primitives/select";
+import type { HeadlessDialog } from "@headless-primitives/dialog";
 import "@headless-primitives/dialog";
-import "@headless-primitives/button";
 
 export function SettingsForm() {
   const [notifications, setNotifications] = useState(false);
   const [theme, setTheme] = useState("system");
-  const [dialogOpen, setDialogOpen] = useState(false);
 
   const checkboxRef = useRef<HTMLElement>(null);
   const selectRef = useRef<HTMLElement>(null);
-  const dialogRef = useRef<HTMLElement>(null);
+  const dialogRef = useRef<HeadlessDialog>(null);
 
   useHpEvent<{ checked: boolean }>(checkboxRef, "hp-change", ({ checked }) => {
     setNotifications(checked);
@@ -164,22 +173,16 @@ export function SettingsForm() {
     setTheme(value);
   });
 
-  useHpEvent(dialogRef, "hp-close", () => setDialogOpen(false));
-
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        setDialogOpen(true);
+        dialogRef.current?.open();
       }}
     >
       {/* Checkbox */}
       <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <hp-checkbox
-          ref={checkboxRef}
-          checked={notifications ? "" : undefined}
-          class="my-checkbox"
-        />
+        <hp-checkbox ref={checkboxRef} checked={notifications} class="my-checkbox" />
         Activar notificaciones
       </label>
 
@@ -212,17 +215,10 @@ export function SettingsForm() {
       </button>
 
       {/* Dialog de confirmación */}
-      <hp-dialog ref={dialogRef} open={dialogOpen ? "" : undefined} class="my-dialog">
+      <hp-dialog ref={dialogRef} class="my-dialog">
         <hp-dialog-backdrop class="my-backdrop" />
-        <hp-dialog-content
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="dlg-title"
-          class="my-dialog-content"
-        >
-          <hp-dialog-title id="dlg-title" class="my-dialog-title">
-            ¿Guardar cambios?
-          </hp-dialog-title>
+        <hp-dialog-content class="my-dialog-content">
+          <hp-dialog-title class="my-dialog-title">¿Guardar cambios?</hp-dialog-title>
           <p>
             Tema: <strong>{theme}</strong> · Notificaciones:{" "}
             <strong>{notifications ? "Sí" : "No"}</strong>
@@ -230,10 +226,11 @@ export function SettingsForm() {
           <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
             <hp-dialog-close class="btn-ghost">Cancelar</hp-dialog-close>
             <button
+              type="button"
               className="btn-primary"
               onClick={() => {
                 alert("¡Guardado!");
-                setDialogOpen(false);
+                dialogRef.current?.close();
               }}
             >
               Confirmar
@@ -246,13 +243,37 @@ export function SettingsForm() {
 }
 ```
 
-> **Atributos booleanos en React:** los Custom Elements usan el estándar HTML — un atributo existe o no existe. Para pasar `true` usa `""` (string vacío); para `false`, `undefined`. React elimina del DOM los atributos con valor `undefined`.
+> **`type="button"` es necesario** en los botones del diálogo: están dentro del `<form>` y, sin él, volverían a enviarlo.
+
+> **Booleanos en React:** el ejemplo usa React 19, que asigna `checked` como propiedad y acepta `true` o `false`. React 18 lo escribe como atributo, así que `checked={false}` generaría `checked="false"`, que cuenta como activo. En React 18 usa `checked={notifications ? "" : undefined}`.
 
 ---
 
 ### React 19
 
-React 19 introduce soporte mejorado para Custom Elements: los props se mapean automáticamente a propiedades del DOM cuando corresponde, y los eventos se pueden enlazar con la convención `on<EventName>`. Mientras el ecosistema se estabiliza, el patrón `useRef` + `addEventListener` sigue siendo el más robusto y compatible.
+React 19 asigna los props como propiedades del elemento cuando existen, y permite escuchar eventos personalizados con el prefijo `on` seguido del nombre exacto del evento:
+
+```tsx
+<hp-checkbox
+  checked={notifications}
+  onhp-change={(e: CustomEvent<{ checked: boolean }>) => setNotifications(e.detail.checked)}
+/>
+```
+
+`hp-tabs` lee el **atributo** `value` de cada `hp-tab` y `hp-tab-panel`, pero React 19 asigna la propiedad. Escribe el atributo con un `ref`:
+
+```tsx
+const valueAttr = (value: string) => (el: HTMLElement | null) => el?.setAttribute("value", value);
+
+<hp-tabs value="general">
+  <hp-tab-list>
+    <hp-tab ref={valueAttr("general")}>General</hp-tab>
+  </hp-tab-list>
+  <hp-tab-panel ref={valueAttr("general")}>...</hp-tab-panel>
+</hp-tabs>;
+```
+
+No pases como prop el nombre de un método. En `hp-dialog`, `hp-alert-dialog` y `hp-popover`, `open` es un método: `open={true}` lo sobrescribiría.
 
 ---
 
@@ -306,6 +327,7 @@ Importa los componentes en `main.ts`:
 import { createApp } from "vue";
 import App from "./App.vue";
 
+import "@headless-primitives/utils/base.css";
 import "@headless-primitives/button";
 import "@headless-primitives/checkbox";
 import "@headless-primitives/select";
@@ -336,7 +358,7 @@ function onCheck(e: CustomEvent<{ checked: boolean }>) {
 </script>
 ```
 
-Para pasar **propiedades** al Custom Element usa `:` (v-bind). Para **atributos HTML**, usa también `:` — Vue resuelve la diferencia automáticamente para elementos nativos:
+Con `:` (v-bind), Vue asigna la **propiedad** si el elemento la define; si no, escribe el **atributo**:
 
 ```vue
 <hp-select :value="selectedFruit" @hp-change="(e) => (selectedFruit = e.detail.value)">
@@ -356,7 +378,7 @@ import type { DefineComponent } from "vue";
 
 type HpElement = DefineComponent<Record<string, unknown>, object, unknown>;
 
-declare module "@vue/runtime-dom" {
+declare module "vue" {
   interface GlobalComponents {
     HpButton: HpElement;
     HpCheckbox: HpElement;
@@ -380,23 +402,26 @@ declare module "@vue/runtime-dom" {
 }
 ```
 
-> Vue reconoce los kebab-case y PascalCase: `<hp-checkbox>` y `<HpCheckbox>` son equivalentes.
+> Los nombres en PascalCase son solo para los tipos. En la plantilla escribe siempre `<hp-checkbox>`: con `<HpCheckbox>`, Vue buscaría un componente registrado con ese nombre.
 
 ---
 
 ### Ejemplo completo — Tabs con Accordion interno
 
+`hp-tabs` lee el **atributo** `value` de cada `hp-tab` y `hp-tab-panel`. Vue lo asignaría como propiedad, así que el ejemplo usa el modificador `.attr` para escribir el atributo:
+
 ```vue
 <template>
-  <hp-tabs :value="activeTab" @hp-change="activeTab = $event.detail.value" class="my-tabs">
+  <!-- .self ignora los hp-change del accordion, el select y los checkboxes internos -->
+  <hp-tabs :value="activeTab" @hp-change.self="activeTab = $event.detail.value" class="my-tabs">
     <hp-tab-list class="my-tab-list">
-      <hp-tab value="general" class="my-tab">General</hp-tab>
-      <hp-tab value="advanced" class="my-tab">Avanzado</hp-tab>
-      <hp-tab value="notifications" class="my-tab">Notificaciones</hp-tab>
+      <hp-tab :value.attr="'general'" class="my-tab">General</hp-tab>
+      <hp-tab :value.attr="'advanced'" class="my-tab">Avanzado</hp-tab>
+      <hp-tab :value.attr="'notifications'" class="my-tab">Notificaciones</hp-tab>
     </hp-tab-list>
 
     <!-- Pestaña General -->
-    <hp-tab-panel value="general" class="my-panel">
+    <hp-tab-panel :value.attr="'general'" class="my-panel">
       <hp-accordion single-panel class="my-accordion">
         <hp-accordion-item value="profile" open class="my-item">
           <hp-accordion-trigger class="my-trigger">
@@ -425,7 +450,7 @@ declare module "@vue/runtime-dom" {
     </hp-tab-panel>
 
     <!-- Pestaña Avanzado -->
-    <hp-tab-panel value="advanced" class="my-panel">
+    <hp-tab-panel :value.attr="'advanced'" class="my-panel">
       <hp-select
         :value="form.language"
         @hp-change="form.language = $event.detail.value"
@@ -444,7 +469,7 @@ declare module "@vue/runtime-dom" {
     </hp-tab-panel>
 
     <!-- Pestaña Notificaciones -->
-    <hp-tab-panel value="notifications" class="my-panel">
+    <hp-tab-panel :value.attr="'notifications'" class="my-panel">
       <label v-for="item in notifications" :key="item.id" class="notification-row">
         <hp-checkbox
           :checked="item.enabled ? '' : undefined"
@@ -487,6 +512,12 @@ const notifications = reactive([
 ### Configuración
 
 Angular requiere `CUSTOM_ELEMENTS_SCHEMA` para aceptar etiquetas desconocidas como `hp-*`.
+
+Añade `@headless-primitives/utils/base.css` al array `styles` de `angular.json`, o impórtalo desde `src/styles.css`:
+
+```css
+@import "@headless-primitives/utils/base.css";
+```
 
 ::: code-group
 
@@ -536,12 +567,19 @@ Angular usa `(hp-change)` para eventos y `[attr.value]` para atributos:
 <hp-checkbox (hp-change)="onCheck($event)"></hp-checkbox>
 
 <!-- Atributo dinámico -->
-<hp-tabs [attr.value]="activeTab" (hp-change)="activeTab = $event.detail.value"> ... </hp-tabs>
+<hp-tabs [attr.value]="activeTab" (hp-change)="onTabChange($event)"> ... </hp-tabs>
 ```
 
 ```ts
-onCheck(event: CustomEvent<{ checked: boolean }>) {
-  this.isChecked = event.detail.checked;
+// Angular tipa $event como Event en los eventos que no conoce
+onCheck(event: Event) {
+  this.isChecked = (event as CustomEvent<{ checked: boolean }>).detail.checked;
+}
+
+onTabChange(event: Event) {
+  // Ignora los hp-change de los componentes que haya dentro de los paneles
+  if (event.target !== event.currentTarget) return;
+  this.activeTab = (event as CustomEvent<{ value: string }>).detail.value;
 }
 ```
 
@@ -549,42 +587,19 @@ onCheck(event: CustomEvent<{ checked: boolean }>) {
 
 ---
 
-### TypeScript — declarar propiedades del elemento
+### TypeScript — tipar las referencias
 
-Extiende la interfaz del DOM para obtener tipos en el template checker:
+Con `CUSTOM_ELEMENTS_SCHEMA`, Angular no comprueba los atributos ni las propiedades de las etiquetas `hp-*` en las plantillas. En el código TypeScript, usa las clases que exporta cada paquete:
 
 ```ts
-// src/hp-elements.d.ts
-export {};
+import { ElementRef, ViewChild } from "@angular/core";
+import type { HeadlessDialog } from "@headless-primitives/dialog";
 
-declare global {
-  interface HpBaseElement extends HTMLElement {
-    value?: string;
-    checked?: boolean;
-    open?: boolean;
-    disabled?: boolean;
-  }
+// En la clase del componente, con <hp-dialog #confirmDialog> en la plantilla
+@ViewChild("confirmDialog") confirmDialog!: ElementRef<HeadlessDialog>;
 
-  interface HTMLElementTagNameMap {
-    "hp-button": HpBaseElement;
-    "hp-checkbox": HpBaseElement;
-    "hp-switch": HpBaseElement;
-    "hp-select": HpBaseElement;
-    "hp-select-trigger": HpBaseElement;
-    "hp-select-content": HpBaseElement;
-    "hp-select-item": HpBaseElement;
-    "hp-select-value": HpBaseElement;
-    "hp-dialog": HpBaseElement;
-    "hp-dialog-backdrop": HpBaseElement;
-    "hp-dialog-content": HpBaseElement;
-    "hp-dialog-title": HpBaseElement;
-    "hp-dialog-close": HpBaseElement;
-    "hp-tabs": HpBaseElement;
-    "hp-tab-list": HpBaseElement;
-    "hp-tab": HpBaseElement;
-    "hp-tab-panel": HpBaseElement;
-    // ...
-  }
+confirm() {
+  this.confirmDialog.nativeElement.open();
 }
 ```
 
@@ -594,12 +609,12 @@ declare global {
 
 ```ts
 // settings-form.component.ts
-import { Component, CUSTOM_ELEMENTS_SCHEMA } from "@angular/core";
+import { Component, CUSTOM_ELEMENTS_SCHEMA, ElementRef, ViewChild, inject } from "@angular/core";
 import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 import { CommonModule } from "@angular/common";
 import "@headless-primitives/select";
 import "@headless-primitives/checkbox";
-import "@headless-primitives/button";
+import type { HeadlessToastContainer } from "@headless-primitives/toast";
 import "@headless-primitives/toast";
 
 @Component({
@@ -613,8 +628,8 @@ import "@headless-primitives/toast";
       <div class="field">
         <label class="field-label">Tema de la aplicación</label>
         <hp-select
-          [attr.value]="form.value.theme"
-          (hp-change)="form.patchValue({ theme: $event.detail.value })"
+          [attr.value]="form.value.theme || null"
+          (hp-change)="form.patchValue({ theme: $any($event).detail.value })"
           placeholder="Selecciona un tema"
           class="my-select"
         >
@@ -636,7 +651,7 @@ import "@headless-primitives/toast";
       <div class="field-row">
         <hp-checkbox
           [attr.checked]="form.value.terms ? '' : null"
-          (hp-change)="form.patchValue({ terms: $event.detail.checked })"
+          (hp-change)="form.patchValue({ terms: $any($event).detail.checked })"
           class="my-checkbox"
         ></hp-checkbox>
         <label class="field-label">Acepto los términos y condiciones</label>
@@ -653,19 +668,20 @@ import "@headless-primitives/toast";
   `,
 })
 export class SettingsFormComponent {
+  private fb = inject(FormBuilder);
+
+  @ViewChild("toastContainer") toastContainer!: ElementRef<HeadlessToastContainer>;
+
   form = this.fb.group({
     theme: ["", Validators.required],
     terms: [false, Validators.requiredTrue],
   });
 
-  constructor(private fb: FormBuilder) {}
-
   onSubmit() {
     if (this.form.valid) {
       console.log("Formulario válido:", this.form.value);
       // Mostrar toast de éxito
-      const toast = document.querySelector("hp-toast-container") as any;
-      toast?.addToast("Configuración guardada", { duration: 3000 });
+      this.toastContainer.nativeElement.addToast("Configuración guardada", { duration: 3000 });
     } else {
       this.form.markAllAsTouched();
     }
@@ -679,22 +695,33 @@ export class SettingsFormComponent {
 
 ### Atributos booleanos
 
-Los Custom Elements usan el estándar HTML: el atributo existe o no existe.
+En HTML, un atributo booleano existe o no existe: `checked="false"` cuenta como activo.
 
-| Estado   | HTML nativo      | React                 | Vue                               | Angular                            |
-| -------- | ---------------- | --------------------- | --------------------------------- | ---------------------------------- |
-| Activo   | `checked`        | `checked=""`          | `:checked="val ? '' : undefined"` | `[attr.checked]="val ? '' : null"` |
-| Inactivo | _(sin atributo)_ | `checked={undefined}` | `:checked="undefined"`            | `[attr.checked]="null"`            |
+| Framework | Enlace                             |
+| --------- | ---------------------------------- |
+| HTML      | `checked` presente o ausente       |
+| React 19  | `checked={val}`                    |
+| React 18  | `checked={val ? "" : undefined}`   |
+| Vue       | `:checked="val ? '' : undefined"`  |
+| Angular   | `[attr.checked]="val ? '' : null"` |
 
 ### Controlar apertura de overlays
 
-Todos los overlays (`hp-dialog`, `hp-drawer`, `hp-popover`) se abren/cierran con el atributo `open`. También exponen una API imperativa:
+Los overlays se abren y cierran con métodos, no con un atributo `open`. Cada uno emite un evento al cambiar:
+
+| Elemento          | Métodos                         | Eventos               |
+| ----------------- | ------------------------------- | --------------------- |
+| `hp-dialog`       | `open()`, `close()`             | `hp-open`, `hp-close` |
+| `hp-alert-dialog` | `open()`, `close()`             | `hp-open`, `hp-close` |
+| `hp-popover`      | `open()`, `close()`, `toggle()` | `hp-open`, `hp-close` |
+| `hp-drawer`       | `show()`, `hide()`, `toggle()`  | `hp-show`, `hp-hide`  |
 
 ```ts
-// API imperativa — funciona igual en los tres frameworks
-const dialog = document.querySelector("hp-dialog") as any;
-dialog.open(); // abre
-dialog.close(); // cierra
+import type { HeadlessDialog } from "@headless-primitives/dialog";
+
+const dialog = document.querySelector<HeadlessDialog>("hp-dialog");
+dialog?.open();
+dialog?.close();
 ```
 
 ### Acceder a la instancia del elemento
@@ -702,20 +729,28 @@ dialog.close(); // cierra
 ::: code-group
 
 ```tsx [React]
-const ref = useRef<HTMLElement>(null);
-// Después del mount:
-// ref.current es el elemento DOM
+const dialogRef = useRef<HeadlessDialog>(null);
+
+// Después del montaje, dialogRef.current es el elemento DOM
+return <hp-dialog ref={dialogRef}>...</hp-dialog>;
 ```
 
-```vue [Vue]
-<hp-dialog ref="dialogRef" />
+```vue [Vue 3.5+]
+<script setup lang="ts">
+import { useTemplateRef } from "vue";
+import type { HeadlessDialog } from "@headless-primitives/dialog";
 
-// En el script: const dialogRef = useTemplateRef("dialogRef"); // dialogRef.value es el elemento
-DOM
+// Después del montaje, dialogRef.value es el elemento DOM
+const dialogRef = useTemplateRef<HeadlessDialog>("dialogRef");
+</script>
+
+<template>
+  <hp-dialog ref="dialogRef">...</hp-dialog>
+</template>
 ```
 
 ```ts [Angular]
-@ViewChild("myDialog") dialogRef!: ElementRef<HTMLElement>;
+@ViewChild("myDialog") dialogRef!: ElementRef<HeadlessDialog>;
 // this.dialogRef.nativeElement es el elemento DOM
 ```
 
@@ -726,20 +761,22 @@ DOM
 ## Preguntas frecuentes
 
 **¿Necesito instalar algo especial para usar Web Components en mi framework?**
-No. Los Web Components son un estándar del navegador. Solo necesitas importar el paquete `@headless-primitives/...` y el Custom Element queda registrado globalmente.
+No. Al importar el paquete `@headless-primitives/...`, el Custom Element queda registrado globalmente. Vue y Angular necesitan además la configuración descrita arriba.
 
 **¿Funciona con SSR (Next.js, Nuxt, Angular Universal)?**
-Los Custom Elements requieren el DOM del navegador. Usa guards de `typeof window !== 'undefined'` o importación dinámica del lado del cliente para evitar errores en el servidor. Ejemplo en Next.js:
+Los paquetes necesitan el DOM al importarse, así que cárgalos solo en el cliente con un `import()` dinámico (ver [Renderizado en servidor](/guide/quick-start#renderizado-en-servidor-ssr)). En Next.js:
 
 ```tsx
-// next.js — importación dinámica
+// next.js — `ssr: false` requiere un Client Component
+"use client";
+
 import dynamic from "next/dynamic";
 
 const MyForm = dynamic(() => import("../components/MyForm"), { ssr: false });
 ```
 
 **¿Los eventos de los componentes hp-\* son typesafe?**
-Sí, si extiendes las declaraciones TypeScript como se muestra arriba. Puedes castear el evento: `(e as CustomEvent<{ checked: boolean }>).detail.checked`.
+El nombre del evento no determina el tipo de `detail`. Indícalo tú: `(e as CustomEvent<{ checked: boolean }>).detail.checked`.
 
 **¿Se puede usar con React Server Components?**
-No directamente. Los `hp-*` elementos son interactivos y necesitan JavaScript del cliente. Marca los componentes que los usen con `"use client"`.
+No directamente. Los `hp-*` elementos son interactivos y necesitan JavaScript del cliente. Marca los componentes que los usen con `"use client"` y cárgalos con `ssr: false`, como en el ejemplo anterior.
