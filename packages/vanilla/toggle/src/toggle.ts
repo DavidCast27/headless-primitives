@@ -5,7 +5,6 @@ import { property } from "lit/decorators.js";
 export class HeadlessToggle extends HeadlessElement {
   private _pressed = false;
   private _disabled = false;
-  private _savedTabindex: string | null = null;
 
   @property({ type: Boolean, reflect: true })
   get pressed(): boolean {
@@ -59,20 +58,15 @@ export class HeadlessToggle extends HeadlessElement {
     this._syncTabindex();
   }
 
-  // The tabindex may be managed by a parent (e.g. hp-toolbar) or set by the
-  // consumer, so an existing value is never overwritten.
+  // Only supplies the default. A value set by the consumer or by a managing
+  // parent is never overwritten, and only "0" is withdrawn while disabled.
   private _syncTabindex() {
     if (!this.isConnected) return;
+    const tabindex = this.getAttribute("tabindex");
     if (this.disabled) {
-      const current = this.getAttribute("tabindex");
-      if (current === null) return;
-      this._savedTabindex = current;
-      this.removeAttribute("tabindex");
-    } else if (!this.hasAttribute("tabindex")) {
-      // A toolbar has a single tab stop, so never add a second one.
-      const hasTabStop = this.closest("hp-toolbar")?.querySelector('[tabindex="0"]');
-      this.setAttribute("tabindex", hasTabStop ? "-1" : (this._savedTabindex ?? "0"));
-      this._savedTabindex = null;
+      if (tabindex === "0") this.removeAttribute("tabindex");
+    } else if (tabindex === null) {
+      this.setAttribute("tabindex", "0");
     }
   }
 
@@ -85,7 +79,7 @@ export class HeadlessToggle extends HeadlessElement {
     if (this.disabled) return;
     if (e.key === " " || e.key === "Enter") {
       e.preventDefault();
-      this.toggle();
+      if (!e.repeat) this.toggle();
     }
   };
 }

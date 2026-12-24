@@ -188,7 +188,7 @@ describe("hp-toggle", () => {
       toggle.setAttribute("tabindex", "-1");
       toggle.disabled = true;
       toggle.pressed = true;
-      expect(toggle.hasAttribute("tabindex")).toBe(false);
+      expect(toggle.getAttribute("tabindex")).toBe("-1");
 
       toggle.disabled = false;
       expect(toggle.getAttribute("tabindex")).toBe("-1");
@@ -213,23 +213,69 @@ describe("hp-toggle", () => {
       items[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
       expect(tabindexes()).toEqual(["-1", "0", "-1"]);
     });
+  });
 
-    it("should not add a second tab stop when re-enabled inside hp-toolbar", () => {
-      document.body.innerHTML = `
-        <hp-toolbar>
-          <hp-toggle>A</hp-toggle>
-          <hp-toggle>B</hp-toggle>
-        </hp-toolbar>`;
-      const [first, second] = Array.from(
-        document.querySelectorAll("hp-toggle"),
-      ) as HeadlessToggle[];
+  describe("tab stop inside hp-toolbar", () => {
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-      first.disabled = true;
-      second.setAttribute("tabindex", "0");
-      first.disabled = false;
+    async function createToolbar(count: number) {
+      document.body.innerHTML = `<hp-toolbar>${"<hp-toggle></hp-toggle>".repeat(count)}</hp-toolbar>`;
+      await tick();
+      return Array.from(document.querySelectorAll("hp-toggle")) as HeadlessToggle[];
+    }
 
-      expect(first.getAttribute("tabindex")).toBe("-1");
-      expect(second.getAttribute("tabindex")).toBe("0");
+    const tabindexes = (els: Element[]) => els.map((el) => el.getAttribute("tabindex"));
+    const tabStops = (els: Element[]) => els.filter((el) => el.getAttribute("tabindex") === "0");
+
+    it("should move the tab stop when the toggle holding it is disabled", async () => {
+      const [a, b] = await createToolbar(2);
+      a.disabled = true;
+      await tick();
+      expect(tabStops([a, b])).toEqual([b]);
+    });
+
+    it("should keep a tab stop after disabling B, then A, then re-enabling B", async () => {
+      const [a, b] = await createToolbar(2);
+      b.disabled = true;
+      await tick();
+      a.disabled = true;
+      await tick();
+      b.disabled = false;
+      await tick();
+      expect(tabStops([a, b])).toEqual([b]);
+    });
+
+    it("should be tabbable again after moving out of the toolbar", async () => {
+      const [a, b] = await createToolbar(2);
+      document.body.appendChild(b);
+      await tick();
+      expect(tabindexes([a, b])).toEqual(["0", "0"]);
+    });
+
+    it("should be tabbable after moving out while disabled and re-enabling", async () => {
+      const [, b] = await createToolbar(2);
+      b.disabled = true;
+      await tick();
+      document.body.appendChild(b);
+      await tick();
+      expect(b.hasAttribute("tabindex")).toBe(false);
+      b.disabled = false;
+      expect(b.getAttribute("tabindex")).toBe("0");
+    });
+  });
+
+  describe("held keys", () => {
+    it.each([" ", "Enter"])("should ignore repeated %j keydown events", (key) => {
+      const handler = vi.fn();
+      toggle.addEventListener("hp-change", handler);
+
+      toggle.dispatchEvent(new KeyboardEvent("keydown", { key }));
+      const repeated = new KeyboardEvent("keydown", { key, repeat: true, cancelable: true });
+      toggle.dispatchEvent(repeated);
+
+      expect(toggle.pressed).toBe(true);
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(repeated.defaultPrevented).toBe(true);
     });
   });
 });
