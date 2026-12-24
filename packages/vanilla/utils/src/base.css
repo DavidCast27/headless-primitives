@@ -121,7 +121,8 @@ hp-scroll-area-content,
 hp-scroll-area-scrollbar,
 hp-scroll-area-thumb,
 hp-scroll-area-corner,
-hp-toolbar {
+hp-toolbar,
+hp-aspect-ratio {
   display: block;
 }
 
