@@ -160,6 +160,8 @@ Cada componente gestiona internamente ciertos atributos ARIA de estado (**ARIA_S
 
 ### hp-toggle-item / hp-toggle-group
 
+Requiere `@headless-primitives/toggle-group` 1.2.0 o superior.
+
 | Atributo        | Tipo    | Valores              | Condición       | Descripción                    |
 | --------------- | ------- | -------------------- | --------------- | ------------------------------ |
 | `aria-pressed`  | State   | `"true"` / `"false"` | Según selección | Gestionado por hp-toggle-group |
