@@ -83,11 +83,15 @@ mkdir -p packages/vanilla/<nombre>/src
     "outDir": "./dist",
     "rootDir": "./src",
     "declaration": true,
-    "emitDeclarationOnly": true
+    "emitDeclarationOnly": true,
+    "noEmit": false
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.spec.ts"]
 }
 ```
+
+**Nota:** `noEmit: false` es obligatorio: `tsconfig.base.json` define `noEmit: true` y sin este override el paquete se publica sin `.d.ts`. Los tests se excluyen para no publicar sus declaraciones; `pnpm typecheck` los verifica desde la raíz con `tsconfig.tests.json`.
 
 ### `vite.config.ts`
 
