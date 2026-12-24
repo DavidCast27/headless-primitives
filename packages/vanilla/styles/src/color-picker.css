@@ -56,13 +56,18 @@ hp-color-slider[data-channel="hue"] [data-hp-color-slider-track] {
   );
 }
 
-/* Pistas guía: el componente no expone la saturación ni el brillo actuales */
+/* Guía del blanco al tono puro: el componente no expone el brillo actual */
 hp-color-slider[data-channel="saturation"] [data-hp-color-slider-track] {
   background-image: linear-gradient(to right, #fff, hsl(var(--hp-color-hue, 0) 100% 50%));
 }
 
+/* Del negro al color con brillo máximo: en HSL, la luminosidad es 100% menos media saturación */
 hp-color-slider[data-channel="brightness"] [data-hp-color-slider-track] {
-  background-image: linear-gradient(to right, #000, hsl(var(--hp-color-hue, 0) 100% 50%));
+  background-image: linear-gradient(
+    to right,
+    #000,
+    hsl(var(--hp-color-hue, 0) 100% calc(100% - var(--hp-color-saturation, 0) * 0.5%))
+  );
 }
 
 /* El tablero de ajedrez hace visible la transparencia */
@@ -86,6 +91,18 @@ hp-color-swatch {
 
 hp-color-swatch[role="button"] {
   cursor: pointer;
+}
+
+/* Seleccionada: borde grueso y anillo interior, para no depender solo del color */
+hp-color-swatch[data-state="on"] {
+  border: 3px solid var(--hp-text, #0f172a);
+  box-shadow: inset 0 0 0 2px var(--hp-surface, #fff);
+}
+
+/* El foco va por fuera, así se distingue de la selección */
+hp-color-swatch[role="button"]:focus-visible {
+  outline: var(--hp-focus-outline-width, 2px) solid var(--hp-focus-outline-color, #2563eb);
+  outline-offset: 2px;
 }
 
 /* === Thumb === */
@@ -119,6 +136,16 @@ hp-color-input input {
   min-height: 2rem;
 }
 
+hp-color-input input[aria-invalid="true"] {
+  border: 2px solid var(--hp-text-error, #dc2626);
+}
+
+/* El error solo existe mientras hay foco: el anillo va por fuera para no tapar el borde */
+hp-color-input input[aria-invalid="true"]:focus-visible {
+  outline: var(--hp-focus-outline-width, 2px) solid var(--hp-focus-outline-color, #2563eb);
+  outline-offset: 2px;
+}
+
 /* === Estado deshabilitado === */
 /* No se atenúa el picker: la opacidad se multiplicaría con la de sus hijos */
 hp-color-area[data-disabled],
@@ -150,6 +177,24 @@ hp-color-swatch[role="button"][data-disabled] {
 
   hp-color-swatch {
     border-color: CanvasText;
+  }
+
+  hp-color-swatch[data-state="on"] {
+    border-color: CanvasText;
+    box-shadow: inset 0 0 0 2px Canvas;
+  }
+
+  hp-color-swatch[role="button"]:focus-visible {
+    outline-color: Highlight;
+  }
+
+  /* Sin color de error disponible, el trazo discontinuo marca el estado */
+  hp-color-input input[aria-invalid="true"] {
+    border: 2px dashed CanvasText;
+  }
+
+  hp-color-input input[aria-invalid="true"]:focus-visible {
+    outline-color: Highlight;
   }
 
   /* El thumb hereda forced-color-adjust: necesita colores del sistema explícitos */
