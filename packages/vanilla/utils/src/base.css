@@ -130,6 +130,7 @@ hp-toolbar {
 /* --- Botón / Toggle / Trigger interactivos --- */
 hp-button,
 hp-toggle,
+hp-toggle-item,
 hp-accordion-trigger,
 hp-collapsible-trigger,
 hp-tab,
@@ -206,6 +207,7 @@ hp-carousel-dot[data-state="active"] {
 hp-button[disabled],
 hp-button[aria-disabled="true"],
 hp-toggle[aria-disabled="true"],
+hp-toggle-item[aria-disabled="true"],
 hp-tab[aria-disabled="true"] {
   opacity: 0.45;
   cursor: not-allowed;
@@ -1904,6 +1906,7 @@ hp-toast-container[data-position="bottom-center"] hp-toast {
   /* Controles interactivos — sin transiciones decorativas */
   hp-button,
   hp-toggle,
+  hp-toggle-item,
   hp-switch,
   hp-checkbox,
   hp-radio,

@@ -39,7 +39,7 @@ const ARIA_CONTRACTS = {
   "hp-radio-group": {
     role: { type: "state", values: ["radiogroup"], required: true },
   },
-  "hp-toggle": {
+  "hp-toggle-item": {
     "aria-pressed": { type: "state", values: ["true", "false"], required: true },
     "aria-disabled": { type: "state", values: ["true"] },
   },

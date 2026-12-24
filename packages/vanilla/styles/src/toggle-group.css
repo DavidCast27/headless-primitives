@@ -1,5 +1,5 @@
 /**
- * @headless-primitives/styles — hp-toggle-group / hp-toggle (Req 7)
+ * @headless-primitives/styles — hp-toggle-group / hp-toggle-item (Req 7)
  *
  * Grupo de botones segmentados con borde exterior compartido.
  */
@@ -15,7 +15,7 @@ hp-toggle-group {
 }
 
 /* Toggle item (Req 7.2) */
-hp-toggle {
+hp-toggle-item {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -35,37 +35,37 @@ hp-toggle {
   box-sizing: border-box;
 }
 
-hp-toggle:last-child {
+hp-toggle-item:last-child {
   border-right: none;
 }
 
 /* Hover */
-hp-toggle:hover:not([aria-disabled="true"]):not([aria-pressed="true"]) {
+hp-toggle-item:hover:not([aria-disabled="true"]):not([aria-pressed="true"]) {
   background-color: var(--hp-bg-muted);
   color: var(--hp-text);
 }
 
 /* Focus visible (Req 7.5) */
-hp-toggle:focus-visible {
+hp-toggle-item:focus-visible {
   outline: var(--hp-focus-outline-width) solid var(--hp-focus-outline-color);
   outline-offset: -2px;
 }
 
 /* Pressed / Selected (Req 7.3) */
-hp-toggle[aria-pressed="true"] {
+hp-toggle-item[aria-pressed="true"] {
   background-color: var(--hp-bg-muted);
   color: var(--hp-text);
 }
 
 /* Disabled (Req 7.4) */
-hp-toggle[aria-disabled="true"] {
+hp-toggle-item[aria-disabled="true"] {
   opacity: var(--hp-opacity-disabled);
   cursor: not-allowed;
 }
 
 /* === Accesibilidad — prefers-reduced-motion === */
 @media (prefers-reduced-motion: reduce) {
-  hp-toggle {
+  hp-toggle-item {
     transition: none;
   }
 }
