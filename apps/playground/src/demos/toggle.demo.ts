@@ -21,7 +21,7 @@ export const toggleDemo: ComponentDemo = {
       </div>
 
       <h3>Formatting toolbar</h3>
-      <div class="toggle-toolbar" role="toolbar" aria-label="Text formatting">
+      <hp-toolbar class="toggle-toolbar" label="Text formatting">
         <hp-toggle class="toggle toggle-icon" aria-label="Bold">
           <strong>B</strong>
         </hp-toggle>
@@ -31,11 +31,11 @@ export const toggleDemo: ComponentDemo = {
         <hp-toggle class="toggle toggle-icon" aria-label="Underline">
           <u>U</u>
         </hp-toggle>
-      </div>
+      </hp-toolbar>
 
       <h3>Show password (icon toggle)</h3>
       <div class="toggle-row">
-        <input class="demo-input" type="password" value="hunter2" placeholder="Password" />
+        <input class="toggle-password-input" type="password" value="hunter2" placeholder="Password" />
         <hp-toggle class="toggle toggle-eye" aria-label="Show password" id="pw-toggle">
           <span class="eye-closed">●●</span>
           <span class="eye-open">○○</span>
@@ -45,7 +45,7 @@ export const toggleDemo: ComponentDemo = {
   `,
   init: () => {
     const eyeBtn = document.getElementById("pw-toggle");
-    const input = document.querySelector(".demo-input") as HTMLInputElement | null;
+    const input = document.querySelector(".toggle-password-input") as HTMLInputElement | null;
     if (!eyeBtn || !input) return;
     eyeBtn.addEventListener("hp-change", (e: Event) => {
       const detail = (e as CustomEvent<{ pressed: boolean }>).detail;

@@ -97,7 +97,7 @@ hp-toggle.toggle-icon {
 }
 
 /* Password input demo */
-.demo-input {
+.toggle-password-input {
   flex: 1 1 auto;
   padding: 0.45rem 0.75rem;
   border: 1px solid var(--border-color);
