@@ -46,6 +46,7 @@ packages/vanilla/
   badge/          # @headless-primitives/badge
   breadcrumb/     # @headless-primitives/breadcrumb
   button/         # @headless-primitives/button
+  callout/        # @headless-primitives/callout
   checkbox/       # @headless-primitives/checkbox
   collapsible/    # @headless-primitives/collapsible
   combobox/       # @headless-primitives/combobox

@@ -87,6 +87,7 @@ export default defineConfig({
           { text: "Badge", link: "/components/badge" },
           { text: "Breadcrumb", link: "/components/breadcrumb" },
           { text: "Button", link: "/components/button" },
+          { text: "Callout", link: "/components/callout" },
           { text: "Checkbox", link: "/components/checkbox" },
           { text: "Collapsible", link: "/components/collapsible" },
           { text: "Combobox", link: "/components/combobox" },

@@ -15,6 +15,7 @@
     "@headless-primitives/badge": "workspace:*",
     "@headless-primitives/breadcrumb": "workspace:*",
     "@headless-primitives/button": "workspace:*",
+    "@headless-primitives/callout": "workspace:*",
     "@headless-primitives/carousel": "workspace:*",
     "@headless-primitives/checkbox": "workspace:*",
     "@headless-primitives/collapsible": "workspace:*",

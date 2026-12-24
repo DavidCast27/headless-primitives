@@ -9,6 +9,7 @@ import "@headless-primitives/avatar";
 import "@headless-primitives/badge";
 import "@headless-primitives/breadcrumb";
 import "@headless-primitives/button";
+import "@headless-primitives/callout";
 import "@headless-primitives/navigation-menu";
 import "@headless-primitives/checkbox";
 import "@headless-primitives/collapsible";
@@ -48,6 +49,7 @@ import { badgeDemo } from "./demos/badge.demo";
 import { breadcrumbDemo } from "./demos/breadcrumb.demo";
 import { avatarDemo } from "./demos/avatar.demo";
 import { buttonDemo } from "./demos/button.demo";
+import { calloutDemo } from "./demos/callout.demo";
 import { checkboxDemo } from "./demos/checkbox.demo";
 import { collapsibleDemo } from "./demos/collapsible.demo";
 import { comboboxDemo } from "./demos/combobox.demo";
@@ -85,6 +87,7 @@ const ROUTES: Record<string, ComponentDemo> = {
   badge: badgeDemo,
   breadcrumb: breadcrumbDemo,
   button: buttonDemo,
+  callout: calloutDemo,
   checkbox: checkboxDemo,
   collapsible: collapsibleDemo,
   combobox: comboboxDemo,

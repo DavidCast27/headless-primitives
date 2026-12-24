@@ -6,6 +6,7 @@ import "@headless-primitives/avatar";
 import "@headless-primitives/badge";
 import "@headless-primitives/breadcrumb";
 import "@headless-primitives/button";
+import "@headless-primitives/callout";
 import "@headless-primitives/navigation-menu";
 import "@headless-primitives/checkbox";
 import "@headless-primitives/collapsible";
