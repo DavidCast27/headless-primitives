@@ -133,3 +133,45 @@ hp-carousel-next {
   background: transparent;
   cursor: pointer;
 }
+
+.demo-car {
+  width: 100%;
+  max-width: 400px;
+}
+
+.demo-car hp-carousel-content {
+  border-radius: 12px;
+}
+
+.demo-car .demo-car-item {
+  justify-content: center;
+  padding: 4rem 2rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.demo-car .demo-car-controls {
+  border-top: none;
+}
+
+.demo-car hp-carousel-previous,
+.demo-car hp-carousel-next {
+  padding: 8px 12px;
+  color: var(--hp-text);
+  background: var(--hp-bg-subtle);
+  border: 1px solid var(--hp-border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background var(--hp-transition, 150ms ease);
+}
+
+.demo-car hp-carousel-previous:hover,
+.demo-car hp-carousel-next:hover {
+  background: var(--hp-bg-muted);
+}
+
+.demo-car hp-carousel-dot[data-state="active"] {
+  color: var(--hp-accent);
+  background: var(--hp-accent);
+  transform: scale(1.2);
+}

@@ -27,7 +27,7 @@ El componente `hp-breadcrumb` implementa el patrón [WAI-ARIA Breadcrumb](https:
 ### Con estilos personalizados
 
 <div class="hp-demo-card">
-  <hp-breadcrumb>
+  <hp-breadcrumb class="demo-bc">
     <hp-breadcrumb-list class="demo-bc-list">
       <hp-breadcrumb-item class="demo-bc-item">
         <hp-breadcrumb-link href="/">Inicio</hp-breadcrumb-link>

@@ -32,7 +32,7 @@ Así se ve `hp-carousel` usando únicamente `@headless-primitives/utils/base.css
 El componente estilizado usando clases CSS y variables de tema.
 
 <div class="hp-demo-card">
-  <hp-carousel loop>
+  <hp-carousel loop class="demo-car">
     <hp-carousel-content>
       <hp-carousel-item class="demo-car-item demo-car-item--brand">Slide 1</hp-carousel-item>
       <hp-carousel-item class="demo-car-item demo-car-item--indigo">Slide 2</hp-carousel-item>

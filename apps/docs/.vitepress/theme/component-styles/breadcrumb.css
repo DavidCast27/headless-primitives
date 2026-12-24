@@ -24,3 +24,26 @@
   align-items: center;
   gap: 0.5rem;
 }
+
+.demo-bc {
+  font-size: 0.875rem;
+}
+
+.demo-bc hp-breadcrumb-link {
+  color: var(--hp-accent);
+  text-decoration: none;
+}
+
+.demo-bc hp-breadcrumb-link:hover {
+  text-decoration: underline;
+}
+
+.demo-bc hp-breadcrumb-page {
+  color: var(--hp-text-secondary);
+  font-weight: 500;
+}
+
+.demo-bc hp-breadcrumb-separator,
+.demo-bc hp-breadcrumb-ellipsis {
+  color: var(--hp-text-disabled);
+}

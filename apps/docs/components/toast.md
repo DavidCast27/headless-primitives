@@ -10,7 +10,7 @@ Así se ve `hp-toast` usando únicamente `@headless-primitives/utils/base.css`. 
 
 <div class="hp-demo-card">
   <hp-toast-container id="demo-toast-bare" data-position="bottom-right"></hp-toast-container>
-  <button class="btn" onclick="document.getElementById('demo-toast-bare').addToast('Notificación sin estilos', {duration:3000})">Mostrar Toast (sin estilos)</button>
+  <button class="btn btn-primary" onclick="document.getElementById('demo-toast-bare').addToast('Notificación sin estilos', {duration:3000})">Mostrar Toast (sin estilos)</button>
 </div>
 
 ### Con estilos personalizados
@@ -18,9 +18,9 @@ Así se ve `hp-toast` usando únicamente `@headless-primitives/utils/base.css`. 
 <div class="hp-demo-card">
   <hp-toast-container id="demo-toast-container" data-position="bottom-right"></hp-toast-container>
   <div class="demo-tst-btns">
-    <button class="btn btn-primary" onclick="(function(){ var t = document.getElementById('demo-toast-container').addToast('✓ Cambios guardados correctamente', {duration:3000}); t.style.background='#16a34a'; t.style.color='#fff'; t.style.boxShadow='0 4px 12px rgba(0,0,0,0.15)'; })()">Mostrar Éxito</button>
-    <button class="btn btn-primary" onclick="(function(){ var t = document.getElementById('demo-toast-container').addToast('✗ Error al guardar los cambios', {duration:4000}); t.style.background='#dc2626'; t.style.color='#fff'; t.style.boxShadow='0 4px 12px rgba(0,0,0,0.15)'; })()">Mostrar Error</button>
-    <button class="btn btn-primary" onclick="(function(){ var t = document.getElementById('demo-toast-container').addToast('ℹ Información importante', {duration:5000}); t.style.background='#2563eb'; t.style.color='#fff'; t.style.boxShadow='0 4px 12px rgba(0,0,0,0.15)'; })()">Mostrar Info</button>
+    <button class="btn btn-primary demo-tst-btn--success" onclick="(function(){ var t = document.getElementById('demo-toast-container').addToast('✓ Cambios guardados correctamente', {duration:3000}); t.style.background='#16a34a'; t.style.color='#fff'; t.style.boxShadow='0 4px 12px rgba(0,0,0,0.15)'; })()">Mostrar Éxito</button>
+    <button class="btn btn-primary demo-tst-btn--error" onclick="(function(){ var t = document.getElementById('demo-toast-container').addToast('✗ Error al guardar los cambios', {duration:4000}); t.style.background='#dc2626'; t.style.color='#fff'; t.style.boxShadow='0 4px 12px rgba(0,0,0,0.15)'; })()">Mostrar Error</button>
+    <button class="btn btn-primary demo-tst-btn--info" onclick="(function(){ var t = document.getElementById('demo-toast-container').addToast('ℹ Información importante', {duration:5000}); t.style.background='#2563eb'; t.style.color='#fff'; t.style.boxShadow='0 4px 12px rgba(0,0,0,0.15)'; })()">Mostrar Info</button>
   </div>
 </div>
 

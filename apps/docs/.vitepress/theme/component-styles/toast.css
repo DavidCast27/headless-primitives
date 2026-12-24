@@ -73,3 +73,20 @@ hp-toast {
   gap: 0.5rem;
   flex-wrap: wrap;
 }
+
+/* Same colors as the toast that each button shows */
+.demo-tst-btns .demo-tst-btn--success {
+  background: #16a34a;
+}
+
+.demo-tst-btns .demo-tst-btn--error {
+  background: #dc2626;
+}
+
+.demo-tst-btns .demo-tst-btn--info {
+  background: #2563eb;
+}
+
+.demo-tst-btns .btn:hover {
+  opacity: 0.9;
+}

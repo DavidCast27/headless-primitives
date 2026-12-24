@@ -71,6 +71,25 @@ hp-pin-input input[data-hp-pin-slot] {
   letter-spacing: 0.1em;
 }
 
+.demo-pin input[data-hp-pin-slot]::placeholder {
+  color: var(--hp-text-disabled);
+  font-size: 1rem;
+}
+
+.demo-pin input[data-hp-pin-slot]:hover:not(:disabled) {
+  border-color: var(--hp-border-strong);
+}
+
+.demo-pin input[data-hp-pin-slot]:focus {
+  border-color: var(--hp-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--hp-accent) 20%, transparent);
+}
+
+.demo-pin[data-state="complete"] input[data-hp-pin-slot] {
+  border-color: var(--hp-color-success);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--hp-color-success) 20%, transparent);
+}
+
 .pin-separator {
   color: var(--hp-text-secondary);
   font-size: 1.5rem;

@@ -55,6 +55,7 @@
 
 .trigger-text,
 .demo-col-text {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -64,6 +65,7 @@
 
 .trigger-icon,
 .demo-col-icon {
+  flex-shrink: 0;
   font-size: 0.75rem;
   transition: transform var(--hp-transition, 150ms ease);
   color: var(--hp-text-secondary);
