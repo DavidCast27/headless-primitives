@@ -139,14 +139,14 @@ export const accordionDemo = {
       </hp-accordion-trigger>
       <hp-accordion-content class="hp-demo-acc-content">
         <pre><code>&lt;hp-accordion single-panel&gt;
-  &lt;hp-hp-demo-acc-item value="item-1"&gt;
-    &lt;hp-hp-demo-acc-trigger&gt;
+  &lt;hp-accordion-item value="item-1"&gt;
+    &lt;hp-accordion-trigger&gt;
       Title
-    &lt;/hp-hp-demo-acc-trigger&gt;
-    &lt;hp-hp-demo-acc-content&gt;
+    &lt;/hp-accordion-trigger&gt;
+    &lt;hp-accordion-content&gt;
       Content
-    &lt;/hp-hp-demo-acc-content&gt;
-  &lt;/hp-hp-demo-acc-item&gt;
+    &lt;/hp-accordion-content&gt;
+  &lt;/hp-accordion-item&gt;
 &lt;/hp-accordion&gt;</code></pre>
       </hp-accordion-content>
     </hp-accordion-item>
