@@ -76,9 +76,8 @@ hp-tree-item[data-state="leaf"]::before {
   vertical-align: middle;
 }
 
-/* Group container */
+/* Group container — base.css owns `display`, which depends on the item state */
 hp-tree-group {
-  display: block;
   border-left: 1px solid var(--hp-border);
   margin-left: calc(var(--hp-tree-depth, 0) * var(--hp-tree-indent, 1.25rem) + 1rem);
 }

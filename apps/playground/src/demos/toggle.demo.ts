@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "./toggle.css";
+import "../styles/toggle.css";
 
 export const toggleDemo: ComponentDemo = {
   title: "Toggle primitive",

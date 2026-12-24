@@ -143,14 +143,3 @@ Si un contenido sin `img`, `video` ni `iframe` es más alto que la proporción, 
 ## Accesibilidad
 
 El componente es puramente estructural: no añade `role` ni atributos ARIA y no es interactivo, por lo que no requiere navegación por teclado. La accesibilidad depende del contenido: usa `alt` en las imágenes, `title` en los iframes y subtítulos en los videos.
-
-<style>
-.demo-aspect-ratio {
-  overflow: hidden;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 8px;
-}
-.demo-aspect-ratio > img {
-  object-fit: cover;
-}
-</style>

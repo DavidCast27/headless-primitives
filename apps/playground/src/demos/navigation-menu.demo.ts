@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "./navigation-menu.css";
+import "../styles/navigation-menu.css";
 
 // ─── Data ────────────────────────────────────────────────────────────────────
 
