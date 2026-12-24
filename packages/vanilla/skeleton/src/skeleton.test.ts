@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import "./index.js";
 import type { HeadlessSkeleton } from "./skeleton.js";
 
@@ -88,6 +88,17 @@ describe("hp-skeleton", () => {
       detached.loading = false;
       document.body.appendChild(detached);
       expectLoading(detached, false);
+    });
+
+    // In browsers every write re-enters the setter, so an unguarded one never ends.
+    it("does not rewrite a loading attribute that is already in sync", () => {
+      const write = vi.spyOn(el, "setAttribute");
+      el.loading = true;
+      expect(write).not.toHaveBeenCalledWith("loading", expect.anything());
+      el.loading = false;
+      expect(write.mock.calls.filter(([name]) => name === "loading")).toEqual([
+        ["loading", "false"],
+      ]);
     });
 
     it("keeps the reflected output after Lit's update cycle", async () => {
