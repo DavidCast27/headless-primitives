@@ -121,10 +121,17 @@ describe("hp-resizable", () => {
       expect(root.sizes).toEqual([50, 50]);
     });
 
-    it("counts hidden panels", () => {
+    it("counts a panel hidden from the start", () => {
+      const hidden = PANEL_A.replace("collapsible", "collapsible hidden");
+      expect(mount(group(hidden + HANDLE + PANEL_B)).sizes).toEqual([25, 75]);
+    });
+
+    it("counts a panel hidden later", () => {
       const root = mount(BASE);
       panelsOf(root)[0].hidden = true;
-      expect(root.sizes).toEqual([25, 75]);
+      // `hidden` is not observed, so a write forces the recompute.
+      root.sizes = [40, 60];
+      expect(root.sizes).toEqual([40, 60]);
     });
   });
 
