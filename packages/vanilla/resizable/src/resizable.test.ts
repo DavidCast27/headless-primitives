@@ -472,6 +472,26 @@ describe("hp-resizable", () => {
       expect(root.sizes).toEqual([40, 40, 20]);
     });
 
+    it.each([
+      ["at once", (root: HeadlessResizable, next: Element[]) => root.replaceChildren(...next)],
+      [
+        "one by one",
+        async (root: HeadlessResizable, next: Element[]) => {
+          root.replaceChildren();
+          await macrotask();
+          for (const child of next) root.append(child);
+        },
+      ],
+    ])("starts from the defaults when every panel is replaced %s", async (_, replace) => {
+      const root = mount(BASE);
+      press(handleOf(root), "ArrowRight");
+      await replace(root, [createPanel({ "default-size": "30" }), createHandle(), createPanel()]);
+      expect(root.sizes).toEqual([30, 70]);
+      // It is an initial layout again, so it follows the defaults.
+      panelsOf(root)[0].defaultSize = 40;
+      expect(root.sizes).toEqual([40, 60]);
+    });
+
     it("removes a panel", async () => {
       const root = mount(THREE);
       root.sizes = [25, 25, 50];

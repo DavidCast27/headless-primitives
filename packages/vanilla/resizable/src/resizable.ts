@@ -68,7 +68,7 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
   private _orientation: ResizableOrientation = "horizontal";
   private _layouts = new Map<HeadlessResizablePanel, PanelLayout>(); // in DOM order
   private _pending: PendingSizes | null = null;
-  private _initial = true; // until sizes are written, the layout follows the defaults
+  private _initial = true; // the layout follows the defaults, until sizes are written
   private _drag: Drag | null = null;
   // Additions are seen when the child connects; removals only here.
   private _observer = new MutationObserver(() => this.sync());
@@ -125,6 +125,9 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
     const panels = Array.from(this.children).filter(isPanel);
     const configs = panels.map((panel) => panel.config);
     const known = panels.map((panel) => this._layouts.get(panel) ?? null);
+
+    // Without a panel to continue from, the group starts over.
+    if (known.every((panel) => panel === null)) this._initial = true;
 
     let layout: PanelLayout[];
     const pending = this._pending;
