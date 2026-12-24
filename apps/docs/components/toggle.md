@@ -126,6 +126,8 @@ bun add @headless-primitives/toggle
 :::
 
 > **Compatibilidad:** `@headless-primitives/toggle-group` 1.1.x o anterior registra su propio `hp-toggle`, así que choca con este paquete: el que se cargue primero se queda con el tag. Si usas ambos, necesitas `toggle-group` 1.2.0 o superior.
+>
+> `toggle-group` incluye su propia copia del elemento. Con los dos paquetes cargados, se ejecuta la primera copia que se cargue: actualiza `toggle` y `toggle-group` a la vez.
 
 ## Features
 
@@ -163,7 +165,9 @@ Los ejemplos con imports usan el nombre del paquete, así que necesitan un bundl
 | Rol                            | `button` + `aria-pressed`             | `radio` (`type="single"`) o `button` (`multiple`)   |
 | `tabindex`                     | `0` (`-1` dentro de `hp-toolbar`)     | `0` si está presionado, `-1` si no                  |
 
-`setPressed(valor)` cambia el estado sin emitir eventos en ambos modos; dentro de un grupo, la siguiente sincronización del grupo lo sobrescribe. Al entrar en un grupo, también la primera vez, un toggle descarta el `pressed` que se le haya asignado fuera y toma el de `group.value`; al salir, conserva el estado visible. Al moverlo de un grupo a otro conserva su estado hasta que el grupo de destino cambie de valor.
+`setPressed(valor)` cambia el estado sin emitir eventos en ambos modos; dentro de un grupo, la siguiente sincronización del grupo lo sobrescribe. Al pasar de suelto a un grupo, un toggle descarta su estado y toma el de `group.value`; al salir, conserva el estado visible.
+
+Un toggle que se añade por primera vez a un grupo ya activo no toma `group.value` en ese momento: se sincroniza cuando `group.value` cambia, igual que en `toggle-group` 1.1.0. Hasta entonces, si se crea con `createElement`, la propiedad y el atributo `pressed` asignados antes de insertarlo se ignoran y queda sin presionar; si llega como HTML (por ejemplo con `insertAdjacentHTML`), se respeta el atributo `pressed` del marcado. El estado fijado con `setPressed()` o `toggle()` antes de la inserción sí se conserva.
 
 ## API Reference
 
