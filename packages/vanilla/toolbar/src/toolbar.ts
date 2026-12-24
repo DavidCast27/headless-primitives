@@ -21,10 +21,6 @@ const TOOLBAR_ITEM_SELECTOR = [
   "hp-toggle:not([disabled]):not([aria-disabled='true'])",
 ].join(", ");
 
-// Tabindex each item had before a toolbar took it over. Shared between toolbars
-// so that an item moved from one to another keeps its real original value.
-const originalTabindex = new WeakMap<HTMLElement, string | null>();
-
 /**
  * hp-toolbar
  *
@@ -44,13 +40,7 @@ const originalTabindex = new WeakMap<HTMLElement, string | null>();
 export class HeadlessToolbar extends HeadlessElement {
   private _orientation: ToolbarOrientation = "horizontal";
   private _label = "";
-  private _current: HTMLElement | null = null;
-  private _managed = new Set<HTMLElement>();
-  private _observer: MutationObserver | null = null;
-  private _rovingTabindex = new RovingTabindex([], (focused) => {
-    this._current = focused;
-    this.emit("focus-change", { index: this._getItems().indexOf(focused), item: focused });
-  });
+  private _rovingTabindex: RovingTabindex | null = null;
 
   @property({ type: String, reflect: true })
   get orientation(): ToolbarOrientation {
@@ -75,18 +65,12 @@ export class HeadlessToolbar extends HeadlessElement {
     this.setAttribute("data-hp-component", "toolbar");
     this.setAttribute("role", "toolbar");
     this._sync();
-    this._syncTabStop();
+    this._initRovingTabindex();
     this.addEventListener("keydown", this._handleKeyDown);
     this.addEventListener("focusin", this._handleFocusIn);
-    this._observer = new MutationObserver(() => this._syncTabStop());
-    this._observer.observe(this, {
-      subtree: true,
-      childList: true,
-      attributeFilter: ["disabled", "aria-disabled", "tabindex"],
-    });
     requestAnimationFrame(() => {
       this._sync();
-      if (this.isConnected) this._syncTabStop();
+      this._initRovingTabindex();
     });
   }
 
@@ -94,8 +78,6 @@ export class HeadlessToolbar extends HeadlessElement {
     super.disconnectedCallback();
     this.removeEventListener("keydown", this._handleKeyDown);
     this.removeEventListener("focusin", this._handleFocusIn);
-    this._observer?.disconnect();
-    this._releaseDeparted();
   }
 
   private _sync() {
@@ -115,57 +97,37 @@ export class HeadlessToolbar extends HeadlessElement {
     return Array.from(this.querySelectorAll<HTMLElement>(TOOLBAR_ITEM_SELECTOR));
   }
 
-  // The toolbar owns its items' tabindex: exactly one enabled item has "0".
-  private _syncTabStop() {
-    this._releaseDeparted();
-    const items = this._getItems();
-
-    if (!this._current || !items.includes(this._current)) {
-      // A "0" authored on a native control picks the initial stop. Custom
-      // elements give themselves "0" by default, so theirs says nothing.
-      const authored = items.find(
-        (el) => el.getAttribute("tabindex") === "0" && !el.localName.startsWith("hp-"),
-      );
-      this._current = authored ?? items[0] ?? null;
-    }
-
-    for (const el of items) {
-      if (!originalTabindex.has(el)) originalTabindex.set(el, el.getAttribute("tabindex"));
-      this._managed.add(el);
-    }
-
-    for (const el of this._managed) {
-      // Disabled items only need a leftover "0" demoted.
-      if (!items.includes(el) && el.getAttribute("tabindex") !== "0") continue;
-      const tabindex = el === this._current ? "0" : "-1";
-      // Writing an unchanged value would retrigger the observer forever.
-      if (el.getAttribute("tabindex") !== tabindex) el.setAttribute("tabindex", tabindex);
-    }
-  }
-
-  // Gives items that left the toolbar their own tabindex back.
-  private _releaseDeparted() {
-    for (const el of this._managed) {
-      if (this.contains(el)) continue;
-      this._managed.delete(el);
-      if (el.closest("hp-toolbar")) continue;
-
-      // Custom elements without an original value need "0" to stay tabbable.
-      const value = originalTabindex.get(el) ?? (el.localName.startsWith("hp-") ? "0" : null);
-      const disabled = el.matches("[disabled], [aria-disabled='true']");
-      if (value === null || (value === "0" && disabled)) el.removeAttribute("tabindex");
-      else el.setAttribute("tabindex", value);
-      originalTabindex.delete(el);
-    }
-  }
-
-  private _handleKeyDown = (e: KeyboardEvent) => {
-    // Claim items that the observer has not delivered yet
-    this._syncTabStop();
+  private _initRovingTabindex() {
     const items = this._getItems();
     if (items.length === 0) return;
 
-    this._rovingTabindex.updateElements(items);
+    // Check if any item already has tabindex="0"; if not, set first item
+    const hasFocusable = items.some((el) => el.getAttribute("tabindex") === "0");
+    if (!hasFocusable) {
+      items[0].setAttribute("tabindex", "0");
+      items.slice(1).forEach((el) => el.setAttribute("tabindex", "-1"));
+    } else {
+      // Ensure all non-active items have tabindex="-1"
+      items.forEach((el) => {
+        if (el.getAttribute("tabindex") !== "0") {
+          el.setAttribute("tabindex", "-1");
+        }
+      });
+    }
+
+    this._rovingTabindex = new RovingTabindex(items, (focused) => {
+      const currentItems = this._getItems();
+      const index = currentItems.indexOf(focused);
+      this.emit("focus-change", { index, item: focused });
+    });
+  }
+
+  private _handleKeyDown = (e: KeyboardEvent) => {
+    const items = this._getItems();
+    if (items.length === 0) return;
+
+    // Rebuild roving tabindex with current items in case DOM changed
+    this._rovingTabindex?.updateElements(items);
 
     const target = e.target as HTMLElement;
     // Only handle navigation keys if focus is inside a toolbar item
@@ -177,16 +139,19 @@ export class HeadlessToolbar extends HeadlessElement {
     const nextKey = isHorizontal ? "ArrowRight" : "ArrowDown";
 
     if (e.key === prevKey || e.key === nextKey || e.key === "Home" || e.key === "End") {
-      this._rovingTabindex.handleKeyDown(e, target);
+      this._rovingTabindex?.handleKeyDown(e, target);
     }
   };
 
   private _handleFocusIn = (e: FocusEvent) => {
-    const target = e.target as HTMLElement;
-    if (!this._getItems().includes(target)) return;
+    const items = this._getItems();
+    if (items.length === 0) return;
 
-    // When an item receives focus (e.g. via click), it becomes the tab stop
-    this._current = target;
-    this._syncTabStop();
+    const target = e.target as HTMLElement;
+    if (!items.includes(target)) return;
+
+    // When an item receives focus (e.g. via click), update roving tabindex state
+    items.forEach((el) => el.setAttribute("tabindex", "-1"));
+    target.setAttribute("tabindex", "0");
   };
 }

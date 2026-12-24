@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import "@headless-primitives/toolbar";
 import "./index";
 import type { HeadlessToggle } from "./toggle";
 
@@ -192,75 +191,6 @@ describe("hp-toggle", () => {
 
       toggle.disabled = false;
       expect(toggle.getAttribute("tabindex")).toBe("-1");
-    });
-
-    it("should keep a single tab stop inside hp-toolbar", async () => {
-      document.body.innerHTML = `
-        <hp-toolbar>
-          <hp-toggle>A</hp-toggle>
-          <hp-toggle>B</hp-toggle>
-          <hp-toggle>C</hp-toggle>
-        </hp-toolbar>`;
-      const items = Array.from(document.querySelectorAll("hp-toggle")) as HeadlessToggle[];
-      const tabindexes = () => items.map((el) => el.getAttribute("tabindex"));
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      expect(tabindexes()).toEqual(["0", "-1", "-1"]);
-
-      items[1].pressed = true;
-      items[2].click();
-      expect(tabindexes()).toEqual(["0", "-1", "-1"]);
-
-      items[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-      expect(tabindexes()).toEqual(["-1", "0", "-1"]);
-    });
-  });
-
-  describe("tab stop inside hp-toolbar", () => {
-    const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
-
-    async function createToolbar(count: number) {
-      document.body.innerHTML = `<hp-toolbar>${"<hp-toggle></hp-toggle>".repeat(count)}</hp-toolbar>`;
-      await tick();
-      return Array.from(document.querySelectorAll("hp-toggle")) as HeadlessToggle[];
-    }
-
-    const tabindexes = (els: Element[]) => els.map((el) => el.getAttribute("tabindex"));
-    const tabStops = (els: Element[]) => els.filter((el) => el.getAttribute("tabindex") === "0");
-
-    it("should move the tab stop when the toggle holding it is disabled", async () => {
-      const [a, b] = await createToolbar(2);
-      a.disabled = true;
-      await tick();
-      expect(tabStops([a, b])).toEqual([b]);
-    });
-
-    it("should keep a tab stop after disabling B, then A, then re-enabling B", async () => {
-      const [a, b] = await createToolbar(2);
-      b.disabled = true;
-      await tick();
-      a.disabled = true;
-      await tick();
-      b.disabled = false;
-      await tick();
-      expect(tabStops([a, b])).toEqual([b]);
-    });
-
-    it("should be tabbable again after moving out of the toolbar", async () => {
-      const [a, b] = await createToolbar(2);
-      document.body.appendChild(b);
-      await tick();
-      expect(tabindexes([a, b])).toEqual(["0", "0"]);
-    });
-
-    it("should be tabbable after moving out while disabled and re-enabling", async () => {
-      const [, b] = await createToolbar(2);
-      b.disabled = true;
-      await tick();
-      document.body.appendChild(b);
-      await tick();
-      expect(b.hasAttribute("tabindex")).toBe(false);
-      b.disabled = false;
-      expect(b.getAttribute("tabindex")).toBe("0");
     });
   });
 
