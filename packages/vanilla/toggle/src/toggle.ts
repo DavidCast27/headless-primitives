@@ -99,16 +99,20 @@ class ToggleElement extends HeadlessElement {
       super.attributeChangedCallback(name, old, next);
       return;
     }
-    if (name === "disabled" && !this._reflecting) this._ownsDisabled = false;
-    if (old === next) return;
     if (name === "disabled") {
+      if (!this._reflecting) this._ownsDisabled = false;
+      // Before the same-value guard: the property can differ from the attribute
+      // in a group, and writing the attribute again must restore it.
       this._disabled = next !== null;
-    } else if (this.isConnected) {
+    }
+    if (old === next) return;
+    if (name === "pressed") {
+      if (!this.isConnected) {
+        if (!this._group) this._detachedPressed = next !== null;
+        return;
+      }
       this._detachedPressed = undefined;
       this._pressed = next !== null;
-    } else {
-      if (!this._group) this._detachedPressed = next !== null;
-      return;
     }
     if (this.isConnected) this._sync();
   }

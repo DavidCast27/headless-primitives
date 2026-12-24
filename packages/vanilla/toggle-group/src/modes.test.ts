@@ -122,6 +122,51 @@ describe("grouped hp-toggle", () => {
     expect(t.hasAttribute("disabled")).toBe(true);
   });
 
+  test.each([
+    ["writing the attribute again", () => a.setAttribute("disabled", "")],
+    [
+      "disabling the group again",
+      () => {
+        group.removeAttribute("disabled");
+        group.setAttribute("disabled", "");
+        group.removeAttribute("disabled");
+      },
+    ],
+  ])("%s restores a cleared disabled property", (_, disableAgain) => {
+    group.setAttribute("disabled", "");
+    a.disabled = false;
+    disableAgain();
+    expect(a.disabled).toBe(true);
+    a.click();
+    expect(group.value).toEqual([]);
+    press(a, " ");
+    expect(group.value).toEqual([]);
+  });
+
+  test("an attribute written by someone else survives disabled = false", () => {
+    const t = document.createElement("hp-toggle") as HeadlessToggle;
+    document.body.appendChild(t);
+    t.disabled = true;
+    group.appendChild(t);
+    t.setAttribute("disabled", "");
+    t.disabled = false;
+    expect(t.getAttribute("disabled")).toBe("");
+    expect(t.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  test("setPressed() and toggle() before the first insertion are kept", () => {
+    for (const set of [
+      (t: HeadlessToggle) => t.setPressed(true),
+      (t: HeadlessToggle) => t.toggle(),
+    ]) {
+      const t = document.createElement("hp-toggle") as HeadlessToggle;
+      set(t);
+      group.appendChild(t);
+      expect(t.pressed).toBe(true);
+      expect(t.getAttribute("aria-pressed")).toBe("true");
+    }
+  });
+
   test("changing the group type switches the role", () => {
     a.click();
     group.setAttribute("type", "single");
