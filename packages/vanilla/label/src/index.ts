@@ -1,2 +1,2 @@
-export * from "./label";
-export * from "./types";
+export * from "./label.js";
+export * from "./types.js";

@@ -57,12 +57,16 @@ El panel de vista previa en vivo está definido dentro de `ThemeBuilder.vue`. Ag
 
 ### Paso 1 — Registrar el componente
 
-Todos los paquetes `hp-*` se importan globalmente en `apps/docs/.vitepress/theme/index.ts`. Verifica que tu componente ya esté incluido:
+Todos los paquetes `hp-*` se registran en `apps/docs/.vitepress/theme/register-primitives.ts`. Verifica que tu componente ya esté incluido:
 
 ```ts
-// theme/index.ts
+// theme/register-primitives.ts
 import "@headless-primitives/mi-componente";
 ```
+
+Si no está, añade la línea, declara `"@headless-primitives/mi-componente": "workspace:*"` en `apps/docs/package.json` y ejecuta `pnpm install` desde la raíz.
+
+No importes el paquete en `theme/index.ts`: los primitivos necesitan el DOM y un import estático rompe el build SSR. `index.ts` ya carga `register-primitives.ts` solo en el navegador.
 
 ### Paso 2 — Agregar una sección en `ThemeBuilder.vue`
 

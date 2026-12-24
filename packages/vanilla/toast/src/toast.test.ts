@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import "./index"; // triggers @customElement decorator registration
-import type { HeadlessToast, HeadlessToastContainer } from "./toast";
+import "./index.js"; // triggers @customElement decorator registration
+import type { HeadlessToast, HeadlessToastContainer } from "./toast.js";
 
 describe("HeadlessToast", () => {
   afterEach(() => {

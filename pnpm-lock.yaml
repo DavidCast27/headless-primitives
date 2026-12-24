@@ -50,6 +50,12 @@ importers:
       '@headless-primitives/accordion':
         specifier: workspace:*
         version: link:../../packages/vanilla/accordion
+      '@headless-primitives/alert-dialog':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/alert-dialog
+      '@headless-primitives/aspect-ratio':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/aspect-ratio
       '@headless-primitives/avatar':
         specifier: workspace:*
         version: link:../../packages/vanilla/avatar
@@ -62,6 +68,9 @@ importers:
       '@headless-primitives/button':
         specifier: workspace:*
         version: link:../../packages/vanilla/button
+      '@headless-primitives/callout':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/callout
       '@headless-primitives/carousel':
         specifier: workspace:*
         version: link:../../packages/vanilla/carousel
@@ -95,6 +104,9 @@ importers:
       '@headless-primitives/label':
         specifier: workspace:*
         version: link:../../packages/vanilla/label
+      '@headless-primitives/meter':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/meter
       '@headless-primitives/navigation-menu':
         specifier: workspace:*
         version: link:../../packages/vanilla/navigation-menu
@@ -119,6 +131,9 @@ importers:
       '@headless-primitives/separator':
         specifier: workspace:*
         version: link:../../packages/vanilla/separator
+      '@headless-primitives/skeleton':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/skeleton
       '@headless-primitives/slider':
         specifier: workspace:*
         version: link:../../packages/vanilla/slider
@@ -149,6 +164,9 @@ importers:
       '@headless-primitives/utils':
         specifier: workspace:*
         version: link:../../packages/vanilla/utils
+      '@headless-primitives/visually-hidden':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/visually-hidden
     devDependencies:
       vitepress:
         specifier: ^1.5.0
@@ -162,6 +180,12 @@ importers:
       '@headless-primitives/accordion':
         specifier: workspace:*
         version: link:../../packages/vanilla/accordion
+      '@headless-primitives/alert-dialog':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/alert-dialog
+      '@headless-primitives/aspect-ratio':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/aspect-ratio
       '@headless-primitives/avatar':
         specifier: workspace:*
         version: link:../../packages/vanilla/avatar
@@ -174,6 +198,9 @@ importers:
       '@headless-primitives/button':
         specifier: workspace:*
         version: link:../../packages/vanilla/button
+      '@headless-primitives/callout':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/callout
       '@headless-primitives/carousel':
         specifier: workspace:*
         version: link:../../packages/vanilla/carousel
@@ -207,6 +234,9 @@ importers:
       '@headless-primitives/label':
         specifier: workspace:*
         version: link:../../packages/vanilla/label
+      '@headless-primitives/meter':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/meter
       '@headless-primitives/navigation-menu':
         specifier: workspace:*
         version: link:../../packages/vanilla/navigation-menu
@@ -231,6 +261,9 @@ importers:
       '@headless-primitives/separator':
         specifier: workspace:*
         version: link:../../packages/vanilla/separator
+      '@headless-primitives/skeleton':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/skeleton
       '@headless-primitives/slider':
         specifier: workspace:*
         version: link:../../packages/vanilla/slider
@@ -264,6 +297,9 @@ importers:
       '@headless-primitives/utils':
         specifier: workspace:*
         version: link:../../packages/vanilla/utils
+      '@headless-primitives/visually-hidden':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/visually-hidden
     devDependencies:
       '@types/prismjs':
         specifier: ^1.26.6
@@ -286,6 +322,44 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
+
+  packages/vanilla/alert-dialog:
+    dependencies:
+      '@headless-primitives/utils':
+        specifier: workspace:*
+        version: link:../utils
+      lit:
+        specifier: ^3.3.2
+        version: 3.3.2
+    devDependencies:
+      happy-dom:
+        specifier: ^14.12.3
+        version: 14.12.3
+      vite:
+        specifier: ^5.4.2
+        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
+      vitest:
+        specifier: ^2.0.5
+        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
+
+  packages/vanilla/aspect-ratio:
+    dependencies:
+      '@headless-primitives/utils':
+        specifier: workspace:*
+        version: link:../utils
+      lit:
+        specifier: ^3.3.2
+        version: 3.3.2
+    devDependencies:
+      happy-dom:
+        specifier: ^14.12.3
+        version: 14.12.3
+      vite:
+        specifier: ^5.4.2
+        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
+      vitest:
+        specifier: ^2.0.5
+        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/avatar:
     dependencies:
@@ -332,6 +406,25 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
+
+  packages/vanilla/callout:
+    dependencies:
+      '@headless-primitives/utils':
+        specifier: workspace:*
+        version: link:../utils
+      lit:
+        specifier: ^3.3.2
+        version: 3.3.2
+    devDependencies:
+      happy-dom:
+        specifier: ^14.12.3
+        version: 14.12.3
+      vite:
+        specifier: ^5.4.2
+        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
+      vitest:
+        specifier: ^2.0.5
+        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/carousel:
     dependencies:
@@ -502,6 +595,25 @@ importers:
         specifier: ^2.0.5
         version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
+  packages/vanilla/meter:
+    dependencies:
+      '@headless-primitives/utils':
+        specifier: workspace:*
+        version: link:../utils
+      lit:
+        specifier: ^3.3.2
+        version: 3.3.2
+    devDependencies:
+      happy-dom:
+        specifier: ^14.12.3
+        version: 14.12.3
+      vite:
+        specifier: ^5.4.2
+        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
+      vitest:
+        specifier: ^2.0.5
+        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
+
   packages/vanilla/navigation-menu:
     dependencies:
       '@headless-primitives/utils':
@@ -612,6 +724,25 @@ importers:
         version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/separator:
+    dependencies:
+      '@headless-primitives/utils':
+        specifier: workspace:*
+        version: link:../utils
+      lit:
+        specifier: ^3.3.2
+        version: 3.3.2
+    devDependencies:
+      happy-dom:
+        specifier: ^14.12.3
+        version: 14.12.3
+      vite:
+        specifier: ^5.4.2
+        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
+      vitest:
+        specifier: ^2.0.5
+        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
+
+  packages/vanilla/skeleton:
     dependencies:
       '@headless-primitives/utils':
         specifier: workspace:*
@@ -745,6 +876,25 @@ importers:
       '@types/uuid':
         specifier: ^11.0.0
         version: 11.0.0
+
+  packages/vanilla/visually-hidden:
+    dependencies:
+      '@headless-primitives/utils':
+        specifier: workspace:*
+        version: link:../utils
+      lit:
+        specifier: ^3.3.2
+        version: 3.3.2
+    devDependencies:
+      happy-dom:
+        specifier: ^14.12.3
+        version: 14.12.3
+      vite:
+        specifier: ^5.4.2
+        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
+      vitest:
+        specifier: ^2.0.5
+        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
 packages:
 

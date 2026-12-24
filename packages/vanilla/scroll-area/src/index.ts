@@ -5,5 +5,5 @@ export {
   HeadlessScrollAreaScrollbar,
   HeadlessScrollAreaThumb,
   HeadlessScrollAreaCorner,
-} from "./scroll-area";
-export type { ScrollAreaOrientation, ScrollAreaScrollEvent, ScrollAreaEvents } from "./types";
+} from "./scroll-area.js";
+export type { ScrollAreaOrientation, ScrollAreaScrollEvent, ScrollAreaEvents } from "./types.js";

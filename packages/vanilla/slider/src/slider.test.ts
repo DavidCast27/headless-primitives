@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import "./index"; // triggers @customElement decorator registration
-import type { HeadlessSlider } from "./slider";
+import "./index.js"; // triggers @customElement decorator registration
+import type { HeadlessSlider } from "./slider.js";
 
 describe("HpSlider", () => {
   let el: HeadlessSlider;

@@ -3,26 +3,24 @@
   "version": "1.1.0",
   "description": "Headless stepper / step-wizard primitive",
   "files": [
-    "dist",
-    "src/styles.css"
+    "dist"
   ],
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": true,
   "main": "dist/index.js",
   "module": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
-    },
-    "./styles.css": "./src/styles.css"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
   },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "vite build && tsc",
+    "build": "vite build && tsc -p tsconfig.build.json",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit"

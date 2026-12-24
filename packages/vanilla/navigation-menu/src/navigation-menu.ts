@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { NavigationMenuOpenDetail, NavigationMenuCloseDetail } from "./types";
+import type { NavigationMenuOpenDetail, NavigationMenuCloseDetail } from "./types.js";
 
 // ---------------------------------------------------------------------------
 // NavigationMenuIndicator — visual indicator tracking active trigger
@@ -251,6 +251,9 @@ export class NavigationMenu extends HeadlessElement {
   }
 
   private _setupRefs() {
+    // Markup inserted after registration upgrades the parent before its children, and both the
+    // `value` setter and `connectedCallback` reach them through here.
+    customElements.upgrade(this);
     const list = this.querySelector("hp-navigation-menu-list");
     this._items = list
       ? Array.from(list.children).filter(

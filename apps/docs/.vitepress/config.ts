@@ -4,7 +4,7 @@ export default defineConfig({
   base: "/headless-primitives/",
   title: "Headless Primitives",
   description: "Web Components agnósticos, accesibles y cero dependencias.",
-  head: [["link", { rel: "icon", href: "/logo.png" }]],
+  head: [["link", { rel: "icon", href: "/headless-primitives/logo.png" }]],
 
   vue: {
     template: {
@@ -84,10 +84,12 @@ export default defineConfig({
         items: [
           { text: "Accordion", link: "/components/accordion" },
           { text: "Alert Dialog", link: "/components/alert-dialog" },
+          { text: "Aspect Ratio", link: "/components/aspect-ratio" },
           { text: "Avatar", link: "/components/avatar" },
           { text: "Badge", link: "/components/badge" },
           { text: "Breadcrumb", link: "/components/breadcrumb" },
           { text: "Button", link: "/components/button" },
+          { text: "Callout", link: "/components/callout" },
           { text: "Checkbox", link: "/components/checkbox" },
           { text: "Collapsible", link: "/components/collapsible" },
           { text: "Combobox", link: "/components/combobox" },
@@ -99,6 +101,7 @@ export default defineConfig({
           { text: "Field", link: "/components/field" },
           { text: "Fieldset", link: "/components/fieldset" },
           { text: "Label", link: "/components/label" },
+          { text: "Meter", link: "/components/meter" },
           { text: "Navigation Menu", link: "/components/navigation-menu" },
           { text: "Pin Input", link: "/components/pin-input" },
           { text: "Popover", link: "/components/popover" },
@@ -106,6 +109,7 @@ export default defineConfig({
           { text: "Radio Group", link: "/components/radio-group" },
           { text: "Select", link: "/components/select" },
           { text: "Separator", link: "/components/separator" },
+          { text: "Skeleton", link: "/components/skeleton" },
           { text: "Stepper", link: "/components/stepper" },
           { text: "Switch", link: "/components/switch" },
           { text: "Tabs", link: "/components/tabs" },
@@ -116,6 +120,7 @@ export default defineConfig({
           { text: "Slider", link: "/components/slider" },
           { text: "Scroll Area", link: "/components/scroll-area" },
           { text: "Toolbar", link: "/components/toolbar" },
+          { text: "Visually Hidden", link: "/components/visually-hidden" },
         ],
       },
     ],

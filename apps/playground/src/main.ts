@@ -4,10 +4,13 @@ import baseStylesUrl from "./hp-base-styles.css?url";
 
 // Primitives registration
 import "@headless-primitives/accordion";
+import "@headless-primitives/alert-dialog";
+import "@headless-primitives/aspect-ratio";
 import "@headless-primitives/avatar";
 import "@headless-primitives/badge";
 import "@headless-primitives/breadcrumb";
 import "@headless-primitives/button";
+import "@headless-primitives/callout";
 import "@headless-primitives/navigation-menu";
 import "@headless-primitives/checkbox";
 import "@headless-primitives/collapsible";
@@ -20,11 +23,13 @@ import "@headless-primitives/drawer";
 import "@headless-primitives/field";
 import "@headless-primitives/fieldset";
 import "@headless-primitives/label";
+import "@headless-primitives/meter";
 import "@headless-primitives/popover";
 import "@headless-primitives/progress";
 import "@headless-primitives/radio-group";
 import "@headless-primitives/select";
 import "@headless-primitives/separator";
+import "@headless-primitives/skeleton";
 import "@headless-primitives/switch";
 import "@headless-primitives/tabs";
 import "@headless-primitives/toast";
@@ -36,6 +41,7 @@ import "@headless-primitives/tree";
 import "@headless-primitives/stepper";
 import "@headless-primitives/scroll-area";
 import "@headless-primitives/toolbar";
+import "@headless-primitives/visually-hidden";
 
 import { Shell } from "./components/Shell";
 import { ComponentDemo } from "./types";
@@ -43,10 +49,12 @@ import { ComponentDemo } from "./types";
 // Import modular demos
 import { accordionDemo } from "./demos/accordion.demo";
 import { alertDialogDemo } from "./demos/alert-dialog.demo";
+import { aspectRatioDemo } from "./demos/aspect-ratio.demo";
 import { badgeDemo } from "./demos/badge.demo";
 import { breadcrumbDemo } from "./demos/breadcrumb.demo";
 import { avatarDemo } from "./demos/avatar.demo";
 import { buttonDemo } from "./demos/button.demo";
+import { calloutDemo } from "./demos/callout.demo";
 import { checkboxDemo } from "./demos/checkbox.demo";
 import { collapsibleDemo } from "./demos/collapsible.demo";
 import { comboboxDemo } from "./demos/combobox.demo";
@@ -58,11 +66,13 @@ import { drawerDemo } from "./demos/drawer.demo";
 import { fieldDemo } from "./demos/field.demo";
 import { fieldsetDemo } from "./demos/fieldset.demo";
 import { labelDemo } from "./demos/label.demo";
+import { meterDemo } from "./demos/meter.demo";
 import { popoverDemo } from "./demos/popover.demo";
 import { progressDemo } from "./demos/progress.demo";
 import { radioGroupDemo } from "./demos/radio-group.demo";
 import { selectDemo } from "./demos/select.demo";
 import { separatorDemo } from "./demos/separator.demo";
+import { skeletonDemo } from "./demos/skeleton.demo";
 import { switchDemo } from "./demos/switch.demo";
 import { tabsDemo } from "./demos/tabs.demo";
 import { toastDemo } from "./demos/toast.demo";
@@ -75,15 +85,18 @@ import { stepperDemo } from "./demos/stepper.demo";
 import { navigationMenuDemo } from "./demos/navigation-menu.demo";
 import { scrollAreaDemo } from "./demos/scroll-area.demo";
 import { toolbarDemo } from "./demos/toolbar.demo";
+import { visuallyHiddenDemo } from "./demos/visually-hidden.demo";
 
 // --- Route Registry ---
 const ROUTES: Record<string, ComponentDemo> = {
   accordion: accordionDemo,
   "alert-dialog": alertDialogDemo,
+  "aspect-ratio": aspectRatioDemo,
   avatar: avatarDemo,
   badge: badgeDemo,
   breadcrumb: breadcrumbDemo,
   button: buttonDemo,
+  callout: calloutDemo,
   checkbox: checkboxDemo,
   collapsible: collapsibleDemo,
   combobox: comboboxDemo,
@@ -95,11 +108,13 @@ const ROUTES: Record<string, ComponentDemo> = {
   field: fieldDemo,
   fieldset: fieldsetDemo,
   label: labelDemo,
+  meter: meterDemo,
   popover: popoverDemo,
   progress: progressDemo,
   "radio-group": radioGroupDemo,
   select: selectDemo,
   separator: separatorDemo,
+  skeleton: skeletonDemo,
   switch: switchDemo,
   tabs: tabsDemo,
   toast: toastDemo,
@@ -112,6 +127,7 @@ const ROUTES: Record<string, ComponentDemo> = {
   "navigation-menu": navigationMenuDemo,
   "scroll-area": scrollAreaDemo,
   toolbar: toolbarDemo,
+  "visually-hidden": visuallyHiddenDemo,
 };
 
 function renderRoute(compId: string) {

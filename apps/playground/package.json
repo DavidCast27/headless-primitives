@@ -1,6 +1,6 @@
 {
   "name": "@headless-primitives/playground",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,10 +10,13 @@
   },
   "dependencies": {
     "@headless-primitives/accordion": "workspace:*",
+    "@headless-primitives/alert-dialog": "workspace:*",
+    "@headless-primitives/aspect-ratio": "workspace:*",
     "@headless-primitives/avatar": "workspace:*",
     "@headless-primitives/badge": "workspace:*",
     "@headless-primitives/breadcrumb": "workspace:*",
     "@headless-primitives/button": "workspace:*",
+    "@headless-primitives/callout": "workspace:*",
     "@headless-primitives/carousel": "workspace:*",
     "@headless-primitives/checkbox": "workspace:*",
     "@headless-primitives/collapsible": "workspace:*",
@@ -25,6 +28,7 @@
     "@headless-primitives/field": "workspace:*",
     "@headless-primitives/fieldset": "workspace:*",
     "@headless-primitives/label": "workspace:*",
+    "@headless-primitives/meter": "workspace:*",
     "@headless-primitives/navigation-menu": "workspace:*",
     "@headless-primitives/pin-input": "workspace:*",
     "@headless-primitives/popover": "workspace:*",
@@ -33,6 +37,7 @@
     "@headless-primitives/scroll-area": "workspace:*",
     "@headless-primitives/select": "workspace:*",
     "@headless-primitives/separator": "workspace:*",
+    "@headless-primitives/skeleton": "workspace:*",
     "@headless-primitives/slider": "workspace:*",
     "@headless-primitives/stepper": "workspace:*",
     "@headless-primitives/styles": "workspace:*",
@@ -43,7 +48,8 @@
     "@headless-primitives/toolbar": "workspace:*",
     "@headless-primitives/tooltip": "workspace:*",
     "@headless-primitives/tree": "workspace:*",
-    "@headless-primitives/utils": "workspace:*"
+    "@headless-primitives/utils": "workspace:*",
+    "@headless-primitives/visually-hidden": "workspace:*"
   },
   "devDependencies": {
     "@types/prismjs": "^1.26.6",

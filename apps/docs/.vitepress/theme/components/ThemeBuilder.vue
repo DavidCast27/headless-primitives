@@ -1029,7 +1029,7 @@ const totalModified = computed(() => TOKEN_GROUPS.reduce((sum, g) => sum + modif
         PANEL DE VISTA PREVIA
         ===========================================================================
         CÓMO AGREGAR UN NUEVO COMPONENTE:
-        1. Registro: el componente ya está registrado globalmente en theme/index.ts
+        1. Registro: el componente debe estar importado en theme/register-primitives.ts
            (p. ej. import "@headless-primitives/mi-componente")
         2. Agrega un bloque <section class="tb-preview-section"> a continuación con:
            - Un encabezado <h4 class="tb-preview-section-title">

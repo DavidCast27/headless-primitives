@@ -1,2 +1,2 @@
-export * from "./separator";
-export * from "./types";
+export * from "./separator.js";
+export * from "./types.js";

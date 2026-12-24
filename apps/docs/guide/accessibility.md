@@ -20,21 +20,21 @@ Si reemplazas los tokens de color con los tuyos, la responsabilidad de contraste
 
 Cada componente implementa el patrón oficial de la **WAI-ARIA Authoring Practices Guide**:
 
-| Componente        | Patrón WAI-ARIA                                                               | Roles asignados                                                         |
-| :---------------- | :---------------------------------------------------------------------------- | :---------------------------------------------------------------------- |
-| `hp-button`       | [Button Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/button/)            | `role="button"`                                                         |
-| `hp-accordion`    | [Accordion Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/accordion/)      | `role="region"` en paneles, `aria-expanded` en triggers                 |
-| `hp-checkbox`     | [Checkbox Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/)        | `role="checkbox"`, `aria-checked`                                       |
-| `hp-radio-group`  | [Radio Group Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/radio/)        | `role="radiogroup"`, `role="radio"`                                     |
-| `hp-switch`       | [Switch Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/switch/)            | `role="switch"`, `aria-checked`                                         |
-| `hp-tabs`         | [Tabs Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/)                | `role="tablist"`, `role="tab"`, `role="tabpanel"`                       |
-| `hp-dialog`       | [Dialog Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)      | `role="dialog"`, `aria-modal`, `aria-labelledby`                        |
-| `hp-alert-dialog` | [Alert Dialog Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/) | `role="alertdialog"`                                                    |
-| `hp-popover`      | [Disclosure Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)    | `aria-expanded`, `aria-controls`                                        |
-| `hp-tooltip`      | [Tooltip Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/)          | `role="tooltip"`, `aria-describedby`                                    |
-| `hp-collapsible`  | [Disclosure Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)    | `aria-expanded`, `aria-controls`                                        |
-| `hp-toggle-group` | [Toolbar Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/)          | `role="group"`, `aria-pressed` por item                                 |
-| `hp-progress`     | [Progressbar Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/meter/)        | `role="progressbar"`, `aria-valuenow`, `aria-valuemin`, `aria-valuemax` |
+| Componente        | Patrón WAI-ARIA                                                               | Roles asignados                                                           |
+| :---------------- | :---------------------------------------------------------------------------- | :------------------------------------------------------------------------ |
+| `hp-button`       | [Button Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/button/)            | `role="button"`                                                           |
+| `hp-accordion`    | [Accordion Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/accordion/)      | `role="region"` en paneles, `aria-expanded` en triggers                   |
+| `hp-checkbox`     | [Checkbox Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/)        | `role="checkbox"`, `aria-checked`                                         |
+| `hp-radio-group`  | [Radio Group Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/radio/)        | `role="radiogroup"`, `role="radio"`                                       |
+| `hp-switch`       | [Switch Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/switch/)            | `role="switch"`, `aria-checked`                                           |
+| `hp-tabs`         | [Tabs Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/)                | `role="tablist"`, `role="tab"`, `role="tabpanel"`                         |
+| `hp-dialog`       | [Dialog Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)      | `role="dialog"`, `aria-modal`, `aria-labelledby`                          |
+| `hp-alert-dialog` | [Alert Dialog Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/) | `role="alertdialog"`, `aria-modal`, `aria-labelledby`, `aria-describedby` |
+| `hp-popover`      | [Disclosure Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)    | `aria-expanded`, `aria-controls`                                          |
+| `hp-tooltip`      | [Tooltip Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/)          | `role="tooltip"`, `aria-describedby`                                      |
+| `hp-collapsible`  | [Disclosure Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)    | `aria-expanded`, `aria-controls`                                          |
+| `hp-toggle-group` | [Toolbar Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/)          | `role="group"`, `aria-pressed` por item                                   |
+| `hp-progress`     | [Progressbar Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/meter/)        | `role="progressbar"`, `aria-valuenow`, `aria-valuemin`, `aria-valuemax`   |
 
 ---
 
@@ -73,7 +73,7 @@ Todos los componentes interactivos son completamente navegables sin ratón.
 | `ArrowUp` / `ArrowDown`    | Mueve selección entre opciones |
 | `ArrowLeft` / `ArrowRight` | Igual que arriba / abajo       |
 
-**Dialog / Alert Dialog**
+**Dialog**
 
 | Tecla       | Comportamiento                                 |
 | :---------- | :--------------------------------------------- |
@@ -81,7 +81,15 @@ Todos los componentes interactivos son completamente navegables sin ratón.
 | `Tab`       | Cicla el foco _dentro_ del dialog (focus trap) |
 | `Shift+Tab` | Cicla en sentido inverso dentro del dialog     |
 
-> El focus trap está implementado nativamente — al abrir un dialog el foco entra automáticamente y no puede escapar hasta que se cierra.
+**Alert Dialog**
+
+| Tecla       | Comportamiento                                                 |
+| :---------- | :------------------------------------------------------------- |
+| `Escape`    | **No cierra** — exige decisión explícita del usuario (W3C APG) |
+| `Tab`       | Cicla el foco _dentro_ del alert (focus trap)                  |
+| `Shift+Tab` | Cicla en sentido inverso dentro del alert                      |
+
+> El focus trap está implementado nativamente — al abrir un dialog el foco entra automáticamente y no puede escapar hasta que se cierra. En `hp-alert-dialog` el foco inicial cae en `<hp-alert-dialog-cancel>` (la opción reversible/segura por defecto).
 
 **Toggle Group**
 
@@ -98,7 +106,8 @@ Todos los componentes interactivos son completamente navegables sin ratón.
 
 Los componentes `hp-dialog`, `hp-alert-dialog` y `hp-popover` mueven el foco automáticamente al abrirse:
 
-- **Dialog / Alert Dialog**: el foco va al primer elemento enfocable dentro del contenido.
+- **Dialog**: el foco va al primer elemento enfocable dentro del contenido.
+- **Alert Dialog**: el foco va a `<hp-alert-dialog-cancel>` (W3C APG: opción reversible por defecto).
 - **Popover**: el foco va al primer elemento enfocable dentro del panel.
 
 Al cerrarse, el foco regresa al elemento que lo disparó (el trigger).

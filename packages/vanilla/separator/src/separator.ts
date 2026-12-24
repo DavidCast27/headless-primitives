@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import { SeparatorOrientation } from "./types";
+import { SeparatorOrientation } from "./types.js";
 
 @customElement("hp-separator")
 export class HeadlessSeparator extends HeadlessElement {

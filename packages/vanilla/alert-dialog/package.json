@@ -1,0 +1,56 @@
+{
+  "name": "@headless-primitives/alert-dialog",
+  "version": "1.1.0",
+  "description": "Headless alert dialog primitive for destructive confirmations (W3C Alert Dialog pattern)",
+  "keywords": [
+    "a11y",
+    "accessibility",
+    "alert-dialog",
+    "alertdialog",
+    "confirm",
+    "focus-trap",
+    "headless",
+    "modal",
+    "overlay",
+    "web-components"
+  ],
+  "license": "MIT",
+  "author": "David Castrillón",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": true,
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": "./dist/index.umd.cjs"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@headless-primitives/utils": "workspace:*",
+    "lit": "^3.3.2"
+  },
+  "devDependencies": {
+    "happy-dom": "^14.12.3",
+    "vite": "^5.4.2",
+    "vitest": "^2.0.5"
+  },
+  "peerDependencies": {
+    "lit": "^3.3.2"
+  }
+}

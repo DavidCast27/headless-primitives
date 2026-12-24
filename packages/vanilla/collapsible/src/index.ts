@@ -1,2 +1,2 @@
-export * from "./collapsible";
-export * from "./types";
+export * from "./collapsible.js";
+export * from "./types.js";

@@ -92,15 +92,3 @@
   gap: 0.5rem;
   padding: 0 24px 24px;
 }
-
-/* ── Demo alert-dialog footer ─────────────────────────────────────────── */
-.demo-adlg-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  margin-top: 1.5rem;
-}
-
-.demo-adlg-hidden-trigger {
-  display: none;
-}

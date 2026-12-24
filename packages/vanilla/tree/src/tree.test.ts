@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 // Import to register custom elements via @customElement decorator
-import "./index";
-import type { HeadlessTree } from "./tree";
-import type { HeadlessTreeItem } from "./tree-item";
-import type { HeadlessTreeGroup } from "./tree-group";
+import "./index.js";
+import type { HeadlessTree } from "./tree.js";
+import type { HeadlessTreeItem } from "./tree-item.js";
+import type { HeadlessTreeGroup } from "./tree-group.js";
 
 describe("Tree View", () => {
   beforeEach(() => {

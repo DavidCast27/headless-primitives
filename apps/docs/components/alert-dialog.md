@@ -1,77 +1,68 @@
 # Alert Dialog <span class="hp-badge">Nuevo</span>
 
-Variante especializada de Dialog para situaciones que requieren confirmación o alerta urgente del usuario. Usa `role="alertdialog"` y bloquea tanto `Escape` como click en backdrop para forzar una acción explícita. Implementa el patrón [WAI-ARIA Alert Dialog](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/).
+Modal especializado para confirmaciones destructivas. Implementa el patrón [WAI-ARIA Alert Dialog](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/): aplica `role="alertdialog"` automáticamente, bloquea `Escape` y click en backdrop, y enfoca el botón **Cancelar** al abrir para prevenir confirmaciones accidentales. Para diálogos descartables convencionales, usa [`<hp-dialog>`](./dialog.md).
 
 ## Demostración
 
 ### Sin estilos (solo base.css)
 
-Así se ve `hp-dialog` con `data-alert` usando únicamente `@headless-primitives/utils/base.css`. El focus trap, bloqueo de ESC y backdrop sin cierre funcionan completamente.
+Así se ve `hp-alert-dialog` usando únicamente `@headless-primitives/utils/base.css`. El focus trap, el bloqueo de ESC y el bloqueo de backdrop funcionan completamente.
 
 <div class="hp-demo-card">
-  <hp-dialog id="bare-alert-dialog" data-alert>
-    <hp-dialog-backdrop></hp-dialog-backdrop>
-    <hp-dialog-content aria-labelledby="bare-alert-title">
-      <p id="bare-alert-title">¿Confirmar acción irreversible?</p>
-      <button onclick="document.getElementById('bare-alert-dialog').close()">Cancelar</button>
-      <button onclick="document.getElementById('bare-alert-dialog').close()">Confirmar</button>
-    </hp-dialog-content>
-  </hp-dialog>
-  <button onclick="document.getElementById('bare-alert-dialog').open()">Abrir Alert Dialog (sin estilos)</button>
+  <hp-alert-dialog>
+    <hp-alert-dialog-trigger><button>Abrir Alert Dialog (sin estilos)</button></hp-alert-dialog-trigger>
+    <hp-alert-dialog-backdrop></hp-alert-dialog-backdrop>
+    <hp-alert-dialog-content>
+      <hp-alert-dialog-title>¿Confirmar acción irreversible?</hp-alert-dialog-title>
+      <hp-alert-dialog-description>Esta acción no se puede deshacer.</hp-alert-dialog-description>
+      <hp-alert-dialog-cancel><button>Cancelar</button></hp-alert-dialog-cancel>
+      <hp-alert-dialog-action><button>Confirmar</button></hp-alert-dialog-action>
+    </hp-alert-dialog-content>
+  </hp-alert-dialog>
 </div>
 
 ### Con estilos personalizados
 
 <div class="hp-demo-card">
-  <hp-dialog id="demo-alert-dialog" data-alert="true" aria-labelledby="demo-alert-title" aria-describedby="demo-alert-body">
-    <hp-dialog-trigger class="demo-adlg-hidden-trigger" tabindex="-1"></hp-dialog-trigger>
-    <hp-dialog-backdrop class="dialog-backdrop"></hp-dialog-backdrop>
-    <hp-dialog-content class="dialog-content" role="alertdialog" aria-modal="true">
-      <h2 id="demo-alert-title">Confirmar eliminación</h2>
-      <p id="demo-alert-body">¿Estás seguro de que deseas eliminar este elemento? Esta acción no se puede deshacer.</p>
-      <div class="demo-adlg-footer">
-        <button class="btn btn-secondary" onclick="document.getElementById('demo-alert-dialog').close()">Cancelar</button>
-        <button class="btn btn-secondary btn-danger" onclick="document.getElementById('demo-alert-dialog').close()">Eliminar</button>
+  <hp-alert-dialog>
+    <hp-alert-dialog-trigger>
+      <button class="adlg-btn primary">Eliminar elemento</button>
+    </hp-alert-dialog-trigger>
+    <hp-alert-dialog-backdrop class="adlg-backdrop"></hp-alert-dialog-backdrop>
+    <hp-alert-dialog-content class="adlg-content">
+      <hp-alert-dialog-title class="adlg-title">Confirmar eliminación</hp-alert-dialog-title>
+      <hp-alert-dialog-description class="adlg-body">¿Estás seguro? Esta acción no se puede deshacer.</hp-alert-dialog-description>
+      <div class="adlg-footer">
+        <hp-alert-dialog-cancel class="adlg-btn secondary">Cancelar</hp-alert-dialog-cancel>
+        <hp-alert-dialog-action class="adlg-btn danger">Eliminar</hp-alert-dialog-action>
       </div>
-    </hp-dialog-content>
-  </hp-dialog>
-  <button class="btn btn-primary" onclick="document.getElementById('demo-alert-dialog').open()">Mostrar Alert Dialog</button>
+    </hp-alert-dialog-content>
+  </hp-alert-dialog>
 </div>
 
 <CodeSnippet>
+
 <Flavor only="css">
 
 ::: code-group
 
 ```html [index.html]
-<hp-dialog
-  id="alert-dialog"
-  data-alert="true"
-  aria-labelledby="alert-title"
-  aria-describedby="alert-body"
->
-  <hp-dialog-backdrop class="backdrop"></hp-dialog-backdrop>
-  <hp-dialog-content class="dialog-content" role="alertdialog" aria-modal="true">
-    <h2 id="alert-title">Confirmar eliminación</h2>
-    <p id="alert-body">¿Estás seguro? Esta acción no se puede deshacer.</p>
-    <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
-      <button id="cancel-alert">Cancelar</button>
-      <button id="confirm-alert" class="danger">Eliminar</button>
+<hp-alert-dialog>
+  <hp-alert-dialog-trigger>
+    <button class="open-alert">Eliminar elemento</button>
+  </hp-alert-dialog-trigger>
+  <hp-alert-dialog-backdrop class="backdrop"></hp-alert-dialog-backdrop>
+  <hp-alert-dialog-content class="content">
+    <hp-alert-dialog-title>Confirmar eliminación</hp-alert-dialog-title>
+    <hp-alert-dialog-description>
+      ¿Estás seguro? Esta acción no se puede deshacer.
+    </hp-alert-dialog-description>
+    <div class="actions">
+      <hp-alert-dialog-cancel class="btn">Cancelar</hp-alert-dialog-cancel>
+      <hp-alert-dialog-action class="btn danger">Eliminar</hp-alert-dialog-action>
     </div>
-  </hp-dialog-content>
-</hp-dialog>
-
-<button id="open-alert">Mostrar Alert Dialog</button>
-
-<script>
-  const dialog = document.getElementById("alert-dialog");
-  document.getElementById("open-alert").addEventListener("click", () => dialog.open());
-  document.getElementById("cancel-alert").addEventListener("click", () => dialog.close());
-  document.getElementById("confirm-alert").addEventListener("click", () => {
-    console.log("Confirmado");
-    dialog.close();
-  });
-</script>
+  </hp-alert-dialog-content>
+</hp-alert-dialog>
 ```
 
 ```css [style.css]
@@ -81,26 +72,28 @@ Así se ve `hp-dialog` con `data-alert` usando únicamente `@headless-primitives
   background: rgba(0, 0, 0, 0.5);
 }
 
-.dialog-content {
+.content {
   position: fixed;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
   background: white;
-  padding: 2rem;
+  padding: 1.5rem;
   border-radius: 12px;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   max-width: 400px;
   width: 90%;
 }
 
-.danger {
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+
+.btn.danger {
   background: #dc2626;
   color: white;
-  padding: 8px 16px;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
 }
 ```
 
@@ -113,120 +106,174 @@ Así se ve `hp-dialog` con `data-alert` usando únicamente `@headless-primitives
 ::: code-group
 
 ```html [index.html]
-<hp-dialog
-  id="alert-dialog"
-  data-alert="true"
-  aria-labelledby="alert-title"
-  aria-describedby="alert-body"
->
-  <hp-dialog-backdrop class="fixed inset-0 bg-black/50 backdrop-blur-sm"></hp-dialog-backdrop>
-  <hp-dialog-content
-    role="alertdialog"
-    aria-modal="true"
-    class="bg-white p-6 rounded-lg shadow-xl max-w-sm w-[90%]"
+<hp-alert-dialog>
+  <hp-alert-dialog-trigger>
+    <button class="px-4 py-2 bg-red-600 text-white rounded">Eliminar</button>
+  </hp-alert-dialog-trigger>
+  <hp-alert-dialog-backdrop
+    class="fixed inset-0 bg-black/50 backdrop-blur-sm"
+  ></hp-alert-dialog-backdrop>
+  <hp-alert-dialog-content
+    class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white p-6 rounded-lg shadow-xl max-w-sm w-[90%]"
   >
-    <h2 id="alert-title" class="text-lg font-semibold mb-2">Confirmar eliminación</h2>
-    <p id="alert-body" class="text-gray-600 mb-6">Esta acción no se puede deshacer.</p>
+    <hp-alert-dialog-title class="block text-lg font-semibold mb-2">
+      Confirmar eliminación
+    </hp-alert-dialog-title>
+    <hp-alert-dialog-description class="block text-gray-600 mb-6">
+      ¿Estás seguro? Esta acción no se puede deshacer.
+    </hp-alert-dialog-description>
     <div class="flex justify-end gap-2">
-      <button
-        id="cancel-alert"
-        class="px-4 py-2 bg-gray-200 text-gray-800 rounded hover:bg-gray-300"
-      >
+      <hp-alert-dialog-cancel class="px-4 py-2 bg-gray-200 text-gray-800 rounded cursor-pointer">
         Cancelar
-      </button>
-      <button id="confirm-alert" class="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700">
+      </hp-alert-dialog-cancel>
+      <hp-alert-dialog-action class="px-4 py-2 bg-red-600 text-white rounded cursor-pointer">
         Eliminar
-      </button>
+      </hp-alert-dialog-action>
     </div>
-  </hp-dialog-content>
-</hp-dialog>
-
-<button id="open-alert" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">
-  Open Alert
-</button>
+  </hp-alert-dialog-content>
+</hp-alert-dialog>
 ```
 
 :::
 
 </Flavor>
+
 </CodeSnippet>
 
 ## Instalación
 
-AlertDialog reutiliza `hp-dialog`. Asegúrate de tener instalado:
-
 ::: code-group
 
 ```bash [pnpm]
-pnpm add @headless-primitives/dialog
+pnpm add @headless-primitives/alert-dialog
 ```
 
 ```bash [npm]
-npm install @headless-primitives/dialog
+npm install @headless-primitives/alert-dialog
 ```
 
 ```bash [yarn]
-yarn add @headless-primitives/dialog
+yarn add @headless-primitives/alert-dialog
 ```
 
 ```bash [bun]
-bun add @headless-primitives/dialog
+bun add @headless-primitives/alert-dialog
 ```
 
 :::
 
 ## Features
 
-- ♿️ `role="alertdialog"` con `aria-modal`, `aria-labelledby` y `aria-describedby`.
-- 🔒 ESC **NO** cierra el dialog — requiere acción explícita del usuario.
-- 🖱️ Click en backdrop **NO** cierra el dialog.
-- ⌨️ Focus trap automático dentro del dialog.
-- 🎨 Sin estilos visuales (Headless) — reutiliza `hp-dialog` con `data-alert`.
+- ♿️ `role="alertdialog"` aplicado automáticamente — el consumidor no debe declararlo a mano.
+- 🔒 `Escape` **NO** cierra — exige decisión explícita del usuario.
+- 🖱️ Click en backdrop **NO** cierra.
+- 🎯 Foco inicial cae en `<hp-alert-dialog-cancel>` (W3C APG).
+- 🎨 Sin estilos visuales (Headless) — posicionamiento via `base.css`.
 
 ## Anatomía
 
 ```html
-<hp-dialog data-alert>
-  <hp-dialog-backdrop></hp-dialog-backdrop>
-  <hp-dialog-content>
-    <!-- Título y descripción con aria-labelledby / aria-describedby -->
-    <!-- Botones de acción (sin hp-dialog-close para forzar decisión) -->
-  </hp-dialog-content>
-</hp-dialog>
+<hp-alert-dialog>
+  <hp-alert-dialog-trigger></hp-alert-dialog-trigger>
+  <hp-alert-dialog-backdrop></hp-alert-dialog-backdrop>
+  <hp-alert-dialog-content>
+    <hp-alert-dialog-title></hp-alert-dialog-title>
+    <hp-alert-dialog-description></hp-alert-dialog-description>
+    <hp-alert-dialog-cancel></hp-alert-dialog-cancel>
+    <hp-alert-dialog-action></hp-alert-dialog-action>
+  </hp-alert-dialog-content>
+</hp-alert-dialog>
 ```
 
 ## API Reference
 
-Alert Dialog reutiliza la API completa de [`hp-dialog`](./dialog.md) con las siguientes diferencias semánticas:
+### `hp-alert-dialog`
 
-### `hp-dialog` (con `data-alert`)
-
-#### Atributos / Propiedades
-
-| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                                 |
-| -------------------- | --------- | ----------- | ----------------------------------------------------------- |
-| `data-alert`         | `boolean` | `false`     | Activa modo alertdialog: ESC no cierra, backdrop no cierra. |
-
-#### Métodos
-
-| Método    | Descripción             |
-| --------- | ----------------------- |
-| `open()`  | Abre el alert dialog.   |
-| `close()` | Cierra el alert dialog. |
+Contenedor raíz. Coordina apertura/cierre, focus trap, scroll lock y enrutamiento de eventos `hp-cancel` / `hp-action` hacia el cierre.
 
 #### Eventos
 
-| Evento     | Detalle | Descripción                          |
-| ---------- | ------- | ------------------------------------ |
-| `hp-open`  | —       | Se emite cuando el dialog se abre.   |
-| `hp-close` | —       | Se emite cuando el dialog se cierra. |
+| Evento      | Detalle | Descripción                                                                      |
+| ----------- | ------- | -------------------------------------------------------------------------------- |
+| `hp-open`   | —       | Se emite cuando el alert dialog se abre.                                         |
+| `hp-close`  | —       | Se emite cuando el alert dialog se cierra (también al activar cancel o action).  |
+| `hp-cancel` | —       | Se emite cuando el usuario activa `<hp-alert-dialog-cancel>` (antes del cierre). |
+| `hp-action` | —       | Se emite cuando el usuario activa `<hp-alert-dialog-action>` (antes del cierre). |
 
-#### Atributos ARIA clave
+#### Métodos
 
-- `role="alertdialog"` — En el `hp-dialog-content`.
-- `aria-modal="true"` — Siempre presente.
-- `aria-labelledby` — Debe apuntar al ID del título.
-- `aria-describedby` — Debe apuntar al ID de la descripción.
+| Método    | Descripción                               |
+| --------- | ----------------------------------------- |
+| `open()`  | Abre el alert dialog programáticamente.   |
+| `close()` | Cierra el alert dialog programáticamente. |
+
+### `hp-alert-dialog-trigger`
+
+Elemento que abre el alert dialog al hacer click.
+
+#### Atributos / Propiedades
+
+| Atributo / Propiedad | Tipo      | Por Defecto | Descripción             |
+| -------------------- | --------- | ----------- | ----------------------- |
+| `disabled`           | `boolean` | `false`     | Deshabilita el trigger. |
+
+#### Atributos ARIA gestionados automáticamente
+
+- `role="button"` — Asignado si no se especifica.
+- `tabindex="0"` — Habilitado cuando no está deshabilitado.
+- `aria-expanded` — `"true"` cuando el alert está abierto, `"false"` cuando cerrado.
+- `aria-controls` — ID del content cuando abierto.
+- `aria-disabled` — Sincronizado con el estado `disabled`.
+
+### `hp-alert-dialog-content`
+
+Contenedor del contenido modal con focus trap. El componente aplica el role correcto sin que el consumidor lo declare.
+
+#### Atributos ARIA gestionados automáticamente
+
+- `role="alertdialog"` — Aplicado siempre.
+- `aria-modal="true"` — Aplicado siempre.
+- `aria-hidden` — `"true"` cuando cerrado, ausente cuando abierto.
+- `aria-labelledby` — Vinculado al ID del `<hp-alert-dialog-title>` si existe.
+- `aria-describedby` — Vinculado al ID del `<hp-alert-dialog-description>` si existe.
+- `data-state` — `"open"` | `"closed"`.
+- `data-hp-overlay-content` — Presente siempre (usado por `base.css` para posicionamiento fijo).
+- `id` — Generado automáticamente si no se proporciona.
+
+### `hp-alert-dialog-backdrop`
+
+Overlay visual. **No registra listener de click**: a diferencia de `hp-dialog`, el alert dialog requiere acción explícita.
+
+#### Atributos ARIA gestionados automáticamente
+
+- `data-hp-backdrop` — Presente siempre.
+- `data-state` — `"open"` | `"closed"`.
+
+### `hp-alert-dialog-title`
+
+Título semántico. Auto-asigna un `id` si no se proporciona y el `content` lo enlaza vía `aria-labelledby`.
+
+### `hp-alert-dialog-description`
+
+Texto descriptivo. Auto-asigna un `id` si no se proporciona y el `content` lo enlaza vía `aria-describedby`.
+
+### `hp-alert-dialog-cancel`
+
+Botón cancelar. Recibe el foco inicial al abrir (W3C APG: la opción más segura debe ser la predeterminada). Al activarse emite `hp-cancel` y dispara el cierre.
+
+#### Atributos ARIA gestionados automáticamente
+
+- `role="button"` — Asignado si no se especifica.
+- `tabindex="0"` — Siempre focusable.
+
+### `hp-alert-dialog-action`
+
+Botón confirmar (acción destructiva). Al activarse emite `hp-action` y dispara el cierre. Escucha el evento `hp-action` en el root para ejecutar tu lógica antes/después del cierre.
+
+#### Atributos ARIA gestionados automáticamente
+
+- `role="button"` — Asignado si no se especifica.
+- `tabindex="0"` — Siempre focusable.
 
 ## Accesibilidad
 
@@ -234,37 +281,56 @@ Adhiere al [patrón WAI-ARIA APG para Alert Dialog](https://www.w3.org/WAI/ARIA/
 
 ### Navegación por teclado
 
-| Tecla             | Acción                                                            |
-| ----------------- | ----------------------------------------------------------------- |
-| `Escape`          | **NO** cierra el alert dialog (requiere acción explícita).        |
-| `Tab`             | Navega entre elementos focusables dentro del dialog (focus trap). |
-| `Shift + Tab`     | Navega en reversa dentro del focus trap.                          |
-| `Enter` / `Space` | Activa los botones de acción.                                     |
+| Tecla             | Acción                                                                 |
+| ----------------- | ---------------------------------------------------------------------- |
+| `Escape`          | **NO** cierra el alert dialog (requiere acción explícita).             |
+| `Tab`             | Navega entre elementos focusables dentro del dialog (focus trap).      |
+| `Shift + Tab`     | Navega en reversa dentro del focus trap.                               |
+| `Enter` / `Space` | Activa el trigger, cancel, action o cualquier botón focusable interno. |
+
+### Foco inicial
+
+Al abrir, el foco aterriza en `<hp-alert-dialog-cancel>` siguiendo la recomendación W3C: prevenir confirmaciones accidentales colocando el cursor en la opción reversible/segura por defecto.
 
 ## Ejemplos
 
-### Confirmación de Eliminación
+### Reaccionar a la confirmación antes del cierre
 
 ```html
-<button id="delete-btn">Delete Item</button>
-
-<hp-dialog id="delete-dialog" data-alert="true">
-  <hp-dialog-backdrop></hp-dialog-backdrop>
-  <hp-dialog-content role="alertdialog" aria-labelledby="delete-title">
-    <h2 id="delete-title">Delete this item?</h2>
-    <p>This cannot be undone.</p>
-    <button id="do-delete">Delete</button>
-    <button id="cancel-delete">Cancel</button>
-  </hp-dialog-content>
-</hp-dialog>
+<hp-alert-dialog id="delete-dialog">
+  <hp-alert-dialog-trigger><button>Delete account</button></hp-alert-dialog-trigger>
+  <hp-alert-dialog-backdrop></hp-alert-dialog-backdrop>
+  <hp-alert-dialog-content>
+    <hp-alert-dialog-title>Delete account?</hp-alert-dialog-title>
+    <hp-alert-dialog-description>
+      This action permanently removes all your data.
+    </hp-alert-dialog-description>
+    <hp-alert-dialog-cancel>Cancel</hp-alert-dialog-cancel>
+    <hp-alert-dialog-action>Delete</hp-alert-dialog-action>
+  </hp-alert-dialog-content>
+</hp-alert-dialog>
 
 <script>
-  const dialog = document.getElementById("delete-dialog");
-  document.getElementById("delete-btn").addEventListener("click", () => dialog.open());
-  document.getElementById("do-delete").addEventListener("click", () => {
-    console.log("Item deleted");
-    dialog.close();
+  const root = document.getElementById("delete-dialog");
+  root.addEventListener("hp-action", async () => {
+    await fetch("/api/account", { method: "DELETE" });
+    // hp-close ya se disparó después de hp-action; aquí lanza navegación, toast, etc.
+    location.href = "/goodbye";
   });
-  document.getElementById("cancel-delete").addEventListener("click", () => dialog.close());
+  root.addEventListener("hp-cancel", () => {
+    console.log("User cancelled");
+  });
 </script>
+```
+
+### Control programático
+
+```javascript
+const dialog = document.querySelector("hp-alert-dialog");
+
+dialog.open();
+dialog.close();
+
+dialog.addEventListener("hp-open", () => console.log("opened"));
+dialog.addEventListener("hp-close", () => console.log("closed"));
 ```

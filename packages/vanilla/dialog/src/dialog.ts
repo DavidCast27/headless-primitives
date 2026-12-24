@@ -10,14 +10,6 @@ import { property } from "lit/decorators.js";
 
 @customElement("hp-dialog")
 export class HeadlessDialog extends HeadlessElement {
-  /**
-   * When present, switches to alertdialog semantics:
-   * - role="alertdialog" on content
-   * - ESC key does NOT close
-   * - Backdrop click does NOT close
-   */
-  @property({ type: Boolean, reflect: true, attribute: "data-alert" }) alert = false;
-
   private _isOpen = false;
   private _focusTrap: FocusTrap | null = null;
   private _previousScrollPosition = 0;
@@ -45,7 +37,7 @@ export class HeadlessDialog extends HeadlessElement {
       this._setupDone = true;
 
       if (!content.hasAttribute("role")) {
-        content.setAttribute("role", this.alert ? "alertdialog" : "dialog");
+        content.setAttribute("role", "dialog");
       }
       content.setAttribute("aria-modal", "true");
       content.setAttribute("data-hp-overlay-content", "");
@@ -62,9 +54,7 @@ export class HeadlessDialog extends HeadlessElement {
     if (backdrop && !backdrop.hasAttribute("data-hp-backdrop")) {
       backdrop.setAttribute("data-hp-backdrop", "");
       backdrop.setAttribute("data-state", "closed");
-      if (!this.alert) {
-        backdrop.addEventListener("click", this._close);
-      }
+      backdrop.addEventListener("click", this._close);
     }
 
     if (trigger && !trigger.hasAttribute("data-hp-setup")) {
@@ -158,10 +148,6 @@ export class HeadlessDialog extends HeadlessElement {
 
   private _handleKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") {
-      if (this.alert) {
-        event.preventDefault();
-        return;
-      }
       event.preventDefault();
       this._close();
     }

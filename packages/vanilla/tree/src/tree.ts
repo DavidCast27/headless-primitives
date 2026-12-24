@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import { HeadlessTreeItem, _getVisibleTreeItems } from "./tree-item";
+import { HeadlessTreeItem, _getVisibleTreeItems } from "./tree-item.js";
 
 @customElement("hp-tree")
 export class HeadlessTree extends HeadlessElement {

@@ -1,2 +1,2 @@
-export * from "./toggle-group";
-export * from "./types";
+export * from "./toggle-group.js";
+export * from "./types.js";

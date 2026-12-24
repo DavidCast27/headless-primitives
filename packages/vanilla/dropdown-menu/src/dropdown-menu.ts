@@ -6,7 +6,7 @@ import {
   startPositionLoop,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { DropdownMenuSelectDetail, DropdownMenuHighlightDetail } from "./types";
+import type { DropdownMenuSelectDetail, DropdownMenuHighlightDetail } from "./types.js";
 
 @customElement("hp-dropdown-menu")
 export class HeadlessDropdownMenu extends HeadlessElement {

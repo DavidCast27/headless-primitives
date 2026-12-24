@@ -1,2 +1,2 @@
-export * from "./stepper";
-export * from "./types";
+export * from "./stepper.js";
+export * from "./types.js";

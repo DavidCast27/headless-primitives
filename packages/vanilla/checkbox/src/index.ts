@@ -1,2 +1,2 @@
-export * from "./checkbox";
-export * from "./types";
+export * from "./checkbox.js";
+export * from "./types.js";

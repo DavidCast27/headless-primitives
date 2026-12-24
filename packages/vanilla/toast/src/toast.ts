@@ -7,7 +7,7 @@
  */
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { ToastOptions } from "./types";
+import type { ToastOptions } from "./types.js";
 
 @customElement("hp-toast")
 export class HeadlessToast extends HeadlessElement {
