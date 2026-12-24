@@ -8,23 +8,32 @@ import { property } from "lit/decorators.js";
  *   `setPressed()`; the toggle only reports presses with `hp-toggle-press`.
  */
 @customElement("hp-toggle")
-export class HeadlessToggle extends HeadlessElement {
+class ToggleElement extends HeadlessElement {
   @property({ type: String, reflect: true }) value = "";
 
   private _pressed = false;
   private _disabled = false;
   // Mode at the last connection, to detect moves into or out of a group.
   private _grouped?: boolean;
-  // `pressed` attribute written while detached; only a standalone toggle adopts it.
+  // `pressed` written while detached. Only a standalone toggle adopts it: in a
+  // group the group's value wins.
   private _detachedPressed?: boolean;
+  private _reflecting = false;
+  // Whether the `disabled` attribute on the element was written by this class.
+  private _ownsDisabled = false;
 
   @property({ type: Boolean })
   get pressed(): boolean {
-    return this._detachedPressed ?? this._pressed;
+    if (!this.isConnected && !this._group) return this._detachedPressed ?? this._pressed;
+    return this._pressed;
   }
   set pressed(v: boolean) {
     if (this._group) return;
-    this.setPressed(Boolean(v));
+    if (!this.isConnected) {
+      this._detachedPressed = Boolean(v);
+      return;
+    }
+    this.setPressed(v);
   }
 
   @property({ type: Boolean })
@@ -33,8 +42,16 @@ export class HeadlessToggle extends HeadlessElement {
   }
   set disabled(v: boolean) {
     this._disabled = Boolean(v);
-    // In a group only the `disabled` attribute drives the DOM.
-    if (!this._group) this._sync();
+    // In a group only the `disabled` attribute drives the DOM, so the property
+    // never adds it. It does remove the one this class wrote while standalone.
+    if (this._group) {
+      if (!this._disabled && this._ownsDisabled) this._reflect("disabled", false);
+      return;
+    }
+    // Before connection the attribute belongs to the consumer.
+    if (!this.isConnected) return;
+    this._reflect("disabled", this._disabled);
+    this._sync();
   }
 
   private get _group(): (Element & { value?: string[] }) | null {
@@ -49,12 +66,18 @@ export class HeadlessToggle extends HeadlessElement {
       if (this._grouped === false) this._joinGroup(group);
     } else {
       if (this._grouped) this._leaveGroup();
-      this._pressed = this.pressed;
+      this._pressed = this._detachedPressed ?? this._pressed;
     }
     this._detachedPressed = undefined;
     this._grouped = group !== null;
     if (!this.hasAttribute("role")) this.setAttribute("role", "button");
-    if (group) this.setAttribute("tabindex", "-1");
+    if (group) {
+      this.setAttribute("tabindex", "-1");
+    } else {
+      // Every earlier write is in the state by now, so both can be reflected.
+      this._reflect("pressed", this._pressed);
+      this._reflect("disabled", this._disabled);
+    }
     this.addEventListener("click", this._handleClick);
     this.addEventListener("keydown", this._handleKeyDown);
     this._sync();
@@ -69,27 +92,32 @@ export class HeadlessToggle extends HeadlessElement {
     this.removeEventListener("keydown", this._handleKeyDown);
   }
 
+  // `pressed` and `disabled` bypass Lit: it would call the setters, which write
+  // to the DOM. Reading an attribute only updates state and never writes back.
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
-    // `pressed` is handled here, not by Lit: the setter is ignored inside a group,
-    // while the attribute still applies there.
-    if (name === "pressed") {
-      if (old === next) return;
-      if (this.isConnected) {
-        this._pressed = next !== null;
-        this._sync();
-      } else if (!this._group) {
-        this._detachedPressed = next !== null;
-      }
+    if (name !== "pressed" && name !== "disabled") {
+      super.attributeChangedCallback(name, old, next);
       return;
     }
-    super.attributeChangedCallback(name, old, next);
-    if (name === "disabled" && this.isConnected && old !== next) this._sync();
+    if (name === "disabled" && !this._reflecting) this._ownsDisabled = false;
+    if (old === next) return;
+    if (name === "disabled") {
+      this._disabled = next !== null;
+    } else if (this.isConnected) {
+      this._detachedPressed = undefined;
+      this._pressed = next !== null;
+    } else {
+      if (!this._group) this._detachedPressed = next !== null;
+      return;
+    }
+    if (this.isConnected) this._sync();
   }
 
   /** Sets the state without emitting events. This is how a group drives its toggles. */
   setPressed(val: boolean) {
     this._detachedPressed = undefined;
-    this._pressed = val;
+    this._pressed = Boolean(val);
+    if (this.isConnected && !this._group) this._reflect("pressed", this._pressed);
     this._sync();
   }
 
@@ -102,6 +130,14 @@ export class HeadlessToggle extends HeadlessElement {
     }
     this.setPressed(!this.pressed);
     this.emit("change", { pressed: this.pressed });
+  }
+
+  private _reflect(name: "pressed" | "disabled", value: boolean) {
+    if (this.hasAttribute(name) === value) return;
+    this._reflecting = true;
+    this.toggleAttribute(name, value);
+    this._reflecting = false;
+    if (name === "disabled") this._ownsDisabled = value;
   }
 
   // A press by the user. `hp-toggle-press` follows `hp-change`, so a listener
@@ -127,7 +163,7 @@ export class HeadlessToggle extends HeadlessElement {
   private _sync() {
     const group = this._group;
     if (group) this._syncGrouped(group);
-    else this._syncStandalone();
+    else if (this.isConnected) this._syncStandalone();
   }
 
   private _syncGrouped(group: Element) {
@@ -153,8 +189,6 @@ export class HeadlessToggle extends HeadlessElement {
   }
 
   private _syncStandalone() {
-    this.toggleAttribute("pressed", this._pressed);
-    this.toggleAttribute("disabled", this.disabled);
     this.setAttribute("aria-pressed", String(this._pressed));
     this.setAttribute("data-state", this._pressed ? "on" : "off");
     if (this.disabled) {
@@ -178,17 +212,25 @@ export class HeadlessToggle extends HeadlessElement {
     }
   }
 
-  private _handleClick = (e: MouseEvent) => {
-    if (!this._group) e.preventDefault();
+  private _handleClick = () => {
     this._activate();
   };
 
   // In a group, hp-toggle-group handles Space and Enter.
   private _handleKeyDown = (e: KeyboardEvent) => {
-    if (this._group || this.disabled) return;
+    // Keys from focusable content inside the toggle belong to that content.
+    if (this._group || this.disabled || e.target !== this) return;
     if (e.key === " " || e.key === "Enter") {
       e.preventDefault();
       if (!e.repeat) this._activate();
     }
   };
 }
+
+// Another copy of this element may own the tag already (toggle-group ships one).
+// Export the class that is registered, so that `instanceof` holds.
+export type HeadlessToggle = ToggleElement;
+export const HeadlessToggle: typeof ToggleElement =
+  (typeof customElements !== "undefined"
+    ? (customElements.get("hp-toggle") as typeof ToggleElement | undefined)
+    : undefined) ?? ToggleElement;

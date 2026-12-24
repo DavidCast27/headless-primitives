@@ -1,4 +1,4 @@
-export interface ToggleOptions {
+export interface StandaloneToggleOptions {
   value?: string;
   pressed?: boolean;
   disabled?: boolean;

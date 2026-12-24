@@ -2,7 +2,8 @@ import { HeadlessToggle } from "@headless-primitives/toggle";
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
-// `<hp-toggle>` is defined by @headless-primitives/toggle; importing it registers the tag.
+// `<hp-toggle>` comes from @headless-primitives/toggle, inlined at build time.
+// It registers the tag only if it is free.
 export { HeadlessToggle };
 
 @customElement("hp-toggle-group")

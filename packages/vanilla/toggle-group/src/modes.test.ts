@@ -88,6 +88,40 @@ describe("grouped hp-toggle", () => {
     expect(t.pressed).toBe(false);
   });
 
+  test("disabled assigned before insertion never touches the DOM", () => {
+    const seen = events(document.body);
+    const t = document.createElement("hp-toggle") as HeadlessToggle;
+    t.value = "c";
+    t.disabled = true;
+    group.appendChild(t);
+    expect(t.hasAttribute("disabled")).toBe(false);
+    expect(t.hasAttribute("aria-disabled")).toBe(false);
+    t.disabled = false;
+    t.click();
+    expect(seen.press.mock.calls).toEqual([[{ value: "c" }]]);
+    expect(t.hasAttribute("aria-disabled")).toBe(false);
+  });
+
+  test("the group value wins over pressed assigned before insertion", () => {
+    group.setAttribute("type", "single");
+    group.value = ["a"];
+    const t = document.createElement("hp-toggle") as HeadlessToggle;
+    t.value = "c";
+    t.pressed = true;
+    group.appendChild(t);
+    expect(t.pressed).toBe(false);
+    expect(t.getAttribute("aria-checked")).toBe("false");
+    expect(t.getAttribute("tabindex")).toBe("-1");
+    expect(group.querySelectorAll('[tabindex="0"]').length).toBe(1);
+  });
+
+  test.each(["disabled pressed", "pressed disabled"])("keeps the attributes of <%s>", (attrs) => {
+    group.innerHTML = `<hp-toggle value="c" ${attrs}></hp-toggle>`;
+    const t = $("hp-toggle[value=c]");
+    expect(t.hasAttribute("pressed")).toBe(true);
+    expect(t.hasAttribute("disabled")).toBe(true);
+  });
+
   test("changing the group type switches the role", () => {
     a.click();
     group.setAttribute("type", "single");
@@ -165,6 +199,24 @@ describe("moving a toggle", () => {
     const t = $("hp-toggle[value=x]");
     t.value = "a";
     $("hp-toggle-group").appendChild(t);
+    expect(t.pressed).toBe(true);
+  });
+
+  test("disabled set while standalone can be lifted inside a group", () => {
+    const t = $("hp-toggle[value=x]");
+    t.disabled = true;
+    $("hp-toggle-group").appendChild(t);
+    expect(t.getAttribute("aria-disabled")).toBe("true");
+    t.disabled = false;
+    expect(t.hasAttribute("disabled")).toBe(false);
+    expect(t.hasAttribute("aria-disabled")).toBe(false);
+  });
+
+  test("a pressed toggle moved between groups keeps its state", () => {
+    const t = $("hp-toggle[value=a]");
+    const other = document.createElement("hp-toggle-group");
+    document.body.appendChild(other);
+    other.appendChild(t);
     expect(t.pressed).toBe(true);
   });
 

@@ -23,13 +23,13 @@
     "access": "public"
   },
   "scripts": {
-    "build": "vite build && vite build --mode umd && tsc -p tsconfig.build.json",
+    "build": "vite build && tsc -p tsconfig.build.json",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@headless-primitives/toggle": "workspace:*",
+    "@headless-primitives/toggle": "workspace:^",
     "@headless-primitives/utils": "workspace:*",
     "lit": "^3.3.2"
   },
