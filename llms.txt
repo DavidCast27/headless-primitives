@@ -36,6 +36,7 @@ packages/vanilla/
   radio-group/    # @headless-primitives/radio-group
   select/         # @headless-primitives/select
   separator/      # @headless-primitives/separator
+  skeleton/       # @headless-primitives/skeleton
   slider/         # @headless-primitives/slider
   stepper/        # @headless-primitives/stepper
   scroll-area/    # @headless-primitives/scroll-area

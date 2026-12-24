@@ -23,6 +23,7 @@ import "@headless-primitives/progress";
 import "@headless-primitives/radio-group";
 import "@headless-primitives/select";
 import "@headless-primitives/separator";
+import "@headless-primitives/skeleton";
 import "@headless-primitives/switch";
 import "@headless-primitives/tabs";
 import "@headless-primitives/toast";

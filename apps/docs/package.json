@@ -33,6 +33,7 @@
     "@headless-primitives/scroll-area": "workspace:*",
     "@headless-primitives/select": "workspace:*",
     "@headless-primitives/separator": "workspace:*",
+    "@headless-primitives/skeleton": "workspace:*",
     "@headless-primitives/slider": "workspace:*",
     "@headless-primitives/stepper": "workspace:*",
     "@headless-primitives/switch": "workspace:*",

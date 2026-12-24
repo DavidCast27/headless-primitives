@@ -1,7 +1,6 @@
 import { ComponentDemo } from "../types";
 import "./skeleton.css";
 import type { HeadlessSkeleton } from "@headless-primitives/skeleton";
-import "@headless-primitives/skeleton";
 
 export const skeletonDemo: ComponentDemo = {
   title: "Skeleton primitive",
