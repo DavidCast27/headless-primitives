@@ -136,6 +136,8 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
   }
 
   private _emit(name: "resize" | "resize-end") {
+    // A `resize` handler may have removed or moved a panel; the observer has not run yet.
+    if (name === "resize-end") this.refresh();
     const detail: ResizeDetail = { sizes: this.sizes };
     this.emit(name, detail);
   }

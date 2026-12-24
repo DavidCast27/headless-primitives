@@ -663,6 +663,44 @@ describe("hp-resizable", () => {
       expect(events).toHaveLength(2);
     });
 
+    // Runs a handler inside `hp-resize`, then returns the root and what it emitted.
+    function pressWithHandler(handler: (root: HeadlessResizable) => void) {
+      const root = mount(THREE);
+      root.sizes = [20, 30, 50];
+      const events = record(root);
+      root.addEventListener("hp-resize", () => handler(root), { once: true });
+      press(handleOf(root), "ArrowRight");
+      return { root, details: events.map((event) => event.detail) };
+    }
+
+    it("reports the panels left after the handler removes one", () => {
+      const { root, details } = pressWithHandler((group) => panelsOf(group)[2].remove());
+      expect(details).toEqual([{ sizes: [21, 29, 50] }, { sizes: [42, 58] }]);
+      expect(panelsOf(root).map(sizeOf)).toEqual(["42", "58"]);
+    });
+
+    it("reports the panels left after the handler moves one to another group", () => {
+      const other = document.createElement("hp-resizable") as HeadlessResizable;
+      const { details } = pressWithHandler((group) => {
+        document.body.append(other);
+        other.append(panelsOf(group)[2]);
+      });
+      expect(details).toEqual([{ sizes: [21, 29, 50] }, { sizes: [42, 58] }]);
+    });
+
+    it("reports the sizes the handler writes", () => {
+      const { details } = pressWithHandler((group) => {
+        group.sizes = [40, 40, 20];
+      });
+      expect(details).toEqual([{ sizes: [21, 29, 50] }, { sizes: [40, 40, 20] }]);
+    });
+
+    it("finishes the key press when the handler removes the group", () => {
+      const { root, details } = pressWithHandler((group) => group.remove());
+      expect(root.isConnected).toBe(false);
+      expect(details).toEqual([{ sizes: [21, 29, 50] }, { sizes: [21, 29, 50] }]);
+    });
+
     it("comes only from the inner group for a nested handle", () => {
       const inner = group(PLAIN + HANDLE + PLAIN);
       const root = mount(
