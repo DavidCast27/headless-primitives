@@ -208,6 +208,12 @@ describe("hp-toggle", () => {
       expect(inToolbar().getAttribute("tabindex")).toBe("-1");
     });
 
+    it("should be -1 when wrapped in another element inside the toolbar", () => {
+      document.body.innerHTML = "<hp-toolbar><div><hp-toggle>a</hp-toggle></div></hp-toolbar>";
+
+      expect(inToolbar().getAttribute("tabindex")).toBe("-1");
+    });
+
     it("should be -1 when a property was set before insertion", () => {
       document.body.innerHTML = "<hp-toolbar></hp-toolbar>";
       const t = document.createElement("hp-toggle") as HeadlessToggle;
