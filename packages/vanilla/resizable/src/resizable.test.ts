@@ -651,6 +651,76 @@ describe("hp-resizable", () => {
     });
   });
 
+  // A pointer focuses the handle without a ring, and keys alone do not bring it back.
+  describe("focus ring on key presses", () => {
+    // happy-dom never matches :focus-visible, so the tests decide.
+    function mountFocused(visible: () => boolean) {
+      const root = mount(BASE);
+      const handle = handleOf(root);
+      handle.focus();
+      vi.spyOn(handle, "matches").mockImplementation(visible);
+      return {
+        root,
+        handle,
+        blur: vi.spyOn(handle, "blur"),
+        focus: vi.spyOn(handle, "focus"),
+      };
+    }
+
+    it.each(["ArrowRight", "Home", "Enter"])("shows the ring on %s", (key) => {
+      const { root, handle, blur, focus } = mountFocused(() => false);
+      press(handle, key);
+      expect(root.sizes).not.toEqual([25, 75]);
+      expect(blur).toHaveBeenCalledTimes(1);
+      expect(focus.mock.calls).toEqual([[{ preventScroll: true, focusVisible: true }]]);
+      expect(document.activeElement).toBe(handle);
+    });
+
+    it("does not blur a handle that shows its ring", () => {
+      const { root, handle, blur, focus } = mountFocused(() => true);
+      press(handle, "ArrowRight");
+      expect(root.sizes).toEqual([26, 74]);
+      expect(blur).not.toHaveBeenCalled();
+      expect(focus).not.toHaveBeenCalled();
+    });
+
+    it("leaves the focus alone on keys that do nothing here", () => {
+      const { handle, blur } = mountFocused(() => false);
+      press(handle, "a");
+      press(handle, "ArrowRight", { ctrlKey: true });
+      expect(blur).not.toHaveBeenCalled();
+    });
+
+    it("works without support for :focus-visible", () => {
+      const { root, handle, blur } = mountFocused(() => {
+        throw new SyntaxError("unknown pseudo-class");
+      });
+      press(handle, "ArrowRight");
+      expect(root.sizes).toEqual([26, 74]);
+      expect(blur).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["removes the handle", (handle: HeadlessResizableHandle) => handle.remove()],
+      ["disables the handle", (handle: HeadlessResizableHandle) => void (handle.disabled = true)],
+    ])("completes the action when a blur handler %s", (_, react) => {
+      const { root, handle } = mountFocused(() => false);
+      const events = record(root);
+      handle.addEventListener("blur", () => react(handle));
+      press(handle, "ArrowRight");
+      expect(root.sizes).toEqual([26, 74]);
+      expect(events.map((event) => event.type)).toEqual(["hp-resize", "hp-resize-end"]);
+    });
+
+    it("does not take back the focus that a resize handler moved", () => {
+      const { root, handle } = mountFocused(() => false);
+      const button = document.body.appendChild(document.createElement("button"));
+      root.addEventListener("hp-resize", () => button.focus());
+      press(handle, "Enter");
+      expect(document.activeElement).toBe(button);
+    });
+  });
+
   describe("events", () => {
     it("emits once per key", () => {
       const root = mount(BASE);

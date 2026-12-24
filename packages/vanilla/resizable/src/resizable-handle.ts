@@ -80,6 +80,7 @@ export class HeadlessResizableHandle extends HeadlessElement {
     // Holding Enter must not flip the panel back and forth.
     if (action.type === "toggle" && event.repeat) return;
     host.act(this, action);
+    this._showFocus(); // last: it runs the consumer's focus handlers
   };
 
   private _onPointerDown = (event: PointerEvent) => {
@@ -93,11 +94,7 @@ export class HeadlessResizableHandle extends HeadlessElement {
       // Synthetic pointers cannot be captured; the drag still works over the handle.
     }
     // A ring after a mouse drag would look like keyboard focus.
-    const options: FocusOptions & { focusVisible: boolean } = {
-      preventScroll: true,
-      focusVisible: false,
-    };
-    this.focus(options);
+    this._focus(false);
   };
 
   private _onPointerMove = (event: PointerEvent) => {
@@ -113,6 +110,26 @@ export class HeadlessResizableHandle extends HeadlessElement {
     if (event.type === "lostpointercapture" && event.target !== this) return;
     if (this._ownsDrag(event)) this._host?.endDrag();
   };
+
+  private _focus(focusVisible: boolean) {
+    const options: FocusOptions & { focusVisible: boolean } = { preventScroll: true, focusVisible };
+    this.focus(options);
+  }
+
+  // Focus given without a ring stays without it when the user moves on to the keyboard, and
+  // focus() does nothing on a focused element.
+  private _showFocus() {
+    const { activeElement } = this.getRootNode() as Document | ShadowRoot;
+    // The action's events may have moved the focus or disabled the handle.
+    if (activeElement !== this || this.hasAttribute("data-disabled")) return;
+    try {
+      if (this.matches(":focus-visible")) return;
+    } catch {
+      return; // the browser does not know the selector
+    }
+    this.blur();
+    this._focus(true);
+  }
 
   private _ownsDrag(event: PointerEvent): boolean {
     return event.pointerId === this._pointerId && this.hasAttribute("data-dragging");
