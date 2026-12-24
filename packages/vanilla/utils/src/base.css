@@ -1047,6 +1047,17 @@ hp-visually-hidden,
   border-width: 0;
 }
 
+/* --- Meter --- */
+hp-meter,
+hp-meter-track,
+hp-meter-fill {
+  display: block;
+}
+
+hp-meter-fill {
+  width: var(--hp-meter-percentage, 0%);
+}
+
 /* --- Slider --- */
 hp-slider {
   display: flex;

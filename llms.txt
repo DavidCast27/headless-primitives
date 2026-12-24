@@ -29,6 +29,7 @@ packages/vanilla/
   field/          # @headless-primitives/field
   fieldset/       # @headless-primitives/fieldset
   label/          # @headless-primitives/label
+  meter/          # @headless-primitives/meter
   navigation-menu/ # @headless-primitives/navigation-menu
   pin-input/      # @headless-primitives/pin-input
   popover/        # @headless-primitives/popover
