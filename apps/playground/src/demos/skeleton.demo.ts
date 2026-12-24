@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "./skeleton.css";
+import "../styles/skeleton.css";
 import type { HeadlessSkeleton } from "@headless-primitives/skeleton";
 
 export const skeletonDemo: ComponentDemo = {

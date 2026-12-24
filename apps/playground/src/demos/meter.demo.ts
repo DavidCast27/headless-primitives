@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "./meter.css";
+import "../styles/meter.css";
 
 export const meterDemo: ComponentDemo = {
   title: "Meter primitive",

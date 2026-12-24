@@ -1,3 +1,7 @@
+/**
+ * Playground demo styles: skeleton
+ */
+
 /* Placeholder styling */
 hp-skeleton[data-state="loading"].skeleton {
   border-radius: 6px;

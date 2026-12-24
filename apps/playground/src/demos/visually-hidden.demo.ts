@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "./visually-hidden.css";
+import "../styles/visually-hidden.css";
 
 export const visuallyHiddenDemo: ComponentDemo = {
   title: "Visually Hidden primitive",

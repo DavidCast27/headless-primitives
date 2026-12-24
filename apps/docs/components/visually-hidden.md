@@ -126,14 +126,3 @@ Ninguno. El componente no añade `role` ni `aria-*`, así que el contenido se le
 ### Navegación por teclado
 
 El componente no es interactivo y no gestiona ninguna tecla.
-
-<style>
-.demo-icon-btn {
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 8px;
-  color: var(--vp-c-text-1);
-  cursor: pointer;
-}
-</style>
