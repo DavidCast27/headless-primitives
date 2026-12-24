@@ -150,6 +150,6 @@ export class FocusTrap {
       nextIndex = currentIndex < this._focusableElements.length - 1 ? currentIndex + 1 : 0;
     }
 
-    this._focusableElements[nextIndex].focus();
+    this._focusableElements[nextIndex]?.focus();
   };
 }

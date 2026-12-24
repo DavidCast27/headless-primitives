@@ -110,6 +110,20 @@ describe("Utils", () => {
       trap.deactivate();
       container.remove();
     });
+
+    it("keeps Tab inside a container with nothing to focus", () => {
+      const container = document.createElement("div");
+      container.innerHTML = '<input type="hidden">';
+      document.body.append(container);
+      const trap = new FocusTrap(container);
+      const event = new KeyboardEvent("keydown", { key: "Tab", cancelable: true });
+
+      trap.activate();
+      expect(() => trap["_handleKeyDown"](event)).not.toThrow();
+      expect(event.defaultPrevented).toBe(true);
+      trap.deactivate();
+      container.remove();
+    });
   });
 
   describe("HeadlessElement.signal", () => {
