@@ -59,6 +59,11 @@
   .rsz-docs > hp-resizable-handle {
     background: CanvasText;
   }
+  .rsz-docs > hp-resizable-handle:hover:not([data-disabled]),
+  .rsz-docs > hp-resizable-handle[data-dragging],
+  .rsz-docs > hp-resizable-handle:focus-visible {
+    background: Highlight;
+  }
   .rsz-docs-button {
     border-color: ButtonText;
   }

@@ -18,6 +18,9 @@ onMounted(() => {
   const isCollapsed = () => sidebar.getAttribute("data-state") === "collapsed";
   const reflect = () => button.setAttribute("aria-expanded", String(!isCollapsed()));
   let lastSize = 25;
+  const remember = () => {
+    if (!isCollapsed()) lastSize = group.sizes[0];
+  };
 
   button.addEventListener("click", () => {
     const collapsed = isCollapsed();
@@ -29,6 +32,10 @@ onMounted(() => {
   group.addEventListener("hp-resize", (event) => {
     if (event.target === event.currentTarget) reflect();
   });
+  group.addEventListener("hp-resize-end", (event) => {
+    if (event.target === event.currentTarget) remember();
+  });
+  remember();
   reflect();
 
   const persisted = byId("rsz-docs-persist");
@@ -192,6 +199,12 @@ hp-resizable-handle:focus-visible {
   hp-resizable-handle {
     background: CanvasText;
   }
+
+  hp-resizable-handle:hover:not([data-disabled]),
+  hp-resizable-handle[data-dragging],
+  hp-resizable-handle:focus-visible {
+    background: Highlight;
+  }
 }
 ```
 
@@ -211,7 +224,7 @@ hp-resizable-handle:focus-visible {
     </hp-resizable-panel>
     <hp-resizable-handle
       aria-label="Resize sidebar"
-      class="w-1 bg-slate-300 data-[dragging]:bg-sky-700 focus-visible:bg-blue-600 forced-colors:bg-[CanvasText]"
+      class="w-1 bg-slate-300 data-[dragging]:bg-sky-700 focus-visible:bg-blue-600 forced-colors:bg-[CanvasText] forced-colors:data-[dragging]:bg-[Highlight] forced-colors:focus-visible:bg-[Highlight]"
     ></hp-resizable-handle>
     <hp-resizable-panel min-size="30">
       <div class="p-4">Content</div>
@@ -305,6 +318,8 @@ También usa los tokens `--hp-border`, `--hp-accent`, `--hp-focus-outline-color`
 
 ## API Reference
 
+Los ejemplos de esta sección necesitan, además de `base.css`, un separador con grosor: importa la [hoja opcional](#hoja-de-estilos-opcional) o usa tus estilos. Sin él solo se pueden redimensionar con el teclado.
+
 ### `hp-resizable`
 
 Grupo raíz. Es dueño de todos los tamaños.
@@ -321,15 +336,17 @@ Grupo raíz. Es dueño de todos los tamaños.
 
 ### `hp-resizable-panel`
 
-| Atributo         | Propiedad       | Tipo      | Por Defecto              | Descripción                                                                |
-| ---------------- | --------------- | --------- | ------------------------ | -------------------------------------------------------------------------- |
-| `default-size`   | `defaultSize`   | `number`  | reparto a partes iguales | Tamaño inicial. Solo cuenta al crear la distribución y al añadir el panel. |
-| `min-size`       | `minSize`       | `number`  | `0`                      | Tamaño mínimo mientras está expandido.                                     |
-| `max-size`       | `maxSize`       | `number`  | `100`                    | Tamaño máximo.                                                             |
-| `collapsible`    | `collapsible`   | `boolean` | `false`                  | Permite colapsarlo.                                                        |
-| `collapsed-size` | `collapsedSize` | `number`  | `0`                      | Tamaño cuando está colapsado.                                              |
+| Atributo         | Propiedad       | Tipo      | Por Defecto | Descripción                                                                |
+| ---------------- | --------------- | --------- | ----------- | -------------------------------------------------------------------------- |
+| `default-size`   | `defaultSize`   | `number`  | ver abajo   | Tamaño inicial. Solo cuenta al crear la distribución y al añadir el panel. |
+| `min-size`       | `minSize`       | `number`  | `0`         | Tamaño mínimo mientras está expandido.                                     |
+| `max-size`       | `maxSize`       | `number`  | `100`       | Tamaño máximo.                                                             |
+| `collapsible`    | `collapsible`   | `boolean` | `false`     | Permite colapsarlo.                                                        |
+| `collapsed-size` | `collapsedSize` | `number`  | `0`         | Tamaño cuando está colapsado.                                              |
 
 Todos los tamaños son porcentajes de 0 a 100. El panel recibe un `id` generado si no tiene uno.
+
+Al crear la distribución, los paneles sin `default-size` se reparten a partes iguales lo que dejan libre los demás. Si el total no es 100, todos los tamaños se escalan en proporción.
 
 ::: warning `collapsible` necesita un `min-size`
 Un panel solo puede colapsarse si `collapsed-size` es **menor** que `min-size`. Con los valores por defecto (ambos `0`), `collapsible` no hace nada.
@@ -339,7 +356,7 @@ Un panel solo puede colapsarse si `collapsed-size` es **menor** que `min-size`. 
 
 - Al arrastrar, el panel se colapsa cuando pasa el punto medio entre `collapsed-size` y `min-size`, y vuelve a `min-size` al regresar.
 - Con `sizes` o `default-size`, un valor por debajo de ese punto medio lo colapsa; uno por encima pero menor que `min-size` se eleva a `min-size`.
-- No se colapsa si el panel del otro lado del separador no puede absorber el espacio por su `max-size`.
+- Al arrastrar o con `Enter`, no se colapsa si el panel del otro lado del separador no puede absorber el espacio por su `max-size`. Esta comprobación no se aplica a `sizes` ni a `default-size`.
 - Un panel que mide `0` recibe `data-empty` y `base.css` le aplica `visibility: hidden`: su contenido sale del orden de tabulación. Colapsado a un tamaño mayor que cero, sigue siendo interactivo.
 - Al restaurar con `Enter`, el panel vuelve a su último tamaño expandido, ajustado a los límites actuales; si no lo hay, a `default-size` o a `min-size`.
 - No hay métodos `collapse()` ni `expand()`: asigna [`sizes`](#boton-para-mostrar-u-ocultar-la-barra-lateral).
@@ -381,17 +398,20 @@ outer.addEventListener("hp-resize-end", (event) => {
 ```
 
 ```html
-<hp-resizable id="outer-group">
-  <hp-resizable-panel default-size="30" min-size="20">Explorer</hp-resizable-panel>
-  <hp-resizable-handle aria-label="Resize explorer"></hp-resizable-handle>
-  <hp-resizable-panel min-size="30">
-    <hp-resizable orientation="vertical">
-      <hp-resizable-panel min-size="20">Code</hp-resizable-panel>
-      <hp-resizable-handle aria-label="Resize terminal"></hp-resizable-handle>
-      <hp-resizable-panel min-size="20">Terminal</hp-resizable-panel>
-    </hp-resizable>
-  </hp-resizable-panel>
-</hp-resizable>
+<!-- The inner group is vertical, so the container needs a height -->
+<div style="height: 16rem">
+  <hp-resizable id="outer-group">
+    <hp-resizable-panel default-size="30" min-size="20">Explorer</hp-resizable-panel>
+    <hp-resizable-handle aria-label="Resize explorer"></hp-resizable-handle>
+    <hp-resizable-panel min-size="30">
+      <hp-resizable orientation="vertical">
+        <hp-resizable-panel min-size="20">Code</hp-resizable-panel>
+        <hp-resizable-handle aria-label="Resize terminal"></hp-resizable-handle>
+        <hp-resizable-panel min-size="20">Terminal</hp-resizable-panel>
+      </hp-resizable>
+    </hp-resizable-panel>
+  </hp-resizable>
+</div>
 ```
 
 Donde un separador anidado se encuentra con el exterior, y la zona de agarre es más ancha que la línea (como en la hoja opcional), **el interior se queda con el puntero** cerca de la unión. Agarra el exterior un poco más lejos.
@@ -427,7 +447,11 @@ try {
 
 group.addEventListener("hp-resize-end", (event) => {
   if (event.target !== event.currentTarget) return;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(event.detail.sizes));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(event.detail.sizes));
+  } catch {
+    // Storage is full or blocked: the layout just is not remembered
+  }
 });
 ```
 
@@ -442,6 +466,8 @@ Un array cuya longitud no coincide con los paneles actuales **no se aplica, pero
 ### Botón para mostrar u ocultar la barra lateral
 
 Asigna `sizes` y lee el estado en `data-state`. Como un cambio por código no emite eventos, actualiza el botón (y guarda la distribución, si lo haces) en el mismo manejador.
+
+El botón recuerda el último tamaño expandido, también si el panel se colapsó arrastrando o con `Enter`. Ese recuerdo no sobrevive a una recarga: si la distribución guardada llega colapsada, el botón usa el tamaño por defecto (`lastSize`, 25).
 
 <div class="hp-demo-card">
   <div class="rsz-docs-toolbar">
@@ -459,13 +485,15 @@ Asigna `sizes` y lee el estado en `data-state`. Como un cambio por código no em
 ```html
 <button id="toggle-sidebar" aria-expanded="true" aria-controls="sidebar">Sidebar</button>
 
-<hp-resizable id="workspace">
-  <hp-resizable-panel id="sidebar" default-size="25" min-size="15" collapsible
-    >…</hp-resizable-panel
-  >
-  <hp-resizable-handle aria-label="Resize sidebar"></hp-resizable-handle>
-  <hp-resizable-panel>…</hp-resizable-panel>
-</hp-resizable>
+<div style="height: 16rem">
+  <hp-resizable id="workspace">
+    <hp-resizable-panel id="sidebar" default-size="25" min-size="15" collapsible
+      >…</hp-resizable-panel
+    >
+    <hp-resizable-handle aria-label="Resize sidebar"></hp-resizable-handle>
+    <hp-resizable-panel>…</hp-resizable-panel>
+  </hp-resizable>
+</div>
 ```
 
 ```js
@@ -475,7 +503,10 @@ const button = document.querySelector("#toggle-sidebar");
 
 const isCollapsed = () => sidebar.getAttribute("data-state") === "collapsed";
 const reflect = () => button.setAttribute("aria-expanded", String(!isCollapsed()));
-let lastSize = 25;
+let lastSize = 25; // used while there is no expanded size to go back to
+const remember = () => {
+  if (!isCollapsed()) lastSize = group.sizes[0];
+};
 
 button.addEventListener("click", () => {
   const collapsed = isCollapsed();
@@ -489,6 +520,15 @@ button.addEventListener("click", () => {
 group.addEventListener("hp-resize", (event) => {
   if (event.target === event.currentTarget) reflect();
 });
+
+// Once a change is over, keep the expanded size. hp-resize would also record
+// the sizes near min-size that a drag passes through on its way to collapsing.
+group.addEventListener("hp-resize-end", (event) => {
+  if (event.target === event.currentTarget) remember();
+});
+
+// If you restore a saved layout, do it before these two calls
+remember();
 reflect();
 ```
 
