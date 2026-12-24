@@ -69,6 +69,7 @@ export class HeadlessResizablePanel extends HeadlessElement {
     this._sync();
   }
 
+  /** @internal The attributes as the layout rules expect them. */
   get config(): PanelConfig {
     return createConfig({
       defaultSize: this._defaultSize,
