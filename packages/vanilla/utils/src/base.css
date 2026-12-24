@@ -214,16 +214,17 @@ hp-tab[aria-disabled="true"] {
 }
 
 /* --- Pressed toggle --- */
-hp-toggle[data-state="on"],
-hp-toggle-item[data-state="on"] {
+/* :where() keeps the specificity at one element, so any consumer class wins. */
+hp-toggle:where([data-state="on"]),
+hp-toggle-item:where([data-state="on"]) {
   box-shadow: inset 0 -3px 0 0 currentColor;
 }
 
 /* Box shadows are dropped in forced-colors mode; borders are kept. No color is
    changed here, so a consumer background can never make the label unreadable. */
 @media (forced-colors: active) {
-  hp-toggle[data-state="on"],
-  hp-toggle-item[data-state="on"] {
+  hp-toggle:where([data-state="on"]),
+  hp-toggle-item:where([data-state="on"]) {
     border-bottom: 3px solid;
   }
 }
