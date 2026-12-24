@@ -51,13 +51,14 @@ Add `@headless-primitives/resizable`: an unstyled, accessible group of panels wh
 - `sizes`: property only, `number[]`, one percentage per panel in DOM order. Reading returns a copy.
 - Writing `sizes` fits the values to the limits and emits nothing. Writing the current rounded values is a no-op, so controlled usage does not lose precision. Arrays with negative or non-finite values are ignored.
 - If the array length does not match the panels yet, it is kept and applied when it matches. A user resize or a newer assignment discards it. This lets a consumer restore sizes before the panels render _(call)_.
+- Sizes written while the group is not connected are kept until it connects and applied then with the final configuration. Template engines set the parent's properties before the children's, so the order of `sizes` and the limits must not matter. Reading `sizes` before that returns them fitted to the configuration at the time of the write.
 
 ### `hp-resizable-panel`
 
 - `default-size`, `min-size` (default 0), `max-size` (default 100), `collapsible`, `collapsed-size` (default 0). Sizes are percentages from 0 to 100.
-- `default-size` is used only by the initial layout and when a panel is added (see Size rules). Changes to the other attributes refit the group.
+- `default-size` is used by the initial layout, when a panel is added, and as a fallback when restoring a collapsed panel (see Size rules and Keyboard). In the initial phase, a change to any of these attributes recomputes the initial layout. After it, changes to the limits refit the group and a new `default-size` moves nothing.
 - `data-state="collapsed|expanded"`. Collapsed is remembered state, not derived from the size. `collapsible` has no effect unless `collapsed-size` is below `min-size`.
-- Gets a generated `id` when it has none, for `aria-controls`.
+- Gets a generated `id` when it has none, also if the consumer removes it later. `aria-controls` follows any change of the `id`.
 
 ### `hp-resizable-handle`
 
@@ -65,19 +66,20 @@ Add `@headless-primitives/resizable`: an unstyled, accessible group of panels wh
 - `role="separator"`, `tabindex="0"`, and `aria-controls` with the ids of both panels.
 - `aria-orientation` describes the bar, not the group: a horizontal group has `vertical` handles.
 - `aria-valuenow` is the size of the panel before the handle. `aria-valuemin` and `aria-valuemax` are the sizes that panel can really reach given both panels' limits, including `collapsed-size` when it applies. All three are rounded to integers.
-- `aria-label` falls back to `Resize` only when the consumer provides neither `aria-label` nor `aria-labelledby` _(call)_. Docs ask for a descriptive label.
+- `aria-label` falls back to `Resize` only when the consumer provides neither `aria-label` nor `aria-labelledby`, also if they are removed later. A name the consumer wrote is never replaced _(call)_. Docs ask for a descriptive label.
 
 ## Size rules
 
 - Sizes are stored unrounded and always add up to 100. Events and `sizes` round to 4 decimals.
 - Initial layout: panels without `default-size` share what the others leave. If the total is not 100, all sizes are scaled proportionally.
-- The initial layout is recomputed from the defaults whenever panels change, until the first user resize or applied `sizes` write. Panels that render one at a time therefore end up as if they had arrived together _(call)_.
+- The initial phase lasts until the first user resize or applied `sizes` write. During it, the initial layout is recomputed from the defaults whenever the panels or any of their attributes change. Panels that render one at a time therefore end up as if they had arrived together, and a changed limit or `default-size` can move, collapse or expand panels _(call)_.
+- When none of the current panels was in the group before, as when all are replaced, the group returns to the initial phase _(call)_.
 - Fitting keeps expanded panels within their limits and collapsed panels at `collapsed-size`, and gives the difference to expanded panels that still have room.
-- Refitting after a limit change, an addition or a removal never collapses or expands a panel. The only exception: if every remaining panel is collapsed, the last one expands to fill the space _(call)_.
+- After the initial phase, refitting because of a limit change, an addition or a removal never collapses or expands a panel. There are two exceptions: a collapsed panel that can no longer collapse expands, and if every remaining panel is collapsed, the last one expands to fill the space _(call)_.
 - A requested size, from `sizes` or `default-size`, collapses a collapsible panel when it is below the midpoint between `collapsed-size` and `min-size`. Otherwise it is raised to `min-size`. This is the same rule as dragging _(call)_.
 - A panel does not collapse if the panel on the other side of the handle cannot take the space within its `max-size`.
 - When limits cannot be satisfied together, adding up to 100 wins over the limits _(call)_.
-- After the initial layout, when a panel is added it takes `default-size`, or an equal share, and the others shrink proportionally. When one is removed the others grow proportionally. Neither emits events.
+- After the initial phase, when a panel is added it takes `default-size`, or an equal share, and the others shrink proportionally. When one is removed the others grow proportionally. Neither emits events.
 - Reordering panels keeps each panel's size.
 - A panel with the `hidden` attribute still counts and keeps its entry in `sizes`; only its rendering changes. Docs recommend collapsing or removing the panel instead _(call)_.
 
@@ -85,8 +87,9 @@ Add `@headless-primitives/resizable`: an unstyled, accessible group of panels wh
 
 ### Pointer
 
-- Only the primary button starts a drag. It focuses the handle.
-- Movement is measured from the start of the drag against the space left for panels, excluding handles.
+- Only the primary button starts a drag. It focuses the handle without showing the focus ring.
+- The drag ends when the primary button is up, even if another button is still held.
+- Movement is measured from the start of the drag against the space the rendered panels take, excluding handles. That space stands for the sum of their sizes, which is below 100 while a panel is not rendered, so the bar always follows the pointer.
 - Uses pointer capture so a drag continues over an `iframe` inside a panel. This differs from `hp-slider`, which listens on `document`.
 - Dragging a collapsible panel below the midpoint between `collapsed-size` and `min-size` collapses it. Dragging back past the midpoint restores it to `min-size`.
 - `pointercancel`, disabling the handle or removing it ends the drag and keeps the last size. Each still emits `hp-resize-end` if the size changed, so consumers do not miss a layout to save. Disconnecting the root ends the drag silently.
@@ -101,6 +104,8 @@ Add `@headless-primitives/resizable`: an unstyled, accessible group of panels wh
 | Enter                                           | Collapse or restore the previous panel if it is collapsible, otherwise the next one |
 
 - Arrow keys stop at `min-size` and never collapse a panel. An arrow key that grows a collapsed panel takes it to `min-size` _(call)_.
+- Holding Enter toggles once; held arrow keys repeat.
+- A key that triggers an action shows the focus ring if a pointer had focused the handle without it. The browser does not do this by itself, so the handle is blurred and focused again after the action. Consumers see one extra `blur` and `focus`, only in that case.
 - Restoring returns to the last expanded size, fitted to the current limits. If there is none, to `default-size`, then `min-size`.
 - Home, End and Enter follow the WAI-ARIA Window Splitter pattern. This replaces the issue's collapse on Home/End.
 
@@ -117,6 +122,11 @@ In right-to-left horizontal groups, pointer and arrow keys follow the visual dir
 - Programmatic changes and initial layout never emit.
 - A key press or drag that changes nothing emits nothing. A drag that ends where it started emits no `hp-resize-end`.
 - Events bubble, as every event in the library does. Groups ignore events from nested groups, and the docs show the `event.target === event.currentTarget` check for consumers who nest them.
+
+## Consumer responsibilities
+
+- A single-pointer alternative to dragging, required by WCAG 2.2 SC 2.5.7 (Dragging Movements, AA). The keyboard does not count as one. The component renders no extra controls, so the consumer provides them, for example buttons that assign `sizes`. The docs include a recipe.
+- A descriptive name for each handle, a height for vertical groups, and persistence.
 
 ## Styling contract
 
@@ -137,7 +147,7 @@ In right-to-left horizontal groups, pointer and arrow keys follow the visual dir
 ## Deliverables
 
 - Package, Vitest tests, base and optional styles, changesets.
-- Premium v2 docs page with a persistence recipe (`sizes` plus `hp-resize-end`), a nested example and a vertical example.
+- Premium v2 docs page with a persistence recipe (`sizes` plus `hp-resize-end`), a recipe for resizing without dragging, a nested example and a vertical example.
 - Playground demo, and the registrations made in the skeleton PR (#77).
 - One pull request to `main`.
 
