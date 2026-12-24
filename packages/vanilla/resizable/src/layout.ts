@@ -174,6 +174,8 @@ export function fitLayout(layout: PanelLayout[], configs: PanelConfig[]): PanelL
   return fitted;
 }
 
+const configOf = (pair: Pair, side: Side) => (side === "prev" ? pair.prevConfig : pair.nextConfig);
+
 // Sizes of prev that keep both panels expanded and within their limits.
 function expandedRange({ prev, next, prevConfig, nextConfig }: Pair) {
   const total = prev.size + next.size;
@@ -184,8 +186,8 @@ function expandedRange({ prev, next, prevConfig, nextConfig }: Pair) {
 
 // Size of prev when `side` is collapsed, or null when the other panel cannot take the space.
 function collapsedPosition(pair: Pair, side: Side): number | null {
-  const [config, other] =
-    side === "prev" ? [pair.prevConfig, pair.nextConfig] : [pair.nextConfig, pair.prevConfig];
+  const config = configOf(pair, side);
+  const other = configOf(pair, side === "prev" ? "next" : "prev");
   if (config.collapsedSize === null) return null;
 
   const total = pair.prev.size + pair.next.size;
@@ -216,7 +218,7 @@ export function dragPair(start: Pair, target: number): PairResult {
   const total = start.prev.size + start.next.size;
 
   for (const side of ["prev", "next"] as const) {
-    const config = side === "prev" ? start.prevConfig : start.nextConfig;
+    const config = configOf(start, side);
     const wanted = side === "prev" ? target : total - target;
     const position = collapsedPosition(start, side);
     if (position !== null && wanted < (config.collapsedSize! + config.min) / 2) {
@@ -265,7 +267,7 @@ export function togglePair(pair: Pair): PairResult {
 
   const range = expandedRange(pair);
   if (!range) return null;
-  const { defaultSize, min } = side === "prev" ? pair.prevConfig : pair.nextConfig;
+  const { defaultSize, min } = configOf(pair, side);
   const wanted = panel.restore ?? (defaultSize !== null && defaultSize >= min ? defaultSize : min);
   const total = pair.prev.size + pair.next.size;
   return movePair(pair, clamp(side === "prev" ? wanted : total - wanted, range.min, range.max));

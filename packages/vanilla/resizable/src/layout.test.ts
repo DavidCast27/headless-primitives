@@ -211,6 +211,28 @@ describe("fitLayout", () => {
     expect(collapsed(layout)).toEqual([false, false]);
   });
 
+  it.each([
+    [
+      [10, 45, 45],
+      [cfg({ minSize: 30 }), cfg({ maxSize: 30 }), cfg()],
+      [30, 30, 40],
+    ],
+    [
+      [5, 60, 25, 10],
+      [cfg({ minSize: 20 }), cfg({ maxSize: 30 }), cfg(), cfg({ minSize: 15 })],
+      [20, 30, 35, 15],
+    ],
+  ])("settles mixed min and max violations over several passes (%j)", (from, configs, expected) => {
+    expect(
+      sizes(
+        fitLayout(
+          from.map((size) => open(size)),
+          configs,
+        ),
+      ),
+    ).toEqual(expected);
+  });
+
   it("returns new objects", () => {
     const panel = open(100);
     expect(fitLayout([panel], [cfg()])[0]).not.toBe(panel);
@@ -364,5 +386,60 @@ describe("pairRange", () => {
       min: 25,
       max: 25,
     });
+  });
+});
+
+describe("pair operations with a collapsed size above 0", () => {
+  const slim = cfg({ minSize: 15, collapsible: true, collapsedSize: 5 });
+  const base = (overrides: Partial<Pair> = {}) => pair({ prevConfig: slim, ...overrides });
+  const atRail = () => base({ prev: shut(5), next: open(95) });
+
+  it("drags into the collapsed size below the midpoint", () => {
+    const result = changed(dragPair(base(), 9));
+    expect(sizes(result)).toEqual([5, 95]);
+    expect(collapsed(result)).toEqual([true, false]);
+    expect(result[0].restore).toBe(25);
+  });
+
+  it("stops at min above the midpoint", () => {
+    const result = changed(dragPair(base(), 11));
+    expect(sizes(result)).toEqual([15, 85]);
+    expect(collapsed(result)).toEqual([false, false]);
+  });
+
+  it("collapses next to its collapsed size", () => {
+    const nextConfig = cfg({ minSize: 30, collapsible: true, collapsedSize: 4 });
+    const result = changed(dragPair(base({ nextConfig }), 90));
+    expect(sizes(result)).toEqual([96, 4]);
+    expect(collapsed(result)).toEqual([false, true]);
+  });
+
+  it("does not collapse when the other panel cannot take the space", () => {
+    const nextConfig = cfg({ minSize: 30, maxSize: 92 });
+    const result = changed(dragPair(base({ nextConfig }), 5));
+    expect(sizes(result)).toEqual([15, 85]);
+    expect(collapsed(result)).toEqual([false, false]);
+  });
+
+  it("steps a collapsed panel to its min, never below its collapsed size", () => {
+    expect(sizes(changed(stepPair(atRail(), 1)))).toEqual([15, 85]);
+    expect(stepPair(atRail(), -1)).toBeNull();
+  });
+
+  it("moves a collapsed panel to its min edge", () => {
+    const result = changed(edgePair(atRail(), "min"));
+    expect(sizes(result)).toEqual([15, 85]);
+    expect(collapsed(result)).toEqual([false, false]);
+  });
+
+  it("toggles to the collapsed size and back", () => {
+    const first = changed(togglePair(base()));
+    expect(sizes(first)).toEqual([5, 95]);
+    const second = changed(togglePair(base({ prev: first[0], next: first[1] })));
+    expect(sizes(second)).toEqual([25, 75]);
+  });
+
+  it("reports the collapsed size as the smallest reachable size", () => {
+    expect(pairRange(base())).toEqual({ min: 5, max: 70 });
   });
 });
