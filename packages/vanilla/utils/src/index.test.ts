@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   uid,
+  FocusTrap,
   RovingTabindex,
   HeadlessElement,
   getScrollParents,
@@ -84,6 +85,30 @@ describe("Utils", () => {
       roving.handleKeyDown(event, elements2[0]);
 
       expect(onSelect).toHaveBeenCalledWith(elements2[1]);
+    });
+  });
+
+  describe("FocusTrap", () => {
+    it("skips hidden inputs when moving focus with Tab", () => {
+      const container = document.createElement("div");
+      container.innerHTML =
+        '<input type="hidden"><button id="a"></button><input type="hidden"><input id="b"><input type="hidden">';
+      document.body.append(container);
+      // Browsers do not focus hidden inputs, but happy-dom does.
+      for (const input of container.querySelectorAll<HTMLElement>("input[type=hidden]")) {
+        input.focus = () => {};
+      }
+      const trap = new FocusTrap(container);
+      const tab = (shiftKey = false) => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey }));
+        return document.activeElement?.id;
+      };
+
+      trap.activate();
+      expect(document.activeElement?.id).toBe("a");
+      expect([tab(), tab(), tab(true), tab(true)]).toEqual(["b", "a", "b", "a"]);
+      trap.deactivate();
+      container.remove();
     });
   });
 
