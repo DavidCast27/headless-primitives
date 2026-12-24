@@ -86,10 +86,6 @@
       var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
   }
 
-  hp-navigation-menu-content[data-state="closed"] {
-    animation: hp-floating-out var(--hp-duration-fast, 100ms) var(--hp-ease, ease) forwards;
-  }
-
   /* --- Link --- */
   hp-navigation-menu-link {
     display: inline-flex;
