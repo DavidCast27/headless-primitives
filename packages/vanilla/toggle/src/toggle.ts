@@ -1,0 +1,240 @@
+import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import { property } from "lit/decorators.js";
+
+/**
+ * Works in two modes, decided by its ancestors:
+ * - standalone: the toggle owns `pressed`.
+ * - inside `hp-toggle-group`: the group owns the state and drives it through
+ *   `setPressed()`; the toggle only reports presses with `hp-toggle-press`.
+ */
+@customElement("hp-toggle")
+class ToggleElement extends HeadlessElement {
+  @property({ type: String, reflect: true }) value = "";
+
+  private _pressed = false;
+  private _disabled = false;
+  // Mode at the last connection, to detect moves into or out of a group.
+  private _grouped?: boolean;
+  // `pressed` written while detached. Only a standalone toggle adopts it: in a
+  // group the group's value wins.
+  private _detachedPressed?: boolean;
+  private _reflecting = false;
+  // Whether the `disabled` attribute on the element was written by this class.
+  private _ownsDisabled = false;
+
+  @property({ type: Boolean })
+  get pressed(): boolean {
+    if (!this.isConnected && !this._group) return this._detachedPressed ?? this._pressed;
+    return this._pressed;
+  }
+  set pressed(v: boolean) {
+    if (this._group) return;
+    if (!this.isConnected) {
+      this._detachedPressed = Boolean(v);
+      return;
+    }
+    this.setPressed(v);
+  }
+
+  @property({ type: Boolean })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = Boolean(v);
+    // In a group only the `disabled` attribute drives the DOM, so the property
+    // never adds it. It does remove the one this class wrote while standalone.
+    if (this._group) {
+      if (!this._disabled && this._ownsDisabled) this._reflect("disabled", false);
+      return;
+    }
+    // Before connection the attribute belongs to the consumer.
+    if (!this.isConnected) return;
+    this._reflect("disabled", this._disabled);
+    this._sync();
+  }
+
+  private get _group(): (Element & { value?: string[] }) | null {
+    return this.closest("hp-toggle-group");
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute("data-hp-component", "toggle");
+    const group = this._group;
+    if (group) {
+      if (this._grouped === false) this._joinGroup(group);
+    } else {
+      if (this._grouped) this._leaveGroup();
+      this._pressed = this._detachedPressed ?? this._pressed;
+    }
+    this._detachedPressed = undefined;
+    this._grouped = group !== null;
+    if (!this.hasAttribute("role")) this.setAttribute("role", "button");
+    if (group) {
+      this.setAttribute("tabindex", "-1");
+    } else {
+      // Every earlier write is in the state by now, so both can be reflected.
+      this._reflect("pressed", this._pressed);
+      this._reflect("disabled", this._disabled);
+    }
+    this.addEventListener("click", this._handleClick);
+    this.addEventListener("keydown", this._handleKeyDown);
+    this._sync();
+    requestAnimationFrame(() => {
+      if (this.isConnected) this._sync();
+    });
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.removeEventListener("click", this._handleClick);
+    this.removeEventListener("keydown", this._handleKeyDown);
+  }
+
+  // `pressed` and `disabled` bypass Lit: it would call the setters, which write
+  // to the DOM. Reading an attribute only updates state and never writes back.
+  attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    if (name !== "pressed" && name !== "disabled") {
+      super.attributeChangedCallback(name, old, next);
+      return;
+    }
+    if (name === "disabled") {
+      if (!this._reflecting) this._ownsDisabled = false;
+      // Before the same-value guard: the property can differ from the attribute
+      // in a group, and writing the attribute again must restore it.
+      this._disabled = next !== null;
+    }
+    if (old === next) return;
+    if (name === "pressed") {
+      if (!this.isConnected) {
+        if (!this._group) this._detachedPressed = next !== null;
+        return;
+      }
+      this._detachedPressed = undefined;
+      this._pressed = next !== null;
+    }
+    if (this.isConnected) this._sync();
+  }
+
+  /** Sets the state without emitting events. This is how a group drives its toggles. */
+  setPressed(val: boolean) {
+    this._detachedPressed = undefined;
+    this._pressed = Boolean(val);
+    if (this.isConnected && !this._group) this._reflect("pressed", this._pressed);
+    this._sync();
+  }
+
+  /** Standalone: flips `pressed`. In a group: asks the group, like a click. */
+  toggle() {
+    if (this.disabled) return;
+    if (this._group) {
+      this.emit("toggle-press", { value: this.value });
+      return;
+    }
+    this.setPressed(!this.pressed);
+    this.emit("change", { pressed: this.pressed });
+  }
+
+  private _reflect(name: "pressed" | "disabled", value: boolean) {
+    if (this.hasAttribute(name) === value) return;
+    this._reflecting = true;
+    this.toggleAttribute(name, value);
+    this._reflecting = false;
+    if (name === "disabled") this._ownsDisabled = value;
+  }
+
+  // A press by the user. `hp-toggle-press` follows `hp-change`, so a listener
+  // that owns the state can still override it with setPressed().
+  private _activate() {
+    if (this.disabled) return;
+    const standalone = !this._group;
+    this.toggle();
+    if (standalone) this.emit("toggle-press", { value: this.value });
+  }
+
+  private _joinGroup(group: Element & { value?: string[] }) {
+    this.removeAttribute("pressed");
+    this._pressed = group.value?.includes(this.value) ?? false;
+  }
+
+  private _leaveGroup() {
+    this.removeAttribute("aria-checked");
+    this.removeAttribute("tabindex");
+    this.setAttribute("role", "button");
+  }
+
+  private _sync() {
+    const group = this._group;
+    if (group) this._syncGrouped(group);
+    else if (this.isConnected) this._syncStandalone();
+  }
+
+  private _syncGrouped(group: Element) {
+    // APG: in a single-select group the toggle is a radio. Read the attribute so
+    // this works before the group upgrades.
+    const isSingle = (group.getAttribute("type") ?? "single") === "single";
+    this.setAttribute("role", isSingle ? "radio" : "button");
+    if (isSingle) {
+      this.setAttribute("aria-checked", String(this._pressed));
+      this.removeAttribute("aria-pressed");
+    } else {
+      this.setAttribute("aria-pressed", String(this._pressed));
+      this.removeAttribute("aria-checked");
+    }
+    this.setAttribute("data-state", this._pressed ? "on" : "off");
+    if (this.hasAttribute("disabled")) {
+      this.setAttribute("aria-disabled", "true");
+      this.removeAttribute("tabindex");
+    } else {
+      this.removeAttribute("aria-disabled");
+      this.setAttribute("tabindex", this._pressed ? "0" : "-1");
+    }
+  }
+
+  private _syncStandalone() {
+    this.setAttribute("aria-pressed", String(this._pressed));
+    this.setAttribute("data-state", this._pressed ? "on" : "off");
+    if (this.disabled) {
+      this.setAttribute("aria-disabled", "true");
+    } else {
+      this.removeAttribute("aria-disabled");
+    }
+    this._syncTabindex();
+  }
+
+  // Only supplies the default. A value set by the consumer or by a managing
+  // parent is never overwritten, and only "0" is withdrawn while disabled.
+  // Inside hp-toolbar the default is "-1": the toolbar picks its own tab stop.
+  private _syncTabindex() {
+    if (!this.isConnected) return;
+    const tabindex = this.getAttribute("tabindex");
+    if (this.disabled) {
+      if (tabindex === "0") this.removeAttribute("tabindex");
+    } else if (tabindex === null) {
+      this.setAttribute("tabindex", this.closest("hp-toolbar") ? "-1" : "0");
+    }
+  }
+
+  private _handleClick = () => {
+    this._activate();
+  };
+
+  // In a group, hp-toggle-group handles Space and Enter.
+  private _handleKeyDown = (e: KeyboardEvent) => {
+    // Keys from focusable content inside the toggle belong to that content.
+    if (this._group || this.disabled || e.target !== this) return;
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      if (!e.repeat) this._activate();
+    }
+  };
+}
+
+// Another copy of this element may own the tag already (toggle-group ships one).
+// Export the class that is registered, so that `instanceof` holds.
+export type HeadlessToggle = ToggleElement;
+export const HeadlessToggle: typeof ToggleElement =
+  (typeof customElements !== "undefined"
+    ? (customElements.get("hp-toggle") as typeof ToggleElement | undefined)
+    : undefined) ?? ToggleElement;

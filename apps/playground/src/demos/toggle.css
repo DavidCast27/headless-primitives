@@ -1,0 +1,126 @@
+.toggle-demo {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  width: 100%;
+  max-width: 480px;
+}
+
+.toggle-demo h3 {
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+  margin: 0 0 0.5rem 0;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+/* Base style for the standalone toggle (chip-like button) */
+hp-toggle.toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.45rem 0.9rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text-color);
+  font-size: 0.875rem;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
+}
+
+/* Pressed state */
+hp-toggle.toggle[data-state="on"] {
+  background-color: var(--primary-color);
+  border-color: var(--primary-color);
+  color: #fff;
+}
+
+/* Hover (not pressed, not disabled) */
+hp-toggle.toggle:not([data-state="on"]):not([aria-disabled="true"]):hover {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+/* Focus ring */
+hp-toggle.toggle:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--bg-color),
+    0 0 0 4px var(--primary-color);
+}
+
+/* Disabled */
+hp-toggle.toggle[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: not-allowed;
+  filter: grayscale(0.4);
+}
+
+/* Square icon variant for toolbar */
+hp-toggle.toggle-icon {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font-size: 1rem;
+}
+
+.toggle-toolbar {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.toggle-toolbar hp-toggle.toggle-icon {
+  border-color: transparent;
+  background: transparent;
+}
+
+.toggle-toolbar hp-toggle.toggle-icon[data-state="on"] {
+  background-color: var(--primary-color);
+  border-color: var(--primary-color);
+}
+
+/* Password input demo */
+.toggle-password-input {
+  flex: 1 1 auto;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text-color);
+  font-family: ui-monospace, monospace;
+  font-size: 0.875rem;
+}
+
+.toggle-eye .eye-open {
+  display: none;
+}
+.toggle-eye[data-state="on"] .eye-closed {
+  display: none;
+}
+.toggle-eye[data-state="on"] .eye-open {
+  display: inline;
+}
+
+/* The demo's own border would otherwise erase base.css's pressed cue, the only one left here. */
+@media (forced-colors: active) {
+  hp-toggle.toggle[data-state="on"] {
+    border-bottom: 3px solid;
+  }
+}

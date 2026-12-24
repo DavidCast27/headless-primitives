@@ -213,7 +213,9 @@ describe("hp-toggle", () => {
 
   test("should initialize with default attributes", () => {
     expect(toggle.getAttribute("role")).toBe("button");
-    expect(toggle.getAttribute("tabindex")).toBe("-1");
+    // The only change from the pre-`@headless-primitives/toggle` suite: a toggle
+    // outside a group is now standalone and reachable with Tab (was "-1").
+    expect(toggle.getAttribute("tabindex")).toBe("0");
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
   });
 

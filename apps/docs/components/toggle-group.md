@@ -188,7 +188,7 @@ Contenedor raíz con gestión de selección.
 
 ### `hp-toggle`
 
-Toggle individual.
+Toggle individual. El elemento lo define [`@headless-primitives/toggle`](/components/toggle), y `toggle-group` lo incluye: importarlo registra ambos tags. Dentro del grupo el estado es del grupo: asignar `pressed` se ignora y `toggle()` equivale a un click. Fuera de un grupo funciona [por sí solo](/components/toggle#solo-o-dentro-de-un-grupo).
 
 #### Atributos / Propiedades
 

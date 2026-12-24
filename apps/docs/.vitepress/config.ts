@@ -114,6 +114,7 @@ export default defineConfig({
           { text: "Switch", link: "/components/switch" },
           { text: "Tabs", link: "/components/tabs" },
           { text: "Toast", link: "/components/toast" },
+          { text: "Toggle", link: "/components/toggle" },
           { text: "Toggle Group", link: "/components/toggle-group" },
           { text: "Tooltip", link: "/components/tooltip" },
           { text: "Tree View", link: "/components/tree" },
