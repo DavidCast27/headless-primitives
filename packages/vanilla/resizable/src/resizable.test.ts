@@ -361,6 +361,26 @@ describe("hp-resizable", () => {
       expect(root.sizes).toEqual([60, 40]);
     });
 
+    it("stops writing to a panel that moved away", () => {
+      const root = mount(BASE);
+      const [a] = panelsOf(root);
+      document.body.append(a);
+      // Still before the observer reports the removal.
+      root.orientation = "vertical";
+      expect(a.getAttribute("data-orientation")).toBe("horizontal");
+      expect(panelsOf(root)[0].getAttribute("data-orientation")).toBe("vertical");
+    });
+
+    it("compares written sizes with the panels still there", () => {
+      const root = mount(THREE);
+      root.sizes = [20, 30, 50];
+      panelsOf(root)[2].remove();
+      // Still before the observer reports the removal: this is a write for three panels.
+      root.sizes = [20, 30, 50];
+      root.append(createPanel());
+      expect(root.sizes).toEqual([20, 30, 50]);
+    });
+
     it("isolates nested groups", () => {
       const inner = group(PLAIN + HANDLE + PLAIN, 'orientation="vertical"');
       const root = mount(

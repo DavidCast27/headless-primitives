@@ -56,11 +56,14 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
   set sizes(value: number[]) {
     if (!Array.isArray(value) || !value.every((size) => Number.isFinite(size) && size >= 0)) return;
     this._pending = null;
+    this.refresh(); // removals reach the observer late
     const current = this.sizes;
     const unchanged =
       value.length === current.length && value.every((size, index) => size === current[index]);
     if (unchanged) return;
-    this._pending = { sizes: [...value], before: this._layouts };
+    // The layouts of a partly rendered group say nothing about the sizes to restore.
+    const before = value.length === current.length ? this._layouts : new Map();
+    this._pending = { sizes: [...value], before };
     this.refresh();
   }
 
@@ -106,6 +109,7 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
     this.setAttribute("data-orientation", this._orientation);
 
     for (const [panel, { size, collapsed }] of this._layouts) {
+      if (panel.parentElement !== this) continue; // moved away, not observed yet
       panel.style.setProperty("--hp-resizable-size", String(size));
       panel.setAttribute("data-orientation", this._orientation);
       panel.setAttribute("data-state", collapsed ? "collapsed" : "expanded");
