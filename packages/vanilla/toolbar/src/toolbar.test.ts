@@ -309,3 +309,65 @@ describe("hp-toolbar — sync pattern", () => {
     expect(el.getAttribute("aria-label")).toBe("My toolbar");
   });
 });
+
+// ---------------------------------------------------------------------------
+// Tab stop ownership
+// ---------------------------------------------------------------------------
+describe("hp-toolbar — single tab stop", () => {
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  function createToolbar() {
+    container.innerHTML = "<hp-toolbar></hp-toolbar>";
+    const toolbar = container.firstElementChild as HeadlessToolbar;
+    const buttons = ["A", "B", "C"].map((text) => {
+      const button = document.createElement("button");
+      button.textContent = text;
+      toolbar.appendChild(button);
+      return button;
+    });
+    return { toolbar, buttons };
+  }
+
+  const tabindexes = (els: Element[]) => els.map((el) => el.getAttribute("tabindex"));
+
+  it("gives items added after connection a single tab stop", async () => {
+    const { buttons } = createToolbar();
+    await tick();
+    expect(tabindexes(buttons)).toEqual(["0", "-1", "-1"]);
+  });
+
+  it("moves the tab stop when the item holding it is disabled", async () => {
+    const { buttons } = createToolbar();
+    await tick();
+    buttons[0].disabled = true;
+    await tick();
+    expect(tabindexes(buttons)).toEqual(["-1", "0", "-1"]);
+  });
+
+  it("keeps a tab stop after every item was disabled and one is re-enabled", async () => {
+    const { buttons } = createToolbar();
+    await tick();
+    for (const button of buttons) button.disabled = true;
+    await tick();
+    buttons[1].disabled = false;
+    await tick();
+    expect(tabindexes(buttons)).toEqual(["-1", "0", "-1"]);
+  });
+
+  it("moves the tab stop when the item holding it is removed", async () => {
+    const { buttons } = createToolbar();
+    await tick();
+    buttons[0].remove();
+    await tick();
+    expect(tabindexes(buttons)).toEqual([null, "0", "-1"]);
+  });
+
+  it("releases an item that is moved out of the toolbar", async () => {
+    const { buttons } = createToolbar();
+    await tick();
+    container.appendChild(buttons[2]);
+    await tick();
+    expect(buttons[2].hasAttribute("tabindex")).toBe(false);
+    expect(tabindexes(buttons.slice(0, 2))).toEqual(["0", "-1"]);
+  });
+});
