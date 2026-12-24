@@ -72,8 +72,9 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
     const unchanged =
       value.length === current.length && value.every((size, index) => size === current[index]);
     if (unchanged) return;
-    // The layouts of a partly rendered group say nothing about the sizes to restore.
-    const before = value.length === current.length ? this._layouts : new Map();
+    // While a group is still rendering, its layouts say nothing about the sizes to restore.
+    const completed = !this._initial || value.length === current.length;
+    const before = completed ? this._layouts : new Map();
     this._pending = { sizes: [...value], before };
     this.refresh();
   }

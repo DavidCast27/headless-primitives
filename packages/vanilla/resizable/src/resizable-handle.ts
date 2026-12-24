@@ -69,6 +69,8 @@ export class HeadlessResizableHandle extends HeadlessElement {
     const action = actionFor(event, vertical, mirrored ? -1 : 1);
     if (!action) return;
     event.preventDefault();
+    // Holding Enter must not flip the panel back and forth.
+    if (action.type === "toggle" && event.repeat) return;
     host.act(this, action);
   };
 

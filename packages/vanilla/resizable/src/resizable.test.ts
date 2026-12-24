@@ -526,6 +526,36 @@ describe("hp-resizable", () => {
       expect(root.sizes).toEqual([25, 75]);
     });
 
+    it("toggles once while Enter is held", () => {
+      const root = mount(BASE);
+      press(handleOf(root), "Enter");
+      const repeated = press(handleOf(root), "Enter", { repeat: true });
+      expect(root.sizes).toEqual([0, 100]);
+      expect(repeated.defaultPrevented).toBe(true);
+      press(handleOf(root), "Enter");
+      expect(root.sizes).toEqual([25, 75]);
+    });
+
+    it("keeps repeating the arrows", () => {
+      const root = mount(BASE);
+      press(handleOf(root), "ArrowRight", { repeat: true });
+      expect(root.sizes).toEqual([26, 74]);
+    });
+
+    it.each([
+      ["already collapsed", true],
+      ["collapsed by the write", false],
+    ])("keeps the restore size of a panel %s when a write precedes a new panel", (_, first) => {
+      const root = mount(group(PANEL_A + HANDLE + PLAIN));
+      root.sizes = [40, 60];
+      if (first) press(handleOf(root), "Enter");
+      root.sizes = [0, 50, 50];
+      root.append(createHandle(), createPanel());
+      expect(root.sizes).toEqual([0, 50, 50]);
+      press(handleOf(root), "Enter");
+      expect(root.sizes).toEqual([40, 10, 50]);
+    });
+
     it("updates ARIA", () => {
       const handle = handleOf(mount(BASE));
       press(handle, "ArrowRight");
@@ -610,7 +640,7 @@ describe("hp-resizable", () => {
       expect(root.sizes).toEqual([34, 32.6667, 33.3333]);
     });
 
-    it("listens once after reconnecting", () => {
+    it("still listens after reconnecting", () => {
       const root = mount(BASE);
       root.remove();
       document.body.append(root);
