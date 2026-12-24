@@ -132,9 +132,12 @@ describe("hp-aspect-ratio", () => {
       style.remove();
     });
 
+    // Not target.matches(): happy-dom treats `>` as a descendant combinator there
     const declared = (target: Element, property: string) =>
       rules
-        .filter(({ selectorText }) => target.matches(selectorText))
+        .filter(({ selectorText }) =>
+          Array.from(document.querySelectorAll(selectorText)).includes(target),
+        )
         .map((rule) => rule.style.getPropertyValue(property))
         .findLast(Boolean);
 
@@ -150,6 +153,22 @@ describe("hp-aspect-ratio", () => {
       expect(declared(media, "box-sizing")).toBe("border-box");
       expect(declared(media, "width")).toBe("100%");
       expect(declared(media, "height")).toBe("100%");
+    });
+
+    it.each(["img", "video", "iframe"])("leaves a hidden %s child alone", (tag) => {
+      const media = document.createElement(tag);
+      media.hidden = true;
+      el.appendChild(media);
+
+      expect(declared(media, "display")).toBeUndefined();
+    });
+
+    it("leaves media that is not a direct child alone", () => {
+      el.innerHTML = "<div><img /></div>";
+      const img = el.querySelector("img")!;
+
+      expect(declared(img, "display")).toBeUndefined();
+      expect(declared(img, "width")).toBeUndefined();
     });
 
     // happy-dom does not support :has(), so this looks the rule up by its selector

@@ -127,8 +127,9 @@ hp-aspect-ratio {
 }
 
 /* --- Aspect Ratio --- */
-/* Media fills the box. Not :where(): resets such as `img { height: auto }` would win. */
-hp-aspect-ratio > :is(img, video, iframe) {
+/* Media fills the box, unless it has `hidden`. The specificity must beat resets such as
+   `img { height: auto }` and lose to a class, so only the `hidden` check is in :where(). */
+hp-aspect-ratio > :is(img, video, iframe):not(:where([hidden])) {
   display: block;
   box-sizing: border-box;
   width: 100%;
