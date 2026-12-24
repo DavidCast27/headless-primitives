@@ -1221,6 +1221,14 @@ hp-color-swatch {
   vertical-align: middle;
 }
 
+hp-color-picker[hidden],
+hp-color-area[hidden],
+hp-color-slider[hidden],
+hp-color-swatch[hidden],
+hp-color-input[hidden] {
+  display: none;
+}
+
 hp-color-area,
 [data-hp-color-slider-track] {
   position: relative;
