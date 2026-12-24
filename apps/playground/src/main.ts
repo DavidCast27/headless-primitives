@@ -26,6 +26,7 @@ import "@headless-primitives/progress";
 import "@headless-primitives/radio-group";
 import "@headless-primitives/select";
 import "@headless-primitives/separator";
+import "@headless-primitives/skeleton";
 import "@headless-primitives/switch";
 import "@headless-primitives/tabs";
 import "@headless-primitives/toast";
@@ -65,6 +66,7 @@ import { progressDemo } from "./demos/progress.demo";
 import { radioGroupDemo } from "./demos/radio-group.demo";
 import { selectDemo } from "./demos/select.demo";
 import { separatorDemo } from "./demos/separator.demo";
+import { skeletonDemo } from "./demos/skeleton.demo";
 import { switchDemo } from "./demos/switch.demo";
 import { tabsDemo } from "./demos/tabs.demo";
 import { toastDemo } from "./demos/toast.demo";
@@ -103,6 +105,7 @@ const ROUTES: Record<string, ComponentDemo> = {
   "radio-group": radioGroupDemo,
   select: selectDemo,
   separator: separatorDemo,
+  skeleton: skeletonDemo,
   switch: switchDemo,
   tabs: tabsDemo,
   toast: toastDemo,

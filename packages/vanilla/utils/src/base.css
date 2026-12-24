@@ -1190,6 +1190,27 @@ hp-badge[data-size="lg"] {
   padding: 0.375rem 0.875rem;
 }
 
+/* --- Skeleton --- */
+hp-skeleton {
+  display: block;
+}
+
+/* Hides the pending content but keeps the element's own box and background.
+   Before the element is defined there is no data-state, so `loading` decides:
+   like the component, anything but "false" means loading. */
+hp-skeleton[data-state="loading"],
+hp-skeleton:not(:defined):not([loading="false"]) {
+  content-visibility: hidden;
+}
+
+/* Fallback: also hides the placeholder visuals in these browsers */
+@supports not (content-visibility: hidden) {
+  hp-skeleton[data-state="loading"],
+  hp-skeleton:not(:defined):not([loading="false"]) {
+    visibility: hidden;
+  }
+}
+
 /* --- Pin Input --- */
 hp-pin-input {
   display: inline-flex;
