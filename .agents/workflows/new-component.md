@@ -54,7 +54,7 @@ mkdir -p packages/vanilla/<nombre>/src
   "homepage": "https://davidcast27.github.io/headless-primitives/",
   "bugs": { "url": "https://github.com/DavidCast27/headless-primitives/issues" },
   "scripts": {
-    "build": "vite build && tsc",
+    "build": "vite build && tsc -p tsconfig.build.json",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit"
@@ -78,9 +78,22 @@ mkdir -p packages/vanilla/<nombre>/src
 
 ### `tsconfig.json`
 
+Usado por el editor y por `pnpm typecheck`; incluye los tests.
+
 ```json
 {
   "extends": "../../../tsconfig.base.json",
+  "include": ["src"]
+}
+```
+
+### `tsconfig.build.json`
+
+Usado solo por `build` para emitir las declaraciones.
+
+```json
+{
+  "extends": "./tsconfig.json",
   "compilerOptions": {
     "outDir": "./dist",
     "rootDir": "./src",
@@ -88,12 +101,11 @@ mkdir -p packages/vanilla/<nombre>/src
     "emitDeclarationOnly": true,
     "noEmit": false
   },
-  "include": ["src"],
   "exclude": ["src/**/*.test.ts", "src/**/*.spec.ts"]
 }
 ```
 
-**Nota:** `noEmit: false` es obligatorio: `tsconfig.base.json` define `noEmit: true` y sin este override el paquete se publica sin `.d.ts`. Los tests se excluyen para no publicar sus declaraciones; `pnpm typecheck` los verifica desde la raíz con `tsconfig.tests.json`.
+**Nota:** `noEmit: false` es obligatorio: `tsconfig.base.json` define `noEmit: true` y sin este override el paquete se publica sin `.d.ts`. Los tests se excluyen solo aquí para no publicar sus declaraciones.
 
 ### `vite.config.ts`
 

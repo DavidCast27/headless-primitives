@@ -1,4 +1,0 @@
-{
-  "extends": "./tsconfig.base.json",
-  "include": ["packages/vanilla/*/src/**/*.test.ts", "packages/vanilla/*/src/**/*.spec.ts"]
-}
