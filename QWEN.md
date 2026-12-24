@@ -45,7 +45,7 @@ headless-primitives/
 
 ### Available Primitives
 
-accordion, avatar, badge, breadcrumb, button, carousel, checkbox, collapsible, combobox, context-menu, dialog, drawer, dropdown-menu, field, fieldset, label, navigation-menu, pin-input, popover, progress, radio-group, select, separator, slider, stepper, styles, switch, tabs, toast, toggle-group, tooltip, tree
+accordion, avatar, badge, breadcrumb, button, carousel, checkbox, collapsible, combobox, context-menu, dialog, drawer, dropdown-menu, field, fieldset, label, navigation-menu, pin-input, popover, progress, radio-group, select, separator, slider, stepper, styles, switch, tabs, toast, toggle, toggle-group, tooltip, tree
 
 ## Key Commands
 

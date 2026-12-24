@@ -227,6 +227,22 @@ hp-tab[aria-disabled="true"] {
   cursor: not-allowed;
 }
 
+/* --- Pressed toggle --- */
+/* :where() keeps the specificity at one element, so any consumer class wins. */
+/* Standalone only: grouped toggles are left as they were. */
+hp-toggle:where([data-state="on"]:not(hp-toggle-group *)) {
+  box-shadow: inset 0 -3px 0 0 currentColor;
+}
+
+/* Box shadows are dropped in forced-colors mode; borders are kept. No color is
+   changed here, so a consumer background can never make the label unreadable.
+   Higher specificity than above: a consumer's border must not erase the state. */
+@media (forced-colors: active) {
+  hp-toggle[data-state="on"]:where(:not(hp-toggle-group *)) {
+    border-bottom: 3px solid;
+  }
+}
+
 /* --- Switch --- */
 hp-switch {
   display: inline-flex;

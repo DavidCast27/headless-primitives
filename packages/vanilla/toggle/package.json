@@ -1,0 +1,38 @@
+{
+  "name": "@headless-primitives/toggle",
+  "version": "1.0.0",
+  "description": "Headless toggle primitive (pressable button with on/off state)",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": true,
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "types": "./dist/index.umd.cjs"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@headless-primitives/utils": "workspace:*",
+    "lit": "^3.3.2"
+  },
+  "peerDependencies": {
+    "lit": "^3.3.2"
+  }
+}

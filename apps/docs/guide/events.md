@@ -11,6 +11,7 @@ Todos los eventos de Headless Primitives son **Custom Events nativos del navegad
 | `hp-switch`          | `hp-change`       | `{ checked: boolean }`                                                               | Cambia el estado on/off       |
 | `hp-radio-group`     | `hp-change`       | `{ value: string }`                                                                  | Cambia la opción seleccionada |
 | `hp-toggle-group`    | `hp-change`       | `{ value: string[] }`                                                                | Cambia la selección del grupo |
+| `hp-toggle`          | `hp-change`       | `{ pressed: boolean }`                                                               | Cambia un toggle suelto       |
 | `hp-toggle`          | `hp-toggle-press` | `{ value: string }`                                                                  | El usuario activa un toggle   |
 | `hp-tabs`            | `hp-change`       | `{ value: string }`                                                                  | Cambia la pestaña activa      |
 | `hp-accordion`       | `hp-change`       | `{ open: boolean, value: string }`                                                   | Cambia cualquier panel        |
@@ -210,6 +211,16 @@ document.querySelector("hp-toggle-group").addEventListener("hp-change", (e) => {
 // Activación individual
 document.querySelector("hp-toggle").addEventListener("hp-toggle-press", (e) => {
   console.log(e.detail.value); // string — el value del toggle
+});
+```
+
+### `hp-toggle`
+
+Fuera de un grupo, el toggle es dueño de su estado y emite `hp-change`:
+
+```js
+document.querySelector("hp-toggle").addEventListener("hp-change", (e) => {
+  console.log(e.detail.pressed); // boolean
 });
 ```
 

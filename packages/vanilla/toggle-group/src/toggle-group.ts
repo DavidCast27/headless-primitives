@@ -1,5 +1,10 @@
+import { HeadlessToggle } from "@headless-primitives/toggle";
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
+
+// `<hp-toggle>` comes from @headless-primitives/toggle, inlined at build time.
+// It registers the tag only if it is free.
+export { HeadlessToggle };
 
 @customElement("hp-toggle-group")
 export class HeadlessToggleGroup extends HeadlessElement {
@@ -144,85 +149,5 @@ export class HeadlessToggleGroup extends HeadlessElement {
         return;
     }
     if (nextIndex !== -1) toggles[nextIndex].focus();
-  };
-}
-
-@customElement("hp-toggle")
-export class HeadlessToggle extends HeadlessElement {
-  @property({ type: String, reflect: true }) value = "";
-  @property({ type: Boolean, reflect: true }) disabled = false;
-
-  private _pressed = false;
-  get pressed() {
-    return this._pressed;
-  }
-
-  connectedCallback() {
-    super.connectedCallback();
-    this.setAttribute("data-hp-component", "toggle");
-    // Role is decided by the parent toggle-group's `type` in _sync(); fall back to button
-    if (!this.hasAttribute("role")) this.setAttribute("role", "button");
-    this.setAttribute("tabindex", "-1");
-    this.addEventListener("click", this._handleClick);
-    this._sync();
-    requestAnimationFrame(() => this._sync());
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this.removeEventListener("click", this._handleClick);
-  }
-
-  // Override observedAttributes to include 'pressed'
-  static get observedAttributes() {
-    return [...(super.observedAttributes || []), "pressed"];
-  }
-
-  attributeChangedCallback(name: string, old: string | null, next: string | null) {
-    super.attributeChangedCallback(name, old, next);
-    if (!this.isConnected || old === next) return;
-    if (name === "pressed") {
-      this._pressed = next !== null;
-      this._sync();
-    }
-    if (name === "disabled") {
-      this._sync();
-    }
-  }
-
-  setPressed(val: boolean) {
-    this._pressed = val;
-    this._sync();
-  }
-
-  private _sync() {
-    // APG: when inside a single-select toggle-group, the toggle is a radio with
-    // aria-checked; otherwise it's a button with aria-pressed. Read from the
-    // attribute (not the property) so we work even before the parent upgrades.
-    const root = this.closest("hp-toggle-group");
-    const groupType = root?.getAttribute("type") ?? "single";
-    const isSingle = !!root && groupType === "single";
-    this.setAttribute("role", isSingle ? "radio" : "button");
-    if (isSingle) {
-      this.setAttribute("aria-checked", String(this._pressed));
-      this.removeAttribute("aria-pressed");
-    } else {
-      this.setAttribute("aria-pressed", String(this._pressed));
-      this.removeAttribute("aria-checked");
-    }
-    this.setAttribute("data-state", this._pressed ? "on" : "off");
-    const disabled = this.hasAttribute("disabled");
-    if (disabled) {
-      this.setAttribute("aria-disabled", "true");
-      this.removeAttribute("tabindex");
-    } else {
-      this.removeAttribute("aria-disabled");
-      this.setAttribute("tabindex", this._pressed ? "0" : "-1");
-    }
-  }
-
-  private _handleClick = () => {
-    if (this.disabled) return;
-    this.emit("toggle-press", { value: this.value });
   };
 }

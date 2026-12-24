@@ -33,6 +33,7 @@ import "@headless-primitives/skeleton";
 import "@headless-primitives/switch";
 import "@headless-primitives/tabs";
 import "@headless-primitives/toast";
+import "@headless-primitives/toggle";
 import "@headless-primitives/toggle-group";
 import "@headless-primitives/tooltip";
 import "@headless-primitives/slider";
@@ -76,6 +77,7 @@ import { skeletonDemo } from "./demos/skeleton.demo";
 import { switchDemo } from "./demos/switch.demo";
 import { tabsDemo } from "./demos/tabs.demo";
 import { toastDemo } from "./demos/toast.demo";
+import { toggleDemo } from "./demos/toggle.demo";
 import { toggleGroupDemo } from "./demos/toggle-group.demo";
 import { tooltipDemo } from "./demos/tooltip.demo";
 import { sliderDemo } from "./demos/slider.demo";
@@ -118,6 +120,7 @@ const ROUTES: Record<string, ComponentDemo> = {
   switch: switchDemo,
   tabs: tabsDemo,
   toast: toastDemo,
+  toggle: toggleDemo,
   "toggle-group": toggleGroupDemo,
   tooltip: tooltipDemo,
   slider: sliderDemo,

@@ -29,6 +29,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@headless-primitives/toggle": "workspace:^",
     "@headless-primitives/utils": "workspace:*",
     "lit": "^3.3.2"
   },
