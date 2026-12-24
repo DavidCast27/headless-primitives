@@ -189,6 +189,14 @@ describe("hp-toolbar tab stop — what it leaves alone", () => {
     expect(get("d").hasAttribute("tabindex")).toBe(false);
   });
 
+  it("adds no second tab stop when the page moves it to another item", async () => {
+    await mount(buttons("a", "b", "c"));
+    get("c").setAttribute("tabindex", "0");
+    get("a").setAttribute("tabindex", "-1");
+    await settle();
+    expect(stops()).toEqual(["c"]);
+  });
+
   it("does not hang the page when other code undoes every write", async () => {
     await mount(buttons("a", "b"));
     let writes = 0;
