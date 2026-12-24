@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import "@headless-primitives/toolbar";
 import "./index";
 import type { HeadlessToggle } from "./toggle";
 
@@ -113,5 +114,122 @@ describe("hp-toggle", () => {
     toggle.toggle();
     expect(toggle.pressed).toBe(false);
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  describe("property assignment", () => {
+    it("should update the DOM when pressed is assigned", () => {
+      toggle.pressed = true;
+      expect(toggle.hasAttribute("pressed")).toBe(true);
+      expect(toggle.getAttribute("aria-pressed")).toBe("true");
+      expect(toggle.getAttribute("data-state")).toBe("on");
+
+      toggle.pressed = false;
+      expect(toggle.hasAttribute("pressed")).toBe(false);
+      expect(toggle.getAttribute("aria-pressed")).toBe("false");
+      expect(toggle.getAttribute("data-state")).toBe("off");
+    });
+
+    it("should flip from the assigned value on toggle()", () => {
+      const handler = vi.fn();
+      toggle.addEventListener("hp-change", (e: any) => handler(e.detail));
+
+      toggle.pressed = true;
+      toggle.toggle();
+
+      expect(handler).toHaveBeenCalledWith({ pressed: false });
+      expect(toggle.pressed).toBe(false);
+      expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("should keep properties set before connection", () => {
+      const t = document.createElement("hp-toggle") as HeadlessToggle;
+      t.pressed = true;
+      t.disabled = true;
+      document.body.appendChild(t);
+
+      expect(t.pressed).toBe(true);
+      expect(t.disabled).toBe(true);
+      expect(t.getAttribute("aria-pressed")).toBe("true");
+      expect(t.getAttribute("data-state")).toBe("on");
+      expect(t.getAttribute("aria-disabled")).toBe("true");
+      expect(t.hasAttribute("tabindex")).toBe(false);
+    });
+
+    it("should ignore click and keyboard when the disabled property is set", () => {
+      const handler = vi.fn();
+      toggle.addEventListener("hp-change", handler);
+      toggle.disabled = true;
+
+      expect(toggle.hasAttribute("disabled")).toBe(true);
+      expect(toggle.getAttribute("aria-disabled")).toBe("true");
+      expect(toggle.hasAttribute("tabindex")).toBe(false);
+
+      toggle.click();
+      toggle.dispatchEvent(new KeyboardEvent("keydown", { key: " " }));
+      toggle.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+
+      expect(toggle.pressed).toBe(false);
+      expect(handler).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("managed tabindex", () => {
+    it("should preserve a consumer tabindex on connect and on every sync", () => {
+      document.body.innerHTML = '<hp-toggle id="t" tabindex="-1"></hp-toggle>';
+      const t = document.getElementById("t") as HeadlessToggle;
+      expect(t.getAttribute("tabindex")).toBe("-1");
+
+      t.pressed = true;
+      t.click();
+      expect(t.getAttribute("tabindex")).toBe("-1");
+    });
+
+    it("should restore the previous tabindex after disable and re-enable", () => {
+      toggle.setAttribute("tabindex", "-1");
+      toggle.disabled = true;
+      toggle.pressed = true;
+      expect(toggle.hasAttribute("tabindex")).toBe(false);
+
+      toggle.disabled = false;
+      expect(toggle.getAttribute("tabindex")).toBe("-1");
+    });
+
+    it("should keep a single tab stop inside hp-toolbar", async () => {
+      document.body.innerHTML = `
+        <hp-toolbar>
+          <hp-toggle>A</hp-toggle>
+          <hp-toggle>B</hp-toggle>
+          <hp-toggle>C</hp-toggle>
+        </hp-toolbar>`;
+      const items = Array.from(document.querySelectorAll("hp-toggle")) as HeadlessToggle[];
+      const tabindexes = () => items.map((el) => el.getAttribute("tabindex"));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(tabindexes()).toEqual(["0", "-1", "-1"]);
+
+      items[1].pressed = true;
+      items[2].click();
+      expect(tabindexes()).toEqual(["0", "-1", "-1"]);
+
+      items[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      expect(tabindexes()).toEqual(["-1", "0", "-1"]);
+    });
+
+    it("should not add a second tab stop when re-enabled inside hp-toolbar", () => {
+      document.body.innerHTML = `
+        <hp-toolbar>
+          <hp-toggle>A</hp-toggle>
+          <hp-toggle>B</hp-toggle>
+        </hp-toolbar>`;
+      const [first, second] = Array.from(
+        document.querySelectorAll("hp-toggle"),
+      ) as HeadlessToggle[];
+
+      first.disabled = true;
+      second.setAttribute("tabindex", "0");
+      first.disabled = false;
+
+      expect(first.getAttribute("tabindex")).toBe("-1");
+      expect(second.getAttribute("tabindex")).toBe("0");
+    });
   });
 });

@@ -1,6 +1,6 @@
 {
   "name": "@headless-primitives/toggle",
-  "version": "1.1.0",
+  "version": "1.0.0",
   "description": "Headless toggle primitive (pressable button with on/off state)",
   "files": [
     "dist"
@@ -28,6 +28,9 @@
   "dependencies": {
     "@headless-primitives/utils": "workspace:*",
     "lit": "^3.3.2"
+  },
+  "devDependencies": {
+    "@headless-primitives/toolbar": "workspace:*"
   },
   "peerDependencies": {
     "lit": "^3.3.2"
