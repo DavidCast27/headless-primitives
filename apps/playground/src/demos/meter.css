@@ -20,6 +20,17 @@ hp-meter.meter[data-range="even-less-good"] hp-meter-fill {
   background-color: #dc2626;
 }
 
+/* Forced colors remove backgrounds, so draw the meter with system colors */
+@media (forced-colors: active) {
+  hp-meter.meter hp-meter-track {
+    border: 1px solid CanvasText;
+  }
+
+  hp-meter.meter[data-range] hp-meter-fill {
+    background-color: CanvasText;
+  }
+}
+
 /* Fixed width, so the track does not resize with the text above it */
 .meter-demo {
   width: 320px;

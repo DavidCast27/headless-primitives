@@ -26,6 +26,14 @@ Así se ve usando únicamente la capa base estructural.
 > hp-meter[data-range="even-less-good"] hp-meter-fill {
 >   background: #dc2626;
 > }
+> @media (forced-colors: active) {
+>   hp-meter-track {
+>     border: 1px solid CanvasText;
+>   }
+>   hp-meter[data-range] hp-meter-fill {
+>     background: CanvasText;
+>   }
+> }
 > ```
 
 ### Con estilos personalizados
@@ -34,15 +42,15 @@ Así se ve usando únicamente la capa base estructural.
   <div style="width: 100%; max-width: 300px; display: flex; flex-direction: column; gap: 1.5rem;">
     <div>
       <p id="meter-demo-optimum" style="font-size: 0.85rem; margin-bottom: 8px;">Disco: 20% usado (optimum)</p>
-      <hp-meter class="demo-meter" value="20" low="50" high="80" optimum="0" aria-labelledby="meter-demo-optimum"><hp-meter-track><hp-meter-fill style="background: #16a34a;"></hp-meter-fill></hp-meter-track></hp-meter>
+      <hp-meter class="demo-meter" value="20" low="50" high="80" optimum="0" aria-labelledby="meter-demo-optimum"><hp-meter-track><hp-meter-fill></hp-meter-fill></hp-meter-track></hp-meter>
     </div>
     <div>
       <p id="meter-demo-sub" style="font-size: 0.85rem; margin-bottom: 8px;">Disco: 65% usado (sub-optimum)</p>
-      <hp-meter class="demo-meter" value="65" low="50" high="80" optimum="0" aria-labelledby="meter-demo-sub"><hp-meter-track><hp-meter-fill style="background: #d97706;"></hp-meter-fill></hp-meter-track></hp-meter>
+      <hp-meter class="demo-meter" value="65" low="50" high="80" optimum="0" aria-labelledby="meter-demo-sub"><hp-meter-track><hp-meter-fill></hp-meter-fill></hp-meter-track></hp-meter>
     </div>
     <div>
       <p id="meter-demo-bad" style="font-size: 0.85rem; margin-bottom: 8px;">Disco: 92% usado (even-less-good)</p>
-      <hp-meter class="demo-meter" value="92" low="50" high="80" optimum="0" aria-labelledby="meter-demo-bad"><hp-meter-track><hp-meter-fill style="background: #dc2626;"></hp-meter-fill></hp-meter-track></hp-meter>
+      <hp-meter class="demo-meter" value="92" low="50" high="80" optimum="0" aria-labelledby="meter-demo-bad"><hp-meter-track><hp-meter-fill></hp-meter-fill></hp-meter-track></hp-meter>
     </div>
   </div>
 </div>
@@ -82,6 +90,17 @@ Así se ve usando únicamente la capa base estructural.
 .my-meter[data-range="even-less-good"] hp-meter-fill {
   background: #dc2626;
 }
+
+/* Forced colors remove backgrounds, so draw the meter with system colors */
+@media (forced-colors: active) {
+  .my-meter hp-meter-track {
+    border: 1px solid CanvasText;
+  }
+
+  .my-meter[data-range] hp-meter-fill {
+    background: CanvasText;
+  }
+}
 ```
 
 :::
@@ -94,9 +113,9 @@ Así se ve usando únicamente la capa base estructural.
 
 ```html [index.html]
 <hp-meter class="group" value="65" low="50" high="80" optimum="0" aria-label="Espacio usado">
-  <hp-meter-track class="h-2 overflow-hidden rounded-full bg-gray-200">
+  <hp-meter-track class="h-2 overflow-hidden rounded-full bg-gray-200 forced-colors:border">
     <hp-meter-fill
-      class="h-full bg-green-600 group-data-[range=sub-optimum]:bg-amber-600 group-data-[range=even-less-good]:bg-red-600"
+      class="h-full bg-green-600 group-data-[range=sub-optimum]:bg-amber-600 group-data-[range=even-less-good]:bg-red-600 forced-colors:!bg-[CanvasText]"
     ></hp-meter-fill>
   </hp-meter-track>
 </hp-meter>
@@ -113,22 +132,31 @@ Así se ve usando únicamente la capa base estructural.
 ::: code-group
 
 ```bash [pnpm]
-pnpm add @headless-primitives/meter
+pnpm add @headless-primitives/meter @headless-primitives/utils
 ```
 
 ```bash [npm]
-npm install @headless-primitives/meter
+npm install @headless-primitives/meter @headless-primitives/utils
 ```
 
 ```bash [yarn]
-yarn add @headless-primitives/meter
+yarn add @headless-primitives/meter @headless-primitives/utils
 ```
 
 ```bash [bun]
-bun add @headless-primitives/meter
+bun add @headless-primitives/meter @headless-primitives/utils
 ```
 
 :::
+
+::: warning `base.css` es obligatorio
+Las reglas que muestran las partes como bloque y dan al relleno su ancho viven en `base.css`. Sin esa hoja de estilos, **el relleno no representa el valor**.
+:::
+
+```js
+import "@headless-primitives/utils/base.css";
+import "@headless-primitives/meter";
+```
 
 ## Features
 
@@ -228,6 +256,21 @@ hp-meter {
 }
 .demo-meter hp-meter-fill {
   height: 100%;
+  background: #16a34a;
   transition: width 0.3s ease;
+}
+.demo-meter[data-range="sub-optimum"] hp-meter-fill {
+  background: #d97706;
+}
+.demo-meter[data-range="even-less-good"] hp-meter-fill {
+  background: #dc2626;
+}
+@media (forced-colors: active) {
+  .demo-meter hp-meter-track {
+    border: 1px solid CanvasText;
+  }
+  .demo-meter[data-range] hp-meter-fill {
+    background: CanvasText;
+  }
 }
 </style>
