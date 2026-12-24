@@ -15,8 +15,8 @@
 /* data-orientation del handle es la de su propio grupo: los grupos anidados no se mezclan. */
 hp-resizable-handle {
   position: relative;
-  /* Sobre el contenido posicionado de ambos paneles, muy por debajo de los overlays */
-  z-index: 10;
+  /* La zona de agarre gana al contenido posicionado sin z-index del panel siguiente */
+  z-index: 1;
   width: var(--hp-resizable-handle-size, 1px);
   background-color: var(--hp-border, #e2e8f0);
   transition: background-color var(--hp-duration, 150ms) var(--hp-ease, ease);
