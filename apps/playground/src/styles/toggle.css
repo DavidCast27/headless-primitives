@@ -1,3 +1,7 @@
+/**
+ * Playground demo styles: toggle
+ */
+
 .toggle-demo {
   display: flex;
   flex-direction: column;
@@ -11,7 +15,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--text-secondary);
+  color: var(--hp-text-secondary);
   margin: 0 0 0.5rem 0;
 }
 
@@ -29,9 +33,9 @@ hp-toggle.toggle {
   justify-content: center;
   padding: 0.45rem 0.9rem;
   border-radius: 6px;
-  border: 1px solid var(--border-color);
-  background: rgba(255, 255, 255, 0.02);
-  color: var(--text-color);
+  border: 1px solid var(--hp-border);
+  background: var(--hp-bg-subtle);
+  color: var(--hp-text);
   font-size: 0.875rem;
   cursor: pointer;
   user-select: none;
@@ -44,22 +48,22 @@ hp-toggle.toggle {
 
 /* Pressed state */
 hp-toggle.toggle[data-state="on"] {
-  background-color: var(--primary-color);
-  border-color: var(--primary-color);
-  color: #fff;
+  background-color: var(--hp-accent);
+  border-color: var(--hp-accent);
+  color: var(--hp-accent-foreground, #fff);
 }
 
 /* Hover (not pressed, not disabled) */
 hp-toggle.toggle:not([data-state="on"]):not([aria-disabled="true"]):hover {
-  background-color: rgba(255, 255, 255, 0.06);
+  background-color: var(--hp-bg-muted);
 }
 
 /* Focus ring */
 hp-toggle.toggle:focus-visible {
   outline: none;
   box-shadow:
-    0 0 0 2px var(--bg-color),
-    0 0 0 4px var(--primary-color);
+    0 0 0 2px var(--hp-bg),
+    0 0 0 4px var(--hp-accent);
 }
 
 /* Disabled */
@@ -82,8 +86,8 @@ hp-toggle.toggle-icon {
   gap: 0.25rem;
   padding: 0.25rem;
   border-radius: 8px;
-  border: 1px solid var(--border-color);
-  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--hp-border);
+  background: var(--hp-bg-subtle);
 }
 
 .toggle-toolbar hp-toggle.toggle-icon {
@@ -92,18 +96,18 @@ hp-toggle.toggle-icon {
 }
 
 .toggle-toolbar hp-toggle.toggle-icon[data-state="on"] {
-  background-color: var(--primary-color);
-  border-color: var(--primary-color);
+  background-color: var(--hp-accent);
+  border-color: var(--hp-accent);
 }
 
 /* Password input demo */
 .toggle-password-input {
   flex: 1 1 auto;
   padding: 0.45rem 0.75rem;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--hp-border);
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.02);
-  color: var(--text-color);
+  background: var(--hp-bg-subtle);
+  color: var(--hp-text);
   font-family: ui-monospace, monospace;
   font-size: 0.875rem;
 }
