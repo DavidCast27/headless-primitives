@@ -1194,14 +1194,18 @@ hp-skeleton {
   display: block;
 }
 
-/* Hides the pending content but keeps the element's own box and background */
-hp-skeleton[data-state="loading"] {
+/* Hides the pending content but keeps the element's own box and background.
+   Before the element is defined there is no data-state, so `loading` decides:
+   like the component, anything but "false" means loading. */
+hp-skeleton[data-state="loading"],
+hp-skeleton:not(:defined):not([loading="false"]) {
   content-visibility: hidden;
 }
 
 /* Fallback: also hides the placeholder visuals in these browsers */
 @supports not (content-visibility: hidden) {
-  hp-skeleton[data-state="loading"] {
+  hp-skeleton[data-state="loading"],
+  hp-skeleton:not(:defined):not([loading="false"]) {
     visibility: hidden;
   }
 }
