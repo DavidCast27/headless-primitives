@@ -42,6 +42,7 @@ packages/vanilla/
   utils/          # @headless-primitives/utils — HeadlessElement, base.css, utilidades
   styles/         # @headless-primitives/styles — tokens --hp-*, CSS por componente
   accordion/      # @headless-primitives/accordion
+  aspect-ratio/   # @headless-primitives/aspect-ratio
   avatar/         # @headless-primitives/avatar
   badge/          # @headless-primitives/badge
   breadcrumb/     # @headless-primitives/breadcrumb

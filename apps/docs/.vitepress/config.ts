@@ -83,6 +83,7 @@ export default defineConfig({
         items: [
           { text: "Accordion", link: "/components/accordion" },
           { text: "Alert Dialog", link: "/components/alert-dialog" },
+          { text: "Aspect Ratio", link: "/components/aspect-ratio" },
           { text: "Avatar", link: "/components/avatar" },
           { text: "Badge", link: "/components/badge" },
           { text: "Breadcrumb", link: "/components/breadcrumb" },

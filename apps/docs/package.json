@@ -10,6 +10,7 @@
   "dependencies": {
     "@headless-primitives/accordion": "workspace:*",
     "@headless-primitives/alert-dialog": "workspace:*",
+    "@headless-primitives/aspect-ratio": "workspace:*",
     "@headless-primitives/avatar": "workspace:*",
     "@headless-primitives/badge": "workspace:*",
     "@headless-primitives/breadcrumb": "workspace:*",

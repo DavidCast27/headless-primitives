@@ -7,7 +7,7 @@ El componente `hp-aspect-ratio` es un primitivo estructural que mantiene su cont
 ### Sin estilos (solo base.css)
 
 <div class="hp-demo-card">
-  <div style="max-width: 240px;">
+  <div style="width: 100%; max-width: 240px;">
     <hp-aspect-ratio ratio="16/9">Contenido 16/9</hp-aspect-ratio>
   </div>
 </div>
@@ -15,7 +15,7 @@ El componente `hp-aspect-ratio` es un primitivo estructural que mantiene su cont
 ### Con estilos personalizados
 
 <div class="hp-demo-card">
-  <div style="max-width: 320px;">
+  <div style="width: 100%; max-width: 320px;">
     <hp-aspect-ratio class="demo-aspect-ratio" ratio="16/9"><div class="demo-aspect-ratio-content">16/9</div></hp-aspect-ratio>
   </div>
 </div>
@@ -55,7 +55,7 @@ El componente `hp-aspect-ratio` es un primitivo estructural que mantiene su cont
 ::: code-group
 
 ```html [index.html]
-<hp-aspect-ratio class="block overflow-hidden rounded-lg" ratio="16/9">
+<hp-aspect-ratio class="overflow-hidden rounded-lg" ratio="16/9">
   <img class="block h-full w-full object-cover" src="/photo.jpg" alt="Montañas al amanecer" />
 </hp-aspect-ratio>
 ```
@@ -133,9 +133,6 @@ El elemento necesita `display: block` (incluido en `base.css`). Si el contenido 
 El componente es puramente estructural: no añade `role` ni atributos ARIA y no es interactivo, por lo que no requiere navegación por teclado. La accesibilidad depende del contenido: usa `alt` en las imágenes, `title` en los iframes y subtítulos en los videos.
 
 <style>
-hp-aspect-ratio {
-  display: block;
-}
 .demo-aspect-ratio {
   overflow: hidden;
   border: 1px solid var(--vp-c-divider);

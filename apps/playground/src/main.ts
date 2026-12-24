@@ -5,6 +5,7 @@ import baseStylesUrl from "./hp-base-styles.css?url";
 // Primitives registration
 import "@headless-primitives/accordion";
 import "@headless-primitives/alert-dialog";
+import "@headless-primitives/aspect-ratio";
 import "@headless-primitives/avatar";
 import "@headless-primitives/badge";
 import "@headless-primitives/breadcrumb";
@@ -44,6 +45,7 @@ import { ComponentDemo } from "./types";
 // Import modular demos
 import { accordionDemo } from "./demos/accordion.demo";
 import { alertDialogDemo } from "./demos/alert-dialog.demo";
+import { aspectRatioDemo } from "./demos/aspect-ratio.demo";
 import { badgeDemo } from "./demos/badge.demo";
 import { breadcrumbDemo } from "./demos/breadcrumb.demo";
 import { avatarDemo } from "./demos/avatar.demo";
@@ -81,6 +83,7 @@ import { toolbarDemo } from "./demos/toolbar.demo";
 const ROUTES: Record<string, ComponentDemo> = {
   accordion: accordionDemo,
   "alert-dialog": alertDialogDemo,
+  "aspect-ratio": aspectRatioDemo,
   avatar: avatarDemo,
   badge: badgeDemo,
   breadcrumb: breadcrumbDemo,

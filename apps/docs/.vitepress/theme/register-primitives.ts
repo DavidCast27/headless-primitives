@@ -2,6 +2,7 @@
 // so the theme loads this module with a dynamic import that the SSR build skips.
 import "@headless-primitives/accordion";
 import "@headless-primitives/alert-dialog";
+import "@headless-primitives/aspect-ratio";
 import "@headless-primitives/avatar";
 import "@headless-primitives/badge";
 import "@headless-primitives/breadcrumb";
