@@ -66,7 +66,13 @@ function parseHex(digits: string): ColorChannels {
 }
 
 function parseRgb(tokens: string[], alpha: number): ColorChannels | null {
-  const [r, g, b] = tokens.map(parseNumber);
+  // Components are all numbers or all percentages, never a mix.
+  const percentages = tokens.every((token) => token.endsWith("%"));
+  const [r, g, b] = tokens.map((token) => {
+    if (!percentages) return parseNumber(token);
+    const percentage = parsePercentage(token);
+    return percentage === null ? null : (percentage * 255) / 100;
+  });
   if (r === null || g === null || b === null) return null;
   return rgbToChannels(clamp(r, 255), clamp(g, 255), clamp(b, 255), alpha);
 }

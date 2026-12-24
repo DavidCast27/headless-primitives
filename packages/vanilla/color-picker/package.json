@@ -5,10 +5,10 @@
   "keywords": [
     "a11y",
     "accessibility",
+    "color",
+    "color-input",
+    "color-picker",
     "headless",
-    "loading",
-    "placeholder",
-    "skeleton",
     "web-components"
   ],
   "license": "MIT",

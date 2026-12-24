@@ -24,6 +24,10 @@ describe("parseColor", () => {
     ["hsl(120deg 100% 50% / 0.5)", "#00ff0080"],
     ["hsl(-240 100% 50%)", "#00ff00"],
     ["rgb(300 0 0)", "#ff0000"],
+    ["rgb(100% 0% 0%)", "#ff0000"],
+    ["rgb(100%, 0%, 0%)", "#ff0000"],
+    ["hsla(120, 100%, 50%, 0.5)", "#00ff0080"],
+    ["RGB(59, 130, 246)", "#3b82f6"],
   ])("normalizes %s", (input, hex) => expect(formatColor(parseColor(input)!, "hex")).toBe(hex));
 
   it.each([
@@ -35,6 +39,8 @@ describe("parseColor", () => {
     "rgb(1, 2)",
     "hsl(1 2 3 4 5)",
     "rgb(a b c)",
+    "rgb(100% 0 0)",
+    "rgb(255, 0%, 0%)",
     "hsl(1e999 100% 50%)",
   ])("rejects %j", (input) => expect(parseColor(input)).toBeNull());
 
