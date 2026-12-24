@@ -9,6 +9,14 @@ export interface ResizeHost extends HTMLElement {
   orientation: ResizableOrientation;
   refresh(): void; // a child connected or its configuration changed
   act(handle: HTMLElement, action: HandleAction): void; // user input on a handle
+  startDrag(handle: HTMLElement, event: PointerEvent): boolean; // false: the drag did not start
+  moveDrag(event: PointerEvent): void;
+  endDrag(): void;
+}
+
+/** Right-to-left flexbox mirrors a horizontal group, so input follows the visual direction. */
+export function isMirrored(host: ResizeHost): boolean {
+  return host.orientation === "horizontal" && getComputedStyle(host).direction === "rtl";
 }
 
 /** The group an element is a direct child of. It may not be upgraded yet. */

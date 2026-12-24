@@ -6,8 +6,9 @@
  */
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { HandleAction, ResizeHost } from "./host.js";
+import { isMirrored, type HandleAction, type ResizeHost } from "./host.js";
 import {
+  dragPair,
   edgePair,
   fitLayout,
   initialLayout,
@@ -26,6 +27,21 @@ import type { HeadlessResizablePanel } from "./resizable-panel.js";
 import type { ResizableOrientation, ResizeDetail } from "./types.js";
 
 const round = (size: number) => Math.round(size * 1e4) / 1e4;
+const sameSizes = (a: number[], b: number[]) =>
+  a.length === b.length && a.every((size, index) => size === b[index]);
+
+type Point = { x: number; y: number };
+
+interface Drag {
+  handle: Element;
+  panels: HeadlessResizablePanel[]; // the two next to the handle when the drag began
+  startSizes: number[]; // to know whether the drag changed anything in the end
+  origin: Pair; // what the pointer movement is measured from
+  from: Point;
+  pointer: Point; // last seen
+  snapshot: string; // the layout as the drag last saw it
+  resized: boolean;
+}
 
 // A child that is not upgraded yet has no API; it calls refresh() once it is.
 const isPanel = (element: Element): element is HeadlessResizablePanel =>
@@ -47,6 +63,7 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
   private _pending: { sizes: number[]; before: Map<HeadlessResizablePanel, PanelLayout> } | null =
     null;
   private _initial = true; // until sizes are written, the layout follows the defaults
+  private _drag: Drag | null = null;
   // Additions are seen when the child connects; removals only here.
   private _observer = new MutationObserver(() => this.refresh());
 
@@ -69,9 +86,7 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
     this._pending = null;
     this.refresh(); // removals reach the observer late
     const current = this.sizes;
-    const unchanged =
-      value.length === current.length && value.every((size, index) => size === current[index]);
-    if (unchanged) return;
+    if (sameSizes(value, current)) return;
     // While a group is still rendering, its layouts say nothing about the sizes to restore.
     const completed = !this._initial || value.length === current.length;
     const before = completed ? this._layouts : new Map();
@@ -90,6 +105,7 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._observer.disconnect();
+    this._releaseDrag(); // silently: a group that leaves or moves reports nothing
   }
 
   /** @internal Recomputes the layout from the current children. */
@@ -113,8 +129,15 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
       layout = fitLayout(known as PanelLayout[], configs);
     }
 
+    const removed = this._drag?.panels.some((panel) => !panels.includes(panel));
+    // What the user had dragged to, before the removal redistributes the space.
+    const dragged = removed ? this.sizes : undefined;
+
     this._layouts = new Map(panels.map((panel, index) => [panel, layout[index]]));
     this._sync();
+
+    if (removed) this._finishDrag(dragged);
+    else this._followLayout();
   }
 
   /** @internal User input on a handle. */
@@ -125,13 +148,131 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
     if (this._apply(found.panels, applyAction(found.pair, action))) this._emit("resize-end");
   }
 
+  /** @internal The primary button went down on a handle. */
+  startDrag(handle: HTMLElement, event: PointerEvent): boolean {
+    if (this._drag || event.button !== 0) return false;
+    this._catchUp();
+    const found = this._neighbours(handle);
+    if (!found || handle.hasAttribute("data-disabled")) return false;
+
+    const pointer = { x: event.clientX, y: event.clientY };
+    this._drag = {
+      handle,
+      panels: found.panels,
+      startSizes: this.sizes,
+      origin: found.pair,
+      from: pointer,
+      pointer,
+      snapshot: this._snapshot(),
+      resized: false,
+    };
+    this.toggleAttribute("data-dragging", true);
+    handle.toggleAttribute("data-dragging", true);
+    return true;
+  }
+
+  /** @internal The pointer of the drag moved. */
+  moveDrag(event: PointerEvent) {
+    this._catchUp(); // may end the drag
+    const drag = this._drag;
+    if (!drag) return;
+    drag.pointer = { x: event.clientX, y: event.clientY };
+
+    const vertical = this._orientation === "vertical";
+    const axis = vertical ? "y" : "x";
+    const pixels = (drag.pointer[axis] - drag.from[axis]) * (isMirrored(this) ? -1 : 1);
+    const space = Array.from(this._layouts.keys()).reduce((total, panel) => {
+      const { width, height } = panel.getBoundingClientRect();
+      return total + (vertical ? height : width);
+    }, 0);
+    if (space <= 0) return; // nothing is laid out to measure against
+
+    const { prev, next } = drag.origin;
+    // Back where it started, the pointer asks for the origin, even if that breaks a limit.
+    const moved = pixels !== 0 && dragPair(drag.origin, prev.size + (pixels * 100) / space);
+    const target = moved || [prev, next];
+    const unchanged = drag.panels.every((panel, index) => {
+      const current = this._layouts.get(panel)!;
+      return (
+        round(current.size) === round(target[index].size) &&
+        current.collapsed === target[index].collapsed
+      );
+    });
+    if (!unchanged) this._apply(drag.panels, [target[0], target[1]], true);
+  }
+
+  /** @internal The drag is over: released, cancelled or its handle is gone. */
+  endDrag() {
+    this._finishDrag();
+  }
+
+  // Removals reach the observer late. Refreshing without one would refit what the pointer
+  // just did when the limits contradict each other, and the origin could not be restored.
+  private _catchUp() {
+    const panels = Array.from(this.children).filter(isPanel);
+    const stale =
+      panels.length !== this._layouts.size || panels.some((panel) => !this._layouts.has(panel));
+    if (stale) this.refresh();
+  }
+
+  // `dragged` replaces the current sizes when a removal has already changed them.
+  private _finishDrag(dragged?: number[]) {
+    const drag = this._releaseDrag();
+    if (!drag?.resized || !this.isConnected) return;
+    this.refresh(); // removals reach the observer late
+    if (!sameSizes(dragged ?? this.sizes, drag.startSizes)) this._emit("resize-end");
+  }
+
+  private _releaseDrag(): Drag | null {
+    const drag = this._drag;
+    this._drag = null;
+    this.removeAttribute("data-dragging");
+    drag?.handle.removeAttribute("data-dragging");
+    return drag;
+  }
+
+  private _snapshot(): string {
+    return JSON.stringify(
+      Array.from(this._layouts, ([panel, { size, collapsed }]) => [
+        panel.id,
+        round(size),
+        collapsed,
+        panel.config,
+      ]),
+    );
+  }
+
+  // A change the drag did not make moves its origin to the current sizes and pointer.
+  private _followLayout() {
+    const drag = this._drag;
+    if (!drag) return;
+    const snapshot = this._snapshot();
+    if (snapshot === drag.snapshot) return;
+
+    const [prev, next] = drag.panels;
+    drag.snapshot = snapshot;
+    drag.from = drag.pointer;
+    drag.origin = {
+      prev: this._layouts.get(prev)!,
+      next: this._layouts.get(next)!,
+      prevConfig: prev.config,
+      nextConfig: next.config,
+    };
+  }
+
   /** Every user-driven change goes through here. False when nothing changes. */
-  private _apply(panels: HeadlessResizablePanel[], result: PairResult): boolean {
+  private _apply(panels: HeadlessResizablePanel[], result: PairResult, byDrag = false): boolean {
     if (!result) return false;
     panels.forEach((panel, index) => this._layouts.set(panel, result[index]));
     this._pending = null;
     this._initial = false;
     this._sync();
+    // Settled before the event, whose handler may change the group again.
+    if (!byDrag) this._followLayout();
+    else if (this._drag) {
+      this._drag.snapshot = this._snapshot();
+      this._drag.resized = true;
+    }
     this._emit("resize");
     return true;
   }

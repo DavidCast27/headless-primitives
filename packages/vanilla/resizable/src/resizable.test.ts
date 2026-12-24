@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "./index.js";
 import type {
   HeadlessResizable,
@@ -742,6 +742,447 @@ describe("hp-resizable", () => {
       expect(nested.sizes).toEqual([51, 49]);
       expect(root.sizes).toEqual([25, 75]);
       expect(events.map((event) => event.target)).toEqual([nested, nested]);
+    });
+  });
+
+  describe("pointer", () => {
+    // happy-dom has no layout: the panels report 250 and 750 px, so 10 px is 1%.
+    function measure(root: Element, ...pixels: number[]) {
+      panelsOf(root).forEach((panel, index) => {
+        const length = pixels[index] ?? 0;
+        panel.getBoundingClientRect = () => ({ width: length, height: length }) as DOMRect;
+      });
+    }
+
+    function mountMeasured(html = BASE, ...pixels: number[]) {
+      const root = mount(html);
+      measure(root, ...(pixels.length ? pixels : [250, 750]));
+      return { root, handle: handleOf(root), events: record(root) };
+    }
+
+    function pointer(target: Element, type: string, x = 0, init: PointerEventInit = {}) {
+      const event = new PointerEvent(type, {
+        pointerId: 1,
+        button: 0,
+        clientX: x,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      target.dispatchEvent(event);
+      return event;
+    }
+    const down = (handle: Element, x = 250, init?: PointerEventInit) =>
+      pointer(handle, "pointerdown", x, init);
+    const move = (handle: Element, x: number, init?: PointerEventInit) =>
+      pointer(handle, "pointermove", x, init);
+    const up = (handle: Element, x = 0, init?: PointerEventInit) =>
+      pointer(handle, "pointerup", x, init);
+
+    const types = (events: { type: string }[]) => events.map((event) => event.type);
+    const ends = (events: { type: string; detail: unknown }[]) =>
+      events.filter((event) => event.type === "hp-resize-end").map((event) => event.detail);
+    const dragging = (...elements: Element[]) =>
+      elements.map((element) => element.hasAttribute("data-dragging"));
+
+    it("drags", () => {
+      const { root, handle, events } = mountMeasured();
+      down(handle);
+      move(handle, 280);
+      move(handle, 300);
+      move(handle, 300);
+      expect(root.sizes).toEqual([30, 70]);
+      expect(types(events)).toEqual(["hp-resize", "hp-resize"]);
+      up(handle, 300);
+      expect(types(events)).toEqual(["hp-resize", "hp-resize", "hp-resize-end"]);
+      expect(ends(events)).toEqual([{ sizes: [30, 70] }]);
+      move(handle, 400);
+      up(handle, 400);
+      expect(root.sizes).toEqual([30, 70]);
+      expect(events).toHaveLength(3);
+    });
+
+    it("measures from the start", () => {
+      const { root, handle, events } = mountMeasured();
+      down(handle);
+      move(handle, 300);
+      move(handle, 250);
+      expect(root.sizes).toEqual([25, 75]);
+      up(handle, 250);
+      expect(types(events)).toEqual(["hp-resize", "hp-resize"]);
+    });
+
+    it("snaps to collapsed", () => {
+      const { root, handle } = mountMeasured();
+      const [a] = panelsOf(root);
+      down(handle);
+      move(handle, 50);
+      expect(root.sizes).toEqual([0, 100]);
+      expect(a.getAttribute("data-state")).toBe("collapsed");
+      move(handle, 100);
+      expect(root.sizes).toEqual([15, 85]);
+      expect(a.getAttribute("data-state")).toBe("expanded");
+    });
+
+    it("remembers the size a drag collapsed", () => {
+      const { root, handle } = mountMeasured();
+      down(handle);
+      move(handle, 50);
+      up(handle, 50);
+      press(handle, "Enter");
+      expect(root.sizes).toEqual([25, 75]);
+    });
+
+    it("mirrors right-to-left", () => {
+      const { root, handle } = mountMeasured();
+      root.style.direction = "rtl";
+      down(handle);
+      move(handle, 300);
+      expect(root.sizes).toEqual([20, 80]);
+    });
+
+    it("drags vertically", () => {
+      const { root, handle } = mountMeasured(
+        group(PANEL_A + HANDLE + PANEL_B, 'orientation="vertical"'),
+      );
+      root.style.direction = "rtl";
+      panelsOf(root).forEach((panel, index) => {
+        const height = [250, 750][index];
+        panel.getBoundingClientRect = () => ({ width: 40, height }) as DOMRect;
+      });
+      down(handle, 0, { clientY: 250 });
+      move(handle, 500, { clientY: 250 });
+      expect(root.sizes).toEqual([25, 75]);
+      move(handle, 0, { clientY: 300 });
+      expect(root.sizes).toEqual([30, 70]);
+    });
+
+    it("measures against every panel of the group", () => {
+      const { root, handle } = mountMeasured(THREE, 200, 200, 600);
+      down(handle);
+      move(handle, 300);
+      expect(root.sizes).toEqual([38.3333, 28.3333, 33.3333]);
+    });
+
+    it("starts only with the primary button", () => {
+      const { root, handle } = mountMeasured();
+      down(handle, 250, { button: 2 });
+      move(handle, 300);
+      expect(root.sizes).toEqual([25, 75]);
+      expect(dragging(root, handle)).toEqual([false, false]);
+      down(handle);
+      move(handle, 300);
+      expect(root.sizes).toEqual([30, 70]);
+    });
+
+    it("does not start on a disabled handle", () => {
+      const { root, handle } = mountMeasured();
+      handle.disabled = true;
+      expect(down(handle).defaultPrevented).toBe(false);
+      move(handle, 300);
+      expect(root.sizes).toEqual([25, 75]);
+      handle.disabled = false;
+      expect(down(handle).defaultPrevented).toBe(true);
+      move(handle, 300);
+      expect(root.sizes).toEqual([30, 70]);
+    });
+
+    it("does not start without two panels", () => {
+      const { root, handle } = mountMeasured(group(PLAIN + HANDLE), 500);
+      down(handle);
+      expect(dragging(root, handle)).toEqual([false, false]);
+      root.append(createPanel());
+      measure(root, 500, 500);
+      down(handle);
+      expect(dragging(root, handle)).toEqual([true, true]);
+    });
+
+    it("focuses and marks", () => {
+      const { root, handle } = mountMeasured();
+      down(handle);
+      expect(document.activeElement).toBe(handle);
+      expect(dragging(root, handle)).toEqual([true, true]);
+      up(handle);
+      expect(dragging(root, handle)).toEqual([false, false]);
+    });
+
+    it("captures the pointer", () => {
+      const { handle } = mountMeasured();
+      const capture = vi.fn();
+      handle.setPointerCapture = capture;
+      down(handle, 250, { pointerId: 7 });
+      expect(capture).toHaveBeenCalledWith(7);
+    });
+
+    it.each([
+      ["is missing", undefined],
+      [
+        "throws",
+        () => {
+          throw new Error("InvalidPointerId");
+        },
+      ],
+    ])("drags when pointer capture %s", (_, capture) => {
+      const { root, handle } = mountMeasured();
+      handle.setPointerCapture = capture as unknown as (id: number) => void;
+      down(handle);
+      move(handle, 300);
+      expect(root.sizes).toEqual([30, 70]);
+    });
+
+    it("keeps the first drag", () => {
+      const { root, handle, events } = mountMeasured(THREE, 250, 250, 500);
+      const second = root.querySelectorAll("hp-resizable-handle")[1];
+      down(handle);
+      for (const other of [handle, second]) {
+        down(other, 0, { pointerId: 2 });
+        move(other, 500, { pointerId: 2 });
+        up(other, 500, { pointerId: 2 });
+        pointer(other, "pointercancel", 500, { pointerId: 2 });
+      }
+      expect(events).toEqual([]);
+      expect(dragging(root, handle, second)).toEqual([true, true, false]);
+      move(handle, 300);
+      expect(root.sizes).toEqual([38.3333, 28.3333, 33.3333]);
+    });
+
+    it.each([
+      ["pointercancel", (handle: HTMLElement) => void pointer(handle, "pointercancel")],
+      ["lost capture", (handle: HTMLElement) => void pointer(handle, "lostpointercapture")],
+      ["disabled", (handle: HeadlessResizableHandle) => void (handle.disabled = true)],
+      ["handle removal", (handle: HTMLElement) => handle.remove()],
+    ])("ends on %s", (_, end) => {
+      const { root, handle, events } = mountMeasured();
+      down(handle);
+      move(handle, 300);
+      end(handle);
+      expect(dragging(root, handle)).toEqual([false, false]);
+      move(handle, 400);
+      up(handle, 400);
+      expect(root.sizes).toEqual([30, 70]);
+      expect(ends(events)).toEqual([{ sizes: [30, 70] }]);
+    });
+
+    it("keeps dragging when another handle is removed or disabled", () => {
+      const { root, handle } = mountMeasured(THREE, 250, 250, 500);
+      const second = root.querySelectorAll<HeadlessResizableHandle>("hp-resizable-handle")[1];
+      down(handle);
+      second.disabled = true;
+      second.remove();
+      move(handle, 300);
+      expect(root.sizes).toEqual([38.3333, 28.3333, 33.3333]);
+    });
+
+    it("ends silently with the root", () => {
+      const { root, handle, events } = mountMeasured();
+      down(handle);
+      move(handle, 300);
+      events.length = 0;
+      root.remove();
+      expect(events).toEqual([]);
+      expect(dragging(root, handle)).toEqual([false, false]);
+      document.body.append(root);
+      move(handle, 400);
+      up(handle, 400);
+      expect(root.sizes).toEqual([30, 70]);
+      expect(events).toEqual([]);
+    });
+
+    // A browser disconnects and reconnects a moved element while it is already in place.
+    it("ends silently when the root moves", () => {
+      const { root, handle, events } = mountMeasured();
+      down(handle);
+      move(handle, 300);
+      events.length = 0;
+      root.disconnectedCallback();
+      handle.disconnectedCallback();
+      root.connectedCallback();
+      handle.connectedCallback();
+      expect(events).toEqual([]);
+      expect(dragging(root, handle)).toEqual([false, false]);
+      down(handle);
+      move(handle, 300);
+      expect(root.sizes).toEqual([35, 65]);
+      expect(types(events)).toEqual(["hp-resize"]);
+    });
+
+    it("continues after a write", () => {
+      const { root, handle } = mountMeasured();
+      down(handle);
+      move(handle, 300);
+      root.sizes = [50, 50];
+      move(handle, 310);
+      expect(root.sizes).toEqual([51, 49]);
+    });
+
+    it("continues after a key press", () => {
+      const { root, handle } = mountMeasured();
+      down(handle);
+      move(handle, 300);
+      press(handle, "ArrowRight");
+      move(handle, 310);
+      expect(root.sizes).toEqual([32, 68]);
+    });
+
+    it("continues after a limit change that keeps the sizes", () => {
+      const { root, handle } = mountMeasured();
+      down(handle);
+      move(handle, 800);
+      expect(root.sizes).toEqual([70, 30]);
+      panelsOf(root)[1].minSize = 10;
+      move(handle, 810);
+      expect(root.sizes).toEqual([71, 29]);
+    });
+
+    it("continues after a panel is added", () => {
+      const { root, handle } = mountMeasured();
+      down(handle);
+      move(handle, 300);
+      root.append(createPanel({ "default-size": "20" }));
+      expect(root.sizes).toEqual([24, 56, 20]);
+      move(handle, 310);
+      expect(root.sizes).toEqual([25, 55, 20]);
+    });
+
+    it("tolerates controlled usage", () => {
+      const run = (controlled: boolean) => {
+        const { root, handle, events } = mountMeasured(THREE, 333, 333, 334);
+        if (controlled) {
+          root.addEventListener("hp-resize", (event) => {
+            root.sizes = (event as CustomEvent<{ sizes: number[] }>).detail.sizes;
+          });
+        }
+        down(handle);
+        for (const x of [257, 263, 299, 251]) move(handle, x);
+        up(handle, 251);
+        return { sizes: panelsOf(root).map(sizeOf), events: events.map((event) => event.detail) };
+      };
+      const plain = run(false);
+      expect(plain.events).toHaveLength(5);
+      expect(run(true)).toEqual(plain);
+    });
+
+    it.each([
+      ["before the removal is observed", false],
+      ["after the removal is observed", true],
+    ])("ends when its panel is removed, moving %s", async (_, wait) => {
+      const { root, handle, events } = mountMeasured(THREE, 250, 250, 500);
+      root.sizes = [20, 30, 50];
+      down(handle);
+      move(handle, 300);
+      panelsOf(root)[1].remove();
+      if (wait) await macrotask();
+      move(handle, 400);
+      const sizes = root.sizes;
+      move(handle, 500);
+      up(handle, 500);
+      expect(root.sizes).toEqual(sizes);
+      expect(sizes).toEqual([33.3333, 66.6667]);
+      expect(dragging(root, handle)).toEqual([false, false]);
+      expect(ends(events)).toEqual([{ sizes }]);
+    });
+
+    it("keeps dragging when another panel is removed", () => {
+      const { root, handle } = mountMeasured(THREE, 250, 250, 500);
+      root.sizes = [20, 30, 50];
+      down(handle);
+      panelsOf(root)[2].remove();
+      move(handle, 250);
+      expect(dragging(handle)).toEqual([true]);
+      move(handle, 300);
+      expect(root.sizes).toEqual([50, 50]);
+    });
+
+    it("emits no end when only a write changed the sizes", () => {
+      const { root, handle, events } = mountMeasured();
+      down(handle);
+      root.sizes = [50, 50];
+      up(handle);
+      expect(events).toEqual([]);
+    });
+
+    it("compares the end with the sizes the drag started at", () => {
+      const { root, handle, events } = mountMeasured();
+      down(handle);
+      move(handle, 300);
+      root.sizes = [25, 75];
+      up(handle, 300);
+      expect(types(events)).toEqual(["hp-resize"]);
+    });
+
+    it("never yields NaN", () => {
+      const { root, handle, events } = mountMeasured(BASE, 0, 0);
+      down(handle);
+      move(handle, 300);
+      expect(root.sizes).toEqual([25, 75]);
+      expect(events).toEqual([]);
+      measure(root, 250, 750);
+      move(handle, 300);
+      expect(root.sizes).toEqual([30, 70]);
+    });
+
+    // Scaled to add up to 100, the first panel sits below its collapse midpoint.
+    it("never resizes on a plain click, even with contradictory limits", () => {
+      const tight = '<hp-resizable-panel min-size="100"></hp-resizable-panel>';
+      const { root, handle, events } = mountMeasured(
+        group(
+          '<hp-resizable-panel default-size="50" min-size="80" collapsible></hp-resizable-panel>' +
+            HANDLE +
+            PLAIN +
+            tight +
+            tight,
+        ),
+        286,
+        0,
+        357,
+        357,
+      );
+      const before = root.sizes;
+      expect(before).toEqual([28.5714, 0, 35.7143, 35.7143]);
+      down(handle);
+      move(handle, 250);
+      up(handle, 250);
+      expect(root.sizes).toEqual(before);
+      expect(events).toEqual([]);
+
+      down(handle);
+      move(handle, 240);
+      expect(root.sizes[0]).toBe(0);
+      move(handle, 250);
+      expect(root.sizes).toEqual(before);
+    });
+
+    it.each([
+      [
+        "writes sizes",
+        (root: HeadlessResizable) => void (root.sizes = [50, 50]),
+        [51, 49],
+        [51, 49],
+      ],
+      [
+        "disables the handle",
+        (root: HeadlessResizable) => void (handleOf(root).disabled = true),
+        [30, 70],
+        [30, 70],
+      ],
+      [
+        "removes the handle",
+        (root: HeadlessResizable) => handleOf(root).remove(),
+        [30, 70],
+        [30, 70],
+      ],
+      ["removes a panel", (root: HeadlessResizable) => panelsOf(root)[1].remove(), [100], [100]],
+      ["removes the root", (root: HeadlessResizable) => root.remove(), [30, 70], [30, 70]],
+    ])("survives a resize handler that %s", (name, handler, atEnd, after) => {
+      const { root, handle, events } = mountMeasured();
+      root.addEventListener("hp-resize", () => handler(root), { once: true });
+      down(handle);
+      move(handle, 300);
+      move(handle, 310);
+      up(handle, 310);
+      expect(root.sizes).toEqual(after);
+      expect(dragging(root, handle)).toEqual([false, false]);
+      expect(ends(events)).toEqual(name === "removes the root" ? [] : [{ sizes: atEnd }]);
     });
   });
 });

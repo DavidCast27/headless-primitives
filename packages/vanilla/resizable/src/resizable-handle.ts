@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import { parentHost, type HandleAction, type ResizeHost } from "./host.js";
+import { isMirrored, parentHost, type HandleAction, type ResizeHost } from "./host.js";
 
 const DEFAULT_LABEL = "Resize";
 
@@ -24,6 +24,7 @@ export class HeadlessResizableHandle extends HeadlessElement {
   private _disabled = false;
   private _host: ResizeHost | null = null;
   private _hasDefaultLabel = false;
+  private _pointerId: number | null = null; // the pointer of the drag, while data-dragging
 
   static get observedAttributes() {
     return [...super.observedAttributes, "aria-labelledby"];
@@ -35,6 +36,7 @@ export class HeadlessResizableHandle extends HeadlessElement {
   }
   set disabled(value: boolean) {
     this._disabled = Boolean(value);
+    if (this._disabled) this._endDrag();
     this._sync();
   }
 
@@ -44,12 +46,19 @@ export class HeadlessResizableHandle extends HeadlessElement {
     this.setAttribute("role", "separator");
     this._syncLabel();
     this._host = parentHost(this);
-    this.addEventListener("keydown", this._onKeyDown, { signal: this.signal });
+    const options = { signal: this.signal };
+    this.addEventListener("keydown", this._onKeyDown, options);
+    this.addEventListener("pointerdown", this._onPointerDown, options);
+    this.addEventListener("pointermove", this._onPointerMove, options);
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
+      this.addEventListener(type, this._onPointerEnd, options);
+    }
     this._sync();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._endDrag(); // needs the host
     this._host = null;
   }
 
@@ -65,14 +74,43 @@ export class HeadlessResizableHandle extends HeadlessElement {
     if (this.hasAttribute("data-disabled")) return;
 
     const vertical = host.orientation === "vertical";
-    const mirrored = !vertical && getComputedStyle(host).direction === "rtl";
-    const action = actionFor(event, vertical, mirrored ? -1 : 1);
+    const action = actionFor(event, vertical, isMirrored(host) ? -1 : 1);
     if (!action) return;
     event.preventDefault();
     // Holding Enter must not flip the panel back and forth.
     if (action.type === "toggle" && event.repeat) return;
     host.act(this, action);
   };
+
+  private _onPointerDown = (event: PointerEvent) => {
+    if (!this._host?.startDrag(this, event)) return;
+    this._pointerId = event.pointerId;
+    event.preventDefault(); // no text selection or native drag
+    try {
+      // Keeps the moves coming while the pointer is over an iframe.
+      this.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Synthetic pointers cannot be captured; the drag still works over the handle.
+    }
+    this.focus({ preventScroll: true });
+  };
+
+  private _onPointerMove = (event: PointerEvent) => {
+    if (this._ownsDrag(event)) this._host?.moveDrag(event);
+  };
+
+  private _onPointerEnd = (event: PointerEvent) => {
+    if (this._ownsDrag(event)) this._host?.endDrag();
+  };
+
+  private _ownsDrag(event: PointerEvent): boolean {
+    return event.pointerId === this._pointerId && this.hasAttribute("data-dragging");
+  }
+
+  // The group ends one drag at a time, so only the dragged handle may ask.
+  private _endDrag() {
+    if (this.hasAttribute("data-dragging")) this._host?.endDrag();
+  }
 
   /** Names the separator only while the consumer does not. */
   private _syncLabel() {
