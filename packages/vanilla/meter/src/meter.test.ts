@@ -174,12 +174,18 @@ describe("hp-meter data-range", () => {
 });
 
 describe("hp-meter consumer attributes", () => {
-  it("never overwrites role, aria-valuetext, aria-label or aria-labelledby", () => {
-    const meter = render(
-      'role="meter progressbar" aria-valuetext="Half" aria-label="Disk" aria-labelledby="title"',
-    );
+  // happy-dom connects parsed elements before their attributes, so set the role first.
+  it("keeps a role set before connecting", () => {
+    const meter = document.createElement("hp-meter") as HeadlessMeter;
+    meter.setAttribute("role", "meter progressbar");
+    document.body.append(meter);
     meter.value = 80;
     expect(meter.getAttribute("role")).toBe("meter progressbar");
+  });
+
+  it("never overwrites aria-valuetext, aria-label or aria-labelledby", () => {
+    const meter = render('aria-valuetext="Half" aria-label="Disk" aria-labelledby="title"');
+    meter.value = 80;
     expect(meter.getAttribute("aria-valuetext")).toBe("Half");
     expect(meter.getAttribute("aria-label")).toBe("Disk");
     expect(meter.getAttribute("aria-labelledby")).toBe("title");
