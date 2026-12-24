@@ -144,6 +144,11 @@ export function channelsEqual(a: ColorChannels, b: ColorChannels): boolean {
   return a.h === b.h && a.s === b.s && a.b === b.b && a.a === b.a;
 }
 
+/** Compares what 8-bit colors can represent, alpha included, instead of exact channels. */
+export function isSameHex(a: ColorChannels, b: ColorChannels): boolean {
+  return formatColor(a, "hex") === formatColor(b, "hex");
+}
+
 /** Keeps the previous hue for grays, and the previous hue and saturation for black. */
 export function preserveAchromatic(next: ColorChannels, previous: ColorChannels): ColorChannels {
   if (next.b === 0) return { ...next, h: previous.h, s: previous.s };
