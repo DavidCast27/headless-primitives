@@ -122,6 +122,9 @@ importers:
       '@headless-primitives/radio-group':
         specifier: workspace:*
         version: link:../../packages/vanilla/radio-group
+      '@headless-primitives/resizable':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/resizable
       '@headless-primitives/scroll-area':
         specifier: workspace:*
         version: link:../../packages/vanilla/scroll-area

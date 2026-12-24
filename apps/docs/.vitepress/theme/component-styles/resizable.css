@@ -1,0 +1,65 @@
+/**
+ * Docs demo styles: resizable
+ */
+
+.rsz-docs-frame {
+  width: 100%;
+  height: 16rem;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--vp-c-bg);
+}
+.rsz-docs-frame-short {
+  height: 9rem;
+}
+.rsz-docs-content {
+  padding: 0.75rem;
+  font-size: 0.85rem;
+}
+.rsz-docs > hp-resizable-handle {
+  position: relative;
+  width: 6px;
+  background: var(--vp-c-divider);
+}
+.rsz-docs > hp-resizable-handle[data-orientation="vertical"] {
+  width: auto;
+  height: 6px;
+}
+.rsz-docs > hp-resizable-handle:hover:not([data-disabled]),
+.rsz-docs > hp-resizable-handle[data-dragging],
+.rsz-docs > hp-resizable-handle:focus-visible {
+  background: var(--vp-c-brand-1);
+}
+.rsz-docs-grip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--vp-c-text-3);
+  transform: translate(-50%, -50%);
+}
+.rsz-docs-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  font-size: 0.85rem;
+}
+.rsz-docs-button {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  background: var(--vp-c-bg);
+}
+@media (forced-colors: active) {
+  .rsz-docs > hp-resizable-handle {
+    background: CanvasText;
+  }
+  .rsz-docs-button {
+    border-color: ButtonText;
+  }
+}
