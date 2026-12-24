@@ -94,11 +94,11 @@ Add `@headless-primitives/resizable`: an unstyled, accessible group of panels wh
 
 ### Keyboard
 
-| Key | Action |
-| --- | --- |
-| Left / Right (horizontal), Up / Down (vertical) | Move the bar 1%. Shift moves it 10% |
-| Home / End | Smallest / largest size of the previous panel without collapsing either panel |
-| Enter | Collapse or restore the previous panel if it is collapsible, otherwise the next one |
+| Key                                             | Action                                                                              |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Left / Right (horizontal), Up / Down (vertical) | Move the bar 1%. Shift moves it 10%                                                 |
+| Home / End                                      | Smallest / largest size of the previous panel without collapsing either panel       |
+| Enter                                           | Collapse or restore the previous panel if it is collapsible, otherwise the next one |
 
 - Arrow keys stop at `min-size` and never collapse a panel. An arrow key that grows a collapsed panel takes it to `min-size` _(call)_.
 - Restoring returns to the last expanded size, fitted to the current limits. If there is none, to `default-size`, then `min-size`.
@@ -108,9 +108,9 @@ In right-to-left horizontal groups, pointer and arrow keys follow the visual dir
 
 ## Events
 
-| Event | When |
-| --- | --- |
-| `hp-resize` | Every user-driven size change, including each drag move |
+| Event           | When                                                                              |
+| --------------- | --------------------------------------------------------------------------------- |
+| `hp-resize`     | Every user-driven size change, including each drag move                           |
 | `hp-resize-end` | A user change is complete: key press, pointer release, or any other end of a drag |
 
 - Detail: `{ sizes: number[] }`. Both are emitted by the root.

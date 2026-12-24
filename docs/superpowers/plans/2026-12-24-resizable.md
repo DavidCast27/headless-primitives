@@ -31,20 +31,21 @@
 
 ## File Structure
 
-| File in `packages/vanilla/resizable/` | Responsibility |
-| --- | --- |
-| `src/layout.ts` | Pure size rules. Not exported from the package |
-| `src/types.ts` | Public types: `ResizableOrientation`, `ResizeDetail` |
-| `src/host.ts` | Internal `ResizeHost` interface; avoids circular imports |
-| `src/resizable-panel.ts`, `src/resizable-handle.ts`, `src/resizable.ts` | One element each |
-| `src/index.ts` | Re-exports, in the order panel, handle, root, types |
-| `src/layout.test.ts`, `src/resizable.test.ts` | Tests |
+| File in `packages/vanilla/resizable/`                                   | Responsibility                                           |
+| ----------------------------------------------------------------------- | -------------------------------------------------------- |
+| `src/layout.ts`                                                         | Pure size rules. Not exported from the package           |
+| `src/types.ts`                                                          | Public types: `ResizableOrientation`, `ResizeDetail`     |
+| `src/host.ts`                                                           | Internal `ResizeHost` interface; avoids circular imports |
+| `src/resizable-panel.ts`, `src/resizable-handle.ts`, `src/resizable.ts` | One element each                                         |
+| `src/index.ts`                                                          | Re-exports, in the order panel, handle, root, types      |
+| `src/layout.test.ts`, `src/resizable.test.ts`                           | Tests                                                    |
 
 ---
 
 ### Task 1: Package and size rules
 
 **Files:**
+
 - Create: `package.json`, `vite.config.ts`, `tsconfig.json`, `tsconfig.build.json`, `src/layout.ts`, `src/types.ts`, `src/index.ts` in `packages/vanilla/resizable/`
 - Test: `packages/vanilla/resizable/src/layout.test.ts`
 
@@ -53,7 +54,9 @@
 ```ts
 // types.ts
 export type ResizableOrientation = "horizontal" | "vertical";
-export interface ResizeDetail { sizes: number[] }
+export interface ResizeDetail {
+  sizes: number[];
+}
 
 // layout.ts
 export interface PanelConfig {
@@ -68,19 +71,26 @@ export interface PanelLayout {
   restore: number | null; // last expanded size
 }
 export interface Pair {
-  prev: PanelLayout; next: PanelLayout;
-  prevConfig: PanelConfig; nextConfig: PanelConfig;
+  prev: PanelLayout;
+  next: PanelLayout;
+  prevConfig: PanelConfig;
+  nextConfig: PanelConfig;
 }
 export type PairResult = [PanelLayout, PanelLayout] | null; // null: nothing changes
 
-export function createConfig(raw: { minSize: number; maxSize: number; collapsible: boolean;
-  collapsedSize: number; defaultSize: number | null }): PanelConfig;
+export function createConfig(raw: {
+  minSize: number;
+  maxSize: number;
+  collapsible: boolean;
+  collapsedSize: number;
+  defaultSize: number | null;
+}): PanelConfig;
 export function initialLayout(configs: PanelConfig[]): PanelLayout[];
 export function requestLayout(sizes: number[], configs: PanelConfig[]): PanelLayout[];
 export function joinLayout(known: (PanelLayout | null)[], configs: PanelConfig[]): PanelLayout[]; // null: new panel
 export function fitLayout(layout: PanelLayout[], configs: PanelConfig[]): PanelLayout[];
 export function dragPair(start: Pair, target: number): PairResult; // target: wanted size of prev
-export function stepPair(pair: Pair, delta: number): PairResult;   // delta: signed change of prev
+export function stepPair(pair: Pair, delta: number): PairResult; // delta: signed change of prev
 export function edgePair(pair: Pair, edge: "min" | "max"): PairResult;
 export function togglePair(pair: Pair): PairResult;
 export function pairRange(pair: Pair): { min: number; max: number };
@@ -92,54 +102,54 @@ export function pairRange(pair: Pair): { min: number; max: number };
 
 `createConfig`:
 
-| Input | Expected |
-| --- | --- |
-| `minSize: NaN`, `maxSize: NaN` | `min 0`, `max 100` |
-| `minSize: -5`, `maxSize: 140` | `min 0`, `max 100` |
-| `minSize: 60`, `maxSize: 40` | `min 60`, `max 60` |
-| `collapsible`, `minSize: 15`, `collapsedSize: 5` | `collapsedSize 5` |
-| `collapsible`, `minSize: 5`, `collapsedSize: 5` | `collapsedSize null` |
-| `defaultSize: NaN` | `defaultSize null` |
+| Input                                            | Expected             |
+| ------------------------------------------------ | -------------------- |
+| `minSize: NaN`, `maxSize: NaN`                   | `min 0`, `max 100`   |
+| `minSize: -5`, `maxSize: 140`                    | `min 0`, `max 100`   |
+| `minSize: 60`, `maxSize: 40`                     | `min 60`, `max 60`   |
+| `collapsible`, `minSize: 15`, `collapsedSize: 5` | `collapsedSize 5`    |
+| `collapsible`, `minSize: 5`, `collapsedSize: 5`  | `collapsedSize null` |
+| `defaultSize: NaN`                               | `defaultSize null`   |
 
 Whole layouts:
 
-| Call | Expected sizes |
-| --- | --- |
-| `initialLayout`, defaults `25, –, –` | `25, 37.5, 37.5` |
-| `initialLayout`, defaults `50, 50, 100` | `25, 25, 50` |
-| `initialLayout([])` | `[]` |
-| `initialLayout`, one panel with `max 40` | `100` |
-| `requestLayout([10, 90])`, first `min 20` | `20, 80` |
-| `requestLayout([50, 50])`, first `max 30` | `30, 70` |
-| `requestLayout([50, 50])`, both `min 60` | `50, 50` |
-| `requestLayout([5, 95])`, first `min 20`, collapsible to 0 | `0, 100`, first collapsed |
-| `requestLayout([12, 88])`, same configs | `20, 80`, none collapsed |
-| `requestLayout([0, 0])` | `50, 50` |
-| `joinLayout([50, 50, null])`, new default `20` | `40, 40, 20` |
-| `joinLayout([50, 50, null])`, no default | `33.3333` each |
-| `joinLayout([5 collapsed, 95, null])`, new default `20` | `5, 75, 20`, first still collapsed |
-| `fitLayout([25, 25])` | `50, 50` |
-| `fitLayout([0 collapsed, 0 collapsed])` | `0, 100`, only the first collapsed |
+| Call                                                       | Expected sizes                     |
+| ---------------------------------------------------------- | ---------------------------------- |
+| `initialLayout`, defaults `25, –, –`                       | `25, 37.5, 37.5`                   |
+| `initialLayout`, defaults `50, 50, 100`                    | `25, 25, 50`                       |
+| `initialLayout([])`                                        | `[]`                               |
+| `initialLayout`, one panel with `max 40`                   | `100`                              |
+| `requestLayout([10, 90])`, first `min 20`                  | `20, 80`                           |
+| `requestLayout([50, 50])`, first `max 30`                  | `30, 70`                           |
+| `requestLayout([50, 50])`, both `min 60`                   | `50, 50`                           |
+| `requestLayout([5, 95])`, first `min 20`, collapsible to 0 | `0, 100`, first collapsed          |
+| `requestLayout([12, 88])`, same configs                    | `20, 80`, none collapsed           |
+| `requestLayout([0, 0])`                                    | `50, 50`                           |
+| `joinLayout([50, 50, null])`, new default `20`             | `40, 40, 20`                       |
+| `joinLayout([50, 50, null])`, no default                   | `33.3333` each                     |
+| `joinLayout([5 collapsed, 95, null])`, new default `20`    | `5, 75, 20`, first still collapsed |
+| `fitLayout([25, 25])`                                      | `50, 50`                           |
+| `fitLayout([0 collapsed, 0 collapsed])`                    | `0, 100`, only the first collapsed |
 
 Pairs, with `A` = `min 15`, collapsible to 0, and `B` = `min 30`, starting at `25 / 75`:
 
-| Call | Expected |
-| --- | --- |
-| `dragPair` to `40` / `10` / `90` | `40, 60` / `15, 85` / `70, 30` |
-| `dragPair` to `5` | `0, 100`, prev collapsed, `restore` 25 |
-| `dragPair` to `5`, `B` with `max 80` | `20, 80`, none collapsed |
-| `dragPair` to `25` | `null` |
-| `dragPair` to `10` from `0 collapsed / 100` | `15, 85`, none collapsed |
-| `stepPair` `-1` / `+10` | `24, 76` / `35, 65` |
-| `stepPair` `-1` from `15 / 85` | `null` |
-| `stepPair` `+1` / `-1` from `0 collapsed / 100` | `15, 85` / `null` |
-| `edgePair` `min` / `max` | `15, 85` / `70, 30` |
-| `togglePair`, then `togglePair` again | `0, 100`, then `25, 75` |
-| `togglePair` from `0 collapsed / 100`, no `restore`, default `35` / no default | `35, 65` / `15, 85` |
-| `togglePair`, only next collapsible (`min 30` to 0) | `100, 0`, next collapsed |
-| `togglePair`, neither collapsible | `null` |
-| `pairRange` | `{ min: 0, max: 70 }` |
-| `pairRange`, `B` with `max 80` | `{ min: 20, max: 70 }` |
+| Call                                                                           | Expected                               |
+| ------------------------------------------------------------------------------ | -------------------------------------- |
+| `dragPair` to `40` / `10` / `90`                                               | `40, 60` / `15, 85` / `70, 30`         |
+| `dragPair` to `5`                                                              | `0, 100`, prev collapsed, `restore` 25 |
+| `dragPair` to `5`, `B` with `max 80`                                           | `20, 80`, none collapsed               |
+| `dragPair` to `25`                                                             | `null`                                 |
+| `dragPair` to `10` from `0 collapsed / 100`                                    | `15, 85`, none collapsed               |
+| `stepPair` `-1` / `+10`                                                        | `24, 76` / `35, 65`                    |
+| `stepPair` `-1` from `15 / 85`                                                 | `null`                                 |
+| `stepPair` `+1` / `-1` from `0 collapsed / 100`                                | `15, 85` / `null`                      |
+| `edgePair` `min` / `max`                                                       | `15, 85` / `70, 30`                    |
+| `togglePair`, then `togglePair` again                                          | `0, 100`, then `25, 75`                |
+| `togglePair` from `0 collapsed / 100`, no `restore`, default `35` / no default | `35, 65` / `15, 85`                    |
+| `togglePair`, only next collapsible (`min 30` to 0)                            | `100, 0`, next collapsed               |
+| `togglePair`, neither collapsible                                              | `null`                                 |
+| `pairRange`                                                                    | `{ min: 0, max: 70 }`                  |
+| `pairRange`, `B` with `max 80`                                                 | `{ min: 20, max: 70 }`                 |
 
 - [ ] **Step 3: Run `pnpm -C packages/vanilla/resizable run test`.** Expected: FAIL, `./layout.js` not found.
 
@@ -161,11 +171,13 @@ Pairs, with `A` = `min 15`, collapsible to 0, and `B` = `min 30`, starting at `2
 ### Task 2: Elements, layout and ARIA
 
 **Files:**
+
 - Create: `src/host.ts`, `src/resizable-panel.ts`, `src/resizable-handle.ts`, `src/resizable.ts`
 - Modify: `src/index.ts`
 - Test: `src/resizable.test.ts`
 
 **Interfaces**
+
 - Consumes: Task 1.
 - Produces:
 
@@ -181,39 +193,39 @@ export interface ResizeHost extends HTMLElement {
 }
 
 // Elements
-HeadlessResizable       // hp-resizable: orientation, sizes
-HeadlessResizablePanel  // hp-resizable-panel: defaultSize, minSize, maxSize, collapsible, collapsedSize; get config(): PanelConfig
-HeadlessResizableHandle // hp-resizable-handle: disabled
+HeadlessResizable; // hp-resizable: orientation, sizes
+HeadlessResizablePanel; // hp-resizable-panel: defaultSize, minSize, maxSize, collapsible, collapsedSize; get config(): PanelConfig
+HeadlessResizableHandle; // hp-resizable-handle: disabled
 ```
 
 - [ ] **Step 1: Write the failing tests.** Helper `mount(html)` sets `document.body.innerHTML` and returns the root; clean up after each test. Base markup: panel A (`default-size="25" min-size="15" collapsible`), handle, panel B (`min-size="30"`).
 
-| Test | Assertion |
-| --- | --- |
-| applies default sizes | `root.sizes` equals `[25, 75]`; A's `--hp-resizable-size` is `"25"` |
-| rounds public sizes | three plain panels give `[33.3333, 33.3333, 33.3333]` |
-| returns a copy | mutating `root.sizes` does not change the next read |
-| exposes the separator | handle has `role="separator"`, `tabindex="0"`, `aria-valuenow="25"`, `aria-valuemin="0"`, `aria-valuemax="70"`, and `aria-controls` with both panel ids |
-| describes the bar orientation | handle `aria-orientation` is `vertical`, then `horizontal` after `orientation="vertical"`; `data-orientation` on all three elements is the group's |
-| falls back for a bad orientation | `orientation="diagonal"` gives `data-orientation="horizontal"` |
-| keeps consumer ids and labels | existing `id`, `aria-label` and `aria-labelledby` are untouched; without a name, `aria-label` is `Resize` |
-| fits written sizes silently | `sizes = [10, 90]` gives `[15, 85]`, with no `hp-resize` or `hp-resize-end` |
-| collapses through sizes | `sizes = [0, 100]` gives A `data-state="collapsed"` and `data-empty`; B `data-state="expanded"` |
-| marks any empty panel | a non-collapsible panel written to 0 has `data-empty` and `data-state="expanded"` |
-| ignores bad arrays | `[NaN, 100]`, `[-1, 101]` keep `[25, 75]` |
-| ignores the current value | after three equal panels, `sizes = sizes` keeps the stored values unrounded (their custom properties do not change) |
-| holds early sizes | on an empty root, `sizes = [40, 60]`, then append panel, handle, panel: `[40, 60]` |
-| treats properties like attributes | panels built with `createElement` and `defaultSize = 30`, `minSize = 20`, set before and after append, give the same result as attributes |
-| lays out panels rendered one at a time | appending defaults 25, 50, 25 separately gives `[25, 50, 25]` |
-| adds after the first write | after `sizes = [50, 50]`, appending a `default-size="20"` panel gives `[40, 40, 20]` |
-| removes a panel | after `sizes = [25, 25, 50]`, removing the last and waiting a macrotask gives `[50, 50]` |
-| reorders | after `sizes = [40, 60]`, moving B before A gives `[60, 40]` |
-| refits on limit change | `min-size="50"` on A gives `[50, 50]` |
-| disables the handle | `disabled` removes `tabindex`, sets `aria-disabled="true"` and `data-disabled` |
-| handles without two panels | a trailing handle is treated as disabled |
-| isolates nested groups | an inner group in B leaves the outer `sizes` with length 2, and writing the inner `sizes` does not change the outer |
-| counts hidden panels | `hidden` on A keeps `[25, 75]` |
-| survives reconnection | sizes stay after removing and appending the root |
+| Test                                   | Assertion                                                                                                                                               |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| applies default sizes                  | `root.sizes` equals `[25, 75]`; A's `--hp-resizable-size` is `"25"`                                                                                     |
+| rounds public sizes                    | three plain panels give `[33.3333, 33.3333, 33.3333]`                                                                                                   |
+| returns a copy                         | mutating `root.sizes` does not change the next read                                                                                                     |
+| exposes the separator                  | handle has `role="separator"`, `tabindex="0"`, `aria-valuenow="25"`, `aria-valuemin="0"`, `aria-valuemax="70"`, and `aria-controls` with both panel ids |
+| describes the bar orientation          | handle `aria-orientation` is `vertical`, then `horizontal` after `orientation="vertical"`; `data-orientation` on all three elements is the group's      |
+| falls back for a bad orientation       | `orientation="diagonal"` gives `data-orientation="horizontal"`                                                                                          |
+| keeps consumer ids and labels          | existing `id`, `aria-label` and `aria-labelledby` are untouched; without a name, `aria-label` is `Resize`                                               |
+| fits written sizes silently            | `sizes = [10, 90]` gives `[15, 85]`, with no `hp-resize` or `hp-resize-end`                                                                             |
+| collapses through sizes                | `sizes = [0, 100]` gives A `data-state="collapsed"` and `data-empty`; B `data-state="expanded"`                                                         |
+| marks any empty panel                  | a non-collapsible panel written to 0 has `data-empty` and `data-state="expanded"`                                                                       |
+| ignores bad arrays                     | `[NaN, 100]`, `[-1, 101]` keep `[25, 75]`                                                                                                               |
+| ignores the current value              | after three equal panels, `sizes = sizes` keeps the stored values unrounded (their custom properties do not change)                                     |
+| holds early sizes                      | on an empty root, `sizes = [40, 60]`, then append panel, handle, panel: `[40, 60]`                                                                      |
+| treats properties like attributes      | panels built with `createElement` and `defaultSize = 30`, `minSize = 20`, set before and after append, give the same result as attributes               |
+| lays out panels rendered one at a time | appending defaults 25, 50, 25 separately gives `[25, 50, 25]`                                                                                           |
+| adds after the first write             | after `sizes = [50, 50]`, appending a `default-size="20"` panel gives `[40, 40, 20]`                                                                    |
+| removes a panel                        | after `sizes = [25, 25, 50]`, removing the last and waiting a macrotask gives `[50, 50]`                                                                |
+| reorders                               | after `sizes = [40, 60]`, moving B before A gives `[60, 40]`                                                                                            |
+| refits on limit change                 | `min-size="50"` on A gives `[50, 50]`                                                                                                                   |
+| disables the handle                    | `disabled` removes `tabindex`, sets `aria-disabled="true"` and `data-disabled`                                                                          |
+| handles without two panels             | a trailing handle is treated as disabled                                                                                                                |
+| isolates nested groups                 | an inner group in B leaves the outer `sizes` with length 2, and writing the inner `sizes` does not change the outer                                     |
+| counts hidden panels                   | `hidden` on A keeps `[25, 75]`                                                                                                                          |
+| survives reconnection                  | sizes stay after removing and appending the root                                                                                                        |
 
 - [ ] **Step 2: Run the tests.** Expected: FAIL, `hp-resizable` is not registered.
 
@@ -234,29 +246,31 @@ HeadlessResizableHandle // hp-resizable-handle: disabled
 ### Task 3: Keyboard and events
 
 **Files:**
+
 - Modify: `src/host.ts`, `src/resizable.ts`, `src/resizable-handle.ts`
 - Test: `src/resizable.test.ts`
 
 **Interfaces**
+
 - Consumes: `HandleAction`, `stepPair`, `edgePair`, `togglePair`.
 - Produces: `ResizeHost.act(handle: HTMLElement, action: HandleAction): void`; events `hp-resize` and `hp-resize-end` with `ResizeDetail`, emitted by the root.
 
 - [ ] **Step 1: Write the failing tests.** Same base markup, starting at `[25, 75]`; helper `press(handle, key, init?)` dispatches a cancelable, bubbling `keydown`.
 
-| Test | Assertion |
-| --- | --- |
-| moves with arrows | `ArrowRight` gives `[26, 74]`, `ArrowLeft` gives `[24, 76]`, with Shift `[35, 65]` and `[15, 85]` |
-| uses only its own axis | `ArrowDown` in a horizontal group changes nothing and is not default-prevented; in a vertical group it gives `[26, 74]` |
-| mirrors right-to-left | with `root.style.direction = "rtl"`, `ArrowRight` gives `[24, 76]`; vertical groups are unaffected |
-| jumps to the limits | `Home` gives `[15, 85]`, `End` gives `[70, 30]` |
-| collapses and restores | `Enter` gives `[0, 100]`, again `[25, 75]` |
-| emits once per key | one `hp-resize`, then one `hp-resize-end`, both with `{ sizes: [26, 74] }` and the root as target |
-| stays silent without a change | `ArrowLeft` at `[15, 85]` emits nothing but is default-prevented |
-| ignores foreign keys | keydown from an `<input>` in a panel and from a `<button>` in the handle change nothing |
-| ignores modifiers | `ArrowRight` with Ctrl, Alt or Meta changes nothing |
-| respects disabled | a disabled handle changes nothing |
-| updates ARIA | after `ArrowRight`, `aria-valuenow` is `26` |
-| only the inner group reacts | a key on a nested handle leaves the outer `sizes` unchanged; the event target is the inner root |
+| Test                          | Assertion                                                                                                               |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| moves with arrows             | `ArrowRight` gives `[26, 74]`, `ArrowLeft` gives `[24, 76]`, with Shift `[35, 65]` and `[15, 85]`                       |
+| uses only its own axis        | `ArrowDown` in a horizontal group changes nothing and is not default-prevented; in a vertical group it gives `[26, 74]` |
+| mirrors right-to-left         | with `root.style.direction = "rtl"`, `ArrowRight` gives `[24, 76]`; vertical groups are unaffected                      |
+| jumps to the limits           | `Home` gives `[15, 85]`, `End` gives `[70, 30]`                                                                         |
+| collapses and restores        | `Enter` gives `[0, 100]`, again `[25, 75]`                                                                              |
+| emits once per key            | one `hp-resize`, then one `hp-resize-end`, both with `{ sizes: [26, 74] }` and the root as target                       |
+| stays silent without a change | `ArrowLeft` at `[15, 85]` emits nothing but is default-prevented                                                        |
+| ignores foreign keys          | keydown from an `<input>` in a panel and from a `<button>` in the handle change nothing                                 |
+| ignores modifiers             | `ArrowRight` with Ctrl, Alt or Meta changes nothing                                                                     |
+| respects disabled             | a disabled handle changes nothing                                                                                       |
+| updates ARIA                  | after `ArrowRight`, `aria-valuenow` is `26`                                                                             |
+| only the inner group reacts   | a key on a nested handle leaves the outer `sizes` unchanged; the event target is the inner root                         |
 
 - [ ] **Step 2: Run the tests.** Expected: FAIL on every new keyboard test that expects a change.
 
@@ -271,6 +285,7 @@ HeadlessResizableHandle // hp-resizable-handle: disabled
 ### Task 4: Pointer dragging
 
 **Files:**
+
 - Modify: `src/host.ts`, `src/resizable.ts`, `src/resizable-handle.ts`
 - Test: `src/resizable.test.ts`
 
@@ -285,22 +300,22 @@ endDrag(): void;
 
 - [ ] **Step 1: Write the failing tests.** Mock `getBoundingClientRect` on the panels as 250 and 750 px wide, so 10 px is 1%.
 
-| Test | Assertion |
-| --- | --- |
-| drags | down at 250, move to 300 gives `[30, 70]`; `hp-resize` fires per change, `hp-resize-end` once on release |
-| measures from the start | move to 300, then back to 250 gives `[25, 75]`, and release emits no `hp-resize-end` |
-| snaps to collapsed | move by -200 px gives `[0, 100]`; moving back to -150 px gives `[15, 85]` |
-| mirrors right-to-left | with `direction: rtl`, +50 px gives `[20, 80]` |
-| drags vertically | uses `clientY` and heights |
-| starts only with the primary button | `button: 2` does nothing |
-| focuses and marks | on down the handle has focus and `data-dragging`, as does the root; both are removed on release |
-| keeps the first drag | a second `pointerdown` with another `pointerId`, and its move and release, are ignored |
-| ends on `pointercancel`, `disabled` and handle removal | each keeps the size, removes `data-dragging` and emits one `hp-resize-end` |
-| ends silently with the root | removing the root emits nothing |
-| continues after a write | during a drag at 300, `sizes = [50, 50]`, then moving to 310 gives `[51, 49]` |
-| tolerates controlled usage | writing `event.detail.sizes` back on each `hp-resize` gives the same result as not writing |
-| ends when its panel is removed | later moves change nothing |
-| never yields NaN | with 0 px panels, moving keeps `[25, 75]` |
+| Test                                                   | Assertion                                                                                                |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| drags                                                  | down at 250, move to 300 gives `[30, 70]`; `hp-resize` fires per change, `hp-resize-end` once on release |
+| measures from the start                                | move to 300, then back to 250 gives `[25, 75]`, and release emits no `hp-resize-end`                     |
+| snaps to collapsed                                     | move by -200 px gives `[0, 100]`; moving back to -150 px gives `[15, 85]`                                |
+| mirrors right-to-left                                  | with `direction: rtl`, +50 px gives `[20, 80]`                                                           |
+| drags vertically                                       | uses `clientY` and heights                                                                               |
+| starts only with the primary button                    | `button: 2` does nothing                                                                                 |
+| focuses and marks                                      | on down the handle has focus and `data-dragging`, as does the root; both are removed on release          |
+| keeps the first drag                                   | a second `pointerdown` with another `pointerId`, and its move and release, are ignored                   |
+| ends on `pointercancel`, `disabled` and handle removal | each keeps the size, removes `data-dragging` and emits one `hp-resize-end`                               |
+| ends silently with the root                            | removing the root emits nothing                                                                          |
+| continues after a write                                | during a drag at 300, `sizes = [50, 50]`, then moving to 310 gives `[51, 49]`                            |
+| tolerates controlled usage                             | writing `event.detail.sizes` back on each `hp-resize` gives the same result as not writing               |
+| ends when its panel is removed                         | later moves change nothing                                                                               |
+| never yields NaN                                       | with 0 px panels, moving keeps `[25, 75]`                                                                |
 
 - [ ] **Step 2: Run the tests.** Expected: FAIL on the drag tests.
 
@@ -319,6 +334,7 @@ endDrag(): void;
 ### Task 5: Styles
 
 **Files:**
+
 - Modify: `packages/vanilla/utils/src/base.css` (new section after Skeleton), `packages/vanilla/styles/src/index.css`, `packages/vanilla/styles/package.json`
 - Create: `packages/vanilla/styles/src/resizable.css`, `.changeset/add-resizable.md`, `.changeset/utils-resizable-css.md`, `.changeset/styles-resizable-css.md`
 
@@ -381,6 +397,7 @@ hp-resizable-handle[hidden] {
 ### Task 6: Playground demo and browser check
 
 **Files:**
+
 - Create: `apps/playground/src/demos/resizable.demo.ts`, `apps/playground/src/demos/resizable.css`
 - Modify: `apps/playground/package.json`, `apps/playground/index.html`, `apps/playground/src/main.ts` (import, demo import and map entry, next to `skeleton`)
 
@@ -395,6 +412,7 @@ hp-resizable-handle[hidden] {
 ### Task 7: Documentation and final checks
 
 **Files:**
+
 - Create: `apps/docs/components/resizable.md`
 - Modify: `apps/docs/package.json`, `apps/docs/.vitepress/config.ts`, `apps/docs/.vitepress/theme/register-primitives.ts`, `apps/docs/.vitepress/theme/components/LlmsTxtViewer.vue`, `llms.txt` (next to `skeleton` in each)
 
