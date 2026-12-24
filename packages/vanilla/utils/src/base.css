@@ -1244,6 +1244,48 @@ hp-skeleton:not(:defined):not([loading="false"]) {
   }
 }
 
+/* --- Resizable --- */
+hp-resizable {
+  display: flex;
+  width: 100%;
+  height: 100%;
+}
+hp-resizable[orientation="vertical"]:not(:defined),
+hp-resizable[data-orientation="vertical"] {
+  flex-direction: column;
+}
+hp-resizable-panel {
+  display: block;
+  flex: var(--hp-resizable-size, 1) 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+hp-resizable-panel[data-empty] {
+  visibility: hidden;
+}
+hp-resizable-handle {
+  display: block;
+  flex: none;
+  touch-action: none;
+  user-select: none;
+  cursor: col-resize;
+}
+hp-resizable-handle[data-orientation="vertical"] {
+  cursor: row-resize;
+}
+hp-resizable-handle[data-disabled] {
+  cursor: default;
+}
+hp-resizable[data-dragging] {
+  user-select: none;
+}
+hp-resizable[hidden],
+hp-resizable-panel[hidden],
+hp-resizable-handle[hidden] {
+  display: none;
+}
+
 /* --- Pin Input --- */
 hp-pin-input {
   display: inline-flex;

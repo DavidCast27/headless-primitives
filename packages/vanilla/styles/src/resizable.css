@@ -1,0 +1,125 @@
+/**
+ * @headless-primitives/styles — hp-resizable
+ *
+ * Especificidad mínima: selectores de elemento y atributo.
+ * Sin !important. Sobrescribible por el Consumer.
+ * El layout vive en base.css: aquí solo está el aspecto de los handles.
+ * Ni el grupo ni los paneles reciben gap, padding o margin: deformaría las proporciones.
+ *
+ * Tokens propios del componente:
+ *   --hp-resizable-handle-size       Grosor de la línea (default 1px)
+ *   --hp-resizable-handle-hit-area   Ancho de la zona de agarre (default 12px)
+ */
+
+/* === Línea separadora === */
+/* data-orientation del handle es la de su propio grupo: los grupos anidados no se mezclan. */
+hp-resizable-handle {
+  position: relative;
+  /* Sobre el contenido posicionado de ambos paneles, muy por debajo de los overlays */
+  z-index: 10;
+  width: var(--hp-resizable-handle-size, 1px);
+  background-color: var(--hp-border, #e2e8f0);
+  transition: background-color var(--hp-duration, 150ms) var(--hp-ease, ease);
+}
+
+hp-resizable-handle[data-orientation="vertical"] {
+  width: auto;
+  height: var(--hp-resizable-handle-size, 1px);
+}
+
+/* === Zona de agarre (centrada sobre la línea) === */
+hp-resizable-handle::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: max(var(--hp-resizable-handle-size, 1px), var(--hp-resizable-handle-hit-area, 12px));
+  transform: translateX(-50%);
+}
+
+hp-resizable-handle[data-orientation="vertical"]::before {
+  top: 50%;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: max(var(--hp-resizable-handle-size, 1px), var(--hp-resizable-handle-hit-area, 12px));
+  transform: translateY(-50%);
+}
+
+/* === Hover y arrastre === */
+hp-resizable-handle:hover:not([data-disabled]),
+hp-resizable-handle[data-dragging] {
+  background-color: var(--hp-accent, #0369a1);
+}
+
+/* === Foco === */
+/* El anillo va por dentro de la zona de agarre: un contorno exterior se recortaría
+   dentro de un panel (grupos anidados). El selector debe superar a
+   [data-hp-component]:focus-visible de base.css. */
+hp-resizable-handle[data-orientation]:focus-visible {
+  outline: none;
+}
+
+/* Durante el arrastre manda el color de arrastre, aunque el handle tenga el foco */
+hp-resizable-handle:focus-visible:not([data-dragging]) {
+  background-color: var(--hp-focus-outline-color, #2563eb);
+}
+
+hp-resizable-handle:focus-visible::before {
+  outline: var(--hp-focus-outline-width, 2px) solid var(--hp-focus-outline-color, #2563eb);
+  outline-offset: calc(-1 * var(--hp-focus-outline-width, 2px));
+}
+
+/* === Estado deshabilitado === */
+hp-resizable-handle[data-disabled] {
+  opacity: var(--hp-opacity-disabled, 0.5);
+}
+
+/* Sin zona de agarre: no debe robar clics al contenido de los paneles */
+hp-resizable-handle[data-disabled]::before {
+  pointer-events: none;
+}
+
+/* === Dark Mode === */
+@media (prefers-color-scheme: dark) {
+  hp-resizable-handle {
+    background-color: var(--hp-border, #334155);
+  }
+
+  hp-resizable-handle:hover:not([data-disabled]),
+  hp-resizable-handle[data-dragging] {
+    background-color: var(--hp-accent, #38bdf8);
+  }
+
+  hp-resizable-handle:focus-visible:not([data-dragging]) {
+    background-color: var(--hp-focus-outline-color, #2563eb);
+  }
+}
+
+/* === Accesibilidad — forced-colors === */
+/* Los fondos se sustituyen en este modo: los colores de sistema mantienen la línea visible. */
+@media (forced-colors: active) {
+  hp-resizable-handle {
+    background-color: CanvasText;
+  }
+
+  hp-resizable-handle:hover:not([data-disabled]),
+  hp-resizable-handle[data-dragging],
+  hp-resizable-handle:focus-visible:not([data-dragging]) {
+    background-color: Highlight;
+  }
+
+  hp-resizable-handle[data-disabled] {
+    background-color: GrayText;
+    opacity: 1;
+  }
+}
+
+/* === Accesibilidad — prefers-reduced-motion === */
+@media (prefers-reduced-motion: reduce) {
+  hp-resizable-handle {
+    transition: none;
+  }
+}
