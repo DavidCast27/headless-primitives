@@ -11,6 +11,7 @@ import {
   fitLayout,
   initialLayout,
   joinLayout,
+  keepRestore,
   pairRange,
   requestLayout,
   type PanelLayout,
@@ -31,7 +32,9 @@ const isHandle = (element: Element): element is HeadlessResizableHandle =>
 export class HeadlessResizable extends HeadlessElement implements ResizeHost {
   private _orientation: ResizableOrientation = "horizontal";
   private _layouts = new Map<HeadlessResizablePanel, PanelLayout>(); // in DOM order
-  private _pending: number[] | null = null; // written sizes waiting for their panels
+  // Written sizes waiting for their panels, with the layouts they will replace.
+  private _pending: { sizes: number[]; before: Map<HeadlessResizablePanel, PanelLayout> } | null =
+    null;
   private _initial = true; // until sizes are written, the layout follows the defaults
   // Additions are seen when the child connects; removals only here.
   private _observer = new MutationObserver(() => this.refresh());
@@ -57,7 +60,7 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
     const unchanged =
       value.length === current.length && value.every((size, index) => size === current[index]);
     if (unchanged) return;
-    this._pending = [...value];
+    this._pending = { sizes: [...value], before: this._layouts };
     this.refresh();
   }
 
@@ -81,8 +84,10 @@ export class HeadlessResizable extends HeadlessElement implements ResizeHost {
     const known = panels.map((panel) => this._layouts.get(panel) ?? null);
 
     let layout: PanelLayout[];
-    if (this._pending && panels.length > 0 && this._pending.length === panels.length) {
-      layout = requestLayout(this._pending, configs);
+    const pending = this._pending;
+    if (pending && panels.length > 0 && pending.sizes.length === panels.length) {
+      const before = panels.map((panel) => pending.before.get(panel));
+      layout = keepRestore(before, requestLayout(pending.sizes, configs));
       this._pending = null;
       this._initial = false;
     } else if (this._initial) {

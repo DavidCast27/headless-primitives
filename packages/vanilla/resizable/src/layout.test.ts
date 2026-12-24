@@ -6,6 +6,7 @@ import {
   fitLayout,
   initialLayout,
   joinLayout,
+  keepRestore,
   pairRange,
   requestLayout,
   stepPair,
@@ -441,5 +442,32 @@ describe("pair operations with a collapsed size above 0", () => {
 
   it("reports the collapsed size as the smallest reachable size", () => {
     expect(pairRange(base())).toEqual({ min: 5, max: 70 });
+  });
+});
+
+describe("keepRestore", () => {
+  const write = (before: (PanelLayout | undefined)[], written: number[]) =>
+    keepRestore(before, requestLayout(written, [A, B]));
+  const toggled = ([prev, next]: PanelLayout[]) => changed(togglePair(pair({ prev, next })));
+
+  it("remembers the size a written collapse replaced", () => {
+    const after = write([open(25), open(75)], [0, 100]);
+    expect(after[0].restore).toBe(25);
+    expect(sizes(toggled(after))).toEqual([25, 75]);
+  });
+
+  it("keeps the remembered size when a collapsed panel is written again", () => {
+    const twice = write(write([open(25), open(75)], [0, 100]), [0, 100]);
+    expect(twice[0].restore).toBe(25);
+    expect(sizes(toggled(twice))).toEqual([25, 75]);
+  });
+
+  it("remembers nothing without an earlier layout", () => {
+    expect(write([undefined, undefined], [0, 100])[0].restore).toBeNull();
+  });
+
+  it("remembers nothing for an expanded panel", () => {
+    const after = write([shut(0, 25), open(100)], [40, 60]);
+    expect(after.map((panel) => panel.restore)).toEqual([null, null]);
   });
 });

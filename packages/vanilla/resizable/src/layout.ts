@@ -106,6 +106,18 @@ export function joinLayout(known: (PanelLayout | null)[], configs: PanelConfig[]
   return fitLayout(layout, configs);
 }
 
+// Written sizes carry no history: a panel they leave collapsed remembers the size it had before.
+export function keepRestore(
+  before: (PanelLayout | undefined)[],
+  after: PanelLayout[],
+): PanelLayout[] {
+  return after.map((panel, index) => {
+    const previous = before[index];
+    if (!panel.collapsed || !previous) return panel;
+    return { ...panel, restore: previous.collapsed ? previous.restore : previous.size };
+  });
+}
+
 // The CSS flexbox "resolve flexible lengths" loop: scale, clamp, freeze the violators, repeat.
 function distribute(bases: number[], configs: PanelConfig[], space: number): number[] {
   const result = bases.map(() => 0);
