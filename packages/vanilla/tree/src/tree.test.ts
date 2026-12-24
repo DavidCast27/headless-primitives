@@ -1,4 +1,6 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+/// <reference types="vite/client" />
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import baseCss from "@headless-primitives/utils/base.css?raw";
 
 // Import to register custom elements via @customElement decorator
 import "./index.js";
@@ -183,6 +185,22 @@ describe("Tree View", () => {
       item.expanded = false;
       expect(item.getAttribute("data-state")).toBe("closed");
       expect(item.getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("SSR fallback: [expanded] attribute set before upgrade initializes data-state=open", () => {
+      // Simulates SSR-rendered HTML: <hp-tree-item expanded> already in the DOM.
+      // base.css shows the group via hp-tree-item[expanded]:not([data-state="closed"]) > hp-tree-group before JS runs.
+      // After hydration, connectedCallback must read the attribute and set data-state="open"
+      // so the post-hydration rule hp-tree-item[data-state="open"] > hp-tree-group takes over.
+      const item = document.createElement("hp-tree-item") as HeadlessTreeItem;
+      const group = document.createElement("hp-tree-group") as HeadlessTreeGroup;
+      item.setAttribute("expanded", "");
+      item.appendChild(group);
+      document.body.appendChild(item);
+
+      expect(item.expanded).toBe(true);
+      expect(item.getAttribute("data-state")).toBe("open");
+      expect(item.getAttribute("aria-expanded")).toBe("true");
     });
 
     it("emits hp-expand when clicking a collapsed expandable item", () => {
@@ -635,6 +653,79 @@ describe("Tree View", () => {
           }),
         );
       });
+    });
+  });
+
+  describe("group visibility with base.css", () => {
+    let style: HTMLStyleElement;
+
+    const groupDisplay = () =>
+      getComputedStyle(document.querySelector<HTMLElement>("hp-tree-group")!).display;
+
+    const mount = (attrs = "") => {
+      // Connect the whole tree at once, so that items find their group on connect
+      const root = document.createElement("div");
+      root.innerHTML = `<hp-tree><hp-tree-item ${attrs}>A<hp-tree-group><hp-tree-item>B</hp-tree-item></hp-tree-group></hp-tree-item></hp-tree>`;
+      document.body.replaceChildren(root);
+      return document.querySelector<HeadlessTreeItem>("hp-tree-item")!;
+    };
+
+    // Leaves the attributes as they are in the HTML before the elements are defined
+    const revertUpgrade = (item: HeadlessTreeItem) => {
+      item.removeAttribute("data-state");
+      item.querySelector("hp-tree-group")!.removeAttribute("data-hp-component");
+    };
+
+    beforeEach(() => {
+      style = document.createElement("style");
+      // happy-dom matches every element against a selector list that spans several lines
+      style.textContent = baseCss.replace(/,\s+/g, ", ");
+      document.head.appendChild(style);
+    });
+
+    afterEach(() => {
+      style.remove();
+    });
+
+    it("shows the group of an open item and hides the group of a closed one", () => {
+      expect(mount("expanded").getAttribute("data-state")).toBe("open");
+      expect(groupDisplay()).toBe("block");
+
+      expect(mount().getAttribute("data-state")).toBe("closed");
+      expect(groupDisplay()).toBe("none");
+    });
+
+    it("hides the group of a closed item while the expanded attribute lingers", () => {
+      const item = mount("expanded");
+
+      // Lit reflects the property asynchronously, so the attribute outlives the state change
+      item.expanded = false;
+      expect(item.hasAttribute("expanded")).toBe(true);
+      expect(item.getAttribute("data-state")).toBe("closed");
+      expect(groupDisplay()).toBe("none");
+    });
+
+    it("shows the group of an expanded item before the upgrade", () => {
+      revertUpgrade(mount("expanded"));
+      expect(groupDisplay()).toBe("block");
+    });
+
+    it("hides the group of an item that is neither upgraded nor expanded", () => {
+      revertUpgrade(mount());
+      expect(groupDisplay()).toBe("none");
+    });
+
+    it("keeps a group visible when it is not a direct child of an item", () => {
+      document.body.innerHTML =
+        "<hp-tree><hp-tree-group><hp-tree-item>A</hp-tree-item></hp-tree-group></hp-tree>";
+      expect(groupDisplay()).toBe("block");
+    });
+
+    it("hides the group of a closed item when consumer CSS sets its display", () => {
+      style.textContent += "\nhp-tree-group { display: block; }\n.group { display: block; }";
+      mount();
+      document.querySelector("hp-tree-group")!.classList.add("group");
+      expect(groupDisplay()).toBe("none");
     });
   });
 });

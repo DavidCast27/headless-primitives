@@ -1,0 +1,75 @@
+/**
+ * Docs demo styles: alert-dialog
+ */
+
+.adlg-btn {
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  padding: 8px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  user-select: none;
+}
+
+.adlg-btn.primary {
+  background: var(--hp-accent);
+  color: #fff;
+}
+
+.adlg-btn.secondary {
+  background: transparent;
+  border-color: var(--hp-border);
+  color: var(--hp-text);
+}
+
+.adlg-btn.danger {
+  background: #dc2626;
+  color: #fff;
+}
+
+.adlg-btn:hover {
+  opacity: 0.85;
+}
+
+.adlg-backdrop {
+  backdrop-filter: blur(4px);
+}
+
+.adlg-content {
+  background: var(--hp-bg);
+  border: 1px solid var(--hp-border);
+  border-radius: 12px;
+  padding: 1.5rem;
+  max-width: 420px;
+  width: 90%;
+  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.25);
+}
+
+.adlg-title {
+  display: block;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--hp-text);
+  margin-bottom: 0.5rem;
+}
+
+.adlg-body {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--hp-text-secondary);
+  line-height: 1.6;
+  margin-bottom: 1.5rem;
+}
+
+.adlg-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}

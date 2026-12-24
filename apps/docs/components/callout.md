@@ -179,20 +179,3 @@ Adhiere al [patrón WAI-ARIA Alert](https://www.w3.org/WAI/ARIA/apg/patterns/ale
 | ----------------- | --------------------------------------------- |
 | `Tab`             | Lleva el foco al botón de cierre.             |
 | `Enter` / `Space` | Cierra el callout desde `hp-callout-dismiss`. |
-
-<style>
-.demo-callout {
-  padding: 0.75rem 1rem;
-  border-radius: 8px;
-  margin-bottom: 0.75rem;
-}
-
-hp-callout-title {
-  font-weight: 600;
-}
-
-hp-callout-dismiss {
-  margin-left: 0.75rem;
-  padding: 0 0.5rem;
-}
-</style>
