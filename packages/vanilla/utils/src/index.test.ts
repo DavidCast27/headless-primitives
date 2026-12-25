@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   uid,
   FocusTrap,
@@ -123,6 +123,149 @@ describe("Utils", () => {
       expect(event.defaultPrevented).toBe(true);
       trap.deactivate();
       container.remove();
+    });
+  });
+
+  describe("FocusTrap with a negative tabindex", () => {
+    let container: HTMLElement;
+    let trap: FocusTrap;
+
+    const mount = (html: string) => {
+      container = document.createElement("div");
+      container.innerHTML = html;
+      document.body.append(container);
+      trap = new FocusTrap(container);
+      trap.activate();
+    };
+    const press = (shiftKey: boolean) => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey }));
+      return document.activeElement?.id;
+    };
+    const tab = () => press(false);
+    const shiftTab = () => press(true);
+    const focus = (id: string) => container.querySelector<HTMLElement>(`#${id}`)!.focus();
+    const setTabindex = (id: string, value: string) =>
+      container.querySelector(`#${id}`)!.setAttribute("tabindex", value);
+
+    afterEach(() => {
+      trap.deactivate();
+      container.remove();
+    });
+
+    it.each([
+      ["a button", '<button id="x" tabindex="-1"></button>'],
+      ["an input", '<input id="x" tabindex="-1">'],
+      ["a select", '<select id="x" tabindex="-1"></select>'],
+      ["a textarea", '<textarea id="x" tabindex="-1"></textarea>'],
+      ["a link", '<a id="x" href="#" tabindex="-1"></a>'],
+      ["an editable element", '<div id="x" contenteditable="true" tabindex="-1"></div>'],
+      ["a button with another negative value", '<button id="x" tabindex="-2"></button>'],
+      ["a button with a padded value", '<button id="x" tabindex=" -1"></button>'],
+      ["a generic element with another negative value", '<div id="x" tabindex="-2"></div>'],
+    ])("skips %s out of the Tab order", (_name, control) => {
+      mount(`<button id="a"></button>${control}<button id="b"></button>`);
+
+      expect(document.activeElement?.id).toBe("a");
+      expect([tab(), tab(), tab()]).toEqual(["b", "a", "b"]);
+      expect([shiftTab(), shiftTab(), shiftTab()]).toEqual(["a", "b", "a"]);
+    });
+
+    it("does not start on, or wrap to, a control out of the Tab order", () => {
+      mount(
+        '<button id="x" tabindex="-1"></button><button id="a"></button>' +
+          '<button id="b"></button><button id="y" tabindex="-1"></button>',
+      );
+
+      expect(document.activeElement?.id).toBe("a");
+      expect(shiftTab()).toBe("b");
+      expect(tab()).toBe("a");
+    });
+
+    it("keeps the elements that are in the Tab order", () => {
+      mount(
+        '<div id="a" tabindex="0"></div><button id="b" tabindex="0"></button>' +
+          '<input id="c" tabindex="1"><div id="d" contenteditable="true"></div>',
+      );
+
+      expect(document.activeElement?.id).toBe("a");
+      expect([tab(), tab(), tab(), tab()]).toEqual(["b", "c", "d", "a"]);
+    });
+
+    it("leaves focus on a control out of the Tab order that is focused from code or a click", () => {
+      mount(
+        '<button id="a"></button><button id="x" tabindex="-1"></button><button id="b"></button>',
+      );
+
+      focus("x");
+      container.querySelector<HTMLElement>("#x")!.click();
+
+      expect(document.activeElement?.id).toBe("x");
+    });
+
+    it("continues from a focused control that is out of the Tab order", () => {
+      mount(
+        '<button id="a"></button><button id="x" tabindex="-1"></button><button id="b"></button>',
+      );
+
+      focus("x");
+      expect(tab()).toBe("b");
+      focus("x");
+      expect(shiftTab()).toBe("a");
+    });
+
+    it("continues from a focused container that holds tab stops", () => {
+      mount(
+        '<button id="a"></button><div id="panel" tabindex="-1"><button id="b"></button></div>' +
+          '<button id="c"></button>',
+      );
+
+      focus("panel");
+      expect(tab()).toBe("b");
+      focus("panel");
+      expect(shiftTab()).toBe("a");
+    });
+
+    it("wraps from a focused control that is out of the Tab order at either end", () => {
+      mount(
+        '<button id="x" tabindex="-1"></button><button id="a"></button>' +
+          '<button id="b"></button><button id="y" tabindex="-1"></button>',
+      );
+
+      focus("y");
+      expect(tab()).toBe("a");
+      focus("x");
+      expect(shiftTab()).toBe("b");
+    });
+
+    it("follows a tab stop that moves while the trap is active", () => {
+      mount(
+        '<button id="r1" tabindex="0"></button><button id="r2" tabindex="-1"></button>' +
+          '<button id="b"></button>',
+      );
+      // What a roving tabindex does when an arrow key moves to the second item.
+      setTabindex("r1", "-1");
+      setTabindex("r2", "0");
+      focus("r2");
+
+      expect([tab(), tab()]).toEqual(["b", "r2"]);
+      expect([shiftTab(), shiftTab()]).toEqual(["b", "r2"]);
+    });
+
+    it("brings focus that left the container back to the first tab stop", () => {
+      const outside = document.createElement("button");
+      document.body.append(outside);
+      mount(
+        '<button id="r1" tabindex="0"></button><button id="r2" tabindex="-1"></button>' +
+          '<button id="b"></button>',
+      );
+      setTabindex("r1", "-1");
+      setTabindex("r2", "0");
+
+      outside.focus();
+      const focused = document.activeElement?.id;
+      outside.remove();
+
+      expect(focused).toBe("r2");
     });
   });
 

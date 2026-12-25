@@ -62,6 +62,16 @@ export class RovingTabindex {
 }
 
 /**
+ * Whether the `tabindex` attribute takes the element out of the Tab order. It reads the
+ * attribute because `tabIndex` is -1 for elements that are tab stops without it, such as
+ * `contenteditable` ones.
+ */
+function hasNegativeTabindex(element: Element): boolean {
+  const tabindex = element.getAttribute("tabindex");
+  return tabindex !== null && Number.parseInt(tabindex, 10) < 0;
+}
+
+/**
  * Focus Trap utility for containing focus within a container.
  */
 export class FocusTrap {
@@ -114,13 +124,22 @@ export class FocusTrap {
       "textarea:not([disabled])",
       "input:not([disabled]):not([type='hidden'])",
       "select:not([disabled])",
-      "[tabindex]:not([tabindex='-1'])",
+      "[tabindex]",
       "[contenteditable='true']",
     ];
 
-    this._focusableElements = Array.from(
-      this._container.querySelectorAll(focusableSelectors.join(", ")),
-    ) as HTMLElement[];
+    // A negative tabindex takes any element out of the Tab order, native controls included.
+    this._focusableElements = (
+      Array.from(this._container.querySelectorAll(focusableSelectors.join(", "))) as HTMLElement[]
+    ).filter((element) => !hasNegativeTabindex(element));
+  }
+
+  /** How many tab stops come before `node` in the document. */
+  private _countTabStopsBefore(node: Node | null): number {
+    if (!node) return 0;
+    return this._focusableElements.filter(
+      (element) => node.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING,
+    ).length;
   }
 
   private _handleFocusIn = (event: FocusEvent) => {
@@ -129,6 +148,7 @@ export class FocusTrap {
     const target = event.target as HTMLElement;
     if (!this._container.contains(target)) {
       // Focus is outside the container, bring it back
+      this._updateFocusableElements();
       if (this._focusableElements.length > 0) {
         this._focusableElements[0].focus();
       }
@@ -140,15 +160,30 @@ export class FocusTrap {
 
     event.preventDefault();
 
+    // The tab stops can change while the trap is active: a roving tabindex moves them.
+    this._updateFocusableElements();
+
     const currentIndex = this._focusableElements.indexOf(document.activeElement as HTMLElement);
+    let previousIndex = currentIndex - 1;
+    let followingIndex = currentIndex + 1;
+
+    if (currentIndex === -1) {
+      // Focus is on an element that is not a tab stop, such as a control with
+      // tabindex="-1" that was clicked or focused from code. Tab continues from its
+      // place in the document.
+      followingIndex = this._countTabStopsBefore(document.activeElement);
+      previousIndex = followingIndex - 1;
+    }
+
+    const lastIndex = this._focusableElements.length - 1;
     let nextIndex;
 
     if (event.shiftKey) {
       // Shift+Tab: move to previous
-      nextIndex = currentIndex > 0 ? currentIndex - 1 : this._focusableElements.length - 1;
+      nextIndex = previousIndex >= 0 ? previousIndex : lastIndex;
     } else {
       // Tab: move to next
-      nextIndex = currentIndex < this._focusableElements.length - 1 ? currentIndex + 1 : 0;
+      nextIndex = followingIndex <= lastIndex ? followingIndex : 0;
     }
 
     this._focusableElements[nextIndex]?.focus();
