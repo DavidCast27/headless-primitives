@@ -111,16 +111,32 @@ describe("base.css motion declarations", () => {
     expect(invalid).toEqual([]);
   });
 
-  it.each([
+  const floatingPanels = [
     "hp-select-content",
     "hp-combobox-content",
     "hp-dropdown-menu-content",
     "hp-context-menu-content",
-  ])("turns off the transition of %s when the user prefers reduced motion", (panel) => {
-    const values = readDeclarations(readReducedMotionBlock(baseCss), ["transition"])
-      .filter(({ selector }) => selector.split(", ").includes(panel))
-      .map(({ value }) => value);
+  ];
 
-    expect(values).toEqual(["none !important"]);
+  // The browser does not focus an element inside a `visibility: hidden` ancestor, and a
+  // `visibility` transition from hidden to visible still computes as hidden when it starts. The
+  // open state has to switch it at once, or an item cannot take focus from an `hp-open` handler.
+  it.each(floatingPanels)("makes %s visible at once when it opens", (panel) => {
+    const values = readDeclarations(baseCss, ["transition"])
+      .filter(({ selector }) => selector === `${panel}[data-state="open"]`)
+      .map(({ value }) => splitTopLevel(value, ","));
+
+    expect(values).toEqual([[expect.stringMatching(/^opacity /), "visibility 0s"]]);
   });
+
+  it.each(floatingPanels)(
+    "turns off the transition of %s when the user prefers reduced motion",
+    (panel) => {
+      const values = readDeclarations(readReducedMotionBlock(baseCss), ["transition"])
+        .filter(({ selector }) => selector.split(", ").includes(panel))
+        .map(({ value }) => value);
+
+      expect(values).toEqual(["none !important"]);
+    },
+  );
 });
