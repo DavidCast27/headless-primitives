@@ -3,6 +3,7 @@ import { property } from "lit/decorators.js";
 import { collapseWhitespace, exactScore, fuzzyScore } from "./filter.js";
 // Types only: a runtime import would register the parts before the root.
 import type {
+  HeadlessCommandGroup,
   HeadlessCommandInput,
   HeadlessCommandItem,
   HeadlessCommandList,
@@ -19,6 +20,26 @@ const loopConverter = { fromAttribute: (value: string | null) => value !== "fals
 
 /** Holds the generated `aria-label`, so that a label from the consumer can be told apart. */
 const LABEL_MARKER = "data-hp-auto-label";
+
+const HEADING_ATTRIBUTE = "data-hp-command-group-heading";
+const HEADING_ID_PREFIX = "hp-command-heading-";
+const STATUS_ATTRIBUTE = "data-hp-command-status";
+
+/** Finds a generated node in the DOM, so that a cloned palette reuses its own. */
+function findGenerated(parent: HTMLElement, attribute: string): Element | undefined {
+  return Array.from(parent.children).find((child) => child.hasAttribute(attribute));
+}
+
+function createGenerated(attribute: string, role: string): HTMLElement {
+  const element = document.createElement("div");
+  element.setAttribute(attribute, "");
+  element.setAttribute("role", role);
+  return element;
+}
+
+function setText(element: Element, text: string) {
+  if (element.textContent !== text) element.textContent = text;
+}
 
 function toFilter(value: unknown): CommandFilter {
   if (typeof value === "function") return value as CommandFilterFunction;
@@ -47,16 +68,19 @@ export class HeadlessCommand extends HeadlessElement {
   private _loading = false;
   private _label = "";
 
+  private _observer: MutationObserver | null = null;
   private _input: HTMLInputElement | null = null;
+  /** `search` was assigned and the input does not have it yet. */
+  private _isSearchAssigned = false;
   /** Visible, enabled items in DOM order. */
   private _enabledItems: HeadlessCommandItem[] = [];
   // An element and not its value, because values can be repeated.
   private _active: HeadlessCommandItem | null = null;
-  /** A `value` that has not been matched yet. */
+  /** A `value` that has no match yet. It waits for one until the user types or navigates. */
   private _requestedValue: string | null = null;
   /** The next sync picks the best item instead of keeping the active one. */
   private _reactivate = false;
-  /** The first frame after connecting has passed. */
+  /** The first frame after connecting has passed. Activation before it is neither told nor shown. */
   private _settled = false;
   private _pointer: { x: number; y: number } | null = null;
 
@@ -67,9 +91,7 @@ export class HeadlessCommand extends HeadlessElement {
   }
   set value(value: string) {
     this._requestedValue = value || null;
-    this._syncAndReveal();
-    // Before the first frame the items may still be missing.
-    if (this._settled) this._requestedValue = null;
+    this._syncFromProperty();
   }
 
   @property({ type: String })
@@ -84,7 +106,7 @@ export class HeadlessCommand extends HeadlessElement {
     if (typeof this._filter !== "function" || typeof previous !== "function") {
       this._reactivate = true;
     }
-    this._syncAndReveal();
+    this._syncFromProperty();
   }
 
   @property({ converter: loopConverter })
@@ -104,8 +126,8 @@ export class HeadlessCommand extends HeadlessElement {
   set search(value: string) {
     this._setSearch(value ?? "");
     if (this._search === "") this._reactivate = true;
-    if (this._input && this._input.value !== this._search) this._input.value = this._search;
-    this._syncAndReveal();
+    this._isSearchAssigned = true;
+    this._syncFromProperty();
   }
 
   @property({ type: Boolean, reflect: true })
@@ -114,7 +136,7 @@ export class HeadlessCommand extends HeadlessElement {
   }
   set loading(value: boolean) {
     this._loading = Boolean(value);
-    this._sync();
+    this._syncFromProperty();
   }
 
   /** Accessible name of the input and the list when the consumer gives them none. */
@@ -124,7 +146,7 @@ export class HeadlessCommand extends HeadlessElement {
   }
   set label(value: string) {
     this._label = value ?? "";
-    this._sync();
+    this._syncFromProperty();
   }
 
   override connectedCallback() {
@@ -137,17 +159,25 @@ export class HeadlessCommand extends HeadlessElement {
     this.addEventListener("mousedown", this._onMousedown, options);
     this.addEventListener("pointermove", this._onPointermove, options);
 
+    this._observer ??= new MutationObserver(() => this._syncFromChanges(true));
+    this._observer.observe(this, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+      attributeFilter: ["value", "disabled", "label"],
+    });
+
     this._sync();
     requestAnimationFrame(() => {
       if (!this.isConnected) return;
       this._sync();
       this._settled = true;
-      this._requestedValue = null;
     });
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
+    this._observer?.disconnect();
     this._settled = false;
   }
 
@@ -168,16 +198,23 @@ export class HeadlessCommand extends HeadlessElement {
     this._adoptInput(inputPart?.nativeInput ?? null);
     const visibleItems = this._applyFilter(items);
     this._syncItems(items);
+    this._syncGroups(visibleItems);
+    this._syncSeparators();
+    this._syncMessages(visibleItems.length === 0);
     this._syncList(list);
     this._syncInput(list, visibleItems.length > 0);
+    // Discards the writes above. Changes made by the consumer were read by this sync.
+    this._observer?.takeRecords();
   }
 
   private _adoptInput(input: HTMLInputElement | null) {
-    if (input === this._input) return;
+    const isNew = input !== this._input;
     this._input = input;
-    if (!input) return;
-    if (this._search === "") this._setSearch(input.value);
-    else input.value = this._search;
+    if (!input || (!isNew && !this._isSearchAssigned)) return;
+    // The initial text of an input is the query, unless the owner has set one.
+    if (this._search === "" && !this._isSearchAssigned) this._setSearch(input.value);
+    else if (input.value !== this._search) input.value = this._search;
+    this._isSearchAssigned = false;
   }
 
   private _setSearch(value: string) {
@@ -241,6 +278,59 @@ export class HeadlessCommand extends HeadlessElement {
     }
   }
 
+  private _syncGroups(visibleItems: HeadlessCommandItem[]) {
+    for (const group of this._parts<HeadlessCommandGroup>("hp-command-group")) {
+      group.setAttribute("role", "group");
+      group.toggleAttribute("data-hidden", !visibleItems.some((item) => group.contains(item)));
+      this._syncHeading(group);
+    }
+  }
+
+  private _syncHeading(group: HeadlessCommandGroup) {
+    let heading = findGenerated(group, HEADING_ATTRIBUTE);
+    if (group.label) {
+      heading ??= createGenerated(HEADING_ATTRIBUTE, "presentation");
+      heading.id = HEADING_ID_PREFIX + group.hpId;
+      setText(heading, group.label);
+      if (group.firstElementChild !== heading) group.prepend(heading);
+    } else {
+      heading?.remove();
+    }
+
+    const labelledBy = group.getAttribute("aria-labelledby");
+    if (labelledBy !== null && !labelledBy.startsWith(HEADING_ID_PREFIX)) return;
+    if (heading && group.label && !group.hasAttribute("aria-label")) {
+      group.setAttribute("aria-labelledby", heading.id);
+    } else {
+      group.removeAttribute("aria-labelledby");
+    }
+  }
+
+  private _syncSeparators() {
+    for (const separator of this._parts("hp-command-separator")) {
+      separator.setAttribute("aria-hidden", "true");
+      separator.toggleAttribute("data-hidden", this._search.trim() !== "");
+    }
+  }
+
+  private _syncMessages(isEmpty: boolean) {
+    const empty = this._parts("hp-command-empty");
+    const loading = this._parts("hp-command-loading");
+    const visible = this._loading ? loading : isEmpty ? empty : [];
+    for (const message of [...empty, ...loading]) {
+      message.toggleAttribute("data-hidden", !visible.includes(message));
+    }
+
+    let status = findGenerated(this, STATUS_ATTRIBUTE);
+    if (!status) {
+      status = createGenerated(STATUS_ATTRIBUTE, "status");
+      // Never moved afterwards: a live region that is inserted again may not be announced.
+      this.append(status);
+    }
+    const texts = visible.map((message) => collapseWhitespace(message.textContent ?? ""));
+    setText(status, texts.join(" "));
+  }
+
   private _syncList(list: HeadlessCommandList | undefined) {
     if (!list) return;
     if (!list.id) list.id = `hp-command-list-${list.hpId}`;
@@ -264,11 +354,26 @@ export class HeadlessCommand extends HeadlessElement {
     syncLabel(input, this._label, Boolean(input.labels?.length));
   }
 
-  private _syncAndReveal() {
+  /**
+   * Applies an assigned property, which is silent. Item changes that the observer has not delivered
+   * yet are applied by the same sync, so they are told here, unless the property resets the active
+   * item anyway.
+   */
+  private _syncFromProperty() {
+    const hasItemChanges = Boolean(this._observer?.takeRecords().length);
+    this._syncFromChanges(hasItemChanges && !this._reactivate);
+  }
+
+  private _syncFromChanges(canEmit: boolean) {
     const previous = this._active;
+    const hadRequest = this._requestedValue !== null;
     this._sync();
     // Only on a change: assigning the same value back after a pointer move must not scroll.
-    if (this._settled && this._active !== previous) this._scrollToActive();
+    if (!this._settled || this._active === previous) return;
+    this._scrollToActive();
+    // Fulfilling a request is still the assignment of `value`.
+    const isFulfilled = hadRequest && this._requestedValue === null;
+    if (canEmit && !isFulfilled) this._emitHighlight();
   }
 
   private _scrollToActive() {
@@ -295,6 +400,8 @@ export class HeadlessCommand extends HeadlessElement {
   }
 
   private _select(item: HeadlessCommandItem) {
+    // The active item may have been disabled after the last sync.
+    if (item.disabled) return;
     const detail: CommandSelectDetail = { value: item.value };
     this.emit("select", detail);
   }
@@ -320,6 +427,7 @@ export class HeadlessCommand extends HeadlessElement {
     if (!input) return;
     // It may have replaced the one of the last sync.
     this._input = input;
+    this._requestedValue = null;
     this._setSearch(input.value);
     this._syncFromUser(this._active, true);
   };
@@ -355,13 +463,15 @@ export class HeadlessCommand extends HeadlessElement {
         return;
     }
     event.preventDefault();
+    // Also when there is no item to go to.
+    this._requestedValue = null;
     const item = this._enabledItems[next];
     if (item) this._activate(item, true);
   };
 
   private _onClick = (event: MouseEvent) => {
     const item = this._itemFrom(event);
-    if (item && !item.disabled) this._select(item);
+    if (item) this._select(item);
   };
 
   private _onMousedown = (event: MouseEvent) => {
@@ -376,6 +486,9 @@ export class HeadlessCommand extends HeadlessElement {
     this._pointer = { x, y };
     if (isStill) return;
     const item = this._itemFrom(event);
-    if (item && this._enabledItems.includes(item)) this._activate(item, false);
+    if (!item || !this._enabledItems.includes(item)) return;
+    // Pointing at the active item chooses it too, but there is nothing to update.
+    this._requestedValue = null;
+    if (item !== this._active) this._activate(item, false);
   };
 }

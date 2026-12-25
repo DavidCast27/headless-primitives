@@ -3,6 +3,7 @@ import "./index.js";
 import type {
   CommandFilter,
   HeadlessCommand,
+  HeadlessCommandGroup,
   HeadlessCommandInput,
   HeadlessCommandItem,
   HeadlessCommandList,
@@ -14,7 +15,28 @@ const ITEMS = `
   <hp-command-item disabled>Save</hp-command-item>
   <hp-command-item>Close</hp-command-item>`;
 
+const GROUPS = `
+  <hp-command-group label="Files">
+    <hp-command-item>New File</hp-command-item>
+    <hp-command-item>Open File</hp-command-item>
+  </hp-command-group>
+  <hp-command-separator></hp-command-separator>
+  <hp-command-group label="Window"><hp-command-item>Close</hp-command-item></hp-command-group>`;
+
 const nextFrame = () => new Promise(requestAnimationFrame);
+
+/** happy-dom delivers mutations in a frame, and Lit reflects properties before that. */
+async function flush() {
+  await nextFrame();
+  await nextFrame();
+}
+
+function createItem(text: string, value?: string) {
+  const item = document.createElement("hp-command-item") as HeadlessCommandItem;
+  item.textContent = text;
+  if (value !== undefined) item.value = value;
+  return item;
+}
 
 function palette(attributes = "", items = ITEMS, input = "") {
   return `<hp-command ${attributes}>
@@ -182,7 +204,7 @@ describe("hp-command", () => {
   });
 
   it("follows an input that is replaced later", async () => {
-    const { root, visible } = mount(palette("", ITEMS, "<input>"));
+    const { root, visible, selections } = mount(palette("", ITEMS, "<input>"));
     await nextFrame();
     const input = document.createElement("input");
     root.querySelector("input")!.replaceWith(input);
@@ -193,6 +215,7 @@ describe("hp-command", () => {
     expect(input.getAttribute("role")).toBe("combobox");
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(root.value).toBe("Close");
+    expect(selections).toEqual(["Close"]);
   });
 
   describe("label", () => {
@@ -566,6 +589,14 @@ describe("hp-command", () => {
       press("Enter");
       expect(selections).toEqual([]);
     });
+
+    it("does not select an active item that was disabled a moment ago", () => {
+      const { items, press, selections } = mount();
+      items[0].disabled = true;
+      expect(press("Enter").defaultPrevented).toBe(true);
+      items[0].click();
+      expect(selections).toEqual([]);
+    });
   });
 
   describe("pointer", () => {
@@ -587,6 +618,15 @@ describe("hp-command", () => {
       expect(root.value).toBe("Open File");
       pointerMove(items[0], 5, 6);
       expect(root.value).toBe("New File");
+    });
+
+    it("does not sync again over the active item", () => {
+      const { root, items } = mount();
+      pointerMove(items[1], 1, 1);
+      const sync = vi.spyOn(root as never, "_sync");
+      pointerMove(items[1], 2, 2);
+      pointerMove(items[1], 3, 3);
+      expect(sync).not.toHaveBeenCalled();
     });
 
     it("keeps the focus in the input when an item is pressed", () => {
@@ -662,6 +702,40 @@ describe("hp-command", () => {
       root.search = "";
       expect(root.value).toBe("New File");
     });
+
+    it("wins over the text of an input that replaced the last one", async () => {
+      const { root, visible } = mount(palette("", ITEMS, "<input>"));
+      await flush();
+      const input = document.createElement("input");
+      input.value = "cl";
+      root.querySelector("input")!.replaceWith(input);
+      root.search = "";
+      expect(input.value).toBe("");
+      expect(root.search).toBe("");
+      expect(visible().length).toBe(4);
+      await flush();
+      expect(root.search).toBe("");
+    });
+
+    it("wins over a prefilled input when it is emptied before connecting", async () => {
+      const root = document.createElement("hp-command") as HeadlessCommand;
+      root.search = "";
+      root.innerHTML = `<hp-command-input><input value="cl"></hp-command-input>
+        <hp-command-list>${ITEMS}</hp-command-list>`;
+      document.body.append(root);
+      await flush();
+      expect(root.querySelector("input")!.value).toBe("");
+      expect(root.search).toBe("");
+      expect(root.value).toBe("New File");
+    });
+
+    it("leaves alone a text written to the input without an event", () => {
+      const { root, input } = mount();
+      root.search = "";
+      input.value = "draft";
+      root.label = "Commands";
+      expect(input.value).toBe("draft");
+    });
   });
 
   describe("duplicated values", () => {
@@ -724,6 +798,409 @@ describe("hp-command", () => {
     expect(inner.querySelector("[data-hidden]")).toBeNull();
   });
 
+  it("is not affected by the use of a nested palette", async () => {
+    const { root, highlights, visible } = mount(
+      `<hp-command><hp-command-input></hp-command-input><hp-command-list>
+        <hp-command-item>One</hp-command-item><hp-command-item>Two</hp-command-item>
+        </hp-command-list><hp-command-empty>Outer empty</hp-command-empty>
+        <hp-command id="inner"><hp-command-input></hp-command-input><hp-command-list>
+        <hp-command-group label="Inner"><hp-command-item>Alpha</hp-command-item>
+        <hp-command-item>Beta</hp-command-item><hp-command-item>Bet</hp-command-item>
+        </hp-command-group></hp-command-list><hp-command-empty>Inner empty</hp-command-empty>
+        </hp-command></hp-command>`,
+    );
+    await flush();
+    const inner = document.querySelector<HeadlessCommand>("#inner")!;
+    const outerVisible = visible().filter((value) => ["One", "Two"].includes(value));
+    const expectOuterUnchanged = () => {
+      expect([root.value, root.search]).toEqual(["One", ""]);
+      expect(visible().filter((value) => ["One", "Two"].includes(value))).toEqual(outerVisible);
+      // The region of the outer palette is its last child. happy-dom does not support :scope.
+      expect(root.lastElementChild!.hasAttribute("data-hp-command-status")).toBe(true);
+      expect(root.lastElementChild!.textContent).toBe("");
+    };
+    const onOuterHighlight = vi.fn();
+    root.addEventListener("hp-highlight", (e) => {
+      if (e.target === root) onOuterHighlight();
+    });
+    const innerInput = inner.querySelector("input")!;
+    const press = (key: string) =>
+      innerInput.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+    innerInput.value = "bet";
+    innerInput.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(inner.value).toBe("Beta");
+    expectOuterUnchanged();
+    press("ArrowDown");
+    expect(inner.value).toBe("Bet");
+    expectOuterUnchanged();
+    press("Enter");
+    expectOuterUnchanged();
+    pointerMove(inner.querySelectorAll("hp-command-item")[1], 1, 1);
+    expect(inner.value).toBe("Beta");
+    expectOuterUnchanged();
+    innerInput.value = "zzz";
+    innerInput.dispatchEvent(new Event("input", { bubbles: true }));
+    inner.querySelector("hp-command-list")!.append(createItem("Gamma"));
+    await flush();
+    expect(inner.lastElementChild!.textContent).toBe("Inner empty");
+    expectOuterUnchanged();
+    expect(onOuterHighlight).not.toHaveBeenCalled();
+    expect(highlights.length).toBeGreaterThan(0);
+  });
+
+  describe("groups", () => {
+    const setup = (attributes = "", groups = GROUPS) => {
+      const mounted = mount(palette(attributes, groups));
+      const all = [...mounted.root.querySelectorAll<HeadlessCommandGroup>("hp-command-group")];
+      const headings = () =>
+        all.map((group) => [...group.querySelectorAll("[data-hp-command-group-heading]")]);
+      return { ...mounted, groups: all, headings };
+    };
+
+    it("are named by a heading that follows the label", async () => {
+      const { groups, headings } = setup();
+      const [group] = groups;
+      const [heading] = headings()[0];
+      expect(group.getAttribute("role")).toBe("group");
+      expect(group.firstElementChild).toBe(heading);
+      expect(heading.getAttribute("role")).toBe("presentation");
+      expect(heading.id).not.toBe("");
+      expect(group.getAttribute("aria-labelledby")).toBe(heading.id);
+      expect(heading.textContent).toBe("Files");
+      group.label = "Documents";
+      await flush();
+      expect(heading.textContent).toBe("Documents");
+      group.setAttribute("label", "Papers");
+      await flush();
+      expect(heading.textContent).toBe("Papers");
+      expect(headings()[0]).toEqual([heading]);
+    });
+
+    it("have no heading without a label", async () => {
+      const { groups, headings } = setup(
+        "",
+        `<hp-command-group><hp-command-item>One</hp-command-item></hp-command-group>`,
+      );
+      expect(headings()).toEqual([[]]);
+      expect(groups[0].hasAttribute("aria-labelledby")).toBe(false);
+      groups[0].label = "Added";
+      await flush();
+      expect(headings()[0].length).toBe(1);
+      groups[0].removeAttribute("label");
+      await flush();
+      expect(headings()).toEqual([[]]);
+      expect(groups[0].hasAttribute("aria-labelledby")).toBe(false);
+    });
+
+    it("keep the ARIA name given by the consumer", () => {
+      const { groups } = setup(
+        "",
+        `<hp-command-group label="A" aria-label="Mine"></hp-command-group>
+         <hp-command-group label="B" aria-labelledby="title"></hp-command-group>`,
+      );
+      expect(groups[0].hasAttribute("aria-labelledby")).toBe(false);
+      expect(groups[1].getAttribute("aria-labelledby")).toBe("title");
+    });
+
+    it("keep the heading first and restore it when it is removed", async () => {
+      const { groups, headings } = setup();
+      groups[0].prepend(createItem("First"));
+      await flush();
+      expect(groups[0].firstElementChild).toBe(headings()[0][0]);
+      groups[0].innerHTML = "<hp-command-item>Only</hp-command-item>";
+      await flush();
+      expect(headings()[0].length).toBe(1);
+      expect(groups[0].firstElementChild!.textContent).toBe("Files");
+    });
+
+    it("are hidden while none of their items is visible", () => {
+      const { groups, type } = setup();
+      const hidden = () => groups.map((group) => group.hasAttribute("data-hidden"));
+      expect(hidden()).toEqual([false, false]);
+      type("close");
+      expect(hidden()).toEqual([true, false]);
+      type("");
+      expect(hidden()).toEqual([false, false]);
+    });
+
+    it("do not match the query with their heading", () => {
+      const { type, visible } = setup(`filter="exact"`);
+      type("window");
+      expect(visible()).toEqual([]);
+    });
+  });
+
+  it("hides the separators while there is a query", () => {
+    const { root, type } = mount(palette("", GROUPS));
+    const separator = root.querySelector("hp-command-separator")!;
+    expect(separator.getAttribute("aria-hidden")).toBe("true");
+    expect(separator.hasAttribute("data-hidden")).toBe(false);
+    type("file");
+    expect(separator.hasAttribute("data-hidden")).toBe(true);
+    type("  ");
+    expect(separator.hasAttribute("data-hidden")).toBe(false);
+  });
+
+  describe("messages", () => {
+    const setup = (attributes = "", items = ITEMS) => {
+      const mounted = mount(`<hp-command ${attributes}><hp-command-input></hp-command-input>
+        <hp-command-list>${items}</hp-command-list>
+        <hp-command-empty> No  results </hp-command-empty>
+        <hp-command-loading>Loading</hp-command-loading></hp-command>`);
+      const { root } = mounted;
+      const empty = root.querySelector("hp-command-empty")!;
+      const loading = root.querySelector("hp-command-loading")!;
+      const statuses = () => [...root.querySelectorAll("[data-hp-command-status]")];
+      const state = () => ({
+        empty: !empty.hasAttribute("data-hidden"),
+        loading: !loading.hasAttribute("data-hidden"),
+        status: statuses()[0].textContent,
+      });
+      return { ...mounted, empty, loading, statuses, state };
+    };
+
+    it("shows the empty message only without visible items", () => {
+      const { type, state } = setup();
+      expect(state()).toEqual({ empty: false, loading: false, status: "" });
+      type("zzz");
+      expect(state()).toEqual({ empty: true, loading: false, status: "No results" });
+      type("");
+      expect(state()).toEqual({ empty: false, loading: false, status: "" });
+    });
+
+    it("shows the empty message in a palette without items until one is added", async () => {
+      const { list, state } = setup("", "");
+      expect(state()).toEqual({ empty: true, loading: false, status: "No results" });
+      list.append(createItem("One"));
+      await flush();
+      expect(state()).toEqual({ empty: false, loading: false, status: "" });
+    });
+
+    it("shows the loading message instead of the empty one", () => {
+      const { root, list, type, state } = setup("loading", "");
+      expect(state()).toEqual({ empty: false, loading: true, status: "Loading" });
+      expect(list.getAttribute("aria-busy")).toBe("true");
+      type("zzz");
+      expect(state().empty).toBe(false);
+      root.loading = false;
+      expect(state()).toEqual({ empty: true, loading: false, status: "No results" });
+    });
+
+    it("copies an edited message", async () => {
+      const { empty, type, state } = setup();
+      type("zzz");
+      empty.firstChild!.nodeValue = "Nothing here";
+      await flush();
+      expect(state().status).toBe("Nothing here");
+    });
+
+    it("keeps one status region that is never moved", async () => {
+      const { root, statuses } = setup();
+      const [status] = statuses();
+      expect(status.getAttribute("role")).toBe("status");
+      expect(root.lastElementChild).toBe(status);
+      const footer = document.createElement("footer");
+      root.append(footer);
+      await flush();
+      expect(root.lastElementChild).toBe(footer);
+      expect(statuses()).toEqual([status]);
+      status.remove();
+      await flush();
+      expect(statuses().length).toBe(1);
+      expect(root.lastElementChild).toBe(statuses()[0]);
+    });
+  });
+
+  describe("dynamic items", () => {
+    it("filters an added item by the current query", async () => {
+      const { list, type } = mount();
+      await flush();
+      type("cl");
+      const [match, other] = [createItem("Clone"), createItem("Undo")];
+      list.append(match, other);
+      await flush();
+      expect(match.hasAttribute("data-hidden")).toBe(false);
+      expect(match.getAttribute("role")).toBe("option");
+      expect(other.hasAttribute("data-hidden")).toBe(true);
+    });
+
+    it("follows edits of the text, value and disabled of an item", async () => {
+      const { root, items, type, visible, highlights } = mount();
+      await flush();
+      type("close");
+      items[0].firstChild!.nodeValue = "Close all";
+      await flush();
+      expect(visible()).toEqual(["Close all", "Close"]);
+      items[3].textContent = "Exit";
+      await flush();
+      expect(visible()).toEqual(["Close all"]);
+      expect(root.value).toBe("Close all");
+      expect(highlights).toEqual(["Close", "Close all"]);
+      root.value = "all";
+      items[0].setAttribute("value", "all");
+      await flush();
+      expect(root.value).toBe("all");
+      items[0].toggleAttribute("disabled", true);
+      await flush();
+      expect(root.value).toBe("");
+      expect(items[0].getAttribute("aria-disabled")).toBe("true");
+      items[0].disabled = false;
+      await flush();
+      expect(root.value).toBe("all");
+      expect(highlights).toEqual(["Close", "Close all", "", "all"]);
+    });
+
+    it("keeps the active item when one is added before it", async () => {
+      const { root, list, highlights } = mount();
+      await flush();
+      list.prepend(createItem("Zero"));
+      await flush();
+      expect(root.value).toBe("New File");
+      expect(highlights).toEqual([]);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["removed", (item: HeadlessCommandItem) => item.remove()],
+      ["disabled", (item: HeadlessCommandItem) => (item.disabled = true)],
+    ])("activates the best remaining match when the active item is %s", async (_, lose) => {
+      const { root, input, items, type, highlights } = mount(
+        palette(
+          "",
+          `<hp-command-item>Reset</hp-command-item><hp-command-item>Settings</hp-command-item>
+           <hp-command-item>Set</hp-command-item><hp-command-item>Other</hp-command-item>`,
+        ),
+      );
+      await flush();
+      type("set");
+      expect(root.value).toBe("Settings");
+      highlights.length = 0;
+      scrollIntoView.mockClear();
+      lose(items[1]);
+      await flush();
+      expect(root.value).toBe("Set");
+      expect(highlights).toEqual(["Set"]);
+      expect(input.getAttribute("aria-activedescendant")).toBe(items[2].id);
+      expect(document.getElementById(items[2].id)).toBe(items[2]);
+      expect(scrollIntoView.mock.contexts).toEqual([items[2]]);
+    });
+
+    it("reports nothing active when the last item is removed", async () => {
+      const { input, list, highlights } = mount();
+      await flush();
+      list.replaceChildren();
+      await flush();
+      expect(highlights).toEqual([""]);
+      expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+    });
+
+    // The property syncs before the observer runs, which must not hide the change of the items.
+    it.each([
+      ["replaced", (items: HeadlessCommandItem[]) => items[0].remove()],
+      ["disabled", (items: HeadlessCommandItem[]) => (items[0].disabled = true)],
+    ])("reports items %s right before a property is assigned", async (_, change) => {
+      const { root, items, highlights } = mount(palette("loading"));
+      await flush();
+      change(items);
+      root.loading = false;
+      await flush();
+      expect(root.value).toBe("Open File");
+      expect(highlights).toEqual(["Open File"]);
+    });
+
+    it("stays silent when the value or the search is assigned along with new items", async () => {
+      const { root, list, highlights } = mount();
+      await flush();
+      list.replaceChildren(createItem("A"), createItem("B"));
+      root.value = "B";
+      await flush();
+      expect(root.value).toBe("B");
+      list.replaceChildren(createItem("C"));
+      root.search = "";
+      await flush();
+      expect(root.value).toBe("C");
+      expect(highlights).toEqual([]);
+    });
+
+    it("does not sync again because of its own writes", async () => {
+      const { root, items, type } = mount(`<hp-command><hp-command-input></hp-command-input>
+        <hp-command-list>${GROUPS}</hp-command-list>
+        <hp-command-empty>None</hp-command-empty></hp-command>`);
+      await flush();
+      await flush();
+      const sync = vi.spyOn(root as never, "_sync");
+      await flush();
+      expect(sync).not.toHaveBeenCalled();
+      items[0].textContent = "Changed";
+      items[1].parentElement!.setAttribute("label", "Renamed");
+      await flush();
+      expect(sync).toHaveBeenCalledTimes(1);
+      type("zzz");
+      await flush();
+      expect(sync).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("pending value", () => {
+    const setup = async () => {
+      const mounted = mount(palette(`value="late"`));
+      await flush();
+      const addLate = async () => {
+        mounted.list.append(createItem("Late", "late"));
+        await flush();
+      };
+      return { ...mounted, addLate };
+    };
+
+    it("activates its item when it is added, without emitting", async () => {
+      const { root, active, highlights, addLate } = await setup();
+      expect(root.value).toBe("New File");
+      expect(active()).toEqual(["New File"]);
+      await addLate();
+      expect(root.value).toBe("late");
+      expect(highlights).toEqual([]);
+    });
+
+    it("also works when it is assigned later, and only once", async () => {
+      const { root, items, press, addLate } = await setup();
+      root.value = "other";
+      await addLate();
+      expect(root.value).toBe("New File");
+      items[3].setAttribute("value", "other");
+      await flush();
+      expect(root.value).toBe("other");
+      press("Home");
+      items[1].setAttribute("value", "other");
+      await flush();
+      expect(root.value).toBe("New File");
+    });
+
+    it.each<[string, (mounted: ReturnType<typeof mount>) => void]>([
+      ["typing", ({ type }) => type("e")],
+      ["an arrow", ({ press }) => press("ArrowDown")],
+      ["Home", ({ press }) => press("Home")],
+      ["the pointer", ({ items }) => pointerMove(items[1], 1, 1)],
+      ["the pointer on the active item", ({ items }) => pointerMove(items[0], 1, 1)],
+    ])("is cancelled by %s", async (_, act) => {
+      const mounted = await setup();
+      act(mounted);
+      const { value } = mounted.root;
+      await mounted.addLate();
+      expect(mounted.root.value).toBe(value);
+      expect(value).not.toBe("late");
+    });
+
+    it("is cancelled by an arrow even without items", async () => {
+      const { root, list, press } = mount(palette(`value="late"`, ""));
+      await flush();
+      press("ArrowDown");
+      list.append(createItem("First"), createItem("Late", "late"));
+      await flush();
+      expect(root.value).toBe("First");
+    });
+  });
+
   it("applies a value set while it is detached", async () => {
     const { root } = mount();
     await nextFrame();
@@ -744,6 +1221,29 @@ describe("hp-command", () => {
     expect(highlights).toEqual(["Open File", "Close"]);
     expect(selections).toEqual(["Close"]);
     expect(root.querySelectorAll("input").length).toBe(1);
+  });
+
+  it("picks up what changed while it was detached and does not duplicate anything", async () => {
+    const { root, items, press, highlights, selections } = mount(palette("", GROUPS));
+    await flush();
+    root.remove();
+    items[0].remove();
+    items[2].textContent = "Quit";
+    await flush();
+    document.body.append(root);
+    expect(root.value).toBe("Open File");
+    await flush();
+    expect(highlights).toEqual([]);
+    press("ArrowDown");
+    press("Enter");
+    expect(highlights).toEqual(["Quit"]);
+    expect(selections).toEqual(["Quit"]);
+    expect(root.querySelectorAll("input").length).toBe(1);
+    expect(root.querySelectorAll("[data-hp-command-group-heading]").length).toBe(2);
+    expect(root.querySelectorAll("[data-hp-command-status]").length).toBe(1);
+    items[2].remove();
+    await flush();
+    expect(highlights).toEqual(["Quit", "Open File"]);
   });
 });
 

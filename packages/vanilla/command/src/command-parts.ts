@@ -46,6 +46,26 @@ export class HeadlessCommandList extends HeadlessElement {
   }
 }
 
+@customElement("hp-command-group")
+export class HeadlessCommandGroup extends HeadlessElement {
+  private _label = "";
+
+  /** Text of the heading, which also names the group. */
+  @property({ type: String, reflect: true })
+  get label(): string {
+    return this._label;
+  }
+  // Nothing to sync here: the root observes the reflected attribute and writes the heading.
+  set label(value: string) {
+    this._label = value ?? "";
+  }
+
+  override connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute("data-hp-component", "command-group");
+  }
+}
+
 @customElement("hp-command-item")
 export class HeadlessCommandItem extends HeadlessElement {
   private _value: string | null = null;
@@ -63,16 +83,42 @@ export class HeadlessCommandItem extends HeadlessElement {
     else if (this.getAttribute("value") !== this._value) this.setAttribute("value", this._value);
   }
 
-  @property({ type: Boolean, reflect: true })
+  // Reflected by hand too, so that the root is notified at once and not after an update.
+  @property({ type: Boolean })
   get disabled(): boolean {
     return this._disabled;
   }
   set disabled(value: boolean) {
     this._disabled = Boolean(value);
+    this.toggleAttribute("disabled", this._disabled);
   }
 
   override connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "command-item");
+  }
+}
+
+@customElement("hp-command-separator")
+export class HeadlessCommandSeparator extends HeadlessElement {
+  override connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute("data-hp-component", "command-separator");
+  }
+}
+
+@customElement("hp-command-empty")
+export class HeadlessCommandEmpty extends HeadlessElement {
+  override connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute("data-hp-component", "command-empty");
+  }
+}
+
+@customElement("hp-command-loading")
+export class HeadlessCommandLoading extends HeadlessElement {
+  override connectedCallback() {
+    super.connectedCallback();
+    this.setAttribute("data-hp-component", "command-loading");
   }
 }
