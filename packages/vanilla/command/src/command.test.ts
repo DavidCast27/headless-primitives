@@ -141,12 +141,13 @@ describe("hp-command", () => {
 
     it("keeps ids set by the consumer", () => {
       const { input, list, items } = mount(`<hp-command><hp-command-input></hp-command-input>
-        <hp-command-list id="results"><hp-command-item id="one">One</hp-command-item></hp-command-list>
+        <hp-command-list id="results"><hp-command-item id="hp-command-item-1">One</hp-command-item>
+        </hp-command-list>
       </hp-command>`);
       expect(input.getAttribute("aria-controls")).toBe("results");
       expect(list.id).toBe("results");
-      expect(items[0].id).toBe("one");
-      expect(input.getAttribute("aria-activedescendant")).toBe("one");
+      expect(items[0].id).toBe("hp-command-item-1");
+      expect(input.getAttribute("aria-activedescendant")).toBe("hp-command-item-1");
     });
 
     it("names every part in data-hp-component", () => {
@@ -819,6 +820,10 @@ describe("hp-command", () => {
       expect(root.lastElementChild!.hasAttribute("data-hp-command-status")).toBe(true);
       expect(root.lastElementChild!.textContent).toBe("");
     };
+    const selected: [EventTarget | null, string][] = [];
+    root.addEventListener("hp-select", (e) =>
+      selected.push([e.target, (e as CustomEvent).detail.value]),
+    );
     const onOuterHighlight = vi.fn();
     root.addEventListener("hp-highlight", (e) => {
       if (e.target === root) onOuterHighlight();
@@ -835,6 +840,7 @@ describe("hp-command", () => {
     expect(inner.value).toBe("Bet");
     expectOuterUnchanged();
     press("Enter");
+    expect(selected).toEqual([[inner, "Bet"]]);
     expectOuterUnchanged();
     pointerMove(inner.querySelectorAll("hp-command-item")[1], 1, 1);
     expect(inner.value).toBe("Beta");
@@ -1109,18 +1115,91 @@ describe("hp-command", () => {
       expect(highlights).toEqual(["Open File"]);
     });
 
-    it("stays silent when the value or the search is assigned along with new items", async () => {
+    const setupFilterSwap = async () => {
+      const mounted = mount(
+        palette("", `<hp-command-item>One</hp-command-item><hp-command-item>Two</hp-command-item>`),
+      );
+      const footer = document.createElement("footer");
+      footer.textContent = "Footer";
+      mounted.root.append(footer);
+      mounted.root.filter = () => true;
+      mounted.type("x");
+      await flush();
+      expect(mounted.root.value).toBe("One");
+      return { ...mounted, footer };
+    };
+
+    it("does not report the effect of a property assigned after an unrelated change", async () => {
+      const { root, footer, highlights } = await setupFilterSwap();
+      footer.firstChild!.nodeValue = "Edited";
+      root.filter = (text) => text === "Two";
+      await flush();
+      expect(root.value).toBe("Two");
+      footer.firstChild!.nodeValue = "Edited again";
+      root.value = "One";
+      root.search = "";
+      footer.firstChild!.nodeValue = "And again";
+      root.value = "Two";
+      await flush();
+      expect(root.value).toBe("Two");
+      expect(highlights).toEqual([]);
+    });
+
+    it("reports once the removal of the active item right before a filter swap", async () => {
+      const { root, items, highlights } = await setupFilterSwap();
+      items[0].remove();
+      root.filter = () => true;
+      await flush();
+      expect(root.value).toBe("Two");
+      expect(highlights).toEqual(["Two"]);
+    });
+
+    it("reports the item changes and then assigns the value or the search in silence", async () => {
       const { root, list, highlights } = mount();
       await flush();
       list.replaceChildren(createItem("A"), createItem("B"));
       root.value = "B";
       await flush();
       expect(root.value).toBe("B");
-      list.replaceChildren(createItem("C"));
-      root.search = "";
+      expect(highlights).toEqual(["A"]);
+      list.append(createItem("C"));
+      root.search = "c";
       await flush();
       expect(root.value).toBe("C");
-      expect(highlights).toEqual([]);
+      expect(highlights).toEqual(["A"]);
+    });
+
+    it("supports a highlight handler that assigns properties and changes the items", async () => {
+      const { root, list, items, highlights } = mount(palette("loading"));
+      await flush();
+      root.addEventListener(
+        "hp-highlight",
+        () => {
+          root.label = "Handled";
+          root.value = "Close";
+          items[3].remove();
+        },
+        { once: true },
+      );
+      items[0].remove();
+      root.loading = false;
+      expect(root.loading).toBe(false);
+      expect(list.getAttribute("aria-label")).toBe("Handled");
+      expect(root.value).toBe("Open File");
+      await flush();
+      // The second one is for the item that the handler removed.
+      expect(highlights).toEqual(["Open File", "Open File"]);
+    });
+
+    it("stops observing while it is detached", async () => {
+      const { root, items } = mount();
+      await flush();
+      root.remove();
+      const sync = vi.spyOn(root as never, "_sync");
+      items[0].firstChild!.nodeValue = "Edited";
+      items[1].remove();
+      await flush();
+      expect(sync).not.toHaveBeenCalled();
     });
 
     it("does not sync again because of its own writes", async () => {
@@ -1221,6 +1300,29 @@ describe("hp-command", () => {
     expect(highlights).toEqual(["Open File", "Close"]);
     expect(selections).toEqual(["Close"]);
     expect(root.querySelectorAll("input").length).toBe(1);
+  });
+
+  it("gives a clone its own generated ids", async () => {
+    const { root } = mount(
+      palette("", `${GROUPS}<hp-command-item id="mine">Mine</hp-command-item>`),
+    );
+    await flush();
+    const clone = root.cloneNode(true) as HeadlessCommand;
+    root.after(clone);
+    await flush();
+    const ids = (palette: HeadlessCommand) =>
+      [...palette.querySelectorAll("[id]")].map((element) => element.id);
+    expect(ids(clone).length).toBe(ids(root).length);
+    expect(ids(clone).filter((id) => ids(root).includes(id))).toEqual(["mine"]);
+
+    const input = clone.querySelector("input")!;
+    const target = (element: Element, attribute: string) =>
+      document.getElementById(element.getAttribute(attribute)!);
+    expect(target(input, "aria-activedescendant")).toBe(clone.querySelector("hp-command-item"));
+    expect(target(input, "aria-controls")).toBe(clone.querySelector("hp-command-list"));
+    const group = clone.querySelector("hp-command-group")!;
+    expect(target(group, "aria-labelledby")).toBe(group.firstElementChild);
+    expect(clone.querySelectorAll("[data-hp-command-status]").length).toBe(1);
   });
 
   it("picks up what changed while it was detached and does not duplicate anything", async () => {
