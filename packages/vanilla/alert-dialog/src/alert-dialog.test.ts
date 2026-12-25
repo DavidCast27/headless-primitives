@@ -238,6 +238,58 @@ describe("HpAlertDialog close requests", () => {
   });
 });
 
+describe("HpAlertDialog scroll lock", () => {
+  const alertDialog = (id: string) => document.getElementById(id) as HeadlessAlertDialog;
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <hp-alert-dialog id="outer">
+        <hp-alert-dialog-content>
+          <hp-alert-dialog id="inner">
+            <hp-alert-dialog-content></hp-alert-dialog-content>
+          </hp-alert-dialog>
+        </hp-alert-dialog-content>
+      </hp-alert-dialog>
+    `;
+    alertDialog("outer").open();
+    alertDialog("inner").open();
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+    document.body.style.overflow = "";
+  });
+
+  it("keeps the page locked until the last open alert dialog closes", () => {
+    alertDialog("inner").close();
+    expect(document.body.style.overflow).toBe("hidden");
+    alertDialog("outer").close();
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("unlocks the page when an alert dialog closes with a nested one still open", () => {
+    alertDialog("outer").close();
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("unlocks the page when the last alert dialog closes after another was removed while open", () => {
+    alertDialog("inner").remove();
+    alertDialog("outer").close();
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("keeps the page locked while a dialog is open", () => {
+    // hp-dialog is not registered here: this is its content while it is open.
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<hp-dialog-content data-state="open"></hp-dialog-content>`,
+    );
+    alertDialog("inner").close();
+    alertDialog("outer").close();
+    expect(document.body.style.overflow).toBe("hidden");
+  });
+});
+
 describe("HpAlertDialog ARIA labelling", () => {
   it("vincula aria-labelledby al title y aria-describedby al description", () => {
     document.body.innerHTML = `

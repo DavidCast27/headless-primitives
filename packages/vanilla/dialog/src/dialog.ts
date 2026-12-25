@@ -13,6 +13,19 @@ import {
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
+const OPEN_DIALOG_CONTENT =
+  'hp-dialog-content[data-state="open"], hp-alert-dialog-content[data-state="open"]';
+const CLOSED_DIALOG_CONTENT =
+  'hp-dialog-content[data-state="closed"], hp-alert-dialog-content[data-state="closed"]';
+
+// hp-dialog and hp-alert-dialog are bundled apart, so they share no state: the
+// DOM tells which ones are open. One inside a closed dialog is hidden with it.
+function isAnyDialogOpen() {
+  return Array.from(document.querySelectorAll(OPEN_DIALOG_CONTENT)).some(
+    (content) => !content.closest(CLOSED_DIALOG_CONTENT),
+  );
+}
+
 @customElement("hp-dialog")
 export class HeadlessDialog extends HeadlessElement {
   private _isOpen = false;
@@ -122,9 +135,6 @@ export class HeadlessDialog extends HeadlessElement {
     if (!this._isOpen) return;
     this._isOpen = false;
 
-    document.body.style.overflow = "";
-    window.scrollTo(0, this._previousScrollPosition);
-
     const content = this._content;
     const backdrop = this._backdrop;
     const trigger = this._trigger;
@@ -138,6 +148,10 @@ export class HeadlessDialog extends HeadlessElement {
       trigger.setAttribute("aria-expanded", "false");
       trigger.removeAttribute("aria-controls");
     }
+
+    // The page stays locked while another dialog or alert dialog is open.
+    if (!isAnyDialogOpen()) document.body.style.overflow = "";
+    window.scrollTo(0, this._previousScrollPosition);
 
     this._focusTrap?.deactivate();
     this.emit("close");
