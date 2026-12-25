@@ -268,6 +268,11 @@ Aquí `Cmd` + `K` y `Ctrl` + `K` abren el buscador de la documentación, así qu
   border-radius: 12px;
   background: #fff;
 }
+
+/* The dialog sets the width */
+.palette-dialog .palette {
+  max-width: none;
+}
 ```
 
 ```js [main.js]
@@ -337,18 +342,24 @@ async function search(query) {
   list.replaceChildren();
   palette.loading = true;
 
-  const countries = await searchCountries(query); // tu petición: [{ code, name }]
-  if (request !== lastRequest) return; // hay una búsqueda más reciente
+  try {
+    const countries = await searchCountries(query); // tu petición: [{ code, name }]
+    if (request !== lastRequest) return; // hay una búsqueda más reciente
 
-  list.replaceChildren(
-    ...countries.map(({ code, name }) => {
-      const item = document.createElement("hp-command-item");
-      item.value = code;
-      item.textContent = name;
-      return item;
-    }),
-  );
-  palette.loading = false;
+    list.replaceChildren(
+      ...countries.map(({ code, name }) => {
+        const item = document.createElement("hp-command-item");
+        item.value = code;
+        item.textContent = name;
+        return item;
+      }),
+    );
+    palette.loading = false;
+  } catch (error) {
+    if (request !== lastRequest) return;
+    palette.loading = false;
+    console.error(error); // muestra aquí tu mensaje de error
+  }
 }
 
 palette.addEventListener("input", (event) => search(event.target.value));
@@ -358,6 +369,10 @@ search("");
 :::
 
 Los ítems que añadas, edites o quites más tarde se detectan solos. Con otro valor de `filter`, también se filtran con la búsqueda actual.
+
+::: warning Reiniciar no vuelve a buscar
+Asignar `search` no dispara el evento nativo `input`. Si reinicias la paleta con `palette.search = ""`, llama también a tu función de búsqueda: `search("")`.
+:::
 
 ### Filtro personalizado
 
@@ -433,6 +448,10 @@ bun add @headless-primitives/command @headless-primitives/utils
 import "@headless-primitives/utils/base.css";
 import "@headless-primitives/command";
 ```
+
+::: warning React con SSR
+Importa `@headless-primitives/command` después de la hidratación, por ejemplo con `import()` dentro de un `useEffect`. El componente crea nodos, como el encabezado de un grupo, y si lo hace antes, React detecta que el HTML no coincide.
+:::
 
 Los estilos opcionales están en otro paquete, `@headless-primitives/styles`:
 
@@ -554,6 +573,7 @@ Agrupa ítems. Se oculta cuando ninguno coincide.
 
 - `role="group"`.
 - `aria-labelledby` - El `id` del encabezado, salvo que definas `aria-label` o `aria-labelledby`.
+- `role="presentation"` - En el encabezado que crea `label`.
 
 ### `hp-command-item`
 
@@ -565,6 +585,8 @@ Una acción. No pongas controles interactivos dentro: un `option` no debe conten
 | -------------------- | --------- | ----------------- | ------------------------------------------------------------ |
 | `value`              | `string`  | El texto del ítem | Identifica la acción en los eventos                          |
 | `disabled`           | `boolean` | `false`           | Se muestra si coincide, pero no se puede activar ni ejecutar |
+
+**Para ocultar un ítem**, quítalo del DOM o usa el atributo `hidden`, en él o en su grupo. Con `display: none` en línea, como hace `v-show` de Vue, la paleta lo sigue contando y `Enter` podría ejecutarlo.
 
 #### Atributos ARIA gestionados automáticamente
 
@@ -596,6 +618,13 @@ Mensaje que aparece mientras `loading` esté activo.
 | `data-hp-component`               | Todos                                                                 | Nombre de la pieza, por ejemplo `command-item`  |
 | `data-hp-command-group-heading`   | Encabezado del grupo                                                  | Parte creada por el componente                  |
 | `data-hp-command-status`          | Región de estado                                                      | Parte creada por el componente. No la estilices |
+
+#### Cambiar `display`
+
+`base.css` no usa capas (`@layer`), y eso afecta a utilidades como las de Tailwind CSS v4, que sí están en una:
+
+- **Una utilidad de `display` en una capa, como `flex`, no tiene efecto**: gana la regla de `base.css`. Aplícala a un elemento dentro del ítem o usa CSS fuera de las capas.
+- **No uses `!important` en una capa**, como `flex!`: gana a la regla que oculta los ítems filtrados y los mostraría.
 
 #### Tokens de los estilos opcionales
 
