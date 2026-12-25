@@ -44,6 +44,7 @@ import "@headless-primitives/pin-input";
 import "@headless-primitives/tree";
 import "@headless-primitives/stepper";
 import "@headless-primitives/scroll-area";
+import "@headless-primitives/tag-group";
 import "@headless-primitives/toolbar";
 import "@headless-primitives/visually-hidden";
 
@@ -92,6 +93,7 @@ import { treeDemo } from "./demos/tree.demo";
 import { stepperDemo } from "./demos/stepper.demo";
 import { navigationMenuDemo } from "./demos/navigation-menu.demo";
 import { scrollAreaDemo } from "./demos/scroll-area.demo";
+import { tagGroupDemo } from "./demos/tag-group.demo";
 import { toolbarDemo } from "./demos/toolbar.demo";
 import { visuallyHiddenDemo } from "./demos/visually-hidden.demo";
 
@@ -138,6 +140,7 @@ const ROUTES: Record<string, ComponentDemo> = {
   stepper: stepperDemo,
   "navigation-menu": navigationMenuDemo,
   "scroll-area": scrollAreaDemo,
+  "tag-group": tagGroupDemo,
   toolbar: toolbarDemo,
   "visually-hidden": visuallyHiddenDemo,
 };

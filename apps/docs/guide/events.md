@@ -46,6 +46,7 @@ Todos los eventos de Headless Primitives son **Custom Events nativos del navegad
 | `hp-stepper`               | `hp-complete`     | `{ steps: number }`                                                                  | El wizard se completa             |
 | `hp-navigation-menu`       | `hp-open`         | `{ value: string }`                                                                  | Un panel flyout se abre           |
 | `hp-navigation-menu`       | `hp-close`        | `{ value: string }`                                                                  | Un panel flyout se cierra         |
+| `hp-tag`                   | `hp-remove`       | `{ value: string }`                                                                  | Se pide eliminar un tag           |
 | `hp-menubar`               | `hp-value-change` | `{ value: string }`                                                                  | Se abre, cambia o cierra un menú  |
 | `hp-menubar-item`          | `hp-select`       | `{ value: string, label: string \| null, item: HTMLElement }`                        | Se activa un ítem                 |
 | `hp-menubar-checkbox-item` | `hp-change`       | `{ checked: boolean }`                                                               | El usuario lo marca o desmarca    |
@@ -389,6 +390,19 @@ picker.addEventListener("hp-change", (e) => {
 ```js
 document.querySelector("hp-color-swatch").addEventListener("hp-select", (e) => {
   console.log(e.detail.value); // string — el color de la muestra
+});
+```
+
+### `hp-tag-group`
+
+Cada `hp-tag` `removable` emite `hp-remove` cuando el usuario pide eliminarlo. El componente no lo quita: hazlo tú. El evento burbujea, así que ignora los de grupos anidados:
+
+```js
+const group = document.querySelector("hp-tag-group");
+
+group.addEventListener("hp-remove", (e) => {
+  if (e.target.closest("hp-tag-group") !== group) return;
+  e.target.remove(); // e.detail.value identifica al tag
 });
 ```
 

@@ -309,3 +309,20 @@ describe("hp-toolbar — sync pattern", () => {
     expect(el.getAttribute("aria-label")).toBe("My toolbar");
   });
 });
+
+describe("hp-toolbar with a tag group", () => {
+  it("leaves the dismiss buttons of tags out of its items", async () => {
+    const toolbar = document.createElement("hp-toolbar");
+    toolbar.innerHTML = `<button id="x">x</button>
+      <hp-tag-dismiss id="dismiss" role="button" tabindex="-1">×</hp-tag-dismiss>
+      <button id="y">y</button>`;
+    document.body.append(toolbar);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const first = document.getElementById("x")!;
+    first.focus();
+    first.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(document.activeElement?.id).toBe("y");
+    expect(document.getElementById("dismiss")!.getAttribute("tabindex")).toBe("-1");
+    toolbar.remove();
+  });
+});

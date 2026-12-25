@@ -9,7 +9,8 @@ export type ToolbarOrientation = "horizontal" | "vertical";
  */
 const TOOLBAR_ITEM_SELECTOR = [
   "button:not([disabled])",
-  "[role='button']:not([aria-disabled='true'])",
+  // The dismiss buttons of a tag group stay out of the tab sequence
+  "[role='button']:not([aria-disabled='true']):not(hp-tag-dismiss)",
   "[role='checkbox']:not([aria-disabled='true'])",
   "[role='radio']:not([aria-disabled='true'])",
   "[role='combobox']:not([aria-disabled='true'])",

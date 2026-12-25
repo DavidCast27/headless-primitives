@@ -73,6 +73,7 @@ packages/vanilla/
   stepper/        # @headless-primitives/stepper
   scroll-area/    # @headless-primitives/scroll-area
   switch/         # @headless-primitives/switch
+  tag-group/      # @headless-primitives/tag-group
   tabs/           # @headless-primitives/tabs
   toast/          # @headless-primitives/toast
   toggle/         # @headless-primitives/toggle
