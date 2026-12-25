@@ -181,8 +181,17 @@ export class Headless<Nombre> extends HeadlessElement {
     this._sync();
   }
 
-  // Para propiedades que solo afectan comportamiento (no DOM), @property solo es suficiente:
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  // También con getter/setter: un campo de clase (`disabled = false`) tapa el accessor de Lit
+  private _disabled = false;
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = v;
+    this._sync();
+  }
 
   connectedCallback() {
     super.connectedCallback(); // SIEMPRE primero
@@ -218,6 +227,7 @@ export class Headless<Nombre> extends HeadlessElement {
 | IDs únicos    | `this.hpId`                               | `Math.random().toString(36)`             |
 | Visibilidad   | `data-state="open/closed"` + CSS          | `style.display`, `style.visibility`      |
 | Inline styles | Solo `top`/`left` para coordenadas        | `zIndex`, `position`, `opacity`          |
+| Propiedades   | `@property` con getter/setter             | `@property() value = ""`                 |
 | Super calls   | `super.connectedCallback()` siempre       | Omitir el super                          |
 
 ---
@@ -291,7 +301,7 @@ Luego ejecuta `pnpm install` desde la raíz del monorepo.
 
 ```typescript
 import { ComponentDemo } from "../types";
-import "./<nombre>.css";
+import "../styles/<nombre>.css";
 
 export const <nombre>Demo: ComponentDemo = {
   title: "<Nombre> primitive",
@@ -309,7 +319,7 @@ export const <nombre>Demo: ComponentDemo = {
 };
 ```
 
-**`apps/playground/src/demos/<nombre>.css`:**
+**`apps/playground/src/styles/<nombre>.css`:**
 
 ```css
 /* Estilos de la demo — usa clases específicas para evitar colisiones */
@@ -374,6 +384,8 @@ hp-<nombre > -content[data-hp-overlay-content][data-state="closed"] {
 
 Crea `apps/docs/components/<nombre>.md` siguiendo el [Estándar Premium](./documentation-standard.md).
 
+Los estilos de sus demos van en `apps/docs/.vitepress/theme/component-styles/<nombre>.css`. Agrega su `@import` en `component-styles/index.css` y limita los selectores a clases propias de la demo.
+
 ### 6.2 Registrar en sidebar
 
 Edita `apps/docs/.vitepress/config.ts` y añade la entrada en la sección `sidebar`:
@@ -421,7 +433,7 @@ Antes de hacer commit, verifica:
 - **Base**: Extiende `HeadlessElement`, usa `@customElement("hp-...")`.
 - **IDs**: Usa `this.hpId` (uuid). Nunca `Math.random()`.
 - **Eventos**: `this.emit("nombre")` → emite `hp-nombre` automáticamente.
-- **Propiedades reactivas**: `@property` + setter + `_sync()` para DOM síncrono.
+- **Propiedades reactivas**: `@property` siempre con getter/setter, nunca como campo de clase; `_sync()` para DOM síncrono.
 - **Tests**: `import "./index.js"` + type-only imports. Nunca `customElements.define()` manual.
 - **Sin estilos visuales**: Los primitivos son Headless. Solo CSS funcional en el componente.
 - **SSR**: `super.connectedCallback()` + `_sync()` + `requestAnimationFrame(() => _sync())`.

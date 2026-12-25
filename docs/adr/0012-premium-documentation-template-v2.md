@@ -4,6 +4,8 @@
 
 Aceptado (Sustituye y expande las directrices del ADR 0008)
 
+> **Actualización (2026-12-24):** los estilos de las demos pasan del bloque `<style>` de cada página a `component-styles/` (sección 8).
+
 ## Contexto
 
 El estándar definido en el ADR 0008 abordaba únicamente la anatomía de la sección "API Reference". Para escalar la documentación al nivel de librerías de clase mundial (como Radix UI o Base UI), era necesario un manual rígido, "foolproof", para prevenir alucinaciones de Inteligencia Artificial y estandarizar Features, Demos, y WAI-ARIA.
@@ -22,7 +24,7 @@ A partir de ahora, todas las páginas documentando primitivos en `apps/docs/comp
 2. **NO ES REACT/VUE:** Los bloques de código HTML no pueden llevar `className`, `onClick`, u otras sintaxis de frameworks. Solo puro HTML estandarizado para Custom Elements (`class=""`, `onclick=""`).
 3. **NO HAY SCRIPTS INLINE INTRUSIVOS:** No añadas `<script>alert('hola')</script>` a las demos. Si necesitas lógica, usa `<script>` limpio al final del archivo solo referenciando el `document.querySelector`.
 4. **FORMATO DE TABLAS ESTRICTO:** Toda tabla de API o de Accesibilidad debe usar el formato exacto provisto abajo.
-5. **VITEPRESS COMPATIBILITY:** Usa las variables nativas `--vp-c-text-1`, `--vp-c-brand`, `--vp-c-border` en el `<style>` en vez de colores hexadecimales harcodeados para asegurar soporte de Dark Mode.
+5. **VITEPRESS COMPATIBILITY:** Usa las variables nativas `--vp-c-text-1`, `--vp-c-brand`, `--vp-c-border` en los estilos de la demo en vez de colores hexadecimales harcodeados para asegurar soporte de Dark Mode.
 
 ---
 
@@ -194,30 +196,19 @@ Adhiere al [patrón WAI-ARIA APG para Ejemplo XY](https://www.w3.org/WAI/ARIA/ap
 | `Escape`          | Cierra el contenido abierto y devuelve el foco al trigger. |
 ```
 
-### 8. Bloque CSS / Script Interno (Obligatorio si hay Demo)
+### 8. Estilos de la Demo (Obligatorio si hay Demo)
 
-Al final del Markdown, añade un bloque `<style>` para asegurar que el `div.hp-demo-card` y las clases personalizadas se vean bien. Usa variables de Vitepress (`var(--vp-c-*)`).
+Crea `apps/docs/.vitepress/theme/component-styles/<nombre>.css` y agrega su `@import` en `component-styles/index.css`. No añadas bloques `<style>` al Markdown. El archivo se carga en todas las páginas: limita cada selector a una clase propia de la demo.
 
-```html
-<style>
-  /* Reset en el contenedor */
-  .hp-demo-card {
-    border: 1px solid var(--vp-c-divider);
-    padding: 2rem;
-    border-radius: 8px;
-    background: var(--vp-c-bg-soft);
-  }
+```css
+/* Los Headless Elements pueden necesitar display: block si no lo heredan */
+.demo-ejemplo hp-ejemplo-trigger {
+  display: block;
+}
 
-  /* IMPORTANTE: Los Headless Elements pueden necesitar display: block si no lo heredan! */
-  hp-ejemplo,
-  hp-ejemplo-trigger {
-    display: block;
-  }
-
-  .demo-ejemplo {
-    color: var(--vp-c-text-1);
-  }
-</style>
+.demo-ejemplo {
+  color: var(--vp-c-text-1);
+}
 ```
 
 ---

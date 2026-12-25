@@ -21,7 +21,16 @@ import { property } from "lit/decorators.js";
 
 @customElement("hp-mi-componente")
 export class HeadlessMiComponente extends HeadlessElement {
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  private _disabled = false;
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = v;
+    this._sync();
+  }
 
   connectedCallback() {
     super.connectedCallback(); // SIEMPRE llamar super primero
@@ -56,6 +65,8 @@ set value(v: number | null) {
 ```
 
 **No uses `updated()` ni `willUpdate()`** para sincronizar atributos ARIA o `data-state` — no corren en happy-dom.
+
+**Nunca declares una propiedad reactiva como campo de clase** (`@property() value = ""`). El build emite campos nativos que tapan el accessor de Lit, así que un valor asignado como propiedad (lo que hacen React 19 y Vue) no actualiza ni refleja nada. Usa siempre getter/setter, aunque la propiedad no toque el DOM. Varios componentes existentes todavía tienen ese patrón ([#82](https://github.com/DavidCast27/headless-primitives/issues/82)): no lo copies.
 
 ### Imports relativos
 
@@ -98,6 +109,7 @@ if (!customElements.get("hp-mi-componente")) customElements.define(...);
 ## 3. Filosofía 100% "Headless"
 
 - **Sin Estilos visuales:** No introduzcas colores, bordes, sombras ni clases de utilidad (Tailwind) en los componentes.
+- `base.css` es solo estructural: fondo, color, borde, radio y sombra de los paneles van en `packages/vanilla/styles/src/`.
 - Solo son válidos estilos de **comportamiento funcional** (posicionamiento de overlay, layout de container).
 - El consumidor aplica sus propios estilos via `data-state`, `data-hp-*` y atributos ARIA.
 
@@ -118,6 +130,7 @@ if (!customElements.get("hp-mi-componente")) customElements.define(...);
 - Prefijo `hp-` para etiquetas de custom elements: `<hp-dialog>`, `<hp-popover>`, etc.
 - Prefijo `hp-` para eventos personalizados: `hp-change`, `hp-open`, `hp-close`, `hp-dismiss`.
 - Emite eventos con `this.emit("nombre", detail)` — nunca con `new CustomEvent("hp-nombre", ...)`.
+- Los eventos `hp-*` hacen bubbling: un contenedor que escucha `hp-close` o `hp-change` debe ignorar los que vienen de componentes anidados ([#83](https://github.com/DavidCast27/headless-primitives/issues/83)).
 
 ---
 
@@ -140,7 +153,7 @@ Ningún primitivo puede darse por concluido sin integrarse al `apps/playground` 
 
 1. Registrar como dependencia en `apps/playground/package.json`.
 2. Crear `apps/playground/src/demos/[nombre].demo.ts`.
-3. Crear `apps/playground/src/demos/[nombre].css` e importarlo en la demo.
+3. Crear `apps/playground/src/styles/[nombre].css` e importarlo en la demo con `import "../styles/[nombre].css"`.
 4. Registrar en el objeto `ROUTES` de `apps/playground/src/main.ts`.
 5. Añadir botón de navegación en `apps/playground/index.html`.
 
@@ -224,7 +237,8 @@ hp-tab-panel[data-state="unselected"] {
 - Sin líneas en blanco entre elementos custom dentro de `<div class="hp-demo-card">`.
 - Contenido en una sola línea cuando sea posible.
 - Usa variables CSS de VitePress: `--vp-c-divider`, `--vp-c-brand-1`, etc.
-- Declara `display: block` para todos los custom elements en el `<style>` local.
+- Los estilos de la demo van en `apps/docs/.vitepress/theme/component-styles/[nombre].css`, importado desde su `index.css`. No uses bloques `<style>` en el `.md`.
+- Esos archivos se cargan en todas las páginas: limita cada selector a una clase propia de la demo.
 
 ### Configuración de VitePress
 

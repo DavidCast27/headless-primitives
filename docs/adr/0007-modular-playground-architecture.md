@@ -4,6 +4,8 @@
 
 Aceptado
 
+> **Actualización (2026-12-24):** el CSS de las demos vive en `src/styles/`, no en `src/demos/`.
+
 ## Contexto
 
 Originalmente, el Playground de `headless-primitives` era una lista única de componentes (Cards) en un solo archivo HTML y CSS. A medida que la librería crecía, el archivo `index.html` y los scripts de inicialización se estaban volviendo inmanejables (monolíticos) y difíciles de navegar.
@@ -15,7 +17,7 @@ Hemos decidido migrar el Playground hacia una **Arquitectura de Dashboard Modula
 ### Características Clave:
 
 1.  **Dashboard Layout**: Se ha implementado una interfaz con Sidebar (navegación) y un Viewport central.
-2.  **Demos Autónomas**: Cada componente tiene su propio módulo en `src/demos/[nombre].demo.ts`. Estos módulos encapsulan su HTML, su lógica de JS (`init`) y su propio archivo CSS (`import "./[nombre].css"`).
+2.  **Demos Autónomas**: Cada componente tiene su propio módulo en `src/demos/[nombre].demo.ts`. Estos módulos encapsulan su HTML, su lógica de JS (`init`) y su propio archivo CSS (`import "../styles/[nombre].css"`).
 3.  **Registro de Rutas**: `main.ts` actúa como un orquestador ligero que asocia cada ID de componente con su configuración de demo.
 4.  **Shell Component**: Se ha creado un componente utilitario `Shell` que estandariza la renderización, incluyendo resaltado de sintaxis con Prism.js y botones de copiado al portapapeles.
 
@@ -31,5 +33,5 @@ Hemos decidido migrar el Playground hacia una **Arquitectura de Dashboard Modula
 Para añadir un nuevo componente al Playground:
 
 1.  Crear `src/demos/new-comp.demo.ts`.
-2.  Crear `src/demos/new-comp.css` e importarlo en el `.ts`.
+2.  Crear `src/styles/new-comp.css` e importarlo en el `.ts`.
 3.  Registrar la demo en el objeto `ROUTES` de `src/main.ts`.

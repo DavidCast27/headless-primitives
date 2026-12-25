@@ -102,13 +102,20 @@ private _sync() {
 
 El setter explícito no reemplaza `@property` — lo complementa añadiendo sincronización síncrona del DOM.
 
-### Cuándo NO usar este patrón
+### Propiedades que no actualizan el DOM
 
-Para propiedades que solo afectan al comportamiento interno (no al DOM), `@property` sin setter es suficiente:
+> **Actualización (2026-12-24):** este ADR permitía declararlas como campo de clase (`@property() showDelay = 300`). Ya no es válido ([#82](https://github.com/DavidCast27/headless-primitives/issues/82)).
+
+El build emite campos de clase nativos (`useDefineForClassFields: true`). El campo crea una propiedad propia en cada instancia que tapa el accessor de Lit, así que un valor asignado como propiedad no actualiza ni refleja nada. React 19 y Vue asignan propiedades, por lo que el componente falla ahí.
+
+Usa getter/setter también en este caso, sin llamar a `_sync()`:
 
 ```typescript
-// Solo afecta comportamiento, no DOM — @property solo es suficiente
-@property({ type: Number, attribute: "show-delay" }) showDelay = 300;
+private _showDelay = 300;
+
+@property({ type: Number, attribute: "show-delay" })
+get showDelay(): number { return this._showDelay; }
+set showDelay(v: number) { this._showDelay = v; }
 ```
 
 ---
