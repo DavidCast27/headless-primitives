@@ -1,0 +1,427 @@
+import { startPositionLoop } from "./overlay-position.js";
+
+const TYPEAHEAD_RESET_MS = 500;
+const SUBMENU_OPEN_DELAY_MS = 100;
+const SUBMENU_CLOSE_DELAY_MS = 300;
+const BOTTOM_START_GAP_PX = 4;
+
+/** Finds elements by the start of their text as the user types. */
+export class Typeahead {
+  private _text = "";
+  private _resetTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** While true, Space belongs to the search text. */
+  get isSearching(): boolean {
+    return this._text !== "";
+  }
+
+  /** Adds `key` to the search. Ignores named keys, and Space when it would start one. */
+  search(key: string, candidates: HTMLElement[], current: HTMLElement | null): HTMLElement | null {
+    if (!isCharacter(key) || (key === " " && !this.isSearching)) return null;
+
+    this._text += key.toLowerCase();
+    clearTimeout(this._resetTimer);
+    this._resetTimer = setTimeout(() => this.reset(), TYPEAHEAD_RESET_MS);
+
+    const [first, ...rest] = this._text;
+    const isSingleCharacter = rest.every((character) => character === first);
+    const text = isSingleCharacter ? first : this._text;
+    // One character moves on to the next match; a longer text may still match the current element.
+    const currentIndex = current ? candidates.indexOf(current) : -1;
+    const start = isSingleCharacter ? currentIndex + 1 : Math.max(currentIndex, 0);
+    const ordered = [...candidates.slice(start), ...candidates.slice(0, start)];
+    return ordered.find((candidate) => searchableText(candidate).startsWith(text)) ?? null;
+  }
+
+  reset(): void {
+    clearTimeout(this._resetTimer);
+    this._text = "";
+  }
+}
+
+function isCharacter(key: string): boolean {
+  return [...key].length === 1;
+}
+
+function searchableText(element: HTMLElement): string {
+  return (element.textContent ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+export interface MenuControllerOptions {
+  /** The panel. The caller gives it `role="menu"`, which also marks where its items end. */
+  content: HTMLElement;
+  /** Opens this panel. Counts as inside for dismissal and receives focus on restore. */
+  trigger?: HTMLElement;
+  /** Defaults to the trigger's rectangle. */
+  anchor?: () => DOMRect;
+  placement: "bottom-start" | "inline-end";
+  itemSelector: string;
+  parent?: MenuController;
+  /** Runs before focus moves, so the caller can make the panel visible. */
+  onOpenChange(open: boolean): void;
+  /** Never runs for the trigger of a submenu. Closing the menu is up to the caller. */
+  onActivate(item: HTMLElement, source: "pointer" | "enter" | "space"): void;
+  onHighlight?(item: HTMLElement | null): void;
+  /** Left/Right that no submenu consumed. Menubar moves to the adjacent menu. */
+  onNavigateOut?(direction: "previous" | "next"): void;
+}
+
+/**
+ * Drives one menu panel: item focus, keys, typeahead, hover, position and dismissal.
+ * Submenus are controllers linked through `parent`.
+ */
+export class MenuController {
+  private _options: MenuControllerOptions;
+  private _children = new Set<MenuController>();
+  private _isOpen = false;
+  private _highlighted: HTMLElement | null = null;
+  private _typeahead = new Typeahead();
+  private _lifetime = new AbortController();
+  private _openScope: AbortController | null = null;
+  /** Pending hover change: an open while closed, a close while open. */
+  private _hoverTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(options: MenuControllerOptions) {
+    this._options = options;
+    options.parent?._children.add(this);
+
+    const { content } = options;
+    const { signal } = this._lifetime;
+    content.addEventListener("keydown", this._handleKeyDown, { signal });
+    content.addEventListener("click", this._handleClick, { signal });
+    content.addEventListener("focusin", this._handleFocusIn, { signal });
+    content.addEventListener("focusout", this._handleFocusOut, { signal });
+    content.addEventListener("pointermove", this._handlePointerMove, { signal });
+    content.addEventListener("pointerleave", this._handlePointerLeave, { signal });
+  }
+
+  get isOpen(): boolean {
+    return this._isOpen;
+  }
+
+  /** Top of the chain; `root.close()` closes everything. */
+  get root(): MenuController {
+    return this._options.parent?.root ?? this;
+  }
+
+  /** Moves no focus by default. On an open panel, only moves focus. */
+  open(focus: "first" | "last" | "none" = "none"): void {
+    if (this._lifetime.signal.aborted) return;
+    this._cancelHover();
+
+    if (!this._isOpen) {
+      this._options.parent?._children.forEach((sibling) => {
+        if (sibling !== this) sibling.close();
+      });
+
+      const scope = new AbortController();
+      this._openScope = scope;
+      this._isOpen = true;
+      if (!this._options.parent) this._listenForDismissal(scope.signal);
+      this._options.onOpenChange(true);
+      // The callback may have closed the panel again.
+      if (scope.signal.aborted) return;
+
+      this._updatePosition();
+      startPositionLoop(this._updatePosition, scope.signal);
+    }
+
+    if (focus !== "none")
+      this._items()
+        .at(focus === "first" ? 0 : -1)
+        ?.focus();
+  }
+
+  /** Closes this panel and its submenus. Leaves focus alone unless `restoreFocus` is set. */
+  close({ restoreFocus = false }: { restoreFocus?: boolean } = {}): void {
+    this._cancelHover();
+    this._children.forEach((child) => child.close());
+    if (!this._isOpen) return;
+
+    this._isOpen = false;
+    this._openScope?.abort();
+    this._typeahead.reset();
+    this._highlight(null);
+    this._options.onOpenChange(false);
+    if (restoreFocus) this._options.trigger?.focus();
+  }
+
+  /** Detaches from the DOM and the chain without running any callback. */
+  destroy(): void {
+    this._options.parent?._children.delete(this);
+    this._lifetime.abort();
+    this._openScope?.abort();
+    this._cancelHover();
+    this._typeahead.reset();
+    this._highlighted?.removeAttribute("data-highlighted");
+    this._highlighted = null;
+    this._isOpen = false;
+  }
+
+  // Items
+
+  private _items(): HTMLElement[] {
+    const { content, itemSelector } = this._options;
+    return [...content.querySelectorAll<HTMLElement>(itemSelector)].filter((item) =>
+      this._isUsable(item),
+    );
+  }
+
+  private _isUsable(item: HTMLElement): boolean {
+    return (
+      this._owns(item) &&
+      item.getAttribute("aria-disabled") !== "true" &&
+      (item.checkVisibility?.() ?? true)
+    );
+  }
+
+  /** Events from nested panels bubble through this one, but belong to their own controller. */
+  private _owns(target: EventTarget | null): boolean {
+    return target instanceof Element && target.closest('[role="menu"]') === this._options.content;
+  }
+
+  private _itemFrom(target: EventTarget | null): HTMLElement | null {
+    if (!(target instanceof Element)) return null;
+    const item = target.closest<HTMLElement>(this._options.itemSelector);
+    return item && this._isUsable(item) ? item : null;
+  }
+
+  private _submenuOf(item: HTMLElement | null): MenuController | undefined {
+    if (!item) return undefined;
+    return [...this._children].find((child) => child._options.trigger === item);
+  }
+
+  private _highlight(item: HTMLElement | null): void {
+    if (item === this._highlighted) return;
+    this._highlighted?.removeAttribute("data-highlighted");
+    item?.setAttribute("data-highlighted", "");
+    this._highlighted = item;
+    this._options.onHighlight?.(item);
+  }
+
+  private _activate(item: HTMLElement, source: "pointer" | "enter" | "space"): void {
+    const submenu = this._submenuOf(item);
+    if (submenu) submenu.open(source === "pointer" ? "none" : "first");
+    else this._options.onActivate(item, source);
+  }
+
+  // Focus and click
+
+  private _handleFocusIn = (event: FocusEvent): void => {
+    if (this._isOpen && this._owns(event.target)) this._highlight(this._itemFrom(event.target));
+  };
+
+  private _handleFocusOut = (event: FocusEvent): void => {
+    // When focus goes to another item, focusin moves the highlight without an empty step between.
+    if (this._isOpen && !this._itemFrom(event.relatedTarget)) this._highlight(null);
+  };
+
+  private _handleClick = (event: MouseEvent): void => {
+    const item = this._itemFrom(event.target);
+    if (this._isOpen && item) this._activate(item, "pointer");
+  };
+
+  // Keyboard
+
+  private _handleKeyDown = (event: KeyboardEvent): void => {
+    if (!this._isOpen || !this._owns(event.target)) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+    if (event.key === "Tab") {
+      // The browser then moves on from the trigger, so the event must stay untouched.
+      this.root.close({ restoreFocus: true });
+      return;
+    }
+    if (this._runKey(event.key, this._itemFrom(event.target))) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
+  /** Returns whether the menu uses the key. */
+  private _runKey(key: string, current: HTMLElement | null): boolean {
+    if (key === "Enter" || (key === " " && !this._typeahead.isSearching)) {
+      if (current) this._activate(current, key === "Enter" ? "enter" : "space");
+      return true;
+    }
+
+    const items = this._items();
+    const index = current ? items.indexOf(current) : -1;
+    switch (key) {
+      case "ArrowDown":
+        items[(index + 1) % items.length]?.focus();
+        return true;
+      case "ArrowUp":
+        items.at(index > 0 ? index - 1 : -1)?.focus();
+        return true;
+      case "Home":
+        items[0]?.focus();
+        return true;
+      case "End":
+        items.at(-1)?.focus();
+        return true;
+      case "ArrowLeft":
+      case "ArrowRight":
+        this._moveHorizontally((key === "ArrowRight") !== this._isRtl(), current);
+        return true;
+      case "Escape":
+        this.close({ restoreFocus: true });
+        return true;
+    }
+
+    if (!isCharacter(key)) return false;
+    this._typeahead.search(key, items, current)?.focus();
+    return true;
+  }
+
+  private _moveHorizontally(forward: boolean, current: HTMLElement | null): void {
+    const submenu = this._submenuOf(current);
+    if (forward && submenu) {
+      submenu.open("first");
+    } else if (!forward && this._options.parent) {
+      this.close({ restoreFocus: true });
+    } else {
+      const options = this._options.onNavigateOut ? this._options : this.root._options;
+      options.onNavigateOut?.(forward ? "next" : "previous");
+    }
+  }
+
+  private _isRtl(): boolean {
+    return getComputedStyle(this._options.content).direction === "rtl";
+  }
+
+  // Hover
+
+  private _handlePointerMove = (event: PointerEvent): void => {
+    if (event.pointerType === "touch" || !this._isOpen || !this._owns(event.target)) return;
+    this._keepOpen();
+
+    const item = this._itemFrom(event.target);
+    if (item && item !== this._highlighted) item.focus({ preventScroll: true });
+
+    const submenu = this._submenuOf(item);
+    this._children.forEach((child) => {
+      if (child._isOpen === (child === submenu)) child._cancelHover();
+      else child._scheduleHover();
+    });
+  };
+
+  private _handlePointerLeave = (event: PointerEvent): void => {
+    if (event.pointerType === "touch") return;
+    for (const menu of [...this._children, this]) {
+      if (menu._isOpen && menu._options.parent) menu._scheduleHover();
+      else menu._cancelHover();
+    }
+  };
+
+  /** Cancels what the pointer started on its way here, in this panel and its ancestors. */
+  private _keepOpen(): void {
+    const { parent } = this._options;
+    if (!parent) return;
+    parent._children.forEach((child) => child._cancelHover());
+    parent._keepOpen();
+  }
+
+  private _scheduleHover(): void {
+    if (this._hoverTimer !== undefined) return;
+    this._hoverTimer = this._isOpen
+      ? setTimeout(
+          // Focus must not stay in a hidden panel, or the keyboard stops working.
+          () => this.close({ restoreFocus: this._contains(document.activeElement) }),
+          SUBMENU_CLOSE_DELAY_MS,
+        )
+      : setTimeout(() => this.open("none"), SUBMENU_OPEN_DELAY_MS);
+  }
+
+  private _cancelHover(): void {
+    clearTimeout(this._hoverTimer);
+    this._hoverTimer = undefined;
+  }
+
+  // Dismissal
+
+  private _listenForDismissal(signal: AbortSignal): void {
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (!this._isInside(event)) this.close();
+      },
+      { capture: true, signal },
+    );
+    document.addEventListener(
+      "focusout",
+      (event) => {
+        // Without a relatedTarget the window lost focus, not the menu.
+        if (!event.relatedTarget || this._contains(event.relatedTarget)) return;
+        if (this._isInside(event)) this.close();
+      },
+      { signal },
+    );
+  }
+
+  /** Uses the path because `target` is the host when the menu lives in a shadow root. */
+  private _isInside(event: Event): boolean {
+    return event.composedPath().some((target) => this._contains(target));
+  }
+
+  private _contains(target: EventTarget | null): boolean {
+    if (!(target instanceof Node)) return false;
+    const { content, trigger } = this._options;
+    return (
+      content.contains(target) ||
+      (trigger?.contains(target) ?? false) ||
+      [...this._children].some((child) => child._contains(target))
+    );
+  }
+
+  // Position
+
+  private _updatePosition = (): void => {
+    const { content, trigger, placement } = this._options;
+    const anchor = this._options.anchor?.() ?? trigger?.getBoundingClientRect();
+    if (!anchor) return;
+
+    const { offsetWidth: width, offsetHeight: height } = content;
+    const isRtl = this._isRtl();
+    let left: number;
+    let top: number;
+    if (placement === "bottom-start") {
+      const below = anchor.bottom + BOTTOM_START_GAP_PX;
+      const above = anchor.top - BOTTOM_START_GAP_PX - height;
+      left = isRtl ? anchor.right - width : anchor.left;
+      top = pickSide(below, above, height, window.innerHeight);
+    } else {
+      const right = anchor.right;
+      const leftSide = anchor.left - width;
+      left = isRtl
+        ? pickSide(leftSide, right, width, window.innerWidth)
+        : pickSide(right, leftSide, width, window.innerWidth);
+      top = anchor.top;
+    }
+
+    const origin = this._containingBlockOrigin();
+    content.style.left = `${left - origin.x}px`;
+    content.style.top = `${top - origin.y}px`;
+  };
+
+  /** Where `left: 0; top: 0` puts the panel, in viewport coordinates. */
+  private _containingBlockOrigin(): { x: number; y: number } {
+    const parent = this._options.content.offsetParent;
+    if (!parent) return { x: 0, y: 0 };
+    // A static body is reported as offsetParent, but the panel is placed from the document origin.
+    if (parent === document.body && getComputedStyle(parent).position === "static") {
+      return { x: -window.scrollX, y: -window.scrollY };
+    }
+    const rect = parent.getBoundingClientRect();
+    return {
+      x: rect.left + parent.clientLeft - parent.scrollLeft,
+      y: rect.top + parent.clientTop - parent.scrollTop,
+    };
+  }
+}
+
+/** Returns `preferred` unless it overflows the viewport and `opposite` does not. */
+function pickSide(preferred: number, opposite: number, size: number, viewport: number): number {
+  const fits = (start: number) => start >= 0 && start + size <= viewport;
+  return !fits(preferred) && fits(opposite) ? opposite : preferred;
+}

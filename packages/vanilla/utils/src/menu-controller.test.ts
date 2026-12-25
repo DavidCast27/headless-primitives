@@ -1,0 +1,820 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MenuController, Typeahead } from "./index.js";
+import type { MenuControllerOptions } from "./index.js";
+
+const ITEM = '[role="menuitem"]';
+
+let controllers: MenuController[] = [];
+
+function el(attributes: Record<string, string>, text = ""): HTMLElement {
+  const element = document.createElement("div");
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  element.textContent = text;
+  return element;
+}
+
+const createItem = (text: string) => el({ role: "menuitem", tabindex: "-1" }, text);
+
+function createMenu(labels: string[], options: Partial<MenuControllerOptions> = {}) {
+  const trigger = options.trigger ?? el({ tabindex: "0" }, "Trigger");
+  const content = el({ role: "menu" });
+  const items = labels.map(createItem);
+  content.append(...items);
+
+  // A submenu sits next to its trigger, inside the parent panel, as in the real markup.
+  if (trigger.isConnected) trigger.after(content);
+  else document.body.append(trigger, content);
+
+  const callbacks = {
+    onOpenChange: vi.fn(),
+    onActivate: vi.fn(),
+    onHighlight: vi.fn(),
+    onNavigateOut: vi.fn(),
+  };
+  const controller = new MenuController({
+    content,
+    trigger,
+    placement: "bottom-start",
+    itemSelector: ITEM,
+    ...callbacks,
+    ...options,
+  });
+  controllers.push(controller);
+  return { trigger, content, items, controller, ...callbacks };
+}
+
+/** File > [New, Share > [Email, Link], Export > [PDF], Quit] */
+function createNestedMenus() {
+  const root = createMenu(["New", "Share", "Export", "Quit"]);
+  const [plain, shareTrigger, exportTrigger, quit] = root.items;
+  const submenu = (trigger: HTMLElement, labels: string[]) =>
+    createMenu(labels, {
+      trigger,
+      parent: root.controller,
+      placement: "inline-end",
+      onNavigateOut: undefined,
+    });
+  const share = submenu(shareTrigger, ["Email", "Link"]);
+  const exportMenu = submenu(exportTrigger, ["PDF"]);
+  return { root, share, exportMenu, plain, shareTrigger, exportTrigger, quit };
+}
+
+function press(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+  document.activeElement!.dispatchEvent(event);
+  return event;
+}
+
+function pointer(type: string, target: Element, pointerType = "mouse") {
+  const bubbles = type !== "pointerleave";
+  target.dispatchEvent(new PointerEvent(type, { bubbles, pointerType }));
+}
+
+const highlighted = () => [...document.querySelectorAll("[data-highlighted]")];
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  controllers.forEach((controller) => controller.destroy());
+  controllers = [];
+  document.body.replaceChildren();
+  vi.useRealTimers();
+});
+
+describe("MenuController", () => {
+  describe("opening and closing", () => {
+    it("focuses the first item, the last item or nothing", () => {
+      const { controller, items, trigger } = createMenu(["A", "B", "C"]);
+      trigger.focus();
+
+      controller.open("none");
+      expect(document.activeElement).toBe(trigger);
+      controller.open("last");
+      expect(document.activeElement).toBe(items[2]);
+      controller.open("first");
+      expect(document.activeElement).toBe(items[0]);
+    });
+
+    it("reports each real change once, before focus moves", () => {
+      const { controller, trigger, onOpenChange } = createMenu(["A"]);
+      trigger.focus();
+      const focusDuringChange: (Element | null)[] = [];
+      onOpenChange.mockImplementation(() => focusDuringChange.push(document.activeElement));
+
+      controller.open("first");
+      controller.open("first");
+      controller.close();
+      controller.close();
+
+      expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
+      expect(focusDuringChange[0]).toBe(trigger);
+      expect(controller.isOpen).toBe(false);
+    });
+
+    it("does not move focus when the caller closes it while it opens", () => {
+      const { controller, trigger, onOpenChange } = createMenu(["A"]);
+      trigger.focus();
+      onOpenChange.mockImplementation((open: boolean) => open && controller.close());
+
+      controller.open("first");
+
+      expect(controller.isOpen).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it("moves focus back to the trigger only when asked", () => {
+      const { controller, trigger, items } = createMenu(["A"]);
+
+      controller.open("first");
+      controller.close();
+      expect(document.activeElement).toBe(items[0]);
+
+      controller.open("first");
+      controller.close({ restoreFocus: true });
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it("restores nothing when there is no trigger", () => {
+      const { controller, items } = createMenu(["A"], {
+        trigger: undefined,
+        anchor: () => new DOMRect(5, 5, 0, 0),
+      });
+      controller.open("first");
+
+      expect(() => controller.close({ restoreFocus: true })).not.toThrow();
+      expect(document.activeElement).toBe(items[0]);
+    });
+
+    it("closes descendants with their parent", () => {
+      const { root, share } = createNestedMenus();
+      root.controller.open("first");
+      share.controller.open("first");
+
+      expect(share.controller.root).toBe(root.controller);
+      root.controller.close();
+
+      expect(share.controller.isOpen).toBe(false);
+      expect(share.onOpenChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it("closes the open submenu when a sibling opens", () => {
+      const { root, share, exportMenu } = createNestedMenus();
+      root.controller.open("first");
+      share.controller.open("first");
+      exportMenu.controller.open("first");
+
+      expect(share.controller.isOpen).toBe(false);
+      expect(exportMenu.controller.isOpen).toBe(true);
+      expect(root.controller.isOpen).toBe(true);
+    });
+  });
+
+  describe("moving between items", () => {
+    it("wraps with the arrows and skips disabled and hidden items", () => {
+      const { controller, items } = createMenu(["A", "B", "C", "D", "E"]);
+      items[0].setAttribute("aria-disabled", "true");
+      items[2].checkVisibility = () => false;
+      items[4].setAttribute("aria-disabled", "true");
+      controller.open("last");
+      expect(document.activeElement).toBe(items[3]);
+
+      press("ArrowDown");
+      expect(document.activeElement).toBe(items[1]);
+      press("ArrowDown");
+      expect(document.activeElement).toBe(items[3]);
+      press("ArrowDown");
+      press("ArrowUp");
+      expect(document.activeElement).toBe(items[3]);
+    });
+
+    it("goes to the first and last enabled item with Home and End", () => {
+      const { controller, items } = createMenu(["A", "B", "C", "D"]);
+      items[0].setAttribute("aria-disabled", "true");
+      items[3].setAttribute("aria-disabled", "true");
+      controller.open("first");
+
+      press("End");
+      expect(document.activeElement).toBe(items[2]);
+      press("Home");
+      expect(document.activeElement).toBe(items[1]);
+    });
+
+    it("tolerates a panel without usable items", () => {
+      const { controller, content } = createMenu([]);
+      const onError = vi.fn();
+      window.addEventListener("error", onError);
+      content.tabIndex = -1;
+      controller.open("first");
+      content.focus();
+
+      for (const key of ["ArrowDown", "ArrowUp", "Home", "End", "Enter", " ", "s"]) {
+        expect(() => press(key)).not.toThrow();
+      }
+      expect(onError).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(content);
+      window.removeEventListener("error", onError);
+    });
+
+    it("highlights only the focused item", () => {
+      const { controller, items, trigger, onHighlight } = createMenu(["A", "B"]);
+      controller.open("first");
+      expect(highlighted()).toEqual([items[0]]);
+
+      onHighlight.mockClear();
+      press("ArrowDown");
+      expect(highlighted()).toEqual([items[1]]);
+      expect(onHighlight.mock.calls).toEqual([[items[1]]]);
+
+      controller.close();
+      expect(highlighted()).toEqual([]);
+      expect(onHighlight).toHaveBeenLastCalledWith(null);
+
+      controller.open("first");
+      trigger.focus();
+      expect(highlighted()).toEqual([]);
+    });
+
+    it("moves the highlight into the submenu with focus", () => {
+      const { root, share } = createNestedMenus();
+      root.controller.open("first");
+      share.controller.open("first");
+      expect(highlighted()).toEqual([share.items[0]]);
+    });
+
+    it("prevents and stops the keys it handles, and leaves the others alone", () => {
+      const { controller } = createMenu(["A", "B"]);
+      const onDocumentKey = vi.fn();
+      document.addEventListener("keydown", onDocumentKey);
+      controller.open("first");
+
+      expect(press("ArrowDown").defaultPrevented).toBe(true);
+      expect(onDocumentKey).not.toHaveBeenCalled();
+      expect(press("F5").defaultPrevented).toBe(false);
+      expect(press("ArrowLeft", { altKey: true }).defaultPrevented).toBe(false);
+      expect(onDocumentKey).toHaveBeenCalledTimes(2);
+      document.removeEventListener("keydown", onDocumentKey);
+    });
+  });
+
+  describe("activation", () => {
+    it("reports the source", () => {
+      const { controller, items, onActivate } = createMenu(["A"]);
+      controller.open("first");
+
+      items[0].click();
+      press("Enter");
+      press(" ");
+
+      expect(onActivate.mock.calls).toEqual([
+        [items[0], "pointer"],
+        [items[0], "enter"],
+        [items[0], "space"],
+      ]);
+      expect(controller.isOpen).toBe(true);
+    });
+
+    it("ignores disabled items", () => {
+      const { controller, items, onActivate } = createMenu(["A"]);
+      controller.open("first");
+      items[0].setAttribute("aria-disabled", "true");
+
+      items[0].click();
+      press("Enter");
+      press(" ");
+
+      expect(onActivate).not.toHaveBeenCalled();
+    });
+
+    it("reaches and activates items added while open", () => {
+      const { controller, content, onActivate } = createMenu(["A"]);
+      controller.open("first");
+      const late = createItem("Late");
+      content.append(late);
+
+      press("ArrowDown");
+      expect(document.activeElement).toBe(late);
+      press("Enter");
+      expect(onActivate).toHaveBeenCalledExactlyOnceWith(late, "enter");
+    });
+
+    it("activates a nested item once, in its own panel", () => {
+      const { root, share } = createNestedMenus();
+      root.controller.open("first");
+      share.controller.open("first");
+
+      share.items[0].click();
+
+      expect(share.onActivate).toHaveBeenCalledExactlyOnceWith(share.items[0], "pointer");
+      expect(root.onActivate).not.toHaveBeenCalled();
+    });
+
+    it("opens a submenu instead of activating its trigger", () => {
+      const { root, share, shareTrigger } = createNestedMenus();
+      root.controller.open("first");
+      shareTrigger.focus();
+
+      shareTrigger.click();
+      expect(share.controller.isOpen).toBe(true);
+      expect(document.activeElement).toBe(shareTrigger);
+
+      for (const key of ["Enter", " "]) {
+        share.controller.close({ restoreFocus: true });
+        press(key);
+        expect(share.controller.isOpen).toBe(true);
+        expect(document.activeElement).toBe(share.items[0]);
+      }
+      expect(root.onActivate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("horizontal arrows", () => {
+    it("opens a submenu on its first item with ArrowRight", () => {
+      const { root, share, shareTrigger } = createNestedMenus();
+      root.controller.open("first");
+      shareTrigger.focus();
+
+      press("ArrowRight");
+
+      expect(document.activeElement).toBe(share.items[0]);
+      expect(root.onNavigateOut).not.toHaveBeenCalled();
+    });
+
+    it("closes a submenu and focuses its trigger with ArrowLeft", () => {
+      const { root, share, shareTrigger } = createNestedMenus();
+      root.controller.open("first");
+      share.controller.open("first");
+
+      press("ArrowLeft");
+
+      expect(share.controller.isOpen).toBe(false);
+      expect(root.controller.isOpen).toBe(true);
+      expect(document.activeElement).toBe(shareTrigger);
+      expect(root.onNavigateOut).not.toHaveBeenCalled();
+    });
+
+    it("navigates out of the root panel in both directions", () => {
+      const { root } = createNestedMenus();
+      root.controller.open("first");
+      press("ArrowRight");
+      press("ArrowLeft");
+      expect(root.onNavigateOut.mock.calls).toEqual([["next"], ["previous"]]);
+    });
+
+    it("navigates out through the root from a plain submenu item", () => {
+      const { root, share } = createNestedMenus();
+      root.controller.open("first");
+      share.controller.open("first");
+      press("ArrowRight");
+      expect(root.onNavigateOut.mock.calls).toEqual([["next"]]);
+    });
+
+    it("mirrors the arrows in RTL", () => {
+      const { root, share, plain, shareTrigger } = createNestedMenus();
+      root.content.style.direction = "rtl";
+      share.content.style.direction = "rtl";
+      root.controller.open("first");
+      shareTrigger.focus();
+
+      press("ArrowLeft");
+      expect(document.activeElement).toBe(share.items[0]);
+      press("ArrowRight");
+      expect(share.controller.isOpen).toBe(false);
+      expect(document.activeElement).toBe(shareTrigger);
+
+      plain.focus();
+      press("ArrowLeft");
+      expect(root.onNavigateOut.mock.calls).toEqual([["next"]]);
+    });
+  });
+
+  describe("dismissal", () => {
+    it("closes one panel at a time with Escape and hides the key from the document", () => {
+      const { root, share, shareTrigger } = createNestedMenus();
+      const onDocumentKey = vi.fn();
+      document.addEventListener("keydown", onDocumentKey);
+      root.controller.open("first");
+      share.controller.open("first");
+
+      press("Escape");
+      expect(share.controller.isOpen).toBe(false);
+      expect(root.controller.isOpen).toBe(true);
+      expect(document.activeElement).toBe(shareTrigger);
+
+      press("Escape");
+      expect(root.controller.isOpen).toBe(false);
+      expect(document.activeElement).toBe(root.trigger);
+      expect(onDocumentKey).not.toHaveBeenCalled();
+      document.removeEventListener("keydown", onDocumentKey);
+    });
+
+    it("closes the chain with Tab and lets the browser continue from the root trigger", () => {
+      const { root, share } = createNestedMenus();
+      const onDocumentKey = vi.fn();
+      document.addEventListener("keydown", onDocumentKey);
+      root.controller.open("first");
+      share.controller.open("first");
+
+      const event = press("Tab");
+
+      expect(share.controller.isOpen).toBe(false);
+      expect(root.controller.isOpen).toBe(false);
+      expect(document.activeElement).toBe(root.trigger);
+      expect(event.defaultPrevented).toBe(false);
+      expect(onDocumentKey).toHaveBeenCalledOnce();
+      document.removeEventListener("keydown", onDocumentKey);
+    });
+
+    it("closes the chain on an outside press without moving focus", () => {
+      const { root, share } = createNestedMenus();
+      const outside = el({});
+      outside.addEventListener("pointerdown", (event) => event.stopPropagation());
+      document.body.append(outside);
+      root.controller.open("first");
+      share.controller.open("first");
+      const focus = vi.spyOn(root.trigger, "focus");
+
+      pointer("pointerdown", outside);
+
+      expect(share.controller.isOpen).toBe(false);
+      expect(root.controller.isOpen).toBe(false);
+      expect(focus).not.toHaveBeenCalled();
+    });
+
+    it("stays open on a press on the trigger or inside any panel of the chain", () => {
+      const { root, share } = createNestedMenus();
+      // Outside the parent panel, so only the chain can tell that it is inside.
+      document.body.append(share.content);
+      root.controller.open("first");
+      share.controller.open("first");
+
+      pointer("pointerdown", root.trigger);
+      pointer("pointerdown", root.content);
+      pointer("pointerdown", share.items[0]);
+
+      expect(root.controller.isOpen).toBe(true);
+      expect(share.controller.isOpen).toBe(true);
+    });
+
+    it("recognizes presses inside when the menu lives in a shadow root", () => {
+      const { controller, trigger, content, items } = createMenu(["A"]);
+      const host = el({});
+      document.body.append(host);
+      host.attachShadow({ mode: "open" }).append(trigger, content);
+      controller.open("none");
+
+      items[0].dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true }));
+      expect(controller.isOpen).toBe(true);
+      host.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true }));
+      expect(controller.isOpen).toBe(false);
+    });
+
+    it("closes when focus moves outside, but not when the window loses it", () => {
+      const { controller, items } = createMenu(["A"]);
+      const outside = el({ tabindex: "0" });
+      document.body.append(outside);
+      controller.open("first");
+
+      items[0].dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
+      expect(controller.isOpen).toBe(true);
+
+      outside.focus();
+      expect(controller.isOpen).toBe(false);
+      expect(document.activeElement).toBe(outside);
+    });
+  });
+
+  describe("hover", () => {
+    it("focuses the item under the mouse without scrolling", () => {
+      const { controller, items } = createMenu(["A", "B"]);
+      controller.open("first");
+      const focus = vi.spyOn(items[1], "focus");
+
+      pointer("pointermove", items[1]);
+
+      expect(document.activeElement).toBe(items[1]);
+      expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+    });
+
+    it("opens a submenu after 100 ms and leaves focus on its trigger", () => {
+      const { root, share, shareTrigger } = createNestedMenus();
+      root.controller.open("first");
+
+      pointer("pointermove", shareTrigger);
+      vi.advanceTimersByTime(99);
+      expect(share.controller.isOpen).toBe(false);
+      vi.advanceTimersByTime(1);
+      expect(share.controller.isOpen).toBe(true);
+      expect(document.activeElement).toBe(shareTrigger);
+    });
+
+    it("does not open a submenu that was left before the delay", () => {
+      const { root, share, shareTrigger, plain } = createNestedMenus();
+      root.controller.open("first");
+      pointer("pointermove", shareTrigger);
+      pointer("pointermove", plain);
+      vi.advanceTimersByTime(1000);
+      expect(share.controller.isOpen).toBe(false);
+
+      pointer("pointermove", shareTrigger);
+      pointer("pointerleave", root.content);
+      vi.advanceTimersByTime(1000);
+      expect(share.controller.isOpen).toBe(false);
+    });
+
+    it("closes a submenu 300 ms after leaving its trigger", () => {
+      const { root, share, shareTrigger, plain } = createNestedMenus();
+      root.controller.open("first");
+      share.controller.open("none");
+      pointer("pointermove", shareTrigger);
+
+      pointer("pointermove", plain);
+      vi.advanceTimersByTime(299);
+      expect(share.controller.isOpen).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(share.controller.isOpen).toBe(false);
+      expect(document.activeElement).toBe(plain);
+    });
+
+    it("keeps a submenu open when its panel is reached across a sibling trigger", () => {
+      const { root, share, exportMenu, exportTrigger } = createNestedMenus();
+      root.controller.open("first");
+      share.controller.open("none");
+
+      pointer("pointermove", exportTrigger);
+      vi.advanceTimersByTime(50);
+      pointer("pointermove", share.items[0]);
+      vi.advanceTimersByTime(1000);
+
+      expect(share.controller.isOpen).toBe(true);
+      expect(exportMenu.controller.isOpen).toBe(false);
+      expect(document.activeElement).toBe(share.items[0]);
+    });
+
+    it("returns focus to the trigger when leaving the menus closes the focused submenu", () => {
+      const { root, share, shareTrigger } = createNestedMenus();
+      root.controller.open("first");
+      share.controller.open("none");
+      pointer("pointermove", share.items[0]);
+
+      pointer("pointerleave", share.content);
+      vi.advanceTimersByTime(300);
+
+      expect(share.controller.isOpen).toBe(false);
+      expect(root.controller.isOpen).toBe(true);
+      expect(document.activeElement).toBe(shareTrigger);
+    });
+
+    it("ignores touch", () => {
+      const { root, share, shareTrigger, plain } = createNestedMenus();
+      root.controller.open("first");
+
+      pointer("pointermove", shareTrigger, "touch");
+      vi.advanceTimersByTime(1000);
+      expect(share.controller.isOpen).toBe(false);
+      expect(document.activeElement).toBe(plain);
+
+      share.controller.open("none");
+      pointer("pointermove", plain, "touch");
+      pointer("pointerleave", root.content, "touch");
+      vi.advanceTimersByTime(1000);
+      expect(share.controller.isOpen).toBe(true);
+    });
+  });
+
+  describe("typeahead", () => {
+    it("focuses the matching item and skips disabled ones", () => {
+      const { controller, items } = createMenu(["New", "Sort", "Save"]);
+      items[1].setAttribute("aria-disabled", "true");
+      controller.open("first");
+      expect(press("s").defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(items[2]);
+    });
+
+    it("treats Space as text during a search and activates afterwards", () => {
+      const { controller, items, onActivate } = createMenu(["Save", "Save as"]);
+      controller.open("first");
+
+      for (const key of ["s", "a", "v", "e", " "]) press(key);
+      expect(onActivate).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(items[1]);
+
+      vi.advanceTimersByTime(500);
+      press(" ");
+      expect(onActivate).toHaveBeenCalledExactlyOnceWith(items[1], "space");
+    });
+
+    it.each(["ctrlKey", "metaKey", "altKey"])("ignores combinations with %s", (modifier) => {
+      const { controller, items } = createMenu(["New", "Save"]);
+      controller.open("first");
+      expect(press("s", { [modifier]: true }).defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(items[0]);
+    });
+
+    it("starts over when the menu reopens", () => {
+      const { controller, items, onActivate } = createMenu(["Save"]);
+      controller.open("first");
+      press("s");
+      controller.close();
+      controller.open("first");
+      press(" ");
+      expect(onActivate).toHaveBeenCalledExactlyOnceWith(items[0], "space");
+    });
+  });
+
+  describe("position", () => {
+    // happy-dom reports a 1024 x 768 viewport and no layout.
+    function open(
+      placement: MenuControllerOptions["placement"],
+      anchor: DOMRect,
+      size: { width: number; height: number },
+      setup?: (content: HTMLElement) => void,
+    ) {
+      const { controller, content } = createMenu(["A"], { placement, anchor: () => anchor });
+      Object.defineProperties(content, {
+        offsetWidth: { value: size.width },
+        offsetHeight: { value: size.height },
+      });
+      setup?.(content);
+      controller.open("none");
+      return { left: content.style.left, top: content.style.top };
+    }
+    const size = { width: 200, height: 100 };
+    const rtl = (content: HTMLElement) => {
+      content.style.direction = "rtl";
+    };
+
+    it("places the panel below its anchor, or above when only that fits", () => {
+      expect(open("bottom-start", new DOMRect(50, 10, 80, 20), size)).toEqual({
+        left: "50px",
+        top: "34px",
+      });
+      expect(open("bottom-start", new DOMRect(50, 700, 80, 20), size)).toEqual({
+        left: "50px",
+        top: "596px",
+      });
+    });
+
+    it("places a submenu beside its anchor, or on the other side when only that fits", () => {
+      expect(open("inline-end", new DOMRect(50, 10, 80, 20), size)).toEqual({
+        left: "130px",
+        top: "10px",
+      });
+      expect(open("inline-end", new DOMRect(900, 10, 80, 20), size)).toEqual({
+        left: "700px",
+        top: "10px",
+      });
+    });
+
+    it("keeps the default side when neither fits", () => {
+      const huge = { width: 2000, height: 2000 };
+      expect(open("bottom-start", new DOMRect(50, 300, 80, 20), huge).top).toBe("324px");
+      expect(open("inline-end", new DOMRect(50, 300, 80, 20), huge).left).toBe("130px");
+    });
+
+    it("mirrors both placements in RTL", () => {
+      expect(open("bottom-start", new DOMRect(500, 10, 80, 20), size, rtl).left).toBe("380px");
+      expect(open("inline-end", new DOMRect(500, 10, 80, 20), size, rtl).left).toBe("300px");
+      expect(open("inline-end", new DOMRect(50, 10, 80, 20), size, rtl).left).toBe("130px");
+    });
+
+    it("is relative to the padding box of the offset parent", () => {
+      const parent = el({});
+      parent.getBoundingClientRect = () => new DOMRect(40, 5, 500, 500);
+      Object.defineProperties(parent, { clientLeft: { value: 2 }, clientTop: { value: 1 } });
+      parent.scrollTop = 7;
+
+      const position = open("bottom-start", new DOMRect(50, 10, 80, 20), size, (content) =>
+        Object.defineProperty(content, "offsetParent", { value: parent }),
+      );
+
+      expect(position).toEqual({ left: "8px", top: "35px" });
+    });
+
+    it("is relative to the document when the offset parent is a static body", () => {
+      const rect = vi
+        .spyOn(document.body, "getBoundingClientRect")
+        .mockReturnValue(new DOMRect(8, 8, 500, 500));
+      // happy-dom has no default computed position.
+      document.body.style.position = "static";
+      window.scrollTo(0, 30);
+
+      const position = open("bottom-start", new DOMRect(50, 10, 80, 20), size, (content) =>
+        Object.defineProperty(content, "offsetParent", { value: document.body }),
+      );
+      rect.mockRestore();
+      document.body.style.position = "";
+      window.scrollTo(0, 0);
+
+      expect(position).toEqual({ left: "50px", top: "64px" });
+    });
+
+    it("follows its trigger while open", () => {
+      const { controller, trigger, content } = createMenu(["A"]);
+      let top = 10;
+      trigger.getBoundingClientRect = () => new DOMRect(0, top, 80, 20);
+      controller.open("none");
+      expect(content.style.top).toBe("34px");
+
+      top = 60;
+      vi.advanceTimersToNextFrame();
+      expect(content.style.top).toBe("84px");
+
+      controller.close();
+      top = 10;
+      vi.advanceTimersToNextFrame();
+      expect(content.style.top).toBe("84px");
+    });
+  });
+
+  describe("destroy()", () => {
+    it("stops reacting to events and timers while open", () => {
+      const { root, share, shareTrigger, plain } = createNestedMenus();
+      const outside = el({ tabindex: "0" });
+      document.body.append(outside);
+      root.controller.open("first");
+      pointer("pointermove", shareTrigger);
+      share.controller.destroy();
+      root.controller.destroy();
+      const callbacks = [
+        root.onOpenChange,
+        root.onHighlight,
+        root.onActivate,
+        root.onNavigateOut,
+        share.onOpenChange,
+      ];
+      callbacks.forEach((callback) => callback.mockClear());
+
+      press("ArrowRight");
+      plain.click();
+      pointer("pointerdown", outside);
+      outside.focus();
+      vi.advanceTimersByTime(1000);
+      root.controller.open("first");
+
+      for (const callback of callbacks) expect(callback).not.toHaveBeenCalled();
+      expect(root.controller.isOpen).toBe(false);
+      expect(highlighted()).toEqual([]);
+    });
+
+    it("turns the trigger of a destroyed submenu back into a plain item", () => {
+      const { root, share, shareTrigger } = createNestedMenus();
+      root.controller.open("first");
+      share.controller.destroy();
+      shareTrigger.click();
+      expect(root.onActivate).toHaveBeenCalledExactlyOnceWith(shareTrigger, "pointer");
+    });
+  });
+});
+
+describe("Typeahead", () => {
+  const candidates = ["New", "Share", "  Save\n as", "Sort"].map((text) => el({}, text));
+  const [newItem, share, save, sort] = candidates;
+  let typeahead: Typeahead;
+
+  beforeEach(() => {
+    typeahead = new Typeahead();
+  });
+
+  it("narrows as characters arrive, ignoring case", () => {
+    expect(typeahead.search("S", candidates, newItem)).toBe(share);
+    expect(typeahead.search("a", candidates, share)).toBe(save);
+    expect(typeahead.search("v", candidates, save)).toBe(save);
+    expect(typeahead.search("x", candidates, save)).toBeNull();
+  });
+
+  it("cycles through matches when a character repeats", () => {
+    const visited = [share, save, sort, share];
+    let current: HTMLElement | null = null;
+    for (const expected of visited) {
+      current = typeahead.search("s", candidates, current);
+      expect(current).toBe(expected);
+    }
+  });
+
+  it("starts over 500 ms after the last character", () => {
+    typeahead.search("s", candidates, null);
+    vi.advanceTimersByTime(499);
+    expect(typeahead.isSearching).toBe(true);
+    typeahead.search("a", candidates, share);
+    vi.advanceTimersByTime(499);
+    expect(typeahead.isSearching).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(typeahead.isSearching).toBe(false);
+    expect(typeahead.search("n", candidates, save)).toBe(newItem);
+  });
+
+  it("does not start a search with Space or a named key", () => {
+    expect(typeahead.search(" ", candidates, null)).toBeNull();
+    expect(typeahead.search("Shift", candidates, null)).toBeNull();
+    expect(typeahead.isSearching).toBe(false);
+  });
+
+  it("forgets the search on reset", () => {
+    typeahead.search("s", candidates, null);
+    typeahead.reset();
+    expect(typeahead.isSearching).toBe(false);
+    expect(typeahead.search("n", candidates, share)).toBe(newItem);
+  });
+});
