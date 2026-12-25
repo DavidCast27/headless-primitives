@@ -102,26 +102,12 @@ hp-menubar-sub-content {
   box-shadow: var(--hp-shadow-lg, 0 8px 32px rgb(0 0 0 / 0.12), 0 2px 8px rgb(0 0 0 / 0.08));
 }
 
-/* Every label of a panel with checkable items starts after the marks. Items of its submenus do not
-   count, and `:has()` cannot name the panel it starts from, so there is one selector per level.
-   From the third submenu level on, items of deeper ones count too. */
-hp-menubar-content:has(
-  :is(hp-menubar-checkbox-item, hp-menubar-radio-item):not(hp-menubar-sub-content *)
-),
-hp-menubar-sub-content:has(
-  :is(hp-menubar-checkbox-item, hp-menubar-radio-item):not(
-    hp-menubar-sub-content hp-menubar-sub-content *
-  )
-),
-hp-menubar-sub-content
-  hp-menubar-sub-content:has(
-    :is(hp-menubar-checkbox-item, hp-menubar-radio-item):not(
-      hp-menubar-sub-content hp-menubar-sub-content hp-menubar-sub-content *
-    )
-  ),
-hp-menubar-sub-content
-  hp-menubar-sub-content
-  hp-menubar-sub-content:has(:is(hp-menubar-checkbox-item, hp-menubar-radio-item)) {
+/* Every label of a panel with checkable items starts after the marks. Only direct items and those of
+   a direct radio group count, so the ones of submenus do not. */
+:is(hp-menubar-content, hp-menubar-sub-content):has(
+  > :is(hp-menubar-checkbox-item, hp-menubar-radio-item),
+  > hp-menubar-radio-group > hp-menubar-radio-item
+) {
   --_hp-menubar-item-start: var(--_hp-menubar-mark-space);
 }
 
