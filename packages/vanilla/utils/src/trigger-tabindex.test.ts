@@ -97,6 +97,99 @@ describe.each(triggers)("tabindex of %s when it connects", (tag) => {
   });
 });
 
+describe.each(triggers)("tabindex of %s enabled inside hp-toolbar", (tag) => {
+  const button = () => document.querySelector("button")!;
+  const trigger = () => document.querySelector(tag) as HTMLElement;
+
+  async function setDisabled(disabled: boolean) {
+    trigger().toggleAttribute("disabled", disabled);
+    await settle();
+  }
+  // hp-toolbar never had the trigger as an item before: it was disabled or not there.
+  async function mountDisabled() {
+    document.body.innerHTML = `<hp-toolbar><button>B</button><${tag} role="button" disabled>T</${tag}></hp-toolbar>`;
+    await settle();
+  }
+  async function leave() {
+    document.body.append(trigger());
+    await settle();
+    return trigger().getAttribute("tabindex");
+  }
+
+  it("is not a second tab stop", async () => {
+    await mountDisabled();
+    await setDisabled(false);
+    expect(trigger().getAttribute("tabindex")).toBe("-1");
+    expect(button().getAttribute("tabindex")).toBe("0");
+  });
+
+  it("gets 0 when it leaves", async () => {
+    await mountDisabled();
+    await setDisabled(false);
+    expect(await leave()).toBe("0");
+  });
+
+  it("gets 0 when it leaves after another item had focus", async () => {
+    await mountDisabled();
+    await setDisabled(false);
+    button().focus();
+    expect(await leave()).toBe("0");
+  });
+
+  it("gets 0 when it leaves after it was the tab stop", async () => {
+    await mountDisabled();
+    await setDisabled(false);
+    trigger().focus();
+    button().focus();
+    expect(await leave()).toBe("0");
+  });
+
+  it("gets 0 when it leaves, if it was inserted and disabled first", async () => {
+    document.body.innerHTML = `<hp-toolbar><button>B</button></hp-toolbar>`;
+    await settle();
+    document
+      .querySelector("hp-toolbar")!
+      .insertAdjacentHTML("beforeend", `<${tag} role="button">T</${tag}>`);
+    await settle();
+    await setDisabled(true);
+    await setDisabled(false);
+    expect(await leave()).toBe("0");
+  });
+
+  it.each([
+    ["right away", () => {}],
+    ["after another item had focus", () => button().focus()],
+    [
+      "after it was disabled and enabled again",
+      async () => {
+        await setDisabled(true);
+        await setDisabled(false);
+      },
+    ],
+  ])("gets back the tabindex it had outside when it leaves %s", async (_, act) => {
+    document.body.innerHTML = `<${tag} role="button" tabindex="3">T</${tag}><hp-toolbar><button>B</button></hp-toolbar>`;
+    await settle();
+    await setDisabled(true);
+    document.querySelector("hp-toolbar")!.append(trigger());
+    await setDisabled(false);
+    expect(trigger().getAttribute("tabindex")).toBe("-1");
+    await act();
+    expect(await leave()).toBe("3");
+  });
+
+  it("keeps a tabindex written after hp-toolbar took it as an item", async () => {
+    await mountDisabled();
+    await setDisabled(false);
+    button().focus();
+    await leave();
+    trigger().setAttribute("tabindex", "5");
+    document.querySelector("hp-toolbar")!.append(trigger());
+    await settle();
+    button().focus();
+    expect(await leave()).toBe("5");
+  });
+});
+
 describe.each(triggers)("tabindex of %s", (tag) => {
   async function mount(html: string) {
     document.body.innerHTML = html;

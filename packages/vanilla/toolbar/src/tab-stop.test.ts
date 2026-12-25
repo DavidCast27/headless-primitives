@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { syncTriggerTabindex } from "@headless-primitives/utils";
 import "./index.js";
 import type { HeadlessToolbar } from "./toolbar.js";
 
@@ -326,6 +327,92 @@ describe("hp-toolbar tab stop — items that leave", () => {
     toolbar.remove();
     await settle();
     expect(get("x").hasAttribute("tabindex")).toBe(false);
+  });
+});
+
+describe("hp-toolbar tab stop — triggers enabled inside the toolbar", () => {
+  const disabled = `<div id="x" role="button" aria-disabled="true"></div>`;
+  // What a trigger does when it is enabled
+  function enable() {
+    get("x").removeAttribute("aria-disabled");
+    syncTriggerTabindex(get("x"), false);
+    expect(get("x").getAttribute("tabindex")).toBe("-1");
+  }
+  async function leave() {
+    container.append(get("x"));
+    await settle();
+    return get("x").getAttribute("tabindex");
+  }
+
+  it.each([
+    ["right away", () => {}],
+    ["after another item had focus", () => get("a").focus()],
+    [
+      "after an arrow key reached it and focus moved on",
+      () => {
+        press("ArrowRight", get("a"));
+        get("a").focus();
+      },
+    ],
+  ])("gives 0 to one that leaves %s", async (_, act) => {
+    await mount(buttons("a") + disabled);
+    enable();
+    act();
+    expect(await leave()).toBe("0");
+  });
+
+  it("gives back the tabindex that it had when it was disabled outside", async () => {
+    const toolbar = await mount(buttons("a"));
+    container.insertAdjacentHTML("beforeend", `<div id="x" role="button" tabindex="3"></div>`);
+    syncTriggerTabindex(get("x"), true);
+    toolbar.append(get("x"));
+    enable();
+    get("a").focus();
+    expect(await leave()).toBe("3");
+  });
+
+  it("keeps the first value when it is disabled and enabled again", async () => {
+    const toolbar = await mount(buttons("a"));
+    container.insertAdjacentHTML("beforeend", `<div id="x" role="button" tabindex="3"></div>`);
+    syncTriggerTabindex(get("x"), true);
+    toolbar.append(get("x"));
+    enable();
+    syncTriggerTabindex(get("x"), true);
+    enable();
+    expect(await leave()).toBe("3");
+  });
+
+  it("prefers the value that the toolbar already remembered", async () => {
+    await mount(`${buttons("a")}<div id="x" role="button" tabindex="3"></div>`);
+    get("a").focus();
+    syncTriggerTabindex(get("x"), true);
+    enable();
+    expect(await leave()).toBe("3");
+  });
+
+  it("keeps the tab stop of one that had it", async () => {
+    await mount(disabled);
+    enable();
+    await settle();
+    expect(stops()).toEqual(["x"]);
+    expect(await leave()).toBe("0");
+  });
+
+  it("does not hand the value over twice", async () => {
+    const toolbar = await mount(buttons("a") + disabled);
+    enable();
+    await leave();
+    get("x").setAttribute("tabindex", "-1");
+    toolbar.append(get("x"));
+    get("a").focus();
+    expect(await leave()).toBe("-1");
+  });
+
+  it("still keeps the -1 that the page wrote on an item added later", async () => {
+    const toolbar = await mount(buttons("a"));
+    toolbar.insertAdjacentHTML("beforeend", `<div id="x" role="button" tabindex="-1"></div>`);
+    get("a").focus();
+    expect(await leave()).toBe("-1");
   });
 });
 
