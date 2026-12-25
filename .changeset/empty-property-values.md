@@ -8,7 +8,7 @@
 "@headless-primitives/toolbar": patch
 ---
 
-Stop writing `null`, `undefined` or `NaN` into ARIA and data attributes when a property receives `null` or `undefined`, which is how React and Vue clear a property. Removing the attribute of these properties now has the same result.
+Stop writing `null`, `undefined` or `NaN` into ARIA and data attributes when a property receives `null` or `undefined`, which is how React clears a property. Removing the attribute of these properties now has the same result.
 
 - `label` in `hp-carousel` and `hp-breadcrumb` goes back to its default name ("Carousel", "Breadcrumb").
 - `orientation` goes back to its default: `horizontal` in `hp-toolbar` and `hp-stepper`, `vertical` in `hp-scroll-area` and `hp-scroll-area-scrollbar`. An empty string does the same.

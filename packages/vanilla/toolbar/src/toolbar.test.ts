@@ -76,7 +76,7 @@ describe("hp-toolbar — orientation", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Orientation without a value: React and Vue assign null or undefined to clear a property
+// Orientation without a value: React assigns null or undefined to clear a property
 // ---------------------------------------------------------------------------
 describe("hp-toolbar — orientation without a value", () => {
   function mountVertical(): HeadlessToolbar {

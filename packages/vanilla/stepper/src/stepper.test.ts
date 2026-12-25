@@ -421,7 +421,7 @@ describe("Stepper Components", () => {
     expect(root.value).toBe(2);
   });
 
-  // --- orientation without a value: React and Vue assign null or undefined to clear a property ---
+  // --- orientation without a value: React assigns null or undefined to clear a property ---
 
   describe("orientation without a value", () => {
     async function createVertical() {
@@ -442,6 +442,7 @@ describe("Stepper Components", () => {
 
     it("restores horizontal when the orientation attribute is removed", async () => {
       const { root, list } = await createVertical();
+      expect(root.getAttribute("orientation")).toBe("vertical");
       root.removeAttribute("orientation");
       expect(root.getAttribute("data-orientation")).toBe("horizontal");
       expect(list.getAttribute("aria-orientation")).toBe("horizontal");

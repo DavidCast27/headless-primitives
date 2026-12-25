@@ -45,7 +45,7 @@ describe("Breadcrumb", () => {
   });
 });
 
-// React and Vue assign null or undefined to clear a property.
+// React assigns null or undefined to clear a property.
 describe("Breadcrumb label without a value", () => {
   let breadcrumb: HeadlessBreadcrumb;
 

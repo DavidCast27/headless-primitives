@@ -52,7 +52,7 @@ describe("hp-progress", () => {
     expect(progress.style.getPropertyValue("--hp-progress-percentage")).toBe("");
   });
 
-  // React and Vue assign null or undefined to clear a property.
+  // React assigns null or undefined to clear a property.
   describe("without a value", () => {
     beforeEach(() => {
       progress.min = 10;
@@ -61,6 +61,7 @@ describe("hp-progress", () => {
     });
 
     it("is indeterminate when value is undefined", () => {
+      expect(progress.getAttribute("data-state")).toBe("determinate");
       Object.assign(progress, { value: undefined });
       expect(progress.value).toBeNull();
       expect(progress.hasAttribute("aria-valuenow")).toBe(false);

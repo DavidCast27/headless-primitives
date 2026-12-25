@@ -176,7 +176,7 @@ describe("HpSlider", () => {
     expect(el.percentage).toBe(25);
   });
 
-  // ── Empty values: React and Vue assign null or undefined to clear a property ──
+  // ── Empty values: React assigns null or undefined to clear a property ──────
 
   describe("without a value", () => {
     const thumb = () => el.querySelector("[data-hp-slider-thumb]")!;
@@ -220,13 +220,24 @@ describe("HpSlider", () => {
       expect(el.value).toBe(51);
     });
 
-    it.each([null, undefined])("clears the suffix when valueSuffix is %s", (empty) => {
+    it.each([null, undefined, ""])("clears the suffix when valueSuffix is %j", (empty) => {
+      const output = () => el.querySelector("[data-hp-slider-output]")!.textContent;
       el.showValue = true;
       el.valueSuffix = "%";
+      el.value = 50; // the value setter writes aria-valuetext
+      expect(thumb().getAttribute("aria-valuetext")).toBe("50%");
+      expect(output()).toBe("50%");
       Object.assign(el, { valueSuffix: empty });
       expect(el.valueSuffix).toBe("");
       expect(thumb().getAttribute("aria-valuetext")).toBe("50");
-      expect(el.querySelector("[data-hp-slider-output]")!.textContent).toBe("50");
+      expect(output()).toBe("50");
+    });
+
+    it("keeps aria-valuetext in step with the value-suffix attribute", () => {
+      el.setAttribute("value-suffix", "%");
+      expect(thumb().getAttribute("aria-valuetext")).toBe("50%");
+      el.removeAttribute("value-suffix");
+      expect(thumb().getAttribute("aria-valuetext")).toBe("50");
     });
 
     it.each([null, undefined])("removes the label when label is %s", (empty) => {

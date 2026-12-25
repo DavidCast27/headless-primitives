@@ -133,7 +133,7 @@ describe("HeadlessScrollArea", () => {
     expect(vScrollbar.getAttribute("aria-orientation")).toBe("horizontal");
   });
 
-  // React and Vue assign null or undefined to clear a property.
+  // React assigns null or undefined to clear a property.
   describe("orientation without a value", () => {
     it.each([null, undefined, ""])("restores vertical on the root when it is %j", async (empty) => {
       const { root } = createScrollArea("horizontal");

@@ -52,7 +52,7 @@ describe("HpCarousel", () => {
   });
 });
 
-// React and Vue assign null or undefined to clear a property.
+// React assigns null or undefined to clear a property.
 describe("hp-carousel label without a value", () => {
   function mountCarousel(): HpCarousel {
     document.body.innerHTML = `<hp-carousel label="Gallery"></hp-carousel>`;

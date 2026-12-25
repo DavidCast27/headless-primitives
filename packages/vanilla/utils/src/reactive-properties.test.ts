@@ -51,7 +51,7 @@ describe("reactive properties of every registered element", () => {
     expect(missing).toEqual([]);
   });
 
-  // React and Vue assign null or undefined to clear a property.
+  // React assigns null or undefined to clear a property.
   it.each(elements)("%s does not write null or undefined as text", async (tag, ctor) => {
     for (const empty of [null, undefined]) {
       for (const name of declaredProperties(ctor)) {

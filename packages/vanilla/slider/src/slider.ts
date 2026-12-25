@@ -106,6 +106,7 @@ export class HeadlessSlider extends HeadlessElement {
   set valueSuffix(v: string) {
     this._valueSuffix = v ?? "";
     this._updateHeader();
+    this._sync(); // aria-valuetext carries the suffix too
   }
 
   /** Current fill percentage (0–100) */
