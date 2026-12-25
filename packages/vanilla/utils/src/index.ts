@@ -200,6 +200,9 @@ export class FocusTrap {
     try {
       for (const element of elements) {
         element.focus();
+        // A focus or blur handler of the page can deactivate the trap, which gives the
+        // focus back. The move ends there.
+        if (!this._active) return true;
         // There is no event when the element already had the focus.
         if (tookFocus || this._activeElement === element) return true;
       }
@@ -291,7 +294,8 @@ export class FocusTrap {
     this._focusFirstOf(inTabOrder);
 
     // The focus can be outside now: no tab stop took it, or a handler of the page sent
-    // it away while this trap was not listening. It comes in as it does on activation.
-    if (this._hasLostFocus(deepActiveElement())) this._focusFirstElement();
+    // it away while this trap was not listening. It comes in as it does on activation,
+    // unless one of those handlers deactivated the trap.
+    if (this._active && this._hasLostFocus(deepActiveElement())) this._focusFirstElement();
   };
 }

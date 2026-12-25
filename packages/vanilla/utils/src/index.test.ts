@@ -462,6 +462,52 @@ describe("Utils", () => {
       });
     });
 
+    describe("when a handler of the page deactivates it during a move", () => {
+      const THREE = '<button id="a"></button><button id="b"></button><button id="c"></button>';
+      let trap: FocusTrap;
+
+      // The trap gives the focus back to `outside` when it is deactivated.
+      const mountFrom = (html: string) => {
+        outside.focus();
+        container = document.createElement("div");
+        container.innerHTML = html;
+        document.body.append(container);
+        trap = trapFocusIn(container);
+      };
+
+      it("leaves the focus alone when the next tab stop deactivates it on focus", () => {
+        mountFrom(THREE);
+        find("c").addEventListener("focus", () => trap.deactivate());
+        focus("b");
+
+        expect(tab()).toBe("outside");
+      });
+
+      it("leaves the focus alone when the focused element deactivates it on blur", () => {
+        // In a browser the blur handler of the focused element runs inside the focus()
+        // call of the next tab stop. The focus it moves stays where the handler put it,
+        // so the next tab stop does not get it.
+        mountFrom(THREE);
+        focus("b");
+        find("c").focus = () => trap.deactivate();
+
+        expect(tab()).toBe("outside");
+      });
+
+      it("does not go on to a control out of the Tab order", () => {
+        mountFrom('<button id="a"></button><button id="x" tabindex="-1"></button>');
+        find("a").focus = () => trap.deactivate();
+        const onFocusX = vi.fn();
+        find("x").addEventListener("focus", onFocusX);
+
+        // Focus leaves the container, and the trap tries to bring it back.
+        outside.focus();
+
+        expect(document.activeElement?.id).toBe("outside");
+        expect(onFocusX).not.toHaveBeenCalled();
+      });
+    });
+
     describe("inside a shadow root", () => {
       let host: HTMLElement;
 
