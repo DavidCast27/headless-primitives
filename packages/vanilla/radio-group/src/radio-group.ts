@@ -117,10 +117,10 @@ export class HeadlessRadioGroup extends HeadlessElement {
   }
 
   private _handleRadioSelect = (event: CustomEvent) => {
-    // The selection of a radio in a nested group bubbles up to here. A radio in the
-    // shadow root of a wrapper finds no group, but its selection is for this one.
-    const owner = (event.composedPath()[0] as Element).closest("hp-radio-group");
-    if (owner && owner !== this) return;
+    // The selection of a radio in a nested group bubbles up to here. The path is
+    // the one at dispatch time and crosses shadow roots, unlike closest().
+    const isGroup = (node: EventTarget) => (node as Element).localName === "hp-radio-group";
+    if (event.composedPath().find(isGroup) !== this) return;
     this.value = event.detail.value;
     this._syncRadios();
     this.emit("change", { value: this.value });

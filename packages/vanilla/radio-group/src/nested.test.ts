@@ -251,6 +251,38 @@ describe("hp-radio-group in the shadow root of a wrapper inside another one", ()
   });
 });
 
+describe("hp-radio-group whose radio cannot be traced back to it", () => {
+  it("keeps the selection of a radio that its listener replaces", async () => {
+    document.body.innerHTML = `<hp-radio-group id="outer" value="a">${radio("a")}
+      <hp-radio-group id="inner" value="y">${radio("x")}${radio("y")}</hp-radio-group>
+    </hp-radio-group>`;
+    await settle();
+    const [outer, inner] = [get<HeadlessRadioGroup>("outer"), get<HeadlessRadioGroup>("inner")];
+    // Like a framework that renders the radios again when the value changes
+    inner.addEventListener("hp-change", () => (inner.innerHTML = radio("x") + radio("y")));
+    const changes = sources(document.body, "hp-change");
+    get("x").click();
+    expect([outer.value, inner.value]).toEqual(["a", "x"]);
+    expect(get("a").checked).toBe(true);
+    expect(changes).toEqual(["inner"]);
+  });
+
+  it("keeps the selection of a radio in the shadow root of a wrapper", async () => {
+    document.body.innerHTML = `<hp-radio-group id="outer" value="a">${radio("a")}
+      <hp-radio-group id="inner"><div id="host"></div></hp-radio-group>
+    </hp-radio-group>`;
+    const root = get("host").attachShadow({ mode: "open" });
+    root.innerHTML = radio("s");
+    await settle();
+    const changes = sources(document.body, "hp-change");
+    (root.querySelector("hp-radio") as HeadlessRadio).click();
+    expect(get<HeadlessRadioGroup>("inner").value).toBe("s");
+    expect(get<HeadlessRadioGroup>("outer").value).toBe("a");
+    expect(get("a").checked).toBe(true);
+    expect(changes).toEqual(["inner"]);
+  });
+});
+
 describe("hp-radio-group that is not nested", () => {
   it("still drives radios wrapped in other elements", async () => {
     document.body.innerHTML = `<hp-radio-group id="group" value="a">
