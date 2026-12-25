@@ -673,6 +673,20 @@ describe("MenuController", () => {
       expect(open("inline-end", new DOMRect(50, 300, 80, 20), huge).left).toBe("130px");
     });
 
+    it("aligns to the anchor's right edge when only that fits", () => {
+      expect(open("bottom-start", new DOMRect(900, 10, 80, 20), size).left).toBe("780px");
+    });
+
+    it("aligns to the anchor's left edge in RTL when only that fits", () => {
+      expect(open("bottom-start", new DOMRect(50, 10, 80, 20), size, rtl).left).toBe("50px");
+    });
+
+    it("keeps the inline start alignment when neither fits", () => {
+      const wide = { width: 1000, height: 100 };
+      expect(open("bottom-start", new DOMRect(500, 10, 80, 20), wide).left).toBe("500px");
+      expect(open("bottom-start", new DOMRect(500, 10, 80, 20), wide, rtl).left).toBe("-420px");
+    });
+
     it("mirrors both placements in RTL", () => {
       expect(open("bottom-start", new DOMRect(500, 10, 80, 20), size, rtl).left).toBe("380px");
       expect(open("inline-end", new DOMRect(500, 10, 80, 20), size, rtl).left).toBe("300px");

@@ -388,7 +388,10 @@ export class MenuController {
     if (placement === "bottom-start") {
       const below = anchor.bottom + BOTTOM_START_GAP_PX;
       const above = anchor.top - BOTTOM_START_GAP_PX - height;
-      left = isRtl ? anchor.right - width : anchor.left;
+      const rightAligned = anchor.right - width;
+      left = isRtl
+        ? pickSide(rightAligned, anchor.left, width, window.innerWidth)
+        : pickSide(anchor.left, rightAligned, width, window.innerWidth);
       top = pickSide(below, above, height, window.innerHeight);
     } else {
       const right = anchor.right;

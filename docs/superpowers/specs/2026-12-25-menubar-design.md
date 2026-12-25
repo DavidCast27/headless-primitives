@@ -121,7 +121,8 @@ Rules:
 - **Dismissal:** only the root of a chain listens on the document. An outside press or focus leaving
   the chain closes it without moving focus back. Listeners end with an `AbortSignal`.
 - **Position:** coordinates are inline styles, recomputed with `startPositionLoop`. A panel flips to
-  the opposite side when it does not fit and the other side does.
+  the opposite side when it does not fit and the other side does. By the same rule, a `bottom-start`
+  panel aligns to the trigger's inline end when it does not fit aligned to the inline start.
 - **Typeahead:** printable characters match the start of the item text; the buffer resets after
   500 ms. A repeated character cycles through matches. Space activates unless a search is in progress.
 
