@@ -270,3 +270,60 @@ describe("HpDropdownMenu", () => {
     expect(activeItem?.getAttribute("value")).toBe("paste");
   });
 });
+
+describe("disabled assigned as a property after connection", () => {
+  it("updates aria-disabled", async () => {
+    document.body.innerHTML = `
+      <hp-dropdown-menu>
+        <hp-dropdown-menu-trigger>Open</hp-dropdown-menu-trigger>
+        <hp-dropdown-menu-content><hp-dropdown-menu-item value="a">A</hp-dropdown-menu-item></hp-dropdown-menu-content>
+      </hp-dropdown-menu>`;
+    const item = document.querySelector("hp-dropdown-menu-item") as any;
+    // happy-dom connects the root before its children exist.
+    await new Promise(requestAnimationFrame);
+    item.disabled = true;
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    (document.querySelector("hp-dropdown-menu") as any).disabled = true;
+    const trigger = document.querySelector("hp-dropdown-menu-trigger")!;
+    expect(trigger.getAttribute("aria-disabled")).toBe("true");
+  });
+});
+
+describe("hp-dropdown-menu-trigger disabled", () => {
+  it("leaves the tab sequence while disabled", async () => {
+    const root = document.createElement("hp-dropdown-menu");
+    const trigger = document.createElement("hp-dropdown-menu-trigger") as any;
+    trigger.disabled = true;
+    root.append(trigger, document.createElement("hp-dropdown-menu-content"));
+    document.body.replaceChildren(root);
+    await trigger.updateComplete;
+    expect(trigger.hasAttribute("tabindex")).toBe(false);
+    trigger.disabled = false;
+    await trigger.updateComplete;
+    expect(trigger.getAttribute("tabindex")).toBe("0");
+  });
+});
+
+describe("aria-disabled of a trigger", () => {
+  it.each(["", "disabled"])(
+    "is true while it or the root is disabled (<trigger %s>)",
+    async (attrs) => {
+      document.body.innerHTML = `
+      <hp-dropdown-menu><hp-dropdown-menu-trigger ${attrs}>T</hp-dropdown-menu-trigger><hp-dropdown-menu-content></hp-dropdown-menu-content></hp-dropdown-menu>`;
+      const root = document.querySelector("hp-dropdown-menu") as any;
+      const trigger = document.querySelector("hp-dropdown-menu-trigger") as any;
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
+      await settle();
+      expect(trigger.getAttribute("aria-disabled")).toBe(String(attrs !== ""));
+      trigger.disabled = true;
+      await settle();
+      expect(trigger.getAttribute("aria-disabled")).toBe("true");
+      root.disabled = true;
+      root.disabled = false;
+      expect(trigger.getAttribute("aria-disabled")).toBe("true");
+      trigger.disabled = false;
+      await settle();
+      expect(trigger.getAttribute("aria-disabled")).toBe("false");
+    },
+  );
+});

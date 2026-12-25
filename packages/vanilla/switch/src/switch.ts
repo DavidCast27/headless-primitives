@@ -3,9 +3,36 @@ import { property } from "lit/decorators.js";
 
 @customElement("hp-switch")
 export class HeadlessSwitch extends HeadlessElement {
-  @property({ type: Boolean, reflect: true }) checked = false;
-  @property({ type: Boolean, reflect: true }) disabled = false;
-  @property({ type: Boolean, reflect: true }) required = false;
+  private _checked = false;
+  private _disabled = false;
+  private _required = false;
+
+  @property({ type: Boolean, reflect: true })
+  get checked(): boolean {
+    return this._checked;
+  }
+  set checked(v: boolean) {
+    this._checked = Boolean(v);
+    if (this.isConnected) this._sync();
+  }
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = Boolean(v);
+    if (this.isConnected) this._sync();
+  }
+
+  @property({ type: Boolean, reflect: true })
+  get required(): boolean {
+    return this._required;
+  }
+  set required(v: boolean) {
+    this._required = Boolean(v);
+    if (this.isConnected) this._sync();
+  }
 
   connectedCallback() {
     super.connectedCallback();
@@ -23,39 +50,26 @@ export class HeadlessSwitch extends HeadlessElement {
     this.removeEventListener("keydown", this._handleKeyDown);
   }
 
-  attributeChangedCallback(name: string, old: string | null, next: string | null) {
-    super.attributeChangedCallback(name, old, next);
-    if (["checked", "disabled", "required"].includes(name) && old !== next && this.isConnected) {
-      this._sync();
-    }
-  }
-
   toggle() {
-    if (this.hasAttribute("disabled")) return;
-    const newChecked = !this.hasAttribute("checked");
-    if (newChecked) {
-      this.setAttribute("checked", "");
-    } else {
-      this.removeAttribute("checked");
-    }
-    this._sync();
+    if (this._disabled) return;
+    const newChecked = !this._checked;
+    this.checked = newChecked;
+    // Listeners of hp-change can read the attribute: do not wait for Lit to reflect it.
+    this.toggleAttribute("checked", newChecked);
     this.emit("change", { checked: newChecked });
   }
 
   private _sync() {
-    const checked = this.hasAttribute("checked");
-    const disabled = this.hasAttribute("disabled");
-    const required = this.hasAttribute("required");
-    this.setAttribute("aria-checked", String(checked));
-    this.setAttribute("data-state", checked ? "checked" : "unchecked");
-    if (disabled) {
+    this.setAttribute("aria-checked", String(this._checked));
+    this.setAttribute("data-state", this._checked ? "checked" : "unchecked");
+    if (this._disabled) {
       this.setAttribute("aria-disabled", "true");
       this.removeAttribute("tabindex");
     } else {
       this.removeAttribute("aria-disabled");
       this.setAttribute("tabindex", "0");
     }
-    if (required) {
+    if (this._required) {
       this.setAttribute("aria-required", "true");
     } else {
       this.removeAttribute("aria-required");

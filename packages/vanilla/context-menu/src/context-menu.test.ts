@@ -321,3 +321,18 @@ describe("HpContextMenu", () => {
     expect(activeItem?.getAttribute("value")).toBe("cut");
   });
 });
+
+describe("disabled assigned as a property after connection", () => {
+  it("updates aria-disabled", async () => {
+    document.body.innerHTML = `
+      <hp-context-menu>
+        <hp-context-menu-trigger>Open</hp-context-menu-trigger>
+        <hp-context-menu-content><hp-context-menu-item value="a">A</hp-context-menu-item></hp-context-menu-content>
+      </hp-context-menu>`;
+    const item = document.querySelector("hp-context-menu-item") as any;
+    // happy-dom connects the root before its children exist.
+    await new Promise(requestAnimationFrame);
+    item.disabled = true;
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+  });
+});

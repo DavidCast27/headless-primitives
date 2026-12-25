@@ -1,4 +1,4 @@
-import { expect, test, beforeEach, describe } from "vitest";
+import { expect, test, beforeEach, describe, it } from "vitest";
 import "./index.js";
 import type { HeadlessToggleGroup, HeadlessToggle } from "./toggle-group.js";
 
@@ -257,5 +257,39 @@ describe("hp-toggle", () => {
     toggle.click();
 
     expect(eventFired).toBe(false);
+  });
+});
+
+describe("state assigned as properties", () => {
+  const nextFrames = () =>
+    new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+  it("keeps a value assigned before connection", async () => {
+    const group = document.createElement("hp-toggle-group") as any;
+    const toggle = Object.assign(document.createElement("hp-toggle") as any, { value: "a" });
+    group.append(toggle);
+    group.value = ["a"];
+    document.body.replaceChildren(group);
+    await nextFrames();
+    expect(group.value).toEqual(["a"]);
+    expect(toggle.getAttribute("data-state")).toBe("on");
+  });
+
+  it("enables again only the toggles it disabled", async () => {
+    document.body.innerHTML = `
+      <hp-toggle-group>
+        <hp-toggle value="a"></hp-toggle>
+        <hp-toggle value="b" disabled></hp-toggle>
+      </hp-toggle-group>`;
+    const group = document.querySelector("hp-toggle-group") as any;
+    const toggles = Array.from(document.querySelectorAll("hp-toggle"));
+    const disabled = () => toggles.map((toggle) => toggle.hasAttribute("disabled"));
+    await group.updateComplete;
+    group.disabled = true;
+    await group.updateComplete;
+    expect(disabled()).toEqual([true, true]);
+    group.disabled = false;
+    await group.updateComplete;
+    expect(disabled()).toEqual([false, true]);
   });
 });

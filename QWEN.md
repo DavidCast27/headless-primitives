@@ -120,7 +120,7 @@ export class HeadlessMyComponent extends HeadlessElement {
 
 1. **Always extend `HeadlessElement`** — never `HTMLElement` directly.
 2. **Use `@customElement("hp-*")`** decorator — never `customElements.define()` manually.
-3. **Use `@property()` from `lit/decorators.js`** for reactive HTML attributes, always on a getter/setter. A class field (`@property() value = ""`) shadows the Lit accessor.
+3. **Use `@property()` from `lit/decorators.js`** for reactive HTML attributes, on a getter/setter that calls `_sync()`. A class field (`@property() delay = 0`) is only for properties that do not touch the DOM. With `reflect: true`, a field or accessor whose default is not `false` or `null` also needs `useDefault: true`.
 4. **Use `this.emit("event", detail)`** — never `new CustomEvent()` directly (prefix `hp-` is auto-added).
 5. **Use `this.hpId`** for unique instance IDs (based on `uuid`), never `Math.random()`.
 6. **Control visibility via `data-state`** — never inline `display`, `visibility`, `opacity`, or `zIndex`.

@@ -3,11 +3,36 @@ import { property } from "lit/decorators.js";
 
 @customElement("hp-tree-item")
 export class HeadlessTreeItem extends HeadlessElement {
-  @property({ type: String, reflect: true }) value = "";
-  @property({ type: Boolean, reflect: true }) disabled = false;
-  @property({ type: Boolean, reflect: true }) selected = false;
-
+  private _value = "";
+  private _disabled = false;
+  private _selected = false;
   private _expanded = false;
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get value(): string {
+    return this._value;
+  }
+  set value(v: string) {
+    this._value = v ?? "";
+  }
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = Boolean(v);
+    if (this.isConnected) this._sync();
+  }
+
+  @property({ type: Boolean, reflect: true })
+  get selected(): boolean {
+    return this._selected;
+  }
+  set selected(v: boolean) {
+    this._selected = Boolean(v);
+    if (this.isConnected) this._sync();
+  }
 
   @property({ type: Boolean, reflect: true })
   get expanded(): boolean {
@@ -22,7 +47,8 @@ export class HeadlessTreeItem extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "tree-item");
     if (!this.hasAttribute("role")) this.setAttribute("role", "treeitem");
-    if (!this.value) this.value = this.hpId;
+    // Written to the private field so that a generated value is not reflected.
+    if (!this._value) this._value = this.hpId;
     this.setAttribute("tabindex", "-1");
     this.addEventListener("click", this._handleClick);
     this.addEventListener("keydown", this._handleKeyDown);

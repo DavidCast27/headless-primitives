@@ -98,3 +98,18 @@ describe("HpTooltip", () => {
     expect(openCount).toBe(1);
   });
 });
+
+describe("hp-tooltip-trigger disabled", () => {
+  it("leaves the tab sequence while disabled", async () => {
+    const root = document.createElement("hp-tooltip");
+    const trigger = document.createElement("hp-tooltip-trigger") as any;
+    trigger.disabled = true;
+    root.append(trigger, document.createElement("hp-tooltip-content"));
+    document.body.replaceChildren(root);
+    await trigger.updateComplete;
+    expect(trigger.hasAttribute("tabindex")).toBe(false);
+    trigger.disabled = false;
+    await trigger.updateComplete;
+    expect(trigger.getAttribute("tabindex")).toBe("0");
+  });
+});

@@ -85,3 +85,29 @@ describe("hp-switch", () => {
     expect(sw.getAttribute("tabindex")).toBe("0");
   });
 });
+
+describe("state assigned as properties", () => {
+  it("updates ARIA before and after connection", () => {
+    const element = document.createElement("hp-switch") as HeadlessSwitch;
+    element.checked = true;
+    document.body.replaceChildren(element);
+    expect(element.getAttribute("aria-checked")).toBe("true");
+    element.checked = false;
+    element.disabled = true;
+    element.required = true;
+    expect(element.getAttribute("aria-checked")).toBe("false");
+    expect(element.getAttribute("aria-disabled")).toBe("true");
+    expect(element.getAttribute("aria-required")).toBe("true");
+    element.toggle();
+    expect(element.checked).toBe(false);
+  });
+
+  it("toggles from the state set as a property", () => {
+    const element = document.createElement("hp-switch") as HeadlessSwitch;
+    document.body.replaceChildren(element);
+    element.checked = true;
+    element.toggle();
+    expect(element.checked).toBe(false);
+    expect(element.hasAttribute("checked")).toBe(false);
+  });
+});

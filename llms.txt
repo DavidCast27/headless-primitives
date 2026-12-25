@@ -130,7 +130,7 @@ import { property } from "lit/decorators.js";
 
 @customElement("hp-mi-componente")
 export class HeadlessMiComponente extends HeadlessElement {
-  // Siempre getter/setter: un campo de clase tapa el accessor de Lit
+  // Getter/setter para actualizar el DOM de forma síncrona con _sync()
   private _disabled = false;
 
   @property({ type: Boolean, reflect: true })

@@ -4,6 +4,7 @@ import {
   RovingTabindex,
   getScrollParents,
   startPositionLoop,
+  syncTriggerTabindex,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { DropdownMenuSelectDetail, DropdownMenuHighlightDetail } from "./types.js";
@@ -19,7 +20,16 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   private _scrollParents: EventTarget[] = [];
   private _openController: AbortController | null = null;
 
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  private _disabled = false;
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = Boolean(v);
+    this._syncDisabled();
+  }
 
   @property({ type: Boolean, reflect: true })
   get open(): boolean {
@@ -209,6 +219,13 @@ export class HeadlessDropdownMenu extends HeadlessElement {
     }
   }
 
+  private _syncDisabled() {
+    if (!this._trigger) return;
+    // Also the trigger's own state: hp-toolbar skips items by aria-disabled.
+    const disabled = this._disabled || this._trigger.hasAttribute("disabled");
+    this._trigger.setAttribute("aria-disabled", String(disabled));
+  }
+
   private _sync() {
     // sync structure refs on every cycle (SSR/hydration safety)
     this._setupRefs();
@@ -218,7 +235,7 @@ export class HeadlessDropdownMenu extends HeadlessElement {
       this._trigger.setAttribute("role", "button");
       this._trigger.setAttribute("aria-haspopup", "menu");
       this._trigger.setAttribute("aria-expanded", String(this._open));
-      this._trigger.setAttribute("aria-disabled", String(this.disabled));
+      this._syncDisabled();
     }
 
     // content ARIA/state
@@ -330,6 +347,14 @@ export class HeadlessDropdownMenuTrigger extends HeadlessElement {
       this.setAttribute("tabindex", "0");
     }
   }
+
+  attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    super.attributeChangedCallback(name, old, next);
+    // Before the first connection, connectedCallback() sets the initial tabindex.
+    if (name !== "disabled" || !this.renderRoot || (old === null) === (next === null)) return;
+    syncTriggerTabindex(this, next !== null);
+    this.closest<HeadlessDropdownMenu>("hp-dropdown-menu")?.["_syncDisabled"]?.();
+  }
 }
 
 @customElement("hp-dropdown-menu-content")
@@ -343,8 +368,21 @@ export class HeadlessDropdownMenuContent extends HeadlessElement {
 
 @customElement("hp-dropdown-menu-item")
 export class HeadlessDropdownMenuItem extends HeadlessElement {
-  @property({ type: String, reflect: true }) value = "";
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  private _disabled = false;
+
+  @property({ type: String, reflect: true, useDefault: true }) value = "";
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = Boolean(v);
+    // hp-dropdown-menu writes the attribute first; keep it current from then on.
+    if (this.hasAttribute("aria-disabled")) {
+      this.setAttribute("aria-disabled", String(this._disabled));
+    }
+  }
 
   connectedCallback() {
     super.connectedCallback();

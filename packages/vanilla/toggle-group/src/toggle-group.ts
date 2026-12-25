@@ -6,13 +6,48 @@ import { property } from "lit/decorators.js";
 // It registers the tag only if it is free.
 export { HeadlessToggle };
 
+// Toggles of an older, separately installed @headless-primitives/toggle that a group
+// disabled. They cannot tell the state of the group from their own.
+const disabledByGroup = new WeakSet<Element>();
+
+function syncDisabled(toggle: HeadlessToggle) {
+  if (typeof toggle["_syncInheritedDisabled"] === "function") {
+    toggle["_syncInheritedDisabled"]();
+  } else if (!toggle.matches(":defined")) {
+    // It reads the state of the group when it is upgraded.
+  } else if (toggle.closest("hp-toggle-group[disabled]")) {
+    if (toggle.disabled || toggle.hasAttribute("disabled")) return;
+    disabledByGroup.add(toggle);
+    toggle.setAttribute("disabled", "");
+  } else if (disabledByGroup.delete(toggle)) {
+    toggle.removeAttribute("disabled");
+  }
+}
+
 const isShown = (el: Element) =>
   !el.closest("[inert]") && (el.checkVisibility?.({ checkVisibilityCSS: true }) ?? true);
 
 @customElement("hp-toggle-group")
 export class HeadlessToggleGroup extends HeadlessElement {
-  @property({ type: String, reflect: true }) orientation: "horizontal" | "vertical" = "horizontal";
-  @property({ type: String, reflect: true }) type: "single" | "multiple" = "single";
+  private _orientation: "horizontal" | "vertical" = "horizontal";
+  private _type: "single" | "multiple" = "single";
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get orientation(): "horizontal" | "vertical" {
+    return this._orientation;
+  }
+  set orientation(v: "horizontal" | "vertical") {
+    this._orientation = v || "horizontal";
+  }
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get type(): "single" | "multiple" {
+    return this._type;
+  }
+  set type(v: "single" | "multiple") {
+    this._type = v || "single";
+  }
+
   @property({ type: Boolean, reflect: true }) disabled = false;
   @property({ type: Boolean, reflect: true }) required = false;
 
@@ -38,7 +73,8 @@ export class HeadlessToggleGroup extends HeadlessElement {
     }
 
     const valueAttr = this.getAttribute("value");
-    this._value = valueAttr ? valueAttr.split(",").filter((v) => v.trim()) : [];
+    // Without the attribute, keep a value assigned as a property before connecting.
+    if (valueAttr !== null) this._value = valueAttr.split(",").filter((v) => v.trim());
 
     this.addEventListener("hp-toggle-press", this._handleTogglePress as EventListener, {
       signal: this.signal,
@@ -72,16 +108,14 @@ export class HeadlessToggleGroup extends HeadlessElement {
     if (name === "disabled") {
       this._updateToggles();
     }
-    if (name === "type") {
+    if (name === "type" || name === "required") {
       this._updateToggles();
     }
   }
 
   private _updateToggles() {
-    if (this.hasAttribute("disabled")) {
-      // Like a native fieldset, it also reaches the toggles of nested groups
-      this.querySelectorAll("hp-toggle").forEach((t) => t.setAttribute("disabled", ""));
-    }
+    // Like a native fieldset, it also reaches the toggles of nested groups
+    this.querySelectorAll<HeadlessToggle>("hp-toggle").forEach(syncDisabled);
     this.setAttribute("aria-orientation", this.getAttribute("orientation") || "horizontal");
     if (this.hasAttribute("required")) {
       this.setAttribute("aria-required", "true");

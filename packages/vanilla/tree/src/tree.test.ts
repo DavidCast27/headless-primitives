@@ -729,3 +729,47 @@ describe("Tree View", () => {
     });
   });
 });
+
+describe("properties changed after connection", () => {
+  it("moves the selection and updates ARIA", async () => {
+    document.body.innerHTML = `
+      <hp-tree selected="a">
+        <hp-tree-item value="a"></hp-tree-item>
+        <hp-tree-item value="b"></hp-tree-item>
+      </hp-tree>`;
+    const tree = document.querySelector("hp-tree") as any;
+    const items = Array.from(document.querySelectorAll("hp-tree-item")) as any[];
+    await tree.updateComplete;
+    tree.selected = "b";
+    expect(items.map((item) => item.getAttribute("aria-selected"))).toEqual(["false", "true"]);
+    items[0].disabled = true;
+    expect(items[0].getAttribute("aria-disabled")).toBe("true");
+    tree.multiSelect = true;
+    expect(tree.getAttribute("aria-multiselectable")).toBe("true");
+  });
+
+  it("keeps one item selected when it changes in the tick of the connection", async () => {
+    document.body.innerHTML = `
+      <hp-tree selected="a">
+        <hp-tree-item value="a" selected></hp-tree-item>
+        <hp-tree-item value="b"></hp-tree-item>
+      </hp-tree>`;
+    (document.querySelector("hp-tree") as any).selected = "b";
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const items = Array.from(document.querySelectorAll("hp-tree-item"));
+    expect(items.map((item) => item.getAttribute("aria-selected"))).toEqual(["false", "true"]);
+  });
+
+  // Lit also does this, in the first update, for a property assigned before the upgrade.
+  it.each([undefined, null, ""])(
+    "%j assigned with nothing selected keeps the markup",
+    async (empty) => {
+      const tree = document.createElement("hp-tree") as any;
+      tree.innerHTML = `<hp-tree-item value="a" selected></hp-tree-item>`;
+      document.body.replaceChildren(tree);
+      tree.selected = empty;
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(tree.querySelector("hp-tree-item").getAttribute("aria-selected")).toBe("true");
+    },
+  );
+});

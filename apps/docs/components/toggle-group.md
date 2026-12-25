@@ -161,12 +161,12 @@ Contenedor raíz con gestión de selección.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo                           | Por Defecto    | Descripción                    |
-| -------------------- | ------------------------------ | -------------- | ------------------------------ |
-| `type`               | `"single"` \| `"multiple"`     | `"single"`     | Modo de selección.             |
-| `orientation`        | `"horizontal"` \| `"vertical"` | `"horizontal"` | Orientación del grupo.         |
-| `disabled`           | `boolean`                      | `false`        | Deshabilita todo el grupo.     |
-| `required`           | `boolean`                      | `false`        | Marca el grupo como requerido. |
+| Atributo / Propiedad | Tipo                           | Por Defecto    | Descripción                                                                                                                             |
+| -------------------- | ------------------------------ | -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`               | `"single"` \| `"multiple"`     | `"single"`     | Modo de selección.                                                                                                                      |
+| `orientation`        | `"horizontal"` \| `"vertical"` | `"horizontal"` | Orientación del grupo.                                                                                                                  |
+| `disabled`           | `boolean`                      | `false`        | Deshabilita todo el grupo, también los toggles de grupos anidados. Al quitarlo, siguen deshabilitados los que lo estaban por su cuenta. |
+| `required`           | `boolean`                      | `false`        | Marca el grupo como requerido.                                                                                                          |
 
 #### Propiedades
 

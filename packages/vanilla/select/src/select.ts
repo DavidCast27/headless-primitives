@@ -4,6 +4,7 @@ import {
   RovingTabindex,
   getScrollParents,
   startPositionLoop,
+  syncTriggerTabindex,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { SelectChangeDetail, SelectHighlightDetail } from "./types.js";
@@ -22,10 +23,38 @@ export class HeadlessSelect extends HeadlessElement {
   private _scrollParents: EventTarget[] = [];
   private _openController: AbortController | null = null;
 
-  @property({ type: Boolean, reflect: true }) disabled = false;
-  @property({ type: String, reflect: true }) name = "";
+  private _disabled = false;
+  private _name = "";
+  private _placeholder = "";
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = Boolean(v);
+    this._syncDisabled();
+  }
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get name(): string {
+    return this._name;
+  }
+  set name(v: string) {
+    this._name = v ?? "";
+    this._syncSelection();
+  }
+
   @property({ type: Boolean, reflect: true }) required = false;
-  @property({ type: String, reflect: true }) placeholder = "";
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get placeholder(): string {
+    return this._placeholder;
+  }
+  set placeholder(v: string) {
+    this._placeholder = v ?? "";
+    this._syncSelection();
+  }
 
   @property({ type: Boolean, reflect: true })
   get open(): boolean {
@@ -251,6 +280,13 @@ export class HeadlessSelect extends HeadlessElement {
     }
   }
 
+  private _syncDisabled() {
+    if (!this._trigger) return;
+    // Also the trigger's own state: hp-toolbar skips items by aria-disabled.
+    const disabled = this._disabled || this._trigger.hasAttribute("disabled");
+    this._trigger.setAttribute("aria-disabled", String(disabled));
+  }
+
   private _sync() {
     // sync structure refs on every cycle (SSR/hydration safety)
     this._setupRefs();
@@ -265,7 +301,7 @@ export class HeadlessSelect extends HeadlessElement {
     if (this._trigger) {
       this._trigger.setAttribute("role", "combobox");
       this._trigger.setAttribute("aria-expanded", String(this._open));
-      this._trigger.setAttribute("aria-disabled", String(this.disabled));
+      this._syncDisabled();
     }
 
     // content ARIA/state
@@ -390,6 +426,7 @@ export class HeadlessSelect extends HeadlessElement {
       item.setAttribute("aria-selected", String(item.value === this._value));
     }
     if (this._hiddenInput) {
+      this._hiddenInput.name = this._name || "";
       this._hiddenInput.value = this._value ?? "";
     }
     if (this._valueDisplay) {
@@ -409,6 +446,14 @@ export class HeadlessSelectTrigger extends HeadlessElement {
     if (!this.hasAttribute("tabindex") && !this.disabled) {
       this.setAttribute("tabindex", "0");
     }
+  }
+
+  attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    super.attributeChangedCallback(name, old, next);
+    // Before the first connection, connectedCallback() sets the initial tabindex.
+    if (name !== "disabled" || !this.renderRoot || (old === null) === (next === null)) return;
+    syncTriggerTabindex(this, next !== null);
+    this.closest<HeadlessSelect>("hp-select")?.["_syncDisabled"]?.();
   }
 }
 
@@ -432,8 +477,29 @@ export class HeadlessSelectContent extends HeadlessElement {
 
 @customElement("hp-select-item")
 export class HeadlessSelectItem extends HeadlessElement {
-  @property({ type: String, reflect: true }) value = "";
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  private _value = "";
+  private _disabled = false;
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get value(): string {
+    return this._value;
+  }
+  set value(v: string) {
+    this._value = v ?? "";
+    if (this.hasUpdated) this.closest<HeadlessSelect>("hp-select")?.["_syncSelection"]?.();
+  }
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = Boolean(v);
+    // hp-select writes the attribute first; keep it current from then on.
+    if (this.hasAttribute("aria-disabled")) {
+      this.setAttribute("aria-disabled", String(this._disabled));
+    }
+  }
 
   connectedCallback() {
     super.connectedCallback();

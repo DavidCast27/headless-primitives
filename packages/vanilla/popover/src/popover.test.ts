@@ -147,3 +147,18 @@ describe("HpPopover", () => {
     });
   });
 });
+
+describe("hp-popover-trigger disabled", () => {
+  it("leaves the tab sequence while disabled", async () => {
+    const root = document.createElement("hp-popover");
+    const trigger = document.createElement("hp-popover-trigger") as any;
+    trigger.disabled = true;
+    root.append(trigger, document.createElement("hp-popover-content"));
+    document.body.replaceChildren(root);
+    await trigger.updateComplete;
+    expect(trigger.hasAttribute("tabindex")).toBe(false);
+    trigger.disabled = false;
+    await trigger.updateComplete;
+    expect(trigger.getAttribute("tabindex")).toBe("0");
+  });
+});

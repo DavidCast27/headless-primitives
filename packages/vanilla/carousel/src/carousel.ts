@@ -8,9 +8,10 @@ import { CarouselOrientation } from "./types.js";
  */
 @customElement("hp-carousel")
 export class HpCarousel extends HeadlessElement {
-  @property({ type: String, reflect: true }) orientation: CarouselOrientation = "horizontal";
+  @property({ type: String, reflect: true, useDefault: true }) orientation: CarouselOrientation =
+    "horizontal";
   @property({ type: Boolean, reflect: true }) loop = false;
-  @property({ type: Number, reflect: true }) interval = 5000;
+  @property({ type: Number, reflect: true, useDefault: true }) interval = 5000;
 
   private _autoplayTimer: any = null;
   private _activeIndex = 0;
@@ -249,7 +250,7 @@ export class HpCarouselNext extends HeadlessElement {
  */
 @customElement("hp-carousel-dot")
 export class HpCarouselDot extends HeadlessElement {
-  @property({ type: Number, reflect: true }) index = 0;
+  @property({ type: Number, reflect: true, useDefault: true }) index = 0;
 
   connectedCallback() {
     super.connectedCallback();
@@ -257,7 +258,7 @@ export class HpCarouselDot extends HeadlessElement {
     this.setAttribute("data-state", "inactive");
     this.role = "button";
     this.tabIndex = 0;
-    this.setAttribute("aria-label", `Go to slide ${this.index + 1}`);
+    this.setAttribute("aria-label", `Go to slide ${(this.index ?? 0) + 1}`);
     this.addEventListener("click", () => {
       (this.closest("hp-carousel") as HpCarousel)?.goTo(this.index);
     });

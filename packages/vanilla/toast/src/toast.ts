@@ -70,7 +70,8 @@ export class HeadlessToastContainer extends HeadlessElement {
    * Positioning is handled by CSS in @headless-primitives/styles/toast.css (Req 14.1).
    * This attribute is reflected so CSS attribute selectors can target it.
    */
-  @property({ type: String, reflect: true, attribute: "data-position" }) position = "bottom-right";
+  @property({ type: String, reflect: true, useDefault: true, attribute: "data-position" })
+  position = "bottom-right";
 
   connectedCallback() {
     super.connectedCallback();

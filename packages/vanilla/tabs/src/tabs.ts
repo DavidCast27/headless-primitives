@@ -1,6 +1,19 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
+/**
+ * Value of a tab or panel. The property is ahead of the attribute until Lit reflects
+ * it, and an element that is not upgraded yet only has the attribute.
+ */
+function getItemValue(el: HTMLElement): string {
+  return (el as TabTrigger | TabPanel).value ?? el.getAttribute("value") ?? "";
+}
+
+/** Updates the root when a tab or panel already on the page changes its value. */
+function syncTabs(el: HTMLElement) {
+  el.closest<Tabs>("hp-tabs")?.["_sync"]?.();
+}
+
 @customElement("hp-tabs")
 export class Tabs extends HeadlessElement {
   private _value = "";
@@ -30,9 +43,9 @@ export class Tabs extends HeadlessElement {
 
     // Initial fallback only if author didn't set attribute
     if (!this._value && !this.hasAttribute("value")) {
-      const firstTab = this.querySelector("hp-tab");
+      const firstTab = this.querySelector<HTMLElement>("hp-tab");
       if (firstTab) {
-        this._value = firstTab.getAttribute("value") || "";
+        this._value = getItemValue(firstTab);
       }
     }
 
@@ -56,7 +69,7 @@ export class Tabs extends HeadlessElement {
       const panels = Array.from(this.querySelectorAll<HTMLElement>("hp-tab-panel"));
 
       triggers.forEach((trigger) => {
-        const tabValue = trigger.getAttribute("value") || "";
+        const tabValue = getItemValue(trigger);
         const isSelected = tabValue === this._value;
         trigger.setAttribute("data-state", isSelected ? "selected" : "unselected");
         trigger.setAttribute("aria-selected", String(isSelected));
@@ -68,12 +81,12 @@ export class Tabs extends HeadlessElement {
         const baseId = `${this.hpId}-${tabValue}`;
         const tabId = `${baseId}-tab`;
         const panelId = `${baseId}-panel`;
-        if (!trigger.id) trigger.id = tabId;
+        if (this._needsId(trigger)) trigger.id = tabId;
         trigger.setAttribute("aria-controls", panelId);
       });
 
       panels.forEach((panel) => {
-        const panelValue = panel.getAttribute("value") || "";
+        const panelValue = getItemValue(panel);
         const isSelected = panelValue === this._value;
         panel.setAttribute("data-state", isSelected ? "selected" : "unselected");
         panel.setAttribute("aria-hidden", String(!isSelected));
@@ -83,10 +96,10 @@ export class Tabs extends HeadlessElement {
         const baseId = `${this.hpId}-${panelValue}`;
         const tabId = `${baseId}-tab`;
         const panelId = `${baseId}-panel`;
-        if (!panel.id) panel.id = panelId;
+        if (this._needsId(panel)) panel.id = panelId;
 
         // Only point aria-labelledby at a tab that actually exists.
-        const matchingTrigger = triggers.find((t) => t.getAttribute("value") === panelValue);
+        const matchingTrigger = triggers.find((t) => getItemValue(t) === panelValue);
         if (matchingTrigger) {
           // Ensure the trigger has the expected ID even if author overrode trigger.id earlier.
           panel.setAttribute("aria-labelledby", matchingTrigger.id || tabId);
@@ -95,6 +108,11 @@ export class Tabs extends HeadlessElement {
     } catch {
       // Defensive: prevent any DOM timing errors from aborting rendering
     }
+  }
+
+  // An ID generated here is replaced when the value it was built from changes.
+  private _needsId(el: HTMLElement) {
+    return !el.id || el.id.startsWith(`${this.hpId}-`);
   }
 
   activateByValue(value: string) {
@@ -168,7 +186,7 @@ export class TabList extends HeadlessElement {
       const nextTab = tabs[nextIndex];
       const root = this.closest<Tabs>("hp-tabs");
       if (root && nextTab && typeof root.activateByValue === "function") {
-        root.activateByValue(nextTab.getAttribute("value") || "");
+        root.activateByValue(getItemValue(nextTab));
         nextTab.focus();
       }
     }
@@ -177,9 +195,17 @@ export class TabList extends HeadlessElement {
 
 @customElement("hp-tab")
 export class TabTrigger extends HeadlessElement {
-  @property({ type: String, reflect: true }) value = "";
-
+  private _value = "";
   private _disabled = false;
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get value(): string {
+    return this._value;
+  }
+  set value(v: string) {
+    this._value = v ?? "";
+    if (this.hasUpdated) syncTabs(this);
+  }
 
   // Setter+_sync pattern for `disabled` (ADR 0011) — avoids relying on `updated()`.
   @property({ type: Boolean, reflect: true })
@@ -238,7 +264,16 @@ export class TabTrigger extends HeadlessElement {
 
 @customElement("hp-tab-panel")
 export class TabPanel extends HeadlessElement {
-  @property({ type: String, reflect: true }) value = "";
+  private _value = "";
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get value(): string {
+    return this._value;
+  }
+  set value(v: string) {
+    this._value = v ?? "";
+    if (this.hasUpdated) syncTabs(this);
+  }
 
   connectedCallback() {
     super.connectedCallback();

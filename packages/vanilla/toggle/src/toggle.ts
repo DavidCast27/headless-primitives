@@ -9,18 +9,20 @@ import { property } from "lit/decorators.js";
  */
 @customElement("hp-toggle")
 class ToggleElement extends HeadlessElement {
-  @property({ type: String, reflect: true }) value = "";
+  @property({ type: String, reflect: true, useDefault: true }) value = "";
 
   private _pressed = false;
+  // Without what a disabled group adds, which goes to `_inheritedDisabled`.
   private _disabled = false;
+  private _inheritedDisabled = false;
   // Mode at the last connection, to detect moves into or out of a group.
   private _grouped?: boolean;
   // `pressed` written while detached. Only a standalone toggle adopts it: in a
   // group the group's value wins.
   private _detachedPressed?: boolean;
   private _reflecting = false;
-  // Whether the `disabled` attribute on the element was written by this class.
-  private _ownsDisabled = false;
+  // Who wrote the `disabled` attribute, apart from a disabled group.
+  private _disabledAttribute: "consumer" | "toggle" | null = null;
 
   @property({ type: Boolean })
   get pressed(): boolean {
@@ -38,19 +40,22 @@ class ToggleElement extends HeadlessElement {
 
   @property({ type: Boolean })
   get disabled(): boolean {
-    return this._disabled;
+    return this._disabled || this._inheritedDisabled;
   }
   set disabled(v: boolean) {
     this._disabled = Boolean(v);
     // In a group only the `disabled` attribute drives the DOM, so the property
     // never adds it. It does remove the one this class wrote while standalone.
     if (this._group) {
-      if (!this._disabled && this._ownsDisabled) this._reflect("disabled", false);
+      if (!this._disabled && this._disabledAttribute === "toggle") {
+        this._disabledAttribute = null;
+        this._reflect("disabled", this._inheritedDisabled);
+      }
       return;
     }
     // Before connection the attribute belongs to the consumer.
     if (!this.isConnected) return;
-    this._reflect("disabled", this._disabled);
+    this._reflectOwnDisabled();
     this._sync();
   }
 
@@ -70,13 +75,14 @@ class ToggleElement extends HeadlessElement {
     }
     this._detachedPressed = undefined;
     this._grouped = group !== null;
+    this._syncInheritedDisabled();
     if (!this.hasAttribute("role")) this.setAttribute("role", "button");
     if (group) {
       this.setAttribute("tabindex", "-1");
     } else {
       // Every earlier write is in the state by now, so both can be reflected.
       this._reflect("pressed", this._pressed);
-      this._reflect("disabled", this._disabled);
+      this._reflectOwnDisabled();
     }
     this.addEventListener("click", this._handleClick);
     this.addEventListener("keydown", this._handleKeyDown);
@@ -99,11 +105,12 @@ class ToggleElement extends HeadlessElement {
       super.attributeChangedCallback(name, old, next);
       return;
     }
-    if (name === "disabled") {
-      if (!this._reflecting) this._ownsDisabled = false;
+    if (name === "disabled" && !this._reflecting) {
       // Before the same-value guard: the property can differ from the attribute
       // in a group, and writing the attribute again must restore it.
       this._disabled = next !== null;
+      this._disabledAttribute = next !== null ? "consumer" : null;
+      if (this._inheritedDisabled) this._reflect("disabled", true);
     }
     if (old === next) return;
     if (name === "pressed") {
@@ -141,7 +148,19 @@ class ToggleElement extends HeadlessElement {
     this._reflecting = true;
     this.toggleAttribute(name, value);
     this._reflecting = false;
-    if (name === "disabled") this._ownsDisabled = value;
+  }
+
+  private _reflectOwnDisabled() {
+    if (!this._disabled) this._disabledAttribute = null;
+    else this._disabledAttribute ??= "toggle";
+    this._reflect("disabled", this._disabled);
+  }
+
+  // Runs when it connects and when a group changes. Like a native fieldset, a
+  // group also disables the toggles of the groups nested in it.
+  private _syncInheritedDisabled() {
+    this._inheritedDisabled = this.closest("hp-toggle-group[disabled]") !== null;
+    this._reflect("disabled", this._inheritedDisabled || this._disabledAttribute !== null);
   }
 
   // A press by the user. `hp-toggle-press` follows `hp-change`, so a listener

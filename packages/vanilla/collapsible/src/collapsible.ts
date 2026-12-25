@@ -1,4 +1,4 @@
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import { HeadlessElement, customElement, syncTriggerTabindex } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
 @customElement("hp-collapsible")
@@ -123,11 +123,10 @@ export class HeadlessCollapsibleTrigger extends HeadlessElement {
     if (name === "disabled") {
       if (next !== null) {
         this.setAttribute("aria-disabled", "true");
-        this.removeAttribute("tabindex");
       } else {
         this.removeAttribute("aria-disabled");
-        this.setAttribute("tabindex", "0");
       }
+      syncTriggerTabindex(this, next !== null);
     }
   }
 

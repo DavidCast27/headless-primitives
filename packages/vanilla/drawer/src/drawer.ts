@@ -6,7 +6,12 @@
  * + @property decorators. Visibility is driven exclusively by data-state +
  * base.css — no inline visibility styles.
  */
-import { FocusTrap, HeadlessElement, customElement } from "@headless-primitives/utils";
+import {
+  FocusTrap,
+  HeadlessElement,
+  customElement,
+  syncTriggerTabindex,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { DrawerPosition } from "./types.js";
 
@@ -202,11 +207,10 @@ export class HeadlessDrawerTrigger extends HeadlessElement {
     if (name === "disabled") {
       if (next !== null) {
         this.setAttribute("aria-disabled", "true");
-        this.removeAttribute("tabindex");
       } else {
         this.removeAttribute("aria-disabled");
-        this.setAttribute("tabindex", "0");
       }
+      syncTriggerTabindex(this, next !== null);
     }
   }
 

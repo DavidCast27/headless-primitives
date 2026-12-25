@@ -4,8 +4,9 @@ import { AvatarState } from "./types.js";
 
 @customElement("hp-avatar")
 export class HeadlessAvatar extends HeadlessElement {
-  @property({ type: Number, reflect: true }) delay = 0;
-  @property({ reflect: true, attribute: "data-state" }) state: AvatarState = "loading";
+  @property({ type: Number, reflect: true, useDefault: true }) delay = 0;
+  @property({ reflect: true, useDefault: true, attribute: "data-state" }) state: AvatarState =
+    "loading";
 
   private _delayTimeout: number | null = null;
 
@@ -14,7 +15,7 @@ export class HeadlessAvatar extends HeadlessElement {
     this.setAttribute("data-hp-component", "avatar");
     if (!this.hasAttribute("role")) this.setAttribute("role", "img");
     // Set initial data-state synchronously (reflect doesn't run until Lit's async cycle)
-    this.setAttribute("data-state", this.state);
+    this.setAttribute("data-state", this.state || "loading");
 
     if (this.delay > 0) {
       this.style.setProperty("--hp-avatar-fallback-opacity", "0");
@@ -46,20 +47,31 @@ export class HeadlessAvatar extends HeadlessElement {
 
 @customElement("hp-avatar-image")
 export class HeadlessAvatarImage extends HeadlessElement {
-  @property({ type: String, reflect: true }) src = "";
-  @property({ type: String, reflect: true }) alt = "";
-
+  private _src = "";
+  private _alt = "";
   private _img: HTMLImageElement | null = null;
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get src(): string {
+    return this._src;
+  }
+  set src(v: string) {
+    this._src = v ?? "";
+    if (this._img) this._img.src = this._src;
+  }
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get alt(): string {
+    return this._alt;
+  }
+  set alt(v: string) {
+    this._alt = v ?? "";
+    if (this._img) this._img.alt = this._alt;
+  }
 
   connectedCallback() {
     super.connectedCallback();
     this._render();
-  }
-
-  protected updated(changed: Map<string, unknown>) {
-    if (!this._img) return;
-    if (changed.has("src")) this._img.src = this.src;
-    if (changed.has("alt")) this._img.alt = this.alt;
   }
 
   private _render() {

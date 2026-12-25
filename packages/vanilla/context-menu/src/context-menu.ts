@@ -347,8 +347,21 @@ export class HeadlessContextMenuContent extends HeadlessElement {
 
 @customElement("hp-context-menu-item")
 export class HeadlessContextMenuItem extends HeadlessElement {
-  @property({ type: String, reflect: true }) value = "";
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  private _disabled = false;
+
+  @property({ type: String, reflect: true, useDefault: true }) value = "";
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = Boolean(v);
+    // hp-context-menu writes the attribute first; keep it current from then on.
+    if (this.hasAttribute("aria-disabled")) {
+      this.setAttribute("aria-disabled", String(this._disabled));
+    }
+  }
 
   connectedCallback() {
     super.connectedCallback();

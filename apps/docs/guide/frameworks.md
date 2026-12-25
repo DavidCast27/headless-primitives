@@ -260,19 +260,6 @@ React 19 asigna los props como propiedades del elemento cuando existen, y permit
 />
 ```
 
-`hp-tabs` lee el **atributo** `value` de cada `hp-tab` y `hp-tab-panel`, pero React 19 asigna la propiedad. Escribe el atributo con un `ref`:
-
-```tsx
-const valueAttr = (value: string) => (el: HTMLElement | null) => el?.setAttribute("value", value);
-
-<hp-tabs value="general">
-  <hp-tab-list>
-    <hp-tab ref={valueAttr("general")}>General</hp-tab>
-  </hp-tab-list>
-  <hp-tab-panel ref={valueAttr("general")}>...</hp-tab-panel>
-</hp-tabs>;
-```
-
 No pases como prop el nombre de un método. En `hp-dialog`, `hp-alert-dialog` y `hp-popover`, `open` es un método: `open={true}` lo sobrescribiría.
 
 ---
@@ -408,20 +395,18 @@ declare module "vue" {
 
 ### Ejemplo completo — Tabs con Accordion interno
 
-`hp-tabs` lee el **atributo** `value` de cada `hp-tab` y `hp-tab-panel`. Vue lo asignaría como propiedad, así que el ejemplo usa el modificador `.attr` para escribir el atributo:
-
 ```vue
 <template>
   <!-- .self ignora los hp-change del accordion, el select y los checkboxes internos -->
   <hp-tabs :value="activeTab" @hp-change.self="activeTab = $event.detail.value" class="my-tabs">
     <hp-tab-list class="my-tab-list">
-      <hp-tab :value.attr="'general'" class="my-tab">General</hp-tab>
-      <hp-tab :value.attr="'advanced'" class="my-tab">Avanzado</hp-tab>
-      <hp-tab :value.attr="'notifications'" class="my-tab">Notificaciones</hp-tab>
+      <hp-tab value="general" class="my-tab">General</hp-tab>
+      <hp-tab value="advanced" class="my-tab">Avanzado</hp-tab>
+      <hp-tab value="notifications" class="my-tab">Notificaciones</hp-tab>
     </hp-tab-list>
 
     <!-- Pestaña General -->
-    <hp-tab-panel :value.attr="'general'" class="my-panel">
+    <hp-tab-panel value="general" class="my-panel">
       <hp-accordion single-panel class="my-accordion">
         <hp-accordion-item value="profile" open class="my-item">
           <hp-accordion-trigger class="my-trigger">
@@ -450,7 +435,7 @@ declare module "vue" {
     </hp-tab-panel>
 
     <!-- Pestaña Avanzado -->
-    <hp-tab-panel :value.attr="'advanced'" class="my-panel">
+    <hp-tab-panel value="advanced" class="my-panel">
       <hp-select
         :value="form.language"
         @hp-change="form.language = $event.detail.value"
@@ -469,7 +454,7 @@ declare module "vue" {
     </hp-tab-panel>
 
     <!-- Pestaña Notificaciones -->
-    <hp-tab-panel :value.attr="'notifications'" class="my-panel">
+    <hp-tab-panel value="notifications" class="my-panel">
       <label v-for="item in notifications" :key="item.id" class="notification-row">
         <hp-checkbox
           :checked="item.enabled ? '' : undefined"
