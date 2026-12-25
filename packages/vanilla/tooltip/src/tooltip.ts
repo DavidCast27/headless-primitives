@@ -65,9 +65,17 @@ export class HeadlessTooltip extends HeadlessElement {
     }
   }
 
+  private get _isTriggerDisabled() {
+    return Boolean((this._triggerEl as HeadlessTooltipTrigger | null)?.disabled);
+  }
+
   private _handleMouseEnter = () => {
+    if (this._isTriggerDisabled) return;
     this._clearTimeouts();
-    this._showTimeout = window.setTimeout(() => this._show(), this.showDelay);
+    this._showTimeout = window.setTimeout(() => {
+      // It may have been disabled during the delay
+      if (!this._isTriggerDisabled) this._show();
+    }, this.showDelay);
   };
 
   private _handleMouseLeave = () => {
@@ -76,6 +84,7 @@ export class HeadlessTooltip extends HeadlessElement {
   };
 
   private _handleFocus = () => {
+    if (this._isTriggerDisabled) return;
     this._clearTimeouts();
     this._show();
   };
@@ -130,12 +139,18 @@ export class HeadlessTooltipTrigger extends HeadlessElement {
     if (!this.hasAttribute("tabindex") && !this.disabled) {
       this.setAttribute("tabindex", "0");
     }
+    // With `disabled` set before `tabindex`, the attribute callback ran too early
+    if (this.disabled) syncTriggerTabindex(this, true);
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
     super.attributeChangedCallback(name, old, next);
-    // Before the first connection, connectedCallback() sets the initial tabindex.
-    if (name !== "disabled" || !this.renderRoot || (old === null) === (next === null)) return;
+    if (name !== "disabled" || (old === null) === (next === null)) return;
+    if (next !== null) {
+      this.setAttribute("aria-disabled", "true");
+    } else {
+      this.removeAttribute("aria-disabled");
+    }
     syncTriggerTabindex(this, next !== null);
   }
 }

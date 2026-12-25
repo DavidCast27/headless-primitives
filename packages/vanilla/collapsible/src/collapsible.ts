@@ -80,13 +80,8 @@ export class HeadlessCollapsible extends HeadlessElement {
       if (!trigger.id) trigger.id = this._triggerId;
       trigger.setAttribute("aria-expanded", String(open));
       trigger.setAttribute("aria-controls", this._contentId);
-      if (disabled) {
-        trigger.setAttribute("disabled", "");
-        trigger.setAttribute("aria-disabled", "true");
-      } else {
-        trigger.removeAttribute("disabled");
-        trigger.removeAttribute("aria-disabled");
-      }
+      // Added to the own `disabled` of the trigger, which stays as the consumer set it
+      (trigger as HeadlessCollapsibleTrigger).setInheritedDisabled?.(disabled);
     }
 
     if (content) {
@@ -101,10 +96,34 @@ export class HeadlessCollapsible extends HeadlessElement {
 
 @customElement("hp-collapsible-trigger")
 export class HeadlessCollapsibleTrigger extends HeadlessElement {
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  private _disabled = false;
+  private _inheritedDisabled = false;
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled || this._inheritedDisabled;
+  }
+  // Only the state of the trigger: what the collapsible adds goes through setInheritedDisabled().
+  set disabled(val: boolean) {
+    const old = this.disabled;
+    this._disabled = Boolean(val);
+    if (this.isConnected && this.disabled !== old) this._syncDisabled();
+  }
+
+  setInheritedDisabled(val: boolean) {
+    const old = this.disabled;
+    this._inheritedDisabled = val;
+    this.requestUpdate("disabled", old);
+    if (this.isConnected && this.disabled !== old) this._syncDisabled();
+  }
 
   connectedCallback() {
     super.connectedCallback();
+    // Before the collapsible is upgraded there is only its attribute
+    const root = this.closest<HeadlessCollapsible>("hp-collapsible");
+    this.setInheritedDisabled(Boolean(root?.disabled || root?.hasAttribute("disabled")));
+    // With `disabled` set before `tabindex`, the attribute callback ran too early
+    if (this.disabled) this._syncDisabled(true);
     this.setAttribute("data-hp-component", "collapsible-trigger");
     if (!this.hasAttribute("role")) this.setAttribute("role", "button");
     if (!this.disabled) this.setAttribute("tabindex", "0");
@@ -121,13 +140,19 @@ export class HeadlessCollapsibleTrigger extends HeadlessElement {
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
     super.attributeChangedCallback(name, old, next);
     if (name === "disabled") {
-      if (next !== null) {
-        this.setAttribute("aria-disabled", "true");
-      } else {
-        this.removeAttribute("aria-disabled");
-      }
-      syncTriggerTabindex(this, next !== null);
+      // Removed by the consumer while the collapsible is disabled: reflect it again.
+      if (next === null && this.disabled) this.requestUpdate("disabled", false);
+      this._syncDisabled(this.disabled || next !== null);
     }
+  }
+
+  private _syncDisabled(disabled = this.disabled) {
+    if (disabled) {
+      this.setAttribute("aria-disabled", "true");
+    } else {
+      this.removeAttribute("aria-disabled");
+    }
+    syncTriggerTabindex(this, disabled);
   }
 
   private _handleClick = () => {

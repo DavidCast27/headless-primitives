@@ -109,6 +109,7 @@ export class HeadlessPopover extends HeadlessElement {
   }
 
   private _handleTriggerClick = (event: Event) => {
+    if ((event.currentTarget as HeadlessPopoverTrigger).disabled) return;
     event.stopPropagation();
     this._toggle();
   };
@@ -235,13 +236,19 @@ export class HeadlessPopoverTrigger extends HeadlessElement {
     if (!this.hasAttribute("tabindex") && !this.disabled) {
       this.setAttribute("tabindex", "0");
     }
+    // With `disabled` set before `tabindex`, the attribute callback ran too early
+    if (this.disabled) syncTriggerTabindex(this, true);
     this.addEventListener("keydown", this._handleKeyDown);
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
     super.attributeChangedCallback(name, old, next);
-    // Before the first connection, connectedCallback() sets the initial tabindex.
-    if (name !== "disabled" || !this.renderRoot || (old === null) === (next === null)) return;
+    if (name !== "disabled" || (old === null) === (next === null)) return;
+    if (next !== null) {
+      this.setAttribute("aria-disabled", "true");
+    } else {
+      this.removeAttribute("aria-disabled");
+    }
     syncTriggerTabindex(this, next !== null);
   }
 
@@ -251,6 +258,7 @@ export class HeadlessPopoverTrigger extends HeadlessElement {
   }
 
   private _handleKeyDown = (e: KeyboardEvent) => {
+    if (this.disabled) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       this.click();

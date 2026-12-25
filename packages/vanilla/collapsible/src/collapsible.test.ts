@@ -167,6 +167,115 @@ describe("HeadlessCollapsibleTrigger", () => {
   });
 });
 
+describe("disabled of hp-collapsible and of its trigger", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  // Lit reflects a property in a microtask
+  const reflected = () => new Promise((resolve) => setTimeout(resolve));
+
+  it("disables the trigger while the collapsible is disabled", async () => {
+    const { collapsible, trigger } = createCollapsible();
+    await raf();
+    collapsible.disabled = true;
+    expect((trigger as any).disabled).toBe(true);
+    expect(trigger.getAttribute("aria-disabled")).toBe("true");
+    expect(trigger.hasAttribute("tabindex")).toBe(false);
+    await reflected();
+    expect(trigger.hasAttribute("disabled")).toBe(true);
+
+    collapsible.disabled = false;
+    expect((trigger as any).disabled).toBe(false);
+    expect(trigger.hasAttribute("aria-disabled")).toBe(false);
+    expect(trigger.getAttribute("tabindex")).toBe("0");
+    await reflected();
+    expect(trigger.hasAttribute("disabled")).toBe(false);
+  });
+
+  it.each([
+    ["attribute", (trigger: any) => trigger.setAttribute("disabled", "")],
+    ["property", (trigger: any) => void (trigger.disabled = true)],
+  ])("does not toggle from a trigger disabled by %s", async (_, disable) => {
+    const { collapsible, trigger } = createCollapsible();
+    await raf();
+    disable(trigger);
+    trigger.click();
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(collapsible.open).toBe(false);
+    await raf();
+    expect(trigger.getAttribute("aria-disabled")).toBe("true");
+    expect(trigger.hasAttribute("disabled")).toBe(true);
+
+    (trigger as any).disabled = false;
+    trigger.click();
+    expect(collapsible.open).toBe(true);
+  });
+
+  it.each([
+    ["attribute", (trigger: any) => trigger.setAttribute("disabled", "")],
+    ["property", (trigger: any) => void (trigger.disabled = true)],
+  ])("keeps a trigger disabled by %s when the collapsible is enabled again", async (_, disable) => {
+    const { collapsible, trigger } = createCollapsible();
+    await raf();
+    collapsible.disabled = true;
+    await reflected();
+    disable(trigger);
+    collapsible.disabled = false;
+    await reflected();
+    expect((trigger as any).disabled).toBe(true);
+    expect(trigger.hasAttribute("disabled")).toBe(true);
+    expect(trigger.getAttribute("aria-disabled")).toBe("true");
+    trigger.click();
+    expect(collapsible.open).toBe(false);
+  });
+
+  it.each([
+    ["attribute", (trigger: any) => trigger.removeAttribute("disabled")],
+    ["property", (trigger: any) => void (trigger.disabled = false)],
+  ])("keeps the trigger disabled when only the trigger is enabled by %s", async (_, enable) => {
+    const { collapsible, trigger } = createCollapsible();
+    trigger.setAttribute("disabled", "");
+    collapsible.disabled = true;
+    await raf();
+    enable(trigger);
+    await reflected();
+    expect((trigger as any).disabled).toBe(true);
+    expect(trigger.hasAttribute("disabled")).toBe(true);
+    expect(trigger.getAttribute("aria-disabled")).toBe("true");
+
+    collapsible.disabled = false;
+    await reflected();
+    expect((trigger as any).disabled).toBe(false);
+    expect(trigger.hasAttribute("disabled")).toBe(false);
+    expect(trigger.hasAttribute("aria-disabled")).toBe(false);
+  });
+
+  it("keeps a trigger disabled on its own when the collapsible opens from code", async () => {
+    const { collapsible, trigger } = createCollapsible();
+    trigger.setAttribute("disabled", "");
+    await raf();
+    collapsible.open = true;
+    await raf();
+    expect((trigger as any).disabled).toBe(true);
+    expect(trigger.getAttribute("aria-disabled")).toBe("true");
+    trigger.click();
+    expect(collapsible.open).toBe(true);
+  });
+
+  it("enables a trigger that is moved out of a disabled collapsible", async () => {
+    const { collapsible, trigger } = createCollapsible();
+    collapsible.disabled = true;
+    await raf();
+    document.body.appendChild(trigger);
+    await reflected();
+    expect((trigger as any).disabled).toBe(false);
+    expect(trigger.hasAttribute("disabled")).toBe(false);
+    expect(trigger.hasAttribute("aria-disabled")).toBe(false);
+    expect(trigger.getAttribute("tabindex")).toBe("0");
+  });
+});
+
 describe("HeadlessCollapsibleContent", () => {
   beforeEach(() => {
     document.body.innerHTML = "";

@@ -103,7 +103,9 @@ export class HeadlessAlertDialog extends HeadlessElement {
     if (this._registeredCancel === el) this._registeredCancel = null;
   }
 
-  private _open = () => {
+  // Also the click listener of the trigger: a disabled one does not open.
+  private _open = (event?: Event) => {
+    if ((event?.currentTarget as HeadlessAlertDialogTrigger | undefined)?.disabled) return;
     if (this._isOpen) return;
     this._setup();
     this._isOpen = true;
@@ -209,6 +211,7 @@ export class HeadlessAlertDialogTrigger extends HeadlessElement {
   }
 
   private _handleKeyDown = (e: KeyboardEvent) => {
+    if (this.disabled) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       this.click();

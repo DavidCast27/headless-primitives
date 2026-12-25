@@ -89,7 +89,9 @@ export class HeadlessDialog extends HeadlessElement {
     return this.querySelector<HTMLElement>("hp-dialog-backdrop");
   }
 
-  private _open = () => {
+  // Also the click listener of the trigger: a disabled one does not open.
+  private _open = (event?: Event) => {
+    if ((event?.currentTarget as HeadlessDialogTrigger | undefined)?.disabled) return;
     if (this._isOpen) return;
     // Ensure setup ran (covers the case where open() is called programmatically
     // before the rAF fires in SSR/hydration scenarios)
@@ -189,6 +191,7 @@ export class HeadlessDialogTrigger extends HeadlessElement {
   }
 
   private _handleKeyDown = (e: KeyboardEvent) => {
+    if (this.disabled) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       this.click();
