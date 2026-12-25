@@ -21,6 +21,7 @@ import "@headless-primitives/dropdown-menu";
 import "@headless-primitives/field";
 import "@headless-primitives/fieldset";
 import "@headless-primitives/label";
+import "@headless-primitives/menubar";
 import "@headless-primitives/meter";
 import "@headless-primitives/popover";
 import "@headless-primitives/progress";
