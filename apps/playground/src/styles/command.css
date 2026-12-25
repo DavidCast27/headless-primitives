@@ -1,0 +1,112 @@
+/* Surfaces, the active item and the focus ring come from the optional styles package */
+@import "@headless-primitives/styles/command.css";
+
+.command-demo {
+  /* White text on the accent of the playground has too little contrast */
+  --hp-accent: #047857;
+
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2.5rem;
+  width: 100%;
+}
+
+.command-demo-section {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.command-demo hp-command {
+  width: 100%;
+}
+
+/* The playground resets the padding and margin of every element, which beats the styles package
+   because that one is in a layer */
+.command-demo hp-command-list {
+  padding: 0.25rem;
+}
+
+.command-demo [data-hp-command-group-heading] {
+  padding: 0.5rem 0.5rem 0.25rem;
+}
+
+.command-demo hp-command-item {
+  padding: 0.5rem;
+}
+
+.command-demo hp-command-separator {
+  margin-block: 0.25rem;
+}
+
+.command-demo hp-command-empty,
+.command-demo hp-command-loading {
+  padding: 1rem;
+}
+
+.command-demo > p {
+  flex-basis: 100%;
+}
+
+.command-demo output {
+  font-family: var(--font-mono);
+}
+
+.command-demo kbd {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.command-demo hp-command-item kbd {
+  float: right;
+}
+
+.command-demo hp-command-item[data-state="active"] kbd {
+  color: inherit;
+}
+
+.command-demo-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--text-secondary);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.command-demo-trigger:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+.command-demo-backdrop {
+  background-color: rgb(0 0 0 / 0.6);
+}
+
+/* base.css centers dialogs and animates `transform`. This moves the top edge to 15vh, so that the
+   input stays in place while the results shrink */
+.command-demo-dialog {
+  width: min(32rem, 90vw);
+  margin-top: -35vh;
+  translate: 0 50%;
+}
+
+.command-demo-dialog hp-command {
+  box-shadow: var(--hp-shadow-lg);
+}
+
+/* The playground input styles add a box and hide the native ring */
+.demo-area .command-demo hp-command-input input[type="text"] {
+  padding: 0.75rem;
+  border: 0;
+  background: transparent;
+}
+
+.demo-area .command-demo hp-command-input input:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: -2px;
+}

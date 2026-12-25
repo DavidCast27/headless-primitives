@@ -1279,6 +1279,64 @@ hp-color-area {
   pointer-events: none;
 }
 
+/* --- Command --- */
+/* Structure only: this file is unlayered, so anything set here cannot be themed from a layer. */
+hp-command,
+hp-command-input,
+hp-command-list,
+hp-command-group,
+hp-command-item,
+hp-command-separator,
+hp-command-empty,
+hp-command-loading {
+  display: block;
+}
+
+/* Contains the status region, which is absolutely positioned. */
+hp-command {
+  position: relative;
+}
+
+hp-command[hidden],
+hp-command-input[hidden],
+hp-command-list[hidden],
+hp-command-group[hidden],
+hp-command-item[hidden],
+hp-command-separator[hidden],
+hp-command-empty[hidden],
+hp-command-loading[hidden] {
+  display: none;
+}
+
+/* !important: consumers commonly set `display` on items, which would show the filtered ones and
+   those with `hidden`, which the palette skips.
+   Two rules and not a list: happy-dom matches every element with a list split across lines. */
+[data-hp-component^="command-"][data-hidden] {
+  display: none !important;
+}
+
+[data-hp-component^="command-"][hidden] {
+  display: none !important;
+}
+
+hp-command-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Same technique as hp-visually-hidden: the live region must stay in the accessibility tree. */
+[data-hp-command-status] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
 /* --- Badge --- */
 hp-badge {
   display: inline-flex;

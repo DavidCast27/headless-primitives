@@ -1,0 +1,121 @@
+/**
+ * @headless-primitives/styles — hp-command
+ *
+ * Visual theming layer for `hp-command`.
+ * Structural/functional styles live in `@headless-primitives/utils/base.css`.
+ *
+ * Component tokens:
+ *   --hp-command-list-max-height   Height at which the list scrolls (default 20rem, at most 60vh)
+ */
+
+@layer hp-styles {
+  hp-command {
+    background-color: var(--hp-surface, Canvas);
+    color: var(--hp-text, CanvasText);
+    border: 1px solid var(--hp-border, color-mix(in srgb, currentColor 25%, transparent));
+    border-radius: var(--hp-radius, 0.375rem);
+  }
+
+  /* --- Input --- */
+  hp-command-input {
+    border-bottom: 1px solid var(--hp-border, color-mix(in srgb, currentColor 25%, transparent));
+  }
+
+  hp-command-input input {
+    box-sizing: border-box;
+    width: 100%;
+    padding: var(--hp-space-3, 0.75rem);
+    border: 0;
+    border-radius: var(--hp-radius, 0.375rem);
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+  }
+
+  hp-command-input input::placeholder {
+    color: var(--hp-text-secondary, GrayText);
+    opacity: 1;
+  }
+
+  /* Drawn inside, so that a container that clips its content does not cut it */
+  hp-command-input input:focus-visible {
+    outline: var(--hp-focus-outline-width, 2px) solid var(--hp-focus-outline-color, #2563eb);
+    outline-offset: calc(-1 * var(--hp-focus-outline-width, 2px));
+  }
+
+  /* --- List --- */
+  hp-command-list {
+    box-sizing: border-box;
+    max-height: var(--hp-command-list-max-height, min(20rem, 60vh));
+    padding: var(--hp-space-1, 0.25rem);
+    /* Keeps the active item off the edge when it is scrolled into view */
+    scroll-padding-block: var(--hp-space-1, 0.25rem);
+  }
+
+  [data-hp-command-group-heading] {
+    padding: var(--hp-space-2, 0.5rem) var(--hp-space-2, 0.5rem) var(--hp-space-1, 0.25rem);
+    color: var(--hp-text-secondary, inherit);
+    font-size: var(--hp-font-size-xs, 0.75rem);
+    font-weight: var(--hp-font-weight-medium, 500);
+  }
+
+  /* --- Item --- */
+  hp-command-item {
+    padding: var(--hp-space-2, 0.5rem);
+    border-radius: var(--hp-radius-sm, 0.25rem);
+    font-size: var(--hp-font-size-sm, 0.875rem);
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  /* Focus stays in the input, so this is the only cue of the item that Enter runs. The accent
+     has more than 3:1 against the surface in both color schemes. The pointer activates items
+     too, so :hover needs no style of its own. */
+  hp-command-item[data-state="active"] {
+    background-color: var(--hp-accent, #0369a1);
+    color: var(--hp-accent-foreground, #fff);
+  }
+
+  hp-command-item[aria-disabled="true"] {
+    opacity: var(--hp-opacity-disabled, 0.5);
+    cursor: not-allowed;
+  }
+
+  /* --- Separator --- */
+  /* A border and not a background, which forced colors would remove */
+  hp-command-separator {
+    margin-block: var(--hp-space-1, 0.25rem);
+    border-top: 1px solid var(--hp-border, color-mix(in srgb, currentColor 25%, transparent));
+  }
+
+  /* --- Messages --- */
+  hp-command-empty,
+  hp-command-loading {
+    padding: var(--hp-space-4, 1rem);
+    color: var(--hp-text-secondary, inherit);
+    font-size: var(--hp-font-size-sm, 0.875rem);
+    text-align: center;
+  }
+
+  /* --- Forced colors --- */
+  @media (forced-colors: active) {
+    /* Without forced-color-adjust, browsers paint a Canvas backplate behind the text */
+    hp-command-item[data-state="active"] {
+      forced-color-adjust: none;
+      background-color: Highlight;
+      color: HighlightText;
+    }
+
+    /* The adjustment is inherited, so children such as shortcut hints would keep their own color.
+       !important: that color usually comes from unlayered CSS. */
+    hp-command-item[data-state="active"] * {
+      color: inherit !important;
+    }
+
+    hp-command-item[aria-disabled="true"] {
+      color: GrayText;
+      opacity: 1;
+    }
+  }
+}

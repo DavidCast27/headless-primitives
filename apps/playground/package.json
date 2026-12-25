@@ -22,6 +22,7 @@
     "@headless-primitives/collapsible": "workspace:*",
     "@headless-primitives/color-picker": "workspace:*",
     "@headless-primitives/combobox": "workspace:*",
+    "@headless-primitives/command": "workspace:*",
     "@headless-primitives/context-menu": "workspace:*",
     "@headless-primitives/dialog": "workspace:*",
     "@headless-primitives/drawer": "workspace:*",

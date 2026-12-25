@@ -16,6 +16,7 @@ import "@headless-primitives/checkbox";
 import "@headless-primitives/collapsible";
 import "@headless-primitives/color-picker";
 import "@headless-primitives/combobox";
+import "@headless-primitives/command";
 import "@headless-primitives/context-menu";
 import "@headless-primitives/carousel";
 import "@headless-primitives/dialog";
@@ -63,6 +64,7 @@ import { checkboxDemo } from "./demos/checkbox.demo";
 import { collapsibleDemo } from "./demos/collapsible.demo";
 import { colorPickerDemo } from "./demos/color-picker.demo";
 import { comboboxDemo } from "./demos/combobox.demo";
+import { commandDemo } from "./demos/command.demo";
 import { contextMenuDemo } from "./demos/context-menu.demo";
 import { carouselDemo } from "./demos/carousel.demo";
 import { dialogDemo } from "./demos/dialog.demo";
@@ -109,6 +111,7 @@ const ROUTES: Record<string, ComponentDemo> = {
   collapsible: collapsibleDemo,
   "color-picker": colorPickerDemo,
   combobox: comboboxDemo,
+  command: commandDemo,
   "context-menu": contextMenuDemo,
   carousel: carouselDemo,
   dialog: dialogDemo,

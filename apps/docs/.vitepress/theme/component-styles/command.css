@@ -1,0 +1,118 @@
+/**
+ * Docs demo styles: command
+ */
+
+.demo-command {
+  width: 100%;
+  max-width: 420px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+  background: var(--vp-c-bg-elv);
+  color: var(--vp-c-text-1);
+}
+
+.demo-command hp-command-input {
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+
+.demo-command hp-command-input input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 12px 12px 0 0;
+  background: transparent;
+  font-size: 16px;
+}
+
+.demo-command hp-command-input input:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: -2px;
+}
+
+.demo-command hp-command-list {
+  max-height: 280px;
+  padding: 6px;
+  scroll-padding-block: 6px;
+}
+
+.demo-command [data-hp-command-group-heading] {
+  padding: 8px 10px 4px;
+  color: var(--vp-c-text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.demo-command hp-command-item {
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* Focus stays in the input, so this is the only cue of the item that Enter runs */
+.demo-command hp-command-item[data-state="active"] {
+  background: var(--vp-button-brand-bg);
+  color: var(--vp-button-brand-text);
+}
+
+.demo-command hp-command-item[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.demo-command hp-command-separator {
+  margin-block: 6px;
+  border-top: 1px solid var(--vp-c-divider);
+}
+
+.demo-command hp-command-empty,
+.demo-command hp-command-loading {
+  padding: 16px;
+  color: var(--vp-c-text-2);
+  font-size: 14px;
+  text-align: center;
+}
+
+/* Forced colors remove backgrounds */
+@media (forced-colors: active) {
+  .demo-command hp-command-item[data-state="active"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+.demo-command-output {
+  font-size: 14px;
+}
+
+.demo-command-trigger {
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: var(--vp-button-brand-bg);
+  color: var(--vp-button-brand-text);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.demo-command-trigger:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
+}
+
+.demo-command-backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+
+/* base.css centers dialogs and animates `transform`. This moves the top edge to 15vh */
+.demo-command-dialog {
+  width: min(32rem, 90vw);
+  margin-top: -35vh;
+  translate: 0 50%;
+}
+
+.demo-command-dialog .demo-command {
+  max-width: none;
+  box-shadow: var(--vp-shadow-4);
+}
