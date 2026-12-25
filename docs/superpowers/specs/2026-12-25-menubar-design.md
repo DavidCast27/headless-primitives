@@ -14,7 +14,7 @@ is its first consumer.
 
 ## Goals
 
-- The full anatomy of the issue, plus `hp-menubar-radio-group`.
+- The anatomy of the issue, plus `hp-menubar-radio-group` and without `hp-menubar-separator`.
 - Real DOM focus on triggers and items, not `aria-activedescendant`.
 - An engine that `dropdown-menu` and `context-menu` can adopt later without API changes.
 
@@ -44,7 +44,6 @@ is its first consumer.
 | `hp-menubar-checkbox-item` | `menuitemcheckbox` | `value`, `checked`, `disabled`                    |
 | `hp-menubar-radio-group`   | `group`            | `value`                                           |
 | `hp-menubar-radio-item`    | `menuitemradio`    | `value`, `disabled`                               |
-| `hp-menubar-separator`     | `separator`        | none                                              |
 | `hp-menubar-sub`           | `none`             | `open`                                            |
 | `hp-menubar-sub-trigger`   | `menuitem`         | `disabled`                                        |
 | `hp-menubar-sub-content`   | `menu`             | none                                              |
@@ -65,6 +64,13 @@ is its first consumer.
   </hp-menubar-menu>
 </hp-menubar>
 ```
+
+Separators are the existing `hp-separator`, which already has the role a menu needs. The `menubar`
+package does not depend on it; consumers import it when they use it.
+
+Checkable items are not `hp-checkbox` or `hp-radio`. Those are form controls: their roles are not
+valid in a menu, `hp-checkbox` is its own tab stop, and arrow keys in `hp-radio-group` select while
+moving. In a menu, arrows only move.
 
 Triggers carry `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`. Each panel is labelled by
 its trigger. State is exposed through `data-state` (`open`/`closed`, `checked`/`unchecked`) and
