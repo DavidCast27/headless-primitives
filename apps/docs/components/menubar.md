@@ -480,7 +480,8 @@ Para saber si un menú está abierto, usa `hp-value-change` en `hp-menubar`. Un 
 
 ## Comportamiento
 
-- Activar un ítem cierra todos los menús y devuelve el foco al trigger. `Space` en un ítem checkbox o radio mantiene el menú abierto; `Enter` y el clic lo cierran.
+- Activar un ítem lleva el foco al trigger, emite los eventos y cierra todos los menús. Así, un diálogo abierto desde `hp-select` devuelve el foco al trigger al cerrarse. Si cancelas `hp-select`, el foco vuelve al ítem.
+- `Space` en un ítem checkbox o radio mantiene el menú abierto y el foco en el ítem; `Enter` y el clic lo cierran.
 - Pasar el puntero por otro trigger cambia de menú solo si ya hay uno abierto. En pantallas táctiles no hay hover.
 - Un submenú se abre 100 ms después de posar el puntero en su sub-trigger y se cierra 300 ms después de abandonarlo, lo que da tiempo a llegar en diagonal.
 - Un clic fuera de los paneles y de los triggers habilitados, o llevar el foco fuera, cierra el menú sin mover el foco.
@@ -488,6 +489,8 @@ Para saber si un menú está abierto, usa `hp-value-change` en `hp-menubar`. Un 
 - La búsqueda por tecleo compara con el principio del texto y se reinicia tras 500 ms. Repetir un carácter recorre las coincidencias.
 
 ## Estilos y límites
+
+Coloca el menubar junto a un `hp-toolbar`, no dentro: el toolbar se queda con la única parada de tabulación y con las flechas.
 
 ### Los paneles no tienen `overflow`
 

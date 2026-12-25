@@ -431,7 +431,7 @@ tree.addEventListener("hp-collapse", (e) => {
 
 En modo **multi-select** (`multi-select` attribute), `hp-select` incluye además `selectedValues`:
 
-````js
+```js
 const tree = document.querySelector("hp-tree[multi-select]");
 
 tree.addEventListener("hp-select", (e) => {
@@ -441,6 +441,8 @@ tree.addEventListener("hp-select", (e) => {
 
 // También disponible como método
 console.log(tree.getSelectedValues()); // Set<string>
+```
+
 ### `hp-stepper`
 
 Emite `hp-change` en cada avance o retroceso, y `hp-complete` cuando el usuario pulsa `hp-stepper-finish` (o se llama `complete()` programáticamente):
@@ -457,7 +459,7 @@ stepper.addEventListener("hp-complete", (e) => {
   console.log("Wizard completado. Total de pasos:", e.detail.steps);
   // enviar formulario, redirigir, mostrar pantalla de éxito…
 });
-````
+```
 
 Puedes también controlar la navegación programáticamente:
 
@@ -544,13 +546,13 @@ menubar.addEventListener("hp-change", (e) => {
 });
 ```
 
-A diferencia de lo que describe la sección siguiente, `hp-select` sí se puede cancelar: `preventDefault()` mantiene el menú abierto.
+Llamar a `preventDefault()` en `hp-select` mantiene el menú abierto.
 
 ---
 
 ## Cancelar o interceptar eventos
 
-Los Custom Events de Headless Primitives no son cancelables (`cancelable: false`) ya que su propósito es notificar — el estado ya cambió en el componente cuando el evento se dispara.
+Los Custom Events de Headless Primitives son cancelables (`cancelable: true`), pero casi todos solo notifican: el estado ya cambió cuando se disparan y `preventDefault()` no lo deshace. La excepción es `hp-select` en `hp-menubar`, donde mantiene el menú abierto.
 
 Para prevenir un cambio de estado, escucha el `click` nativo antes de que llegue al componente:
 
