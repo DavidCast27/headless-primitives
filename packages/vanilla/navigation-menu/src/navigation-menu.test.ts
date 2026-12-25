@@ -450,3 +450,18 @@ describe("items that are not upgraded yet", () => {
     expect(expanded(menu)).toBe("true");
   });
 });
+
+describe("hp-navigation-menu-trigger disabled", () => {
+  it("leaves the tab sequence while disabled", async () => {
+    const root = document.createElement("hp-navigation-menu");
+    const trigger = document.createElement("hp-navigation-menu-trigger") as any;
+    trigger.disabled = true;
+    root.append(trigger, document.createElement("hp-navigation-menu-content"));
+    document.body.replaceChildren(root);
+    await trigger.updateComplete;
+    expect(trigger.hasAttribute("tabindex")).toBe(false);
+    trigger.disabled = false;
+    await trigger.updateComplete;
+    expect(trigger.getAttribute("tabindex")).toBe("0");
+  });
+});

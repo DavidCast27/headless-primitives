@@ -66,7 +66,11 @@ set value(v: number | null) {
 
 **No uses `updated()` ni `willUpdate()`** para sincronizar atributos ARIA o `data-state` — no corren en happy-dom.
 
-**Nunca declares una propiedad reactiva como campo de clase** (`@property() value = ""`). El build emite campos nativos que tapan el accessor de Lit, así que un valor asignado como propiedad (lo que hacen React 19 y Vue) no actualiza ni refleja nada. Usa siempre getter/setter, aunque la propiedad no toque el DOM. Varios componentes existentes todavía tienen ese patrón ([#82](https://github.com/DavidCast27/headless-primitives/issues/82)): no lo copies.
+**Usa un campo de clase solo si la propiedad no toca el DOM** (`@property() showDelay = 300`). El campo pasa por el accessor de Lit, pero Lit refleja el atributo de forma asíncrona y nada llama a `_sync()`. Si el valor afecta a ARIA, a `data-state` o a otro elemento, usa getter/setter: React 19 y Vue asignan propiedades, también después de montar.
+
+- **No cambies `useDefineForClassFields: false`** en `tsconfig.base.json`. Con `true`, cada campo tapa el accessor de Lit y asignar la propiedad no tiene efecto. Un test de `utils` lo comprueba en todos los paquetes.
+- **Con getter/setter y `reflect: true`, añade `useDefault: true`** si el valor inicial no es `false` ni `null`. Sin él, Lit escribe el valor por defecto como atributo (`value=""`). En los campos de clase, `HeadlessElement` lo añade solo.
+- **Al leer `value` o `disabled` de otro elemento, usa la propiedad** y deja el atributo como alternativa: el atributo llega más tarde.
 
 ### Imports relativos
 

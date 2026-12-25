@@ -190,3 +190,54 @@ describe("Tab Components", () => {
     expect(panel1?.getAttribute("aria-labelledby")).toBe(tab1?.id);
   });
 });
+
+describe("values assigned as properties", () => {
+  function create<T extends HTMLElement>(tag: string, props: object = {}, ...children: Node[]) {
+    const element = document.createElement(tag) as T;
+    element.append(...children);
+    return Object.assign(element, props);
+  }
+
+  function mount() {
+    const tabs = ["a", "b"].map((value) => create<any>("hp-tab", { value }));
+    const panels = ["a", "b"].map((value) => create<any>("hp-tab-panel", { value }));
+    const list = create("hp-tab-list", {}, ...tabs);
+    const root = create<any>("hp-tabs", { value: "a" }, list, ...panels);
+    document.body.replaceChildren(root);
+    return { root, tabs, panels };
+  }
+  const states = (elements: HTMLElement[]) => elements.map((el) => el.getAttribute("data-state"));
+
+  it("selects the matching tab and panel on connection", () => {
+    const { tabs, panels } = mount();
+    expect(states(tabs)).toEqual(["selected", "unselected"]);
+    expect(states(panels)).toEqual(["selected", "unselected"]);
+  });
+
+  it("switches panels on click", () => {
+    const { root, tabs, panels } = mount();
+    tabs[1].click();
+    expect(root.value).toBe("b");
+    expect(states(panels)).toEqual(["unselected", "selected"]);
+  });
+
+  it("follows a tab and a panel that change their value", async () => {
+    const { root, tabs, panels } = mount();
+    await Promise.all([...tabs, ...panels].map((el) => el.updateComplete));
+    tabs[1].value = "c";
+    panels[1].value = "c";
+    root.value = "c";
+    expect(states(tabs)).toEqual(["unselected", "selected"]);
+    expect(states(panels)).toEqual(["unselected", "selected"]);
+    expect(tabs[1].getAttribute("aria-controls")).toBe(panels[1].id);
+  });
+
+  it("reflects the value but not the empty default", async () => {
+    const { tabs } = mount();
+    const empty = create<any>("hp-tab");
+    document.body.append(empty);
+    await Promise.all([tabs[0].updateComplete, empty.updateComplete]);
+    expect(tabs[0].getAttribute("value")).toBe("a");
+    expect(empty.hasAttribute("value")).toBe(false);
+  });
+});

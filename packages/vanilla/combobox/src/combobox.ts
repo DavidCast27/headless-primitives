@@ -5,8 +5,17 @@ import type { ComboboxChangeDetail, ComboboxHighlightDetail } from "./types.js";
 @customElement("hp-combobox-input")
 export class HeadlessComboboxInput extends HeadlessElement {
   private _input: HTMLInputElement | null = null;
+  private _disabled = false;
 
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = Boolean(v);
+    this._sync();
+    this.closest<HeadlessCombobox>("hp-combobox")?.["_syncInputProps"]?.();
+  }
 
   connectedCallback() {
     super.connectedCallback();
@@ -46,6 +55,7 @@ export class HeadlessComboboxContent extends HeadlessElement {}
 @customElement("hp-combobox-option")
 export class HeadlessComboboxOption extends HeadlessElement {
   private _value = "";
+  private _disabled = false;
 
   @property({ type: String, reflect: true })
   get value(): string {
@@ -55,7 +65,17 @@ export class HeadlessComboboxOption extends HeadlessElement {
     this._value = v;
   }
 
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = Boolean(v);
+    // hp-combobox writes the attribute first; keep it current from then on.
+    if (this.hasAttribute("aria-disabled")) {
+      this.setAttribute("aria-disabled", String(this._disabled));
+    }
+  }
 }
 
 @customElement("hp-combobox")
@@ -77,8 +97,26 @@ export class HeadlessCombobox extends HeadlessElement {
   private _suppressFocusOpen = false;
   private _prevOpen = false;
 
-  @property({ type: Boolean, reflect: true }) disabled = false;
-  @property({ type: String, reflect: true }) placeholder = "";
+  private _disabled = false;
+  private _placeholder = "";
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = Boolean(v);
+    this._syncInputProps();
+  }
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get placeholder(): string {
+    return this._placeholder;
+  }
+  set placeholder(v: string) {
+    this._placeholder = v;
+    this._syncInputProps();
+  }
 
   @property({ type: Boolean, reflect: true })
   get open(): boolean {
@@ -324,17 +362,23 @@ export class HeadlessCombobox extends HeadlessElement {
     }
   }
 
+  private _syncInputProps() {
+    if (!this._inputElement) return;
+    const disabled = this._disabled || Boolean(this._inputControl?.disabled);
+    this._inputElement.disabled = disabled;
+    this._inputElement.placeholder = this._placeholder;
+    this._inputElement.setAttribute("aria-disabled", String(disabled));
+  }
+
   private _sync() {
     this._setupRefs();
     this._filterOptions();
 
     if (this._inputElement) {
-      this._inputElement.disabled = this.disabled;
-      this._inputElement.placeholder = this.placeholder;
+      this._syncInputProps();
       this._inputElement.setAttribute("role", "combobox");
       this._inputElement.setAttribute("aria-expanded", String(this._open));
       this._inputElement.setAttribute("aria-autocomplete", "list");
-      this._inputElement.setAttribute("aria-disabled", String(this.disabled));
       this._inputElement.setAttribute("aria-controls", this._content?.id || "");
       if (this._highlightedIndex >= 0 && this._filteredOptions[this._highlightedIndex]) {
         const active = this._filteredOptions[this._highlightedIndex];

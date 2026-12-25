@@ -48,7 +48,10 @@ export class HeadlessPopover extends HeadlessElement {
     if (!this._trigger) return;
     this._trigger.setAttribute("data-hp-component", "popover-trigger");
     this._trigger.setAttribute("aria-haspopup", "dialog");
-    if (!this._trigger.hasAttribute("tabindex") && !this._trigger.hasAttribute("disabled")) {
+    // The property is ahead of the attribute until Lit reflects it.
+    const disabled =
+      (this._trigger as HeadlessPopoverTrigger).disabled || this._trigger.hasAttribute("disabled");
+    if (!this._trigger.hasAttribute("tabindex") && !disabled) {
       this._trigger.setAttribute("tabindex", "0");
     }
     this._trigger.addEventListener("click", this._handleTriggerClick);
@@ -232,6 +235,14 @@ export class HeadlessPopoverTrigger extends HeadlessElement {
       this.setAttribute("tabindex", "0");
     }
     this.addEventListener("keydown", this._handleKeyDown);
+  }
+
+  attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    super.attributeChangedCallback(name, old, next);
+    // Before the first connection, connectedCallback() sets the initial tabindex.
+    if (name !== "disabled" || !this.renderRoot || (old === null) === (next === null)) return;
+    if (next !== null) this.removeAttribute("tabindex");
+    else this.setAttribute("tabindex", "0");
   }
 
   disconnectedCallback() {

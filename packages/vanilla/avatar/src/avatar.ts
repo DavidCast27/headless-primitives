@@ -46,20 +46,31 @@ export class HeadlessAvatar extends HeadlessElement {
 
 @customElement("hp-avatar-image")
 export class HeadlessAvatarImage extends HeadlessElement {
-  @property({ type: String, reflect: true }) src = "";
-  @property({ type: String, reflect: true }) alt = "";
-
+  private _src = "";
+  private _alt = "";
   private _img: HTMLImageElement | null = null;
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get src(): string {
+    return this._src;
+  }
+  set src(v: string) {
+    this._src = v;
+    if (this._img) this._img.src = v;
+  }
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get alt(): string {
+    return this._alt;
+  }
+  set alt(v: string) {
+    this._alt = v;
+    if (this._img) this._img.alt = v;
+  }
 
   connectedCallback() {
     super.connectedCallback();
     this._render();
-  }
-
-  protected updated(changed: Map<string, unknown>) {
-    if (!this._img) return;
-    if (changed.has("src")) this._img.src = this.src;
-    if (changed.has("alt")) this._img.alt = this.alt;
   }
 
   private _render() {

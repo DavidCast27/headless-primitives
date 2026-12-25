@@ -95,7 +95,16 @@ export class NavigationMenuContent extends HeadlessElement {
 
 @customElement("hp-navigation-menu-trigger")
 export class NavigationMenuTrigger extends HeadlessElement {
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  private _disabled = false;
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = Boolean(v);
+    if (this.isConnected) this._sync();
+  }
 
   connectedCallback() {
     super.connectedCallback();
@@ -107,6 +116,14 @@ export class NavigationMenuTrigger extends HeadlessElement {
     }
     this._sync();
     requestAnimationFrame(() => this._sync());
+  }
+
+  attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    super.attributeChangedCallback(name, old, next);
+    // Before the first connection, connectedCallback() sets the initial tabindex.
+    if (name !== "disabled" || !this.renderRoot || (old === null) === (next === null)) return;
+    if (next !== null) this.removeAttribute("tabindex");
+    else this.setAttribute("tabindex", "0");
   }
 
   private _sync() {

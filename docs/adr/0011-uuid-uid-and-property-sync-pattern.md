@@ -104,19 +104,25 @@ El setter explícito no reemplaza `@property` — lo complementa añadiendo sinc
 
 ### Propiedades que no actualizan el DOM
 
-> **Actualización (2026-12-24):** este ADR permitía declararlas como campo de clase (`@property() showDelay = 300`). Ya no es válido ([#82](https://github.com/DavidCast27/headless-primitives/issues/82)).
-
-El build emite campos de clase nativos (`useDefineForClassFields: true`). El campo crea una propiedad propia en cada instancia que tapa el accessor de Lit, así que un valor asignado como propiedad no actualiza ni refleja nada. React 19 y Vue asignan propiedades, por lo que el componente falla ahí.
-
-Usa getter/setter también en este caso, sin llamar a `_sync()`:
+Pueden declararse como campo de clase:
 
 ```typescript
-private _showDelay = 300;
-
-@property({ type: Number, attribute: "show-delay" })
-get showDelay(): number { return this._showDelay; }
-set showDelay(v: number) { this._showDelay = v; }
+@property({ type: Number, attribute: "show-delay" }) showDelay = 300;
 ```
+
+> **Actualización (2026-12-25):** esto exige `useDefineForClassFields: false` en `tsconfig.base.json` ([#82](https://github.com/DavidCast27/headless-primitives/issues/82)). Con `true`, el build emitía campos nativos que tapaban el accessor de Lit, y un valor asignado como propiedad (lo que hacen React 19 y Vue) no actualizaba ni reflejaba nada.
+
+Con `false`, el valor inicial pasa por el accessor durante el constructor. Para que Lit no lo refleje como atributo (`value=""`, `orientation="vertical"`), `HeadlessElement.createProperty` añade `useDefault: true` a los campos con `reflect: true`. Un getter/setter con `reflect: true` debe declararlo a mano si su valor inicial no es `false` ni `null`:
+
+```typescript
+private _value = "";
+
+@property({ type: String, reflect: true, useDefault: true })
+get value(): string { return this._value; }
+set value(v: string) { this._value = v; this._sync(); }
+```
+
+El test `packages/vanilla/utils/src/reactive-properties.test.ts` comprueba en todos los paquetes que ningún elemento tape sus accessors.
 
 ---
 

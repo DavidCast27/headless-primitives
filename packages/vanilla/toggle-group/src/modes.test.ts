@@ -129,7 +129,6 @@ describe("grouped hp-toggle", () => {
       () => {
         group.removeAttribute("disabled");
         group.setAttribute("disabled", "");
-        group.removeAttribute("disabled");
       },
     ],
   ])("%s restores a cleared disabled property", (_, disableAgain) => {

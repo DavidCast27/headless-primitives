@@ -286,3 +286,28 @@ describe("Accordion", () => {
     });
   });
 });
+
+describe("properties changed after connection", () => {
+  it("disables the items and enables again only those it disabled", async () => {
+    document.body.innerHTML = `
+      <hp-accordion>
+        <hp-accordion-item value="a"></hp-accordion-item>
+        <hp-accordion-item value="b" disabled></hp-accordion-item>
+      </hp-accordion>`;
+    const accordion = document.querySelector("hp-accordion") as any;
+    const items = Array.from(document.querySelectorAll("hp-accordion-item")) as any[];
+    await accordion.updateComplete;
+    accordion.disabled = true;
+    expect(items.map((item) => item.disabled)).toEqual([true, true]);
+    accordion.disabled = false;
+    expect(items.map((item) => item.disabled)).toEqual([false, true]);
+  });
+
+  it("does not reflect a generated value", async () => {
+    document.body.innerHTML = "<hp-accordion-item></hp-accordion-item>";
+    const item = document.querySelector("hp-accordion-item") as any;
+    await item.updateComplete;
+    expect(item.value).not.toBe("");
+    expect(item.hasAttribute("value")).toBe(false);
+  });
+});

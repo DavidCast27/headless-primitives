@@ -3,10 +3,48 @@ import { property } from "lit/decorators.js";
 
 @customElement("hp-radio-group")
 export class HeadlessRadioGroup extends HeadlessElement {
-  @property({ type: String, reflect: true }) value = "";
-  @property({ type: Boolean, reflect: true }) disabled = false;
-  @property({ type: Boolean, reflect: true }) required = false;
-  @property({ type: String, reflect: true }) orientation: "horizontal" | "vertical" = "vertical";
+  private _value = "";
+  private _disabled = false;
+  private _required = false;
+  private _orientation: "horizontal" | "vertical" = "vertical";
+  // Radios disabled by the group, so that enabling it leaves the others disabled.
+  private _disabledRadios = new Set<HeadlessRadio>();
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get value(): string {
+    return this._value;
+  }
+  set value(v: string) {
+    this._value = v;
+    if (this.isConnected) this._syncRadios();
+  }
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = Boolean(v);
+    if (this.isConnected) this._updateRadios();
+  }
+
+  @property({ type: Boolean, reflect: true })
+  get required(): boolean {
+    return this._required;
+  }
+  set required(v: boolean) {
+    this._required = Boolean(v);
+    if (this.isConnected) this._sync();
+  }
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get orientation(): "horizontal" | "vertical" {
+    return this._orientation;
+  }
+  set orientation(v: "horizontal" | "vertical") {
+    this._orientation = v;
+    if (this.isConnected) this._sync();
+  }
 
   connectedCallback() {
     super.connectedCallback();
@@ -39,7 +77,16 @@ export class HeadlessRadioGroup extends HeadlessElement {
 
   private _updateRadios() {
     const radios = this._getRadios();
-    if (this.disabled) radios.forEach((r) => r.setAttribute("disabled", ""));
+    if (this._disabled) {
+      radios.forEach((radio) => {
+        if (radio.disabled || radio.hasAttribute("disabled")) return;
+        this._disabledRadios.add(radio);
+        radio.setAttribute("disabled", "");
+      });
+    } else {
+      this._disabledRadios.forEach((radio) => radio.removeAttribute("disabled"));
+      this._disabledRadios.clear();
+    }
     this._sync();
     this._syncRadios();
   }
@@ -102,10 +149,28 @@ export class HeadlessRadioGroup extends HeadlessElement {
 
 @customElement("hp-radio")
 export class HeadlessRadio extends HeadlessElement {
-  @property({ type: String, reflect: true }) value = "";
-  @property({ type: Boolean, reflect: true }) disabled = false;
-
+  private _value = "";
+  private _disabled = false;
   private _checked = false;
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get value(): string {
+    return this._value;
+  }
+  set value(v: string) {
+    this._value = v;
+    this._syncGroup();
+  }
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = Boolean(v);
+    if (this.isConnected) this._sync();
+    this._syncGroup();
+  }
 
   get checked() {
     return this._checked;
@@ -123,6 +188,12 @@ export class HeadlessRadio extends HeadlessElement {
   setChecked(val: boolean) {
     this._checked = val;
     this._sync();
+  }
+
+  // The group decides which radio is checked and which one holds the tab stop.
+  private _syncGroup() {
+    if (!this.hasUpdated) return;
+    this.closest<HeadlessRadioGroup>("hp-radio-group")?.["_syncRadios"]?.();
   }
 
   private _sync() {

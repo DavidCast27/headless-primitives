@@ -21,21 +21,39 @@ export class HeadlessCheckbox extends HeadlessElement {
     this._sync();
   }
 
-  @property({ type: Boolean, reflect: true }) disabled = false;
-  @property({ type: Boolean, reflect: true }) required = false;
+  private _disabled = false;
+  private _required = false;
 
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = Boolean(v);
+    if (this.isConnected) this._sync();
+  }
+
+  @property({ type: Boolean, reflect: true })
+  get required(): boolean {
+    return this._required;
+  }
+  set required(v: boolean) {
+    this._required = Boolean(v);
+    if (this.isConnected) this._sync();
+  }
+
+  // `checked` is not a Lit property. Keep the list from Lit: reading it also sets up
+  // the attribute-to-property mapping.
   static get observedAttributes() {
-    return ["checked", "disabled", "required"];
+    return [...super.observedAttributes, "checked"];
   }
 
   attributeChangedCallback(name: string, _old: string | null, next: string | null) {
     super.attributeChangedCallback(name, _old, next);
-    if (!this.isConnected) return;
-    if (name === "checked") {
-      if (next === null) this._checked = false;
-      else if (next === "mixed") this._checked = "mixed";
-      else this._checked = true;
-    }
+    if (!this.isConnected || name !== "checked") return;
+    if (next === null) this._checked = false;
+    else if (next === "mixed") this._checked = "mixed";
+    else this._checked = true;
     this._sync();
   }
 
@@ -71,17 +89,14 @@ export class HeadlessCheckbox extends HeadlessElement {
       "data-state",
       this._checked === "mixed" ? "mixed" : this._checked ? "checked" : "unchecked",
     );
-    // Read attribute directly — Lit's async reactive cycle may not have updated this.disabled yet
-    const isDisabled = this.disabled || this.hasAttribute("disabled");
-    const isRequired = this.required || this.hasAttribute("required");
-    if (isDisabled) {
+    if (this._disabled) {
       this.setAttribute("aria-disabled", "true");
       this.removeAttribute("tabindex");
     } else {
       this.removeAttribute("aria-disabled");
       this.setAttribute("tabindex", "0");
     }
-    if (isRequired) {
+    if (this._required) {
       this.setAttribute("aria-required", "true");
     } else {
       this.removeAttribute("aria-required");

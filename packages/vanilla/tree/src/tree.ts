@@ -4,8 +4,26 @@ import { HeadlessTreeItem, _getVisibleTreeItems } from "./tree-item.js";
 
 @customElement("hp-tree")
 export class HeadlessTree extends HeadlessElement {
-  @property({ type: String, reflect: true }) selected = "";
-  @property({ type: Boolean, reflect: true, attribute: "multi-select" }) multiSelect = false;
+  private _selected = "";
+  private _multiSelect = false;
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get selected(): string {
+    return this._selected;
+  }
+  set selected(v: string) {
+    this._selected = v;
+    if (this.hasUpdated && !this._multiSelect) this._selectByValue(v);
+  }
+
+  @property({ type: Boolean, reflect: true, attribute: "multi-select" })
+  get multiSelect(): boolean {
+    return this._multiSelect;
+  }
+  set multiSelect(v: boolean) {
+    this._multiSelect = Boolean(v);
+    if (this.isConnected) this._syncMultiselectable();
+  }
 
   /** Tracks selected values when multiSelect is enabled */
   private _selectedValues = new Set<string>();
@@ -50,7 +68,14 @@ export class HeadlessTree extends HeadlessElement {
     }
   };
 
-  private _updateSelection(selectedItem: HeadlessTreeItem) {
+  private _selectByValue(value: string) {
+    const allItems = Array.from(this.querySelectorAll("hp-tree-item")) as HeadlessTreeItem[];
+    this._selectedValues.clear();
+    if (value) this._selectedValues.add(value);
+    this._updateSelection(allItems.find((item) => item.value === value) ?? null);
+  }
+
+  private _updateSelection(selectedItem: HeadlessTreeItem | null) {
     const allItems = Array.from(this.querySelectorAll("hp-tree-item")) as HeadlessTreeItem[];
 
     allItems.forEach((item) => {
@@ -83,13 +108,17 @@ export class HeadlessTree extends HeadlessElement {
     }
   }
 
-  private _sync() {
-    // Set aria-multiselectable when in multi-select mode
-    if (this.multiSelect) {
+  // Set aria-multiselectable when in multi-select mode
+  private _syncMultiselectable() {
+    if (this._multiSelect) {
       this.setAttribute("aria-multiselectable", "true");
     } else {
       this.removeAttribute("aria-multiselectable");
     }
+  }
+
+  private _sync() {
+    this._syncMultiselectable();
 
     const visibleItems = _getVisibleTreeItems(this);
     if (visibleItems.length === 0) return;

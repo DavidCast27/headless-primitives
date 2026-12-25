@@ -97,3 +97,30 @@ describe("HpCombobox", () => {
     expect(root.value).toBeNull();
   });
 });
+
+describe("properties changed after connection", () => {
+  it("updates the native input and the options", async () => {
+    document.body.innerHTML = `
+      <hp-combobox>
+        <hp-combobox-input></hp-combobox-input>
+        <hp-combobox-content><hp-combobox-option value="a">A</hp-combobox-option></hp-combobox-content>
+      </hp-combobox>`;
+    const combobox = document.querySelector("hp-combobox") as any;
+    const control = document.querySelector("hp-combobox-input") as any;
+    const option = document.querySelector("hp-combobox-option") as any;
+    // happy-dom connects the root before its children exist.
+    await new Promise(requestAnimationFrame);
+    const input = combobox.querySelector("input") as HTMLInputElement;
+    combobox.placeholder = "Search";
+    combobox.disabled = true;
+    option.disabled = true;
+    expect(input.placeholder).toBe("Search");
+    expect(input.disabled).toBe(true);
+    expect(option.getAttribute("aria-disabled")).toBe("true");
+    combobox.disabled = false;
+    expect(input.disabled).toBe(false);
+    control.disabled = true;
+    combobox.placeholder = "Again";
+    expect(input.disabled).toBe(true);
+  });
+});

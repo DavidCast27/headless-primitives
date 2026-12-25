@@ -1,4 +1,4 @@
-import { expect, test, beforeEach, describe } from "vitest";
+import { expect, test, beforeEach, describe, it } from "vitest";
 import "./index.js";
 import type { HeadlessCheckbox } from "./checkbox.js";
 
@@ -74,5 +74,27 @@ describe("hp-checkbox", () => {
   test("setAttribute('disabled','') updates aria-disabled", () => {
     checkbox.setAttribute("disabled", "");
     expect(checkbox.getAttribute("aria-disabled")).toBe("true");
+  });
+});
+
+describe("disabled and required", () => {
+  it("updates ARIA when set as properties", () => {
+    const element = document.createElement("hp-checkbox") as HeadlessCheckbox;
+    document.body.replaceChildren(element);
+    element.disabled = true;
+    element.required = true;
+    expect(element.getAttribute("aria-disabled")).toBe("true");
+    expect(element.getAttribute("aria-required")).toBe("true");
+    element.disabled = false;
+    expect(element.hasAttribute("aria-disabled")).toBe(false);
+    expect(element.getAttribute("tabindex")).toBe("0");
+  });
+
+  it("maps the disabled attribute to the property, so a click does nothing", () => {
+    document.body.innerHTML = "<hp-checkbox disabled></hp-checkbox>";
+    const element = document.querySelector("hp-checkbox") as HeadlessCheckbox;
+    element.click();
+    expect(element.disabled).toBe(true);
+    expect(element.checked).toBe(false);
   });
 });

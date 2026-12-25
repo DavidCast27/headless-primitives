@@ -72,3 +72,15 @@ describe("hp-avatar", () => {
     vi.useRealTimers();
   });
 });
+
+describe("hp-avatar-image properties", () => {
+  it("updates the image after connection", () => {
+    document.body.innerHTML = "<hp-avatar-image></hp-avatar-image>";
+    const element = document.querySelector("hp-avatar-image") as any;
+    element.alt = "Ada";
+    element.src = "ada.png";
+    const image = element.querySelector("img") as HTMLImageElement;
+    expect(image.alt).toBe("Ada");
+    expect(image.getAttribute("src")).toContain("ada.png");
+  });
+});

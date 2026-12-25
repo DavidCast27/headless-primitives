@@ -131,6 +131,14 @@ export class HeadlessTooltipTrigger extends HeadlessElement {
       this.setAttribute("tabindex", "0");
     }
   }
+
+  attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    super.attributeChangedCallback(name, old, next);
+    // Before the first connection, connectedCallback() sets the initial tabindex.
+    if (name !== "disabled" || !this.renderRoot || (old === null) === (next === null)) return;
+    if (next !== null) this.removeAttribute("tabindex");
+    else this.setAttribute("tabindex", "0");
+  }
 }
 
 @customElement("hp-tooltip-content")

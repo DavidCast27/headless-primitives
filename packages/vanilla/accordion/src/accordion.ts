@@ -4,7 +4,17 @@ import { property } from "lit/decorators.js";
 @customElement("hp-accordion")
 export class HeadlessAccordion extends HeadlessElement {
   @property({ type: Boolean, reflect: true, attribute: "single-panel" }) singlePanel = false;
-  @property({ type: Boolean, reflect: true }) disabled = false;
+
+  private _disabled = false;
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = Boolean(v);
+    if (this.hasUpdated) this._updateItems();
+  }
 
   connectedCallback() {
     super.connectedCallback();
@@ -93,8 +103,15 @@ export class HeadlessAccordionItem extends HeadlessElement {
     if (this.isConnected) this._sync();
   }
 
-  @property({ type: String, reflect: true }) value = "";
+  @property({ type: String, reflect: true, useDefault: true })
+  get value(): string {
+    return this._value;
+  }
+  set value(v: string) {
+    this._value = v;
+  }
 
+  private _value = "";
   private _open = false;
   private _disabled = false;
   private _explicitlyDisabled = false;
@@ -105,7 +122,8 @@ export class HeadlessAccordionItem extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "accordion-item");
     this._explicitlyDisabled = this.disabled;
-    if (!this.value) this.value = this.hpId;
+    // Written to the private field so that a generated value is not reflected.
+    if (!this._value) this._value = this.hpId;
     this._triggerId = `hp-accordion-trigger-${this.value}`;
     this._contentId = `hp-accordion-content-${this.value}`;
     this.addEventListener("hp-trigger-click", this._handleTriggerClick as EventListener, {

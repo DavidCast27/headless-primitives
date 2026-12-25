@@ -14,6 +14,8 @@ export class HeadlessToggleGroup extends HeadlessElement {
   @property({ type: Boolean, reflect: true }) required = false;
 
   private _value: string[] = [];
+  // Toggles disabled by the group, so that enabling it leaves the others disabled.
+  private _disabledToggles = new Set<HeadlessToggle>();
 
   get value(): string[] {
     return [...this._value];
@@ -32,7 +34,8 @@ export class HeadlessToggleGroup extends HeadlessElement {
     }
 
     const valueAttr = this.getAttribute("value");
-    this._value = valueAttr ? valueAttr.split(",").filter((v) => v.trim()) : [];
+    // Without the attribute, keep a value assigned as a property before connecting.
+    if (valueAttr !== null) this._value = valueAttr.split(",").filter((v) => v.trim());
 
     this.addEventListener("hp-toggle-press", this._handleTogglePress as EventListener, {
       signal: this.signal,
@@ -63,7 +66,16 @@ export class HeadlessToggleGroup extends HeadlessElement {
 
   private _updateToggles() {
     const toggles = Array.from(this.querySelectorAll("hp-toggle")) as HeadlessToggle[];
-    if (this.hasAttribute("disabled")) toggles.forEach((t) => t.setAttribute("disabled", ""));
+    if (this.hasAttribute("disabled")) {
+      toggles.forEach((toggle) => {
+        if (toggle.hasAttribute("disabled")) return;
+        this._disabledToggles.add(toggle);
+        toggle.setAttribute("disabled", "");
+      });
+    } else {
+      this._disabledToggles.forEach((toggle) => toggle.removeAttribute("disabled"));
+      this._disabledToggles.clear();
+    }
     this.setAttribute("aria-orientation", this.getAttribute("orientation") || "horizontal");
     if (this.hasAttribute("required")) {
       this.setAttribute("aria-required", "true");
