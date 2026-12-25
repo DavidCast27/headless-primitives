@@ -24,6 +24,7 @@ import "@headless-primitives/drawer";
 import "@headless-primitives/field";
 import "@headless-primitives/fieldset";
 import "@headless-primitives/label";
+import "@headless-primitives/menubar";
 import "@headless-primitives/meter";
 import "@headless-primitives/popover";
 import "@headless-primitives/progress";
@@ -70,6 +71,7 @@ import { drawerDemo } from "./demos/drawer.demo";
 import { fieldDemo } from "./demos/field.demo";
 import { fieldsetDemo } from "./demos/fieldset.demo";
 import { labelDemo } from "./demos/label.demo";
+import { menubarDemo } from "./demos/menubar.demo";
 import { meterDemo } from "./demos/meter.demo";
 import { popoverDemo } from "./demos/popover.demo";
 import { progressDemo } from "./demos/progress.demo";
@@ -115,6 +117,7 @@ const ROUTES: Record<string, ComponentDemo> = {
   field: fieldDemo,
   fieldset: fieldsetDemo,
   label: labelDemo,
+  menubar: menubarDemo,
   meter: meterDemo,
   popover: popoverDemo,
   progress: progressDemo,

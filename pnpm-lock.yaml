@@ -246,6 +246,9 @@ importers:
       '@headless-primitives/label':
         specifier: workspace:*
         version: link:../../packages/vanilla/label
+      '@headless-primitives/menubar':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/menubar
       '@headless-primitives/meter':
         specifier: workspace:*
         version: link:../../packages/vanilla/meter

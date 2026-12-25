@@ -1,0 +1,219 @@
+/**
+ * @headless-primitives/styles — hp-menubar
+ *
+ * Optional theming layer for `hp-menubar`. Structure lives in `@headless-primitives/utils/base.css`.
+ *
+ * Not in `@layer hp-styles`: base.css is unlayered and would win over the focus ring set here.
+ * Panels set no `overflow`, which would clip their submenus, and no `visibility` transition, which
+ * would keep them hidden while their first item receives focus.
+ */
+
+/* --- Bar --- */
+hp-menubar {
+  gap: var(--hp-space-1, 0.25rem);
+  padding: var(--hp-space-1, 0.25rem);
+  color: var(--hp-text, CanvasText);
+  background-color: var(--hp-surface, Canvas);
+  border: 1px solid var(--hp-border, color-mix(in srgb, currentColor 25%, transparent));
+  border-radius: var(--hp-radius, 0.375rem);
+}
+
+/* --- Triggers and items --- */
+:is(
+  hp-menubar-trigger,
+  hp-menubar-item,
+  hp-menubar-checkbox-item,
+  hp-menubar-radio-item,
+  hp-menubar-sub-trigger
+) {
+  position: relative; /* for the marks and the arrow */
+  font-size: var(--hp-font-size-sm, 0.875rem);
+  line-height: 1.5;
+  border-radius: var(--hp-radius-sm, 0.25rem);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--hp-transition-fast, 100ms),
+    color var(--hp-transition-fast, 100ms);
+}
+
+hp-menubar-trigger {
+  padding: var(--hp-space-1, 0.25rem) var(--hp-space-3, 0.75rem);
+}
+
+:is(hp-menubar-item, hp-menubar-checkbox-item, hp-menubar-radio-item, hp-menubar-sub-trigger) {
+  margin-inline: var(--hp-space-1, 0.25rem);
+  padding-block: var(--hp-space-2, 0.5rem);
+  padding-inline: var(--_hp-menubar-item-start) var(--hp-space-3, 0.75rem);
+}
+
+hp-menubar-trigger:hover,
+:is(hp-menubar-trigger, hp-menubar-sub-trigger)[data-state="open"] {
+  background-color: var(--hp-bg-muted, color-mix(in srgb, currentColor 8%, transparent));
+}
+
+/* Focus follows the pointer in a panel, so this is also the hover state. */
+:is(
+  hp-menubar-item,
+  hp-menubar-checkbox-item,
+  hp-menubar-radio-item,
+  hp-menubar-sub-trigger
+)[data-highlighted] {
+  color: var(--hp-accent, CanvasText);
+  background-color: var(--hp-bg-muted, color-mix(in srgb, currentColor 14%, transparent));
+}
+
+/* Inside the box, so that neighbors do not cover the ring. `[role]` outweighs base.css. */
+:is(
+    hp-menubar-trigger,
+    hp-menubar-item,
+    hp-menubar-checkbox-item,
+    hp-menubar-radio-item,
+    hp-menubar-sub-trigger
+  )[role]:focus-visible {
+  outline-offset: calc(-1 * var(--hp-focus-outline-width, 2px));
+}
+
+:is(
+  hp-menubar-trigger,
+  hp-menubar-item,
+  hp-menubar-checkbox-item,
+  hp-menubar-radio-item,
+  hp-menubar-sub-trigger
+)[aria-disabled="true"] {
+  background-color: transparent;
+  opacity: var(--hp-opacity-disabled, 0.45);
+  cursor: not-allowed;
+}
+
+/* --- Panels --- */
+hp-menubar-content,
+hp-menubar-sub-content {
+  --_hp-menubar-item-start: var(--hp-space-3, 0.75rem);
+
+  min-width: 12rem;
+  padding-block: var(--hp-space-1, 0.25rem);
+  color: var(--hp-text, CanvasText);
+  background-color: var(--hp-surface, Canvas);
+  border: 1px solid var(--hp-border, color-mix(in srgb, currentColor 25%, transparent));
+  border-radius: var(--hp-radius, 0.5rem);
+  box-shadow: var(--hp-shadow-lg, 0 8px 32px rgb(0 0 0 / 0.12), 0 2px 8px rgb(0 0 0 / 0.08));
+}
+
+/* Every label of a panel with checkable items starts after the marks. */
+:is(hp-menubar-content, hp-menubar-sub-content):has(
+  > :is(hp-menubar-checkbox-item, hp-menubar-radio-group)
+) {
+  --_hp-menubar-item-start: calc(var(--hp-space-4, 1rem) * 2);
+}
+
+/* Lines up the first item of a submenu with its sub-trigger. */
+hp-menubar-sub-content {
+  margin-top: calc(-1 * var(--hp-space-1, 0.25rem) - 1px);
+}
+
+:is(hp-menubar-content, hp-menubar-sub-content)[data-state="open"] {
+  animation: hp-floating-in var(--hp-duration, 150ms)
+    var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+hp-menubar-content hp-separator {
+  display: block;
+  height: 1px;
+  margin-block: var(--hp-space-1, 0.25rem);
+  background-color: var(--hp-border, color-mix(in srgb, currentColor 15%, transparent));
+}
+
+/* --- Marks and submenu arrow --- */
+/* Drawn with borders, which forced colors keep. */
+:is(hp-menubar-checkbox-item, hp-menubar-radio-item)[data-state="checked"]::before,
+hp-menubar-sub-trigger::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  box-sizing: border-box;
+  margin-block: auto;
+}
+
+hp-menubar-checkbox-item[data-state="checked"]::before {
+  inset-inline-start: 0.75rem;
+  width: 0.375rem;
+  height: 0.6875rem;
+  border: solid;
+  border-width: 0 2px 2px 0;
+  translate: 0 -1px;
+  rotate: 45deg;
+}
+
+hp-menubar-radio-item[data-state="checked"]::before {
+  inset-inline-start: 0.6875rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 0.25rem solid;
+  border-radius: var(--hp-radius-full, 9999px);
+}
+
+hp-menubar-sub-trigger {
+  padding-inline-end: calc(var(--hp-space-4, 1rem) * 2);
+}
+
+hp-menubar-sub-trigger::after {
+  inset-inline-end: 0.875rem;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border: solid;
+  border-width: 1.5px 1.5px 0 0;
+  rotate: 45deg;
+}
+
+hp-menubar-sub-trigger:dir(rtl)::after {
+  rotate: -135deg;
+}
+
+/* --- Forced colors --- */
+/* Backgrounds and opacity are not reliable here, so states use system colors. */
+@media (forced-colors: active) {
+  :is(hp-menubar-trigger, hp-menubar-sub-trigger)[data-state="open"],
+  :is(
+    hp-menubar-item,
+    hp-menubar-checkbox-item,
+    hp-menubar-radio-item,
+    hp-menubar-sub-trigger
+  )[data-highlighted] {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background-color: Highlight;
+  }
+
+  :is(
+    hp-menubar-trigger,
+    hp-menubar-item,
+    hp-menubar-checkbox-item,
+    hp-menubar-radio-item,
+    hp-menubar-sub-trigger
+  )[aria-disabled="true"] {
+    color: GrayText;
+    opacity: 1;
+  }
+
+  hp-menubar-content hp-separator {
+    background-color: CanvasText;
+  }
+}
+
+/* --- Reduced motion --- */
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    hp-menubar-trigger,
+    hp-menubar-item,
+    hp-menubar-checkbox-item,
+    hp-menubar-radio-item,
+    hp-menubar-sub-trigger
+  ) {
+    transition: none;
+  }
+
+  :is(hp-menubar-content, hp-menubar-sub-content)[data-state="open"] {
+    animation: none;
+  }
+}
