@@ -4,6 +4,7 @@ const TYPEAHEAD_RESET_MS = 500;
 const SUBMENU_OPEN_DELAY_MS = 100;
 const SUBMENU_CLOSE_DELAY_MS = 300;
 const BOTTOM_START_GAP_PX = 4;
+const NAVIGATION_KEYS = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"];
 
 /** Finds elements by the start of their text as the user types. */
 export class Typeahead {
@@ -143,11 +144,13 @@ export class MenuController {
     this._typeahead.reset();
     this._highlight(null);
     this._options.onOpenChange(false);
-    if (restoreFocus) this._options.trigger?.focus();
+    // The callback may have opened the panel again.
+    if (restoreFocus && !this._isOpen) this._options.trigger?.focus();
   }
 
-  /** Detaches from the DOM and the chain without running any callback. */
+  /** Detaches this panel and its submenus from the DOM and the chain. Runs no callback. */
   destroy(): void {
+    this._children.forEach((child) => child.destroy());
     this._options.parent?._children.delete(this);
     this._lifetime.abort();
     this._openScope?.abort();
@@ -245,20 +248,23 @@ export class MenuController {
       return true;
     }
 
+    // Otherwise Space right after moving would still be search text.
+    if (NAVIGATION_KEYS.includes(key)) this._typeahead.reset();
+
     const items = this._items();
     const index = current ? items.indexOf(current) : -1;
     switch (key) {
       case "ArrowDown":
-        items[(index + 1) % items.length]?.focus();
+        this._moveTo(items[(index + 1) % items.length]);
         return true;
       case "ArrowUp":
-        items.at(index > 0 ? index - 1 : -1)?.focus();
+        this._moveTo(items.at(index > 0 ? index - 1 : -1));
         return true;
       case "Home":
-        items[0]?.focus();
+        this._moveTo(items[0]);
         return true;
       case "End":
-        items.at(-1)?.focus();
+        this._moveTo(items.at(-1));
         return true;
       case "ArrowLeft":
       case "ArrowRight":
@@ -270,8 +276,17 @@ export class MenuController {
     }
 
     if (!isCharacter(key)) return false;
-    this._typeahead.search(key, items, current)?.focus();
+    this._moveTo(this._typeahead.search(key, items, current));
     return true;
+  }
+
+  /** Unlike the pointer, a key leaves no grace period to the submenu it moves away from. */
+  private _moveTo(item: HTMLElement | null | undefined): void {
+    if (!item) return;
+    item.focus();
+    this._children.forEach((child) => {
+      if (child._options.trigger !== item) child.close();
+    });
   }
 
   private _moveHorizontally(forward: boolean, current: HTMLElement | null): void {
@@ -327,7 +342,7 @@ export class MenuController {
     this._hoverTimer = this._isOpen
       ? setTimeout(
           // Focus must not stay in a hidden panel, or the keyboard stops working.
-          () => this.close({ restoreFocus: this._contains(document.activeElement) }),
+          () => this.close({ restoreFocus: this._hasFocus() }),
           SUBMENU_CLOSE_DELAY_MS,
         )
       : setTimeout(() => this.open("none"), SUBMENU_OPEN_DELAY_MS);
@@ -372,6 +387,12 @@ export class MenuController {
       (trigger?.contains(target) ?? false) ||
       [...this._children].some((child) => child._contains(target))
     );
+  }
+
+  private _hasFocus(): boolean {
+    // Inside a shadow root, document.activeElement is only the host.
+    const root = this._options.content.getRootNode() as Document | ShadowRoot;
+    return this._contains(root.activeElement);
   }
 
   // Position

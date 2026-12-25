@@ -136,6 +136,17 @@ describe("MenuController", () => {
       expect(document.activeElement).toBe(trigger);
     });
 
+    it("does not take focus back when the caller reopens it while it closes", () => {
+      const { controller, items, onOpenChange } = createMenu(["A"]);
+      controller.open("first");
+      onOpenChange.mockImplementation((open: boolean) => open || controller.open("first"));
+
+      controller.close({ restoreFocus: true });
+
+      expect(controller.isOpen).toBe(true);
+      expect(document.activeElement).toBe(items[0]);
+    });
+
     it("restores nothing when there is no trigger", () => {
       const { controller, items } = createMenu(["A"], {
         trigger: undefined,
@@ -199,6 +210,49 @@ describe("MenuController", () => {
       expect(document.activeElement).toBe(items[2]);
       press("Home");
       expect(document.activeElement).toBe(items[1]);
+    });
+
+    it.each(["ArrowDown", "ArrowUp", "Home", "End", "q"])(
+      "closes the submenu of the item that %s leaves",
+      (key) => {
+        const { root, share, shareTrigger } = createNestedMenus();
+        root.controller.open("first");
+        shareTrigger.focus();
+        share.controller.open("none");
+
+        press(key);
+
+        expect(document.activeElement).not.toBe(shareTrigger);
+        expect(share.controller.isOpen).toBe(false);
+        expect(root.controller.isOpen).toBe(true);
+      },
+    );
+
+    it.each(["ArrowDown", "ArrowUp", "Home", "End", "q"])(
+      "cancels the pending submenu of the item that %s leaves",
+      (key) => {
+        const { root, share, shareTrigger } = createNestedMenus();
+        root.controller.open("first");
+        pointer("pointermove", shareTrigger);
+
+        press(key);
+        vi.advanceTimersByTime(1000);
+
+        expect(share.onOpenChange).not.toHaveBeenCalled();
+      },
+    );
+
+    it("keeps the submenu open when a key leaves focus on its trigger", () => {
+      const { root, share, shareTrigger } = createNestedMenus();
+      root.controller.open("first");
+      shareTrigger.focus();
+      share.controller.open("none");
+
+      press("s");
+      press("x");
+
+      expect(document.activeElement).toBe(shareTrigger);
+      expect(share.controller.isOpen).toBe(true);
     });
 
     it("tolerates a panel without usable items", () => {
@@ -566,6 +620,24 @@ describe("MenuController", () => {
       expect(document.activeElement).toBe(shareTrigger);
     });
 
+    it("returns focus to the trigger inside a shadow root too", () => {
+      const { root, share, shareTrigger } = createNestedMenus();
+      const host = el({});
+      document.body.append(host);
+      const shadow = host.attachShadow({ mode: "open" });
+      shadow.append(root.trigger, root.content);
+      root.controller.open("first");
+      share.controller.open("none");
+      pointer("pointermove", share.items[0]);
+      expect(shadow.activeElement).toBe(share.items[0]);
+
+      pointer("pointerleave", share.content);
+      vi.advanceTimersByTime(300);
+
+      expect(share.controller.isOpen).toBe(false);
+      expect(shadow.activeElement).toBe(shareTrigger);
+    });
+
     it("ignores touch", () => {
       const { root, share, shareTrigger, plain } = createNestedMenus();
       root.controller.open("first");
@@ -604,6 +676,18 @@ describe("MenuController", () => {
       press(" ");
       expect(onActivate).toHaveBeenCalledExactlyOnceWith(items[1], "space");
     });
+
+    it.each(["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"])(
+      "ends the search with %s, so Space activates",
+      (key) => {
+        const { controller, onActivate } = createMenu(["New", "Save", "Sort"]);
+        controller.open("first");
+        press("s");
+        press(key);
+        press(" ");
+        expect(onActivate).toHaveBeenCalledExactlyOnceWith(document.activeElement, "space");
+      },
+    );
 
     it.each(["ctrlKey", "metaKey", "altKey"])("ignores combinations with %s", (modifier) => {
       const { controller, items } = createMenu(["New", "Save"]);
@@ -770,6 +854,24 @@ describe("MenuController", () => {
       for (const callback of callbacks) expect(callback).not.toHaveBeenCalled();
       expect(root.controller.isOpen).toBe(false);
       expect(highlighted()).toEqual([]);
+    });
+
+    it("destroys its submenus without callbacks", () => {
+      const { root, share, exportMenu, exportTrigger } = createNestedMenus();
+      root.controller.open("first");
+      share.controller.open("none");
+      pointer("pointermove", exportTrigger);
+      share.onOpenChange.mockClear();
+      const getRect = vi.spyOn(share.trigger, "getBoundingClientRect");
+
+      root.controller.destroy();
+      vi.advanceTimersByTime(1000);
+
+      expect(share.controller.isOpen).toBe(false);
+      expect(getRect).not.toHaveBeenCalled();
+      expect(share.onOpenChange).not.toHaveBeenCalled();
+      expect(exportMenu.onOpenChange).not.toHaveBeenCalled();
+      expect(() => share.controller.destroy()).not.toThrow();
     });
 
     it("turns the trigger of a destroyed submenu back into a plain item", () => {
