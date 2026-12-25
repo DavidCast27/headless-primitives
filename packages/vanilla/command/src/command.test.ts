@@ -114,6 +114,24 @@ describe("hp-command", () => {
       expect(input.getAttribute("aria-controls")).toBe(list.id);
     });
 
+    it("keeps the list out of the tab order unless the consumer sets a tabindex", async () => {
+      const { root, list } = mount(
+        palette(
+          "",
+          `${ITEMS}<hp-command id="inner">
+          <hp-command-list tabindex="0"></hp-command-list></hp-command>`,
+        ),
+      );
+      const inner = root.querySelector("#inner hp-command-list")!;
+      expect(list.getAttribute("tabindex")).toBe("-1");
+      expect(inner.getAttribute("tabindex")).toBe("0");
+      list.setAttribute("tabindex", "0");
+      root.label = "Commands";
+      await flush();
+      expect(list.getAttribute("tabindex")).toBe("0");
+      expect(inner.getAttribute("tabindex")).toBe("0");
+    });
+
     it("marks only the active option as selected", () => {
       const { input, items } = mount();
       expect(items.map((item) => item.getAttribute("role"))).toEqual(items.map(() => "option"));
@@ -630,16 +648,56 @@ describe("hp-command", () => {
       expect(sync).not.toHaveBeenCalled();
     });
 
-    it("keeps the focus in the input when an item is pressed", () => {
-      const { items, input } = mount();
+    describe("focus", () => {
       const press = (target: Element) => {
         const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
         target.dispatchEvent(event);
         return event.defaultPrevented;
       };
-      expect(press(items[0])).toBe(true);
-      expect(press(items[2])).toBe(true);
-      expect(press(input)).toBe(false);
+
+      it("stays in the input when any part of the list is pressed", () => {
+        const { root, input, list, items } = mount(
+          palette("", `${GROUPS}<hp-command-item disabled><button>Off</button></hp-command-item>`),
+        );
+        expect(items.map(press)).toEqual(items.map(() => true));
+        expect(press(items[3].querySelector("button")!)).toBe(true);
+        expect(press(root.querySelector("[data-hp-command-group-heading]")!)).toBe(true);
+        expect(press(root.querySelector("hp-command-separator")!)).toBe(true);
+        expect(press(list)).toBe(true);
+        expect(press(input)).toBe(false);
+        expect(press(root)).toBe(false);
+      });
+
+      it.each([
+        "<input>",
+        "<textarea></textarea>",
+        "<select></select>",
+        "<button><b>Clear</b></button>",
+        `<a href="#help">Help</a>`,
+        `<div contenteditable><p>Note</p></div>`,
+      ])("can move to a control of the consumer in the list: %s", (html) => {
+        const { list } = mount(palette("", `${ITEMS}<div id="extra">${html}</div>`));
+        const control = list.querySelector("#extra")!.firstElementChild!;
+        expect(press(control)).toBe(false);
+        expect(press(control.firstElementChild ?? control)).toBe(false);
+      });
+
+      it("is not kept by text that is not editable or by a control around the palette", () => {
+        const { list } = mount(
+          `<div contenteditable>${palette("", `<p contenteditable="false">Note</p>`)}</div>`,
+        );
+        expect(press(list)).toBe(true);
+        expect(press(list.querySelector("p")!)).toBe(true);
+      });
+
+      it("is handled by a nested palette on its own", () => {
+        const { list } = mount(
+          palette("", `${ITEMS}<hp-command id="inner"><p>Text</p></hp-command>`),
+        );
+        expect(press(list.querySelector("#inner p")!)).toBe(false);
+        list.querySelector("#inner")!.innerHTML = "<hp-command-list></hp-command-list>";
+        expect(press(list.querySelector("#inner hp-command-list")!)).toBe(true);
+      });
     });
   });
 

@@ -34,6 +34,10 @@ function syncId(element: Element, name: "item" | "list" | "heading", hpId: strin
   if (element.id !== id) element.id = id;
 }
 
+/** Controls of the consumer that keep the focus they get when they are pressed. */
+const CONTROLS =
+  'input, textarea, select, button, a[href], [contenteditable]:not([contenteditable="false"])';
+
 /** Finds a generated node in the DOM, so that a cloned palette reuses its own. */
 function findGenerated(parent: HTMLElement, attribute: string): Element | undefined {
   return Array.from(parent.children).find((child) => child.hasAttribute(attribute));
@@ -360,6 +364,8 @@ export class HeadlessCommand extends HeadlessElement {
     if (!list) return;
     syncId(list, "list", list.hpId);
     list.setAttribute("role", "listbox");
+    // Browsers put a scroll container without focusable children in the tab order.
+    if (!list.hasAttribute("tabindex")) list.setAttribute("tabindex", "-1");
     if (this._loading) list.setAttribute("aria-busy", "true");
     else list.removeAttribute("aria-busy");
     syncLabel(list, this._label, false);
@@ -505,8 +511,12 @@ export class HeadlessCommand extends HeadlessElement {
   };
 
   private _onMousedown = (event: MouseEvent) => {
-    // Keeps the focus in the input.
-    if (this._itemFrom(event)) event.preventDefault();
+    // Keeps the focus in the input, also when a heading or a gap in the list is pressed.
+    const target = event.target as Element;
+    const list = target.closest("hp-command-list");
+    if (!list || target.closest("hp-command") !== this || !this.contains(list)) return;
+    const control = this._itemFrom(event) ? null : target.closest(CONTROLS);
+    if (!control || !list.contains(control)) event.preventDefault();
   };
 
   private _onPointermove = (event: PointerEvent) => {
