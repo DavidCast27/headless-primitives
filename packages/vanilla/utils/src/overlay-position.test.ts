@@ -197,4 +197,16 @@ describe("positionOverlay", () => {
     hidden.getClientRects = () => [] as unknown as DOMRectList;
     expect(place(content, hidden)).toEqual([250, 198]);
   });
+
+  it("accepts an anchor that is not an element, such as one line of a wrapped link", () => {
+    const line = new DOMRect(250, 150, 80, 20);
+    const content = contentWith(size);
+    positionOverlay({
+      anchor: { getBoundingClientRect: () => line, getClientRects: () => [line] },
+      content,
+      align: "start",
+      gap: 8,
+    });
+    expect([content.style.left, content.style.top]).toEqual(["250px", "178px"]);
+  });
 });
