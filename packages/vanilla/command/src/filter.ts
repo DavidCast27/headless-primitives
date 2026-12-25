@@ -4,9 +4,9 @@ const WORD_START = 3;
 // "New File" to "Info".
 const CONSECUTIVE = 4;
 
-/** Lowercases, strips accents and trims, so `creacion` finds `Creación`. */
+/** Lowercases, strips accents, trims and collapses whitespace, so `creacion` finds `Creación`. */
 export function normalizeText(text: string): string {
-  return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").trim();
+  return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/gu, " ").trim();
 }
 
 function isWordStart(chars: string[], index: number): boolean {
@@ -16,28 +16,33 @@ function isWordStart(chars: string[], index: number): boolean {
 }
 
 /**
- * Scores `text` when it contains every character of `query` in order, ignoring whitespace in the
- * query. Returns the score of the best alignment, or `0` when there is no match.
+ * Scores `text` when it contains every character of `query` in order. Whitespace in the query is
+ * not required in the text, but keeps a run going when both have it. Returns the score of the best
+ * alignment, or `0` when there is no match.
  */
 export function fuzzyScore(text: string, query: string): number {
-  const needle = Array.from(normalizeText(query).replace(/\s+/gu, ""));
-  if (needle.length === 0) return 1;
+  const queryChars = Array.from(normalizeText(query));
+  if (queryChars.length === 0) return 1;
   const chars = Array.from(normalizeText(text));
 
   // scores[i]: best score of the query so far with its last character matched at chars[i].
   let scores: number[] = [];
-  needle.forEach((needleChar, needleIndex) => {
+  queryChars.forEach((queryChar, queryIndex) => {
+    if (queryChar === " ") return;
+    const afterSpace = queryChars[queryIndex - 1] === " ";
     const previousScores = scores;
     let bestBefore = -Infinity;
     scores = chars.map((char, i) => {
-      const adjacent = i > 0 && needleIndex > 0 ? previousScores[i - 1] : -Infinity;
-      bestBefore = Math.max(bestBefore, adjacent);
-      if (char !== needleChar) return -Infinity;
+      bestBefore = Math.max(bestBefore, previousScores[i - 1] ?? -Infinity);
+      if (char !== queryChar) return -Infinity;
 
       const own = MATCH + (isWordStart(chars, i) ? WORD_START : 0);
       // An earlier first match adds at most 1, the smallest step of the other bonuses.
-      if (needleIndex === 0) return own + 1 / (i + 1);
-      return own + Math.max(bestBefore, adjacent + CONSECUTIVE);
+      if (queryIndex === 0) return own + 1 / (i + 1);
+
+      const runEnd = afterSpace && chars[i - 1] === " " ? i - 2 : i - 1;
+      const run = previousScores[runEnd] ?? -Infinity;
+      return own + Math.max(bestBefore, run + CONSECUTIVE);
     });
   });
 

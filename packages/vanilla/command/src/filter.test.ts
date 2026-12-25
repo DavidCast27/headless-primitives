@@ -4,6 +4,9 @@ import { exactScore, fuzzyScore, normalizeText } from "./filter.js";
 describe("normalizeText", () => {
   it("normalizes case, accents and outer whitespace", () =>
     expect(normalizeText("  ÁÉ ñ ")).toBe("ae n"));
+
+  it("collapses inner whitespace", () =>
+    expect(normalizeText("New\n   File\t menu")).toBe("new file menu"));
 });
 
 describe("fuzzyScore", () => {
@@ -27,11 +30,11 @@ describe("fuzzyScore", () => {
 
   it.each([
     ["set", "Settings", "Reset"], // word start
-    ["set", "Settings", "Sort by Date"], // contiguous
-    ["set", "Reset", "Presented"], // contiguous, neither at a word start
+    ["set", "Reset", "Resent"], // contiguous run, all else equal
     ["nf", "New File", "Info"], // two word starts
     ["nf", "Info New File", "Info"], // best alignment, not the first one
     ["file", "File menu", "Open recent file"], // earlier
+    ["new file", "New File", "Newfile"], // a typed space continues the run
   ])("ranks %j: %s above %s", (query, better, worse) =>
     expect(fuzzyScore(better, query)).toBeGreaterThan(fuzzyScore(worse, query)),
   );
@@ -42,6 +45,9 @@ describe("exactScore", () => {
     expect(exactScore("New File", "w f")).toBeGreaterThan(0);
     expect(exactScore("New File", "nf")).toBe(0);
   });
+
+  it("exact ignores line breaks and indentation in the text", () =>
+    expect(exactScore("New\n   File", "new file")).toBeGreaterThan(0));
 
   it("exact gives every match the same score", () =>
     expect(exactScore("Settings", "set")).toBe(exactScore("Reset", "set")));
