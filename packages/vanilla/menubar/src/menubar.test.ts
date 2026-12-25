@@ -1,4 +1,6 @@
+/// <reference types="vite/client" />
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import baseCss from "@headless-primitives/utils/base.css?raw";
 import "./index.js";
 import type {
   HeadlessMenubar,
@@ -1700,5 +1702,22 @@ describe("hp-menubar", () => {
         expect(subTrigger("Export").hasAttribute("aria-controls")).toBe(false);
       });
     });
+  });
+
+  // Out of flow and out of the scrollable area: closed submenus would make the page scroll sideways.
+  it("takes closed panels out of the scrollable area", () => {
+    const style = document.createElement("style");
+    // happy-dom matches every element against a selector list that spans several lines
+    style.textContent = baseCss.replace(/,\s+/g, ", ");
+    document.head.append(style);
+    mount(menu("file", "File", sub("Share", item("email", "Email"))));
+    const position = (element: Element) => getComputedStyle(element).position;
+
+    expect(position(panel("File"))).toBe("fixed");
+    expect(position(subPanel("Share"))).toBe("fixed");
+    trigger("File").click();
+    expect(position(panel("File"))).toBe("absolute");
+    expect(position(subPanel("Share"))).toBe("fixed");
+    style.remove();
   });
 });
