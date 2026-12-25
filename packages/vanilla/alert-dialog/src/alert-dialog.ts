@@ -165,16 +165,14 @@ export class HeadlessAlertDialog extends HeadlessElement {
 
   // hp-close, hp-cancel and hp-action bubble, so they also arrive from components
   // nested in the content (a select, another alert dialog). Only this alert dialog
-  // and its own cancel and action buttons ask it to close. A button in the shadow
-  // root of a wrapper finds no alert dialog, but its request is for this one.
+  // and its own cancel and action buttons ask it to close. A button belongs to the
+  // first alert dialog on the event path, which also crosses shadow roots and slots.
   private _handleCloseRequest = (event: Event) => {
-    const source = event.composedPath()[0] as Element;
-    if (source !== this) {
-      const part = source.localName;
-      if (part !== "hp-alert-dialog-cancel" && part !== "hp-alert-dialog-action") return;
-      const owner = source.closest("hp-alert-dialog");
-      if (owner && owner !== this) return;
-    }
+    const path = event.composedPath() as Element[];
+    const part = path[0].localName;
+    const isButton = part === "hp-alert-dialog-cancel" || part === "hp-alert-dialog-action";
+    if (path[0] !== this && !isButton) return;
+    if (path.find((node) => node.localName === "hp-alert-dialog") !== this) return;
     this._close();
   };
 

@@ -145,15 +145,12 @@ export class HeadlessDialog extends HeadlessElement {
 
   // hp-close bubbles, so it also arrives from components nested in the content
   // (a select, another dialog). Only this dialog and its own close button ask it
-  // to close. A close button in the shadow root of a wrapper finds no dialog, but
-  // its request is for this one.
+  // to close. The button belongs to the first dialog on the event path, which
+  // also crosses shadow roots and slots.
   private _handleCloseRequest = (event: Event) => {
-    const source = event.composedPath()[0] as Element;
-    if (source !== this) {
-      if (source.localName !== "hp-dialog-close") return;
-      const owner = source.closest("hp-dialog");
-      if (owner && owner !== this) return;
-    }
+    const path = event.composedPath() as Element[];
+    if (path[0] !== this && path[0].localName !== "hp-dialog-close") return;
+    if (path.find((node) => node.localName === "hp-dialog") !== this) return;
     this._close();
   };
 

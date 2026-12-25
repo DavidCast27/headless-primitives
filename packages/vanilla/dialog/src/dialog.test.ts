@@ -188,6 +188,17 @@ describe("HpDialog close requests", () => {
     expect(state("outer-content")).toBe("closed");
   });
 
+  it("stays open when a close button in a shadow root closes the nested dialog around it", () => {
+    const wrapper = document.createElement("div");
+    const close = document.createElement("hp-dialog-close");
+    wrapper.attachShadow({ mode: "open" }).appendChild(close);
+    document.getElementById("inner-content")!.appendChild(wrapper);
+
+    close.click();
+    expect(state("inner-content")).toBe("closed");
+    expect(state("outer-content")).toBe("open");
+  });
+
   it("stays open when a nested select uses Escape to close", () => {
     // An open hp-select cancels the Escape that closes it.
     const select = document.getElementById("select")!;

@@ -225,6 +225,17 @@ describe("HpAlertDialog close requests", () => {
     cancel.click();
     expect(state("outer-content")).toBe("closed");
   });
+
+  it("stays open when a cancel button in a shadow root closes the nested alert dialog around it", () => {
+    const wrapper = document.createElement("div");
+    const cancel = document.createElement("hp-alert-dialog-cancel");
+    wrapper.attachShadow({ mode: "open" }).appendChild(cancel);
+    document.getElementById("inner-content")!.appendChild(wrapper);
+
+    cancel.click();
+    expect(state("inner-content")).toBe("closed");
+    expect(state("outer-content")).toBe("open");
+  });
 });
 
 describe("HpAlertDialog ARIA labelling", () => {
