@@ -161,6 +161,59 @@ describe("hp-carousel-dot label", () => {
     expect(labelOf(dot)).toBe("Go to slide 1");
   });
 
+  // Vue and React assign the text of a static `index="2"` as a property, without converting it.
+  test("reads a numeric string set as a property as a number", () => {
+    const dot = mountDot('index="1"');
+    Object.assign(dot, { index: "2" });
+    expect(labelOf(dot)).toBe("Go to slide 3");
+    expect(dot.index).toBe(2);
+    Object.assign(dot, { index: "0" });
+    expect(labelOf(dot)).toBe("Go to slide 1");
+    expect(dot.index).toBe(0);
+  });
+
+  test("goes to the slide of an index set as a string", () => {
+    document.body.innerHTML = `
+      <hp-carousel>
+        <hp-carousel-content>
+          <hp-carousel-item>1</hp-carousel-item>
+          <hp-carousel-item>2</hp-carousel-item>
+          <hp-carousel-item>3</hp-carousel-item>
+        </hp-carousel-content>
+        <hp-carousel-dot></hp-carousel-dot>
+      </hp-carousel>
+    `;
+    const carousel = document.querySelector("hp-carousel") as HpCarousel;
+    const dot = document.querySelector("hp-carousel-dot") as HpCarouselDot;
+    Object.assign(dot, { index: "2" });
+    dot.click();
+    expect(carousel.activeIndex).toBe(2);
+    const states = Array.from(document.querySelectorAll("hp-carousel-item"), (item) =>
+      item.getAttribute("data-state"),
+    );
+    expect(states).toEqual(["inactive", "inactive", "active"]);
+  });
+
+  test("keeps an empty index as it is", () => {
+    const dot = mountDot('index="1"');
+    for (const empty of [null, undefined]) {
+      Object.assign(dot, { index: empty });
+      expect(dot.index).toBe(empty);
+      expect(labelOf(dot)).toBe("Go to slide 1");
+    }
+  });
+
+  test("never writes a non-numeric index into the label", () => {
+    const dot = mountDot('index="abc"');
+    expect(labelOf(dot)).toBe("Go to slide 1");
+    dot.index = 2;
+    for (const invalid of ["abc", NaN]) {
+      Object.assign(dot, { index: invalid });
+      expect(dot.index).toBeNaN();
+      expect(labelOf(dot)).toBe("Go to slide 1");
+    }
+  });
+
   test("follows index set before the dot connects", () => {
     const dot = document.createElement("hp-carousel-dot") as HpCarouselDot;
     dot.index = 2;

@@ -264,7 +264,9 @@ export class HpCarouselDot extends HeadlessElement {
     return this._index;
   }
   set index(val: number) {
-    this._index = val;
+    // Vue and React assign the text of a static attribute as a property. Null and undefined stay
+    // as they are, so that clearing the property removes the attribute.
+    this._index = val === null || val === undefined ? val : Number(val);
     this._sync();
   }
 
@@ -304,7 +306,8 @@ export class HpCarouselDot extends HeadlessElement {
       this.removeAttribute(AUTO_LABEL_ATTR);
       return;
     }
-    const label = `Go to slide ${(this._index ?? 0) + 1}`;
+    // An empty or non-numeric index names the first slide, like the default.
+    const label = `Go to slide ${(Number.isFinite(this._index) ? this._index : 0) + 1}`;
     // The marker goes first: writing the label runs this method again.
     this.setAttribute(AUTO_LABEL_ATTR, label);
     if (current !== label) this.setAttribute("aria-label", label);
