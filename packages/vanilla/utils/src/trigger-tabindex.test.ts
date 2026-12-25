@@ -4,7 +4,14 @@ import { afterEach, describe, expect, it } from "vitest";
 const loaders = import.meta.glob<unknown>("../../*/src/index.ts");
 for (const path of Object.keys(loaders)) if (!path.includes("/utils/")) await loaders[path]();
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
+// hp-toolbar moves its tab stop in the frame after a mutation is reported. Waiting for
+// frames, not for a fixed time, keeps this independent of the load of the machine.
+async function settle() {
+  for (let i = 0; i < 4; i++) {
+    await new Promise((resolve) => setTimeout(resolve));
+    await new Promise(requestAnimationFrame);
+  }
+}
 
 const triggers = [
   "hp-tooltip-trigger",
