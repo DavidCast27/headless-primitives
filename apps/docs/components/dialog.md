@@ -220,6 +220,7 @@ El contenido modal con focus trap.
 - `aria-hidden` — `"true"` cuando cerrado, ausente cuando abierto.
 - `data-state` — `"open"` | `"closed"`.
 - `data-hp-overlay-content` — Presente siempre (usado por `base.css` para posicionamiento fijo).
+- `data-hp-focus-trap` — Presente mientras está abierto. De uso interno del focus trap: no dependas de él en estilos ni en scripts.
 - `id` — Generado automáticamente si no proporcionado.
 
 ### `hp-dialog-backdrop`
