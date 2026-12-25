@@ -77,12 +77,18 @@ describe("hp-toggle-group inside another one", () => {
     expect(get("n").getAttribute("role")).toBe("button");
   });
 
-  it("disabling the outer group leaves the inner one enabled, and the reverse", () => {
+  it("disabling the outer group disables the inner toggles too", () => {
     outer.setAttribute("disabled", "");
-    expect(get("a").hasAttribute("disabled")).toBe(true);
-    expect(get("n").hasAttribute("disabled")).toBe(false);
-    outer.removeAttribute("disabled");
-    get("a").removeAttribute("disabled");
+    for (const id of ["a", "n"]) {
+      expect(get(id).hasAttribute("disabled")).toBe(true);
+      expect(get(id).getAttribute("aria-disabled")).toBe("true");
+      expect(get(id).hasAttribute("tabindex")).toBe(false);
+    }
+    get("n").click();
+    expect(inner.value).toEqual(["n"]);
+  });
+
+  it("disabling the inner group leaves the outer toggles enabled", () => {
     inner.setAttribute("disabled", "");
     expect(get("n").hasAttribute("disabled")).toBe(true);
     expect(get("a").hasAttribute("disabled")).toBe(false);

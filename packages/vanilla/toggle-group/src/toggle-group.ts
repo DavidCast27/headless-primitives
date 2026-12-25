@@ -79,7 +79,8 @@ export class HeadlessToggleGroup extends HeadlessElement {
 
   private _updateToggles() {
     if (this.hasAttribute("disabled")) {
-      this._getToggles().forEach((t) => t.setAttribute("disabled", ""));
+      // Like a native fieldset, it also reaches the toggles of nested groups
+      this.querySelectorAll("hp-toggle").forEach((t) => t.setAttribute("disabled", ""));
     }
     this.setAttribute("aria-orientation", this.getAttribute("orientation") || "horizontal");
     if (this.hasAttribute("required")) {
