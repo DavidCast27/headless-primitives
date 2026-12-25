@@ -149,9 +149,15 @@ describe("Utils", () => {
       refuseFocus(...unfocusable);
       trapFocusIn(container);
     };
+    // Inside a shadow root, document.activeElement is only the host.
+    const focusedId = () => {
+      let focused = document.activeElement;
+      while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement;
+      return focused?.id;
+    };
     const press = (shiftKey: boolean) => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey }));
-      return document.activeElement?.id;
+      return focusedId();
     };
     const tab = () => press(false);
     const shiftTab = () => press(true);
@@ -323,6 +329,28 @@ describe("Utils", () => {
         expect([shiftTab(), shiftTab(), shiftTab()]).toEqual(["a", "b", "a"]);
       });
 
+      it("skips several of them in a row, in both directions", () => {
+        mount(
+          '<button id="a"></button><button id="h1"></button><button id="h2"></button>' +
+            '<button id="b"></button><button id="c"></button>',
+          ["h1", "h2"],
+        );
+
+        expect([tab(), tab(), tab()]).toEqual(["b", "c", "a"]);
+        expect([shiftTab(), shiftTab(), shiftTab()]).toEqual(["c", "b", "a"]);
+      });
+
+      it("wraps around past them at both ends", () => {
+        mount(
+          '<button id="h1"></button><button id="a"></button>' +
+            '<button id="b"></button><button id="h2"></button>',
+          ["h1", "h2"],
+        );
+
+        expect([tab(), tab()]).toEqual(["b", "a"]);
+        expect([shiftTab(), shiftTab()]).toEqual(["b", "a"]);
+      });
+
       it("skips one that is added while the trap is active", () => {
         mount('<button id="a"></button><button id="b"></button>');
         find("a").insertAdjacentHTML("afterend", '<button id="h"></button>');
@@ -385,6 +413,215 @@ describe("Utils", () => {
       }
 
       expect(document.activeElement?.id).toBe("outside");
+    });
+
+    describe("with focus handlers of the page", () => {
+      const THREE = '<button id="a"></button><button id="b"></button><button id="c"></button>';
+
+      it("stays on the first tab stop when it already has the focus", () => {
+        container = document.createElement("div");
+        container.innerHTML = THREE;
+        document.body.append(container);
+        focus("a");
+        const onFocusB = vi.fn();
+        find("b").addEventListener("focus", onFocusB);
+
+        trapFocusIn(container);
+
+        expect(document.activeElement?.id).toBe("a");
+        expect(onFocusB).not.toHaveBeenCalled();
+      });
+
+      it("stops at a tab stop that takes the focus and sends it back", () => {
+        mount(THREE);
+        find("b").addEventListener("focus", () => focus("a"));
+        const onFocusC = vi.fn();
+        find("c").addEventListener("focus", onFocusC);
+
+        expect(tab()).toBe("a");
+        expect(onFocusC).not.toHaveBeenCalled();
+      });
+
+      it("stops when the focused element does not let the focus go", () => {
+        // A browser leaves the focus on an element that takes it back in its blur
+        // handler: the next tab stop gets no focus event, the first one gets another.
+        mount(THREE);
+        find("b").focus = () => find("a").dispatchEvent(new FocusEvent("focus"));
+        const onFocusC = vi.fn();
+        find("c").addEventListener("focus", onFocusC);
+
+        expect(tab()).toBe("a");
+        expect(onFocusC).not.toHaveBeenCalled();
+      });
+
+      it("brings the focus back when a tab stop sends it outside", () => {
+        mount(THREE);
+        find("b").addEventListener("focus", () => outside.focus());
+
+        expect(tab()).toBe("a");
+      });
+    });
+
+    describe("inside a shadow root", () => {
+      let host: HTMLElement;
+
+      const mountInShadow = (html: string, unfocusable: string[] = []) => {
+        host = document.createElement("div");
+        document.body.append(host);
+        host.attachShadow({ mode: "open" }).innerHTML = `<div>${html}</div>`;
+        container = host.shadowRoot!.firstElementChild as HTMLElement;
+        refuseFocus(...unfocusable);
+      };
+
+      afterEach(() => host.remove());
+
+      it("moves between the tab stops", () => {
+        mountInShadow(
+          '<button id="a"></button><button id="b"></button>' +
+            '<button id="x" tabindex="-1"></button><button id="c"></button>',
+        );
+        trapFocusIn(container);
+
+        expect(focusedId()).toBe("a");
+        expect([tab(), tab(), tab()]).toEqual(["b", "c", "a"]);
+        expect([shiftTab(), shiftTab(), shiftTab()]).toEqual(["c", "b", "a"]);
+      });
+
+      it("skips a tab stop that cannot take focus", () => {
+        mountInShadow('<button id="h"></button><button id="a"></button><button id="b"></button>', [
+          "h",
+        ]);
+        trapFocusIn(container);
+
+        expect(focusedId()).toBe("a");
+        expect([tab(), tab()]).toEqual(["b", "a"]);
+      });
+
+      it("stays on the first tab stop when it already has the focus", () => {
+        mountInShadow('<button id="a"></button><button id="b"></button>');
+        focus("a");
+        trapFocusIn(container);
+
+        expect(focusedId()).toBe("a");
+      });
+
+      it("continues from a focused control that is out of the Tab order", () => {
+        mountInShadow(
+          '<button id="a"></button><button id="x" tabindex="-1"></button><button id="b"></button>',
+        );
+        trapFocusIn(container);
+
+        focus("x");
+        expect(tab()).toBe("b");
+        focus("x");
+        expect(shiftTab()).toBe("a");
+      });
+
+      it("starts on a control out of the Tab order when the container has no tab stop", () => {
+        mountInShadow(
+          '<button id="x" tabindex="-1"></button><button id="y" tabindex="-1"></button>',
+        );
+        trapFocusIn(container);
+
+        expect(focusedId()).toBe("x");
+        expect([tab(), shiftTab()]).toEqual(["x", "x"]);
+      });
+
+      it("brings focus that left the shadow root back", () => {
+        mountInShadow('<button id="a"></button><button id="b"></button>');
+        trapFocusIn(container);
+        focus("b");
+
+        outside.focus();
+
+        expect(focusedId()).toBe("a");
+      });
+
+      it("returns the focus to the element that had it, inside the shadow root", () => {
+        mountInShadow('<button id="a"></button>');
+        const opener = document.createElement("button");
+        opener.id = "opener";
+        host.shadowRoot!.prepend(opener);
+        opener.focus();
+        const trap = trapFocusIn(container);
+
+        trap.deactivate();
+
+        expect(focusedId()).toBe("opener");
+      });
+
+      it("leaves Tab to a trap nested in it, in the same shadow root", () => {
+        mountInShadow(
+          '<button id="o1"></button><div id="inner"><button id="i1"></button>' +
+            '<button id="i2"></button></div><button id="o2"></button>',
+        );
+        trapFocusIn(container);
+        trapFocusIn(find("inner"));
+
+        expect(focusedId()).toBe("i1");
+        expect([tab(), tab()]).toEqual(["i2", "i1"]);
+        expect([shiftTab(), shiftTab()]).toEqual(["i2", "i1"]);
+      });
+
+      it("leaves the focus inside the shadow root of one of its children", () => {
+        mount('<button id="a"></button><div id="child"></div><button id="b"></button>');
+        host = find("child");
+        host.attachShadow({ mode: "open" }).innerHTML = '<button id="s1"></button>';
+
+        host.shadowRoot!.querySelector<HTMLElement>("#s1")!.focus();
+
+        expect(focusedId()).toBe("s1");
+      });
+
+      it("leaves Tab to a trap nested in the shadow root of one of its children", () => {
+        mount('<button id="o1"></button><div id="child"></div><button id="o2"></button>');
+        host = find("child");
+        host.attachShadow({ mode: "open" }).innerHTML =
+          '<div id="inner"><button id="i1"></button><button id="i2"></button></div>';
+        trapFocusIn(host.shadowRoot!.querySelector<HTMLElement>("#inner")!);
+
+        expect(focusedId()).toBe("i1");
+        expect([tab(), tab()]).toEqual(["i2", "i1"]);
+        expect([shiftTab(), shiftTab()]).toEqual(["i2", "i1"]);
+      });
+
+      it("brings focus back into a trap nested in the shadow root of one of its children", () => {
+        mount('<button id="o1"></button><div id="child"></div><button id="o2"></button>');
+        host = find("child");
+        host.attachShadow({ mode: "open" }).innerHTML =
+          '<div id="inner"><button id="i1"></button><button id="i2"></button></div>';
+        trapFocusIn(host.shadowRoot!.querySelector<HTMLElement>("#inner")!);
+
+        focus("o2");
+
+        expect(focusedId()).toBe("i1");
+      });
+
+      it("leaves Tab to a nested trap whose child holds the focus in its shadow root", () => {
+        mount(
+          '<button id="o1"></button><div id="inner"><div id="child"></div>' +
+            '<button id="i1"></button><button id="i2"></button></div><button id="o2"></button>',
+        );
+        host = find("child");
+        host.attachShadow({ mode: "open" }).innerHTML = '<button id="s1"></button>';
+        trapFocusIn(find("inner"));
+
+        host.shadowRoot!.querySelector<HTMLElement>("#s1")!.focus();
+
+        expect(tab()).toBe("i1");
+      });
+
+      it("leaves the focus to a trap beside it, in a shadow root", () => {
+        mount('<button id="a1"></button><button id="a2"></button>');
+        host = document.createElement("div");
+        document.body.append(host);
+        host.attachShadow({ mode: "open" }).innerHTML =
+          '<div id="second"><button id="b1"></button><button id="b2"></button></div>';
+        trapFocusIn(host.shadowRoot!.querySelector<HTMLElement>("#second")!);
+
+        expect(focusedId()).toBe("b1");
+        expect([tab(), tab()]).toEqual(["b2", "b1"]);
+      });
     });
 
     describe("beside another trap", () => {

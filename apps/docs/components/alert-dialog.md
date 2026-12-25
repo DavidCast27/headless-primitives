@@ -238,6 +238,7 @@ Contenedor del contenido modal con focus trap. El componente aplica el role corr
 - `aria-describedby` — Vinculado al ID del `<hp-alert-dialog-description>` si existe.
 - `data-state` — `"open"` | `"closed"`.
 - `data-hp-overlay-content` — Presente siempre (usado por `base.css` para posicionamiento fijo).
+- `data-hp-focus-trap` — Presente mientras está abierto. De uso interno del focus trap: no dependas de él en estilos ni en scripts.
 - `id` — Generado automáticamente si no se proporciona.
 
 ### `hp-alert-dialog-backdrop`

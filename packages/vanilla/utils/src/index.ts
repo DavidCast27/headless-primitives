@@ -84,6 +84,26 @@ const ACTIVE_TRAP_ATTRIBUTE = "data-hp-focus-trap";
  */
 const FOCUS_HOLDER_SELECTOR = `[${ACTIVE_TRAP_ATTRIBUTE}], [aria-modal="true"]`;
 
+/** The parent of `node`, which for a shadow root is its host. */
+function composedParent(node: Node): Node | null {
+  return node.parentNode ?? (node as ShadowRoot).host ?? null;
+}
+
+/** `Node.contains` that also finds `node` inside the shadow roots under `ancestor`. */
+function composedContains(ancestor: Node, node: Node | null): boolean {
+  for (let current = node; current; current = composedParent(current)) {
+    if (current === ancestor) return true;
+  }
+  return false;
+}
+
+/** The focused element. For one inside a shadow root, `document.activeElement` is the host. */
+function deepActiveElement(): Element | null {
+  let active = document.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  return active;
+}
+
 /**
  * Focus Trap utility for containing focus within a container.
  */
@@ -105,7 +125,7 @@ export class FocusTrap {
     this._container.setAttribute(ACTIVE_TRAP_ATTRIBUTE, "");
 
     // Save the currently focused element
-    this._previouslyFocusedElement = document.activeElement as HTMLElement;
+    this._previouslyFocusedElement = deepActiveElement() as HTMLElement;
 
     // Get all focusable elements within the container
     this._updateFocusableElements();
@@ -153,23 +173,40 @@ export class FocusTrap {
   }
 
   /**
+   * The focused element as the container sees it: one in its own document or shadow
+   * root, or the host of a child component that holds the focus. The lists of the trap
+   * have these elements, while `document.activeElement` is the host of the container.
+   */
+  private get _activeElement(): Element | null {
+    const root = this._container.getRootNode() as Document | ShadowRoot;
+    return root.activeElement ?? null;
+  }
+
+  /**
    * Focuses the first of `elements` that takes focus. Hidden, inert and disabled elements
    * do not take it, and only the browser knows which ones those are.
    */
   private _focusFirstOf(elements: HTMLElement[]): boolean {
-    const previous = document.activeElement;
+    // A focus event inside the container says that the focus moved, even when a handler
+    // of the page then sends it somewhere else or the focused element keeps it.
+    let tookFocus = false;
+    const onFocus = () => {
+      tookFocus = true;
+    };
+    this._container.addEventListener("focus", onFocus, true);
     // Another trap can take the focus back at once. Answering that from here would make
     // the two take turns without end.
     this._isMovingFocus = true;
     try {
       for (const element of elements) {
         element.focus();
-        // An element can also pass the focus on to another one.
-        if (document.activeElement === element || document.activeElement !== previous) return true;
+        // There is no event when the element already had the focus.
+        if (tookFocus || this._activeElement === element) return true;
       }
       return false;
     } finally {
       this._isMovingFocus = false;
+      this._container.removeEventListener("focus", onFocus, true);
     }
   }
 
@@ -184,12 +221,20 @@ export class FocusTrap {
   }
 
   /**
-   * Whether a trap or modal that is not around this container holds `element`: one
-   * nested in it, or one beside it. That one handles the focus there, not this trap.
+   * Whether a trap or modal that is not around this container holds `node`: one nested
+   * in it, or one beside it. That one handles the focus there, not this trap.
    */
-  private _isHeldElsewhere(element: EventTarget | null): boolean {
-    const holder = element instanceof Element ? element.closest(FOCUS_HOLDER_SELECTOR) : null;
-    return !!holder && !holder.contains(this._container);
+  private _isHeldElsewhere(node: Node | null): boolean {
+    let holder = node;
+    while (holder && !(holder as Partial<Element>).matches?.(FOCUS_HOLDER_SELECTOR)) {
+      holder = composedParent(holder);
+    }
+    return !!holder && !composedContains(holder, this._container);
+  }
+
+  /** Whether the focus is outside the container, where no other trap or modal holds it. */
+  private _hasLostFocus(node: Node | null): boolean {
+    return !composedContains(this._container, node) && !this._isHeldElsewhere(node);
   }
 
   /** How many tab stops come before `node` in the document. */
@@ -203,8 +248,9 @@ export class FocusTrap {
   private _handleFocusIn = (event: FocusEvent) => {
     if (!this._active || this._isMovingFocus) return;
 
-    const target = event.target as HTMLElement;
-    if (!this._container.contains(target) && !this._isHeldElsewhere(target)) {
+    // For an element inside a shadow root, the target of the event is the host.
+    const target = (event.composedPath()[0] ?? event.target) as Node | null;
+    if (this._hasLostFocus(target)) {
       // Focus is outside the container, bring it back
       this._updateFocusableElements();
       this._focusFirstElement();
@@ -213,14 +259,15 @@ export class FocusTrap {
 
   private _handleKeyDown = (event: KeyboardEvent) => {
     if (!this._active || event.key !== "Tab") return;
-    if (this._isHeldElsewhere(document.activeElement)) return;
+    if (this._isHeldElsewhere(deepActiveElement())) return;
 
     event.preventDefault();
 
     // The tab stops can change while the trap is active: a roving tabindex moves them.
     this._updateFocusableElements();
 
-    const currentIndex = this._focusableElements.indexOf(document.activeElement as HTMLElement);
+    const activeElement = this._activeElement;
+    const currentIndex = this._focusableElements.indexOf(activeElement as HTMLElement);
     let previousIndex = currentIndex - 1;
     let followingIndex = currentIndex + 1;
 
@@ -228,7 +275,7 @@ export class FocusTrap {
       // Focus is on an element that is not a tab stop, such as a control with
       // tabindex="-1" that was clicked or focused from code. Tab continues from its
       // place in the document.
-      followingIndex = this._countTabStopsBefore(document.activeElement);
+      followingIndex = this._countTabStopsBefore(activeElement);
       previousIndex = followingIndex - 1;
     }
 
@@ -241,11 +288,10 @@ export class FocusTrap {
       (_, offset) => this._focusableElements[(startIndex + step * offset + count) % count],
     );
 
-    if (this._focusFirstOf(inTabOrder)) return;
+    this._focusFirstOf(inTabOrder);
 
-    // No tab stop took the focus. If it is outside, it comes in as it does on activation.
-    if (!this._container.contains(document.activeElement)) {
-      this._focusFirstOf(this._untabbableElements);
-    }
+    // The focus can be outside now: no tab stop took it, or a handler of the page sent
+    // it away while this trap was not listening. It comes in as it does on activation.
+    if (this._hasLostFocus(deepActiveElement())) this._focusFirstElement();
   };
 }
