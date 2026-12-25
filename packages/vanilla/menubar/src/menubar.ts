@@ -31,16 +31,8 @@ export class HeadlessMenubar extends HeadlessElement {
     return this._value;
   }
   set value(value: string | null) {
-    const previous = this._openMenu;
-    const { activeElement } = this.getRootNode() as Document | ShadowRoot;
-    const hadFocus = previous?.content?.contains(activeElement ?? null);
-
     this._value = String(value ?? "");
     this._syncOpen();
-
-    // Focus must not stay in a hidden panel, or the keyboard stops working.
-    const current = this._openMenu;
-    if (hadFocus && current !== previous) (current ?? previous)?.trigger?.focus();
   }
 
   /** Keeps the user from opening menus. Setting `value` still works. */
@@ -91,6 +83,12 @@ export class HeadlessMenubar extends HeadlessElement {
     if (this._openMenu?.content === content) this._change("");
   }
 
+  /** @internal Pressing or focusing another trigger must not dismiss the menu: a click switches. */
+  hasEnabledTrigger(target: Node): boolean {
+    const menu = this._menuOfTrigger(target);
+    return menu !== undefined && isEnabled(menu);
+  }
+
   /** @internal The user left a panel with an arrow key. */
   openAdjacent(content: HeadlessMenubarContent, direction: "previous" | "next") {
     const menu = this._menus.find((candidate) => candidate.content === content);
@@ -100,7 +98,9 @@ export class HeadlessMenubar extends HeadlessElement {
   }
 
   private get _menus(): HeadlessMenubarMenu[] {
-    return [...this.querySelectorAll<HeadlessMenubarMenu>("hp-menubar-menu")];
+    const menus = [...this.querySelectorAll<HeadlessMenubarMenu>("hp-menubar-menu")];
+    // One that is not upgraded yet has no API; it refreshes the menubar once it is.
+    return menus.filter((menu) => "trigger" in menu);
   }
 
   private get _openMenu(): HeadlessMenubarMenu | undefined {
@@ -139,6 +139,7 @@ export class HeadlessMenubar extends HeadlessElement {
 
   /** Opens a menu and focuses one of its items. */
   private _enter(menu: HeadlessMenubarMenu, item: "first" | "last") {
+    this._typeahead.reset();
     this._change(menu.value, () => {
       // The trigger becomes the tab stop, and keeps focus if the panel has no items.
       menu.trigger?.focus();
@@ -198,19 +199,18 @@ export class HeadlessMenubar extends HeadlessElement {
       return true;
     }
 
-    // Otherwise Space right after moving would still be search text.
-    this._typeahead.reset();
-
     const usable = this._menus.filter(isUsable);
     switch (key) {
       case "ArrowLeft":
       case "ArrowRight": {
+        this._typeahead.reset(); // otherwise Space right after moving would be search text
         const forward = (key === "ArrowRight") !== (getComputedStyle(this).direction === "rtl");
         this._moveTo(this._adjacentTo(menu, forward ? "next" : "previous"));
         return true;
       }
       case "Home":
       case "End": {
+        this._typeahead.reset();
         const target = usable.at(key === "Home" ? 0 : -1);
         if (target) this._moveTo(target);
         return true;
@@ -249,10 +249,17 @@ export class HeadlessMenubar extends HeadlessElement {
 
   private _syncOpen() {
     const openMenu = this._openMenu;
+    const { activeElement } = this.getRootNode() as Document | ShadowRoot;
+    let abandoned: HeadlessMenubarMenu | undefined;
     for (const menu of this._menus) {
-      if (menu !== openMenu) menu.content?.controller?.close();
+      if (menu === openMenu) continue;
+      const { content } = menu;
+      if (content?.controller?.isOpen && content.contains(activeElement)) abandoned = menu;
+      content?.controller?.close();
     }
     openMenu?.content?.controller?.open();
+    // Focus must not stay in a hidden panel, or the keyboard stops working.
+    if (abandoned) (openMenu ?? abandoned).trigger?.focus({ preventScroll: true });
   }
 
   /** The last focused trigger if possible, otherwise the first one that can take it. */

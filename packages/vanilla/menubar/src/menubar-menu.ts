@@ -106,7 +106,6 @@ export class HeadlessMenubarContent extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     if (!this.id) this.id = this.hpId;
-    this.setAttribute("data-state", "closed");
     this._sync();
     menubarOf(this)?.refresh?.();
     requestAnimationFrame(() => this._sync());
@@ -146,6 +145,7 @@ export class HeadlessMenubarContent extends HeadlessElement {
       onActivate: (item, source) => {
         (item as { activate?(source: ActivationSource): void }).activate?.(source);
       },
+      isInside: (target) => menubarOf(this)?.hasEnabledTrigger(target) ?? false,
       onNavigateOut: (direction) => menubarOf(this)?.openAdjacent(this, direction),
     });
     this._syncState(false);
@@ -172,5 +172,7 @@ export class HeadlessMenubarContent extends HeadlessElement {
     this.setAttribute("role", "menu");
     // Not a tab stop, but a click on a separator must keep focus in the panel.
     this.setAttribute("tabindex", "-1");
+    // The menubar may have opened the panel before this element connected.
+    this._syncState(this._controller?.isOpen ?? false);
   }
 }

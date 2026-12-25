@@ -315,6 +315,14 @@ describe("hp-menubar", () => {
       expect(bar().value).toBe("");
     });
 
+    it.each(["Shift", "CapsLock"])("%s does not end a search", (modifier) => {
+      mount(FILE + menu("go", "Go", "") + menu("go-to", "Go To", ""));
+      trigger("File").focus();
+      for (const key of [modifier, "G", "o", modifier, " ", modifier, "T"]) press(key);
+      expect(focused()).toBe("Go To");
+      expect(bar().value).toBe("");
+    });
+
     it("Space opens right after an arrow ends the search", () => {
       mount();
       trigger("File").focus();
@@ -521,12 +529,32 @@ describe("hp-menubar", () => {
       expect(changes).toEqual([{ value: "file" }]);
     });
 
-    it("switches with a tap on another trigger", () => {
-      const menubar = mount();
+    it("switches with a tap on another trigger, as one change", () => {
+      mount();
       realClick(trigger("File"), "touch");
+      const changes = record("hp-value-change");
       realClick(trigger("Edit"), "touch");
       expect(openMenus()).toEqual(["Edit"]);
-      expect(menubar.value).toBe("edit");
+      expect(changes).toEqual([{ value: "edit" }]);
+    });
+
+    it("switches as one change when focus was in the panel", () => {
+      mount();
+      trigger("File").focus();
+      press("ArrowDown");
+      const changes = record("hp-value-change");
+      realClick(trigger("Edit"), "touch");
+      expect(openMenus()).toEqual(["Edit"]);
+      expect(changes).toEqual([{ value: "edit" }]);
+    });
+
+    it("closes the menu with a tap on a disabled trigger", () => {
+      mount(FILE + DISABLED_EDIT);
+      realClick(trigger("File"), "touch");
+      const changes = record("hp-value-change");
+      realClick(trigger("Edit"), "touch");
+      expect(openMenus()).toEqual([]);
+      expect(changes).toEqual([{ value: "" }]);
     });
   });
 
@@ -647,6 +675,15 @@ describe("hp-menubar", () => {
       press("ArrowDown");
       menubar.value = "";
       expect(document.activeElement).toBe(trigger("Edit"));
+    });
+
+    it("does not leave focus in the panel when the value of its menu changes", () => {
+      const menubar = mount();
+      trigger("File").focus();
+      press("ArrowDown");
+      menubar.querySelector<HeadlessMenubarMenu>("hp-menubar-menu")!.value = "other";
+      expect(openMenus()).toEqual([]);
+      expect(document.activeElement).toBe(trigger("File"));
     });
 
     it("is generated for a menu without one", () => {
@@ -805,6 +842,31 @@ describe("hp-menubar", () => {
       press("Enter");
       expect(changes).toEqual([{ value: "file" }, { value: "edit" }, { value: "" }]);
       expect(selections).toHaveLength(1);
+    });
+
+    // innerHTML connects the menubar while its children still wait for their upgrade.
+    it("ignores a menu that is not upgraded yet", () => {
+      const menubar = mount();
+      const edit = trigger("Edit").parentElement!;
+      const upgraded = Object.getPrototypeOf(edit) as object;
+      Object.setPrototypeOf(edit, HTMLElement.prototype);
+      expect(() => menubar.refresh()).not.toThrow();
+      Object.setPrototypeOf(edit, upgraded);
+    });
+
+    // Browsers mark a whole tree as connected first, so the menubar can open a panel before the
+    // panel itself connects. happy-dom goes one by one.
+    it("shows a panel that opened before its own connectedCallback", () => {
+      const menubar = mount();
+      menubar.value = "file";
+      panel("File").connectedCallback();
+      expect(openMenus()).toEqual(["File"]);
+    });
+
+    it("shows as closed a panel whose markup says open", () => {
+      mount(FILE.replace("-content>", "-content data-state='open'>"));
+      settle();
+      expect(openMenus()).toEqual([]);
     });
 
     it("stays open when it moves while open", () => {

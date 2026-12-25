@@ -96,6 +96,8 @@ interface MenuControllerOptions {
   onHighlight?(item: HTMLElement | null): void;
   /** Left/Right that no submenu consumed. Menubar moves to the adjacent menu. */
   onNavigateOut?(direction: "previous" | "next"): void;
+  /** Whether a press or focus on an element outside the chain keeps the menu open. */
+  isInside?(target: Node): boolean;
 }
 
 class MenuController {

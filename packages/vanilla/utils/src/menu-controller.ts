@@ -65,6 +65,8 @@ export interface MenuControllerOptions {
   onHighlight?(item: HTMLElement | null): void;
   /** Left/Right that no submenu consumed. Menubar moves to the adjacent menu. */
   onNavigateOut?(direction: "previous" | "next"): void;
+  /** Whether a press or focus on an element outside the chain keeps the menu open. */
+  isInside?(target: Node): boolean;
 }
 
 /**
@@ -368,7 +370,7 @@ export class MenuController {
       "focusout",
       (event) => {
         // Without a relatedTarget the window lost focus, not the menu.
-        if (!event.relatedTarget || this._contains(event.relatedTarget)) return;
+        if (!event.relatedTarget || this._keepsOpen(event.relatedTarget)) return;
         if (this._isInside(event)) this.close();
       },
       { signal },
@@ -377,7 +379,13 @@ export class MenuController {
 
   /** Uses the path because `target` is the host when the menu lives in a shadow root. */
   private _isInside(event: Event): boolean {
-    return event.composedPath().some((target) => this._contains(target));
+    return event.composedPath().some((target) => this._keepsOpen(target));
+  }
+
+  /** Dismissal only: elements the caller adds hold no focus of the menu. */
+  private _keepsOpen(target: EventTarget): boolean {
+    if (this._contains(target)) return true;
+    return target instanceof Node && (this._options.isInside?.(target) ?? false);
   }
 
   private _contains(target: EventTarget | null): boolean {

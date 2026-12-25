@@ -485,6 +485,35 @@ describe("MenuController", () => {
     });
   });
 
+  describe("isInside", () => {
+    function setup() {
+      const friend = el({ tabindex: "0" });
+      const child = el({});
+      friend.append(child);
+      const stranger = el({ tabindex: "0" });
+      const menu = createMenu(["A"], { isInside: (target) => target === friend });
+      document.body.append(friend, stranger);
+      menu.controller.open("first");
+      return { ...menu, friend, child, stranger };
+    }
+
+    it("keeps the menu open for a press on an element that counts as inside", () => {
+      const { controller, child, stranger } = setup();
+      pointer("pointerdown", child);
+      expect(controller.isOpen).toBe(true);
+      pointer("pointerdown", stranger);
+      expect(controller.isOpen).toBe(false);
+    });
+
+    it("keeps the menu open while focus is there, and closes it when focus leaves", () => {
+      const { controller, friend, stranger } = setup();
+      friend.focus();
+      expect(controller.isOpen).toBe(true);
+      stranger.focus();
+      expect(controller.isOpen).toBe(false);
+    });
+  });
+
   describe("dismissal", () => {
     it("closes one panel at a time with Escape and hides the key from the document", () => {
       const { root, share, shareTrigger } = createNestedMenus();
