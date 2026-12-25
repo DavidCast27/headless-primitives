@@ -198,12 +198,18 @@ export class HeadlessPopover extends HeadlessElement {
    * Focus anywhere else stays where it is, for example on the element clicked outside.
    */
   private _returnFocus() {
-    const target = this._opener?.isConnected ? this._opener : this._trigger;
+    const opener = this._opener;
     this._opener = null;
     const active = this._activeElement();
-    if (!active || !this._content?.contains(active)) return;
+    if (!active || !this._trigger || !this._content?.contains(active)) return;
     // Scroll also closes the popover, and focus must not scroll the page back
-    target?.focus({ preventScroll: true });
+    const options = { preventScroll: true };
+    if (opener && this._trigger.contains(opener)) {
+      opener.focus(options);
+      // It may be disabled or hidden by now, or a shadow host that does not take focus
+      if (this._activeElement() === opener) return;
+    }
+    this._trigger.focus(options);
   }
 
   private _removeGlobalListeners() {

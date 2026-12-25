@@ -208,6 +208,46 @@ describe("hp-popover focus on close", () => {
     expect(document.activeElement).toBe(button);
   });
 
+  it("falls back to the trigger when the button that opened it is disabled on close", () => {
+    const button = document.createElement("button");
+    mount(button);
+    button.focus();
+    button.click();
+    inside.focus();
+    button.disabled = true;
+    // happy-dom focuses disabled buttons; a browser ignores the call
+    vi.spyOn(button, "focus").mockImplementation(() => {});
+    pressEscape();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("falls back to the trigger when the element that opened it does not take focus", () => {
+    // A custom element with the real button in its shadow root: the opener is the host
+    const host = document.createElement("span");
+    const shadowButton = document.createElement("button");
+    host.attachShadow({ mode: "open" }).append(shadowButton);
+    mount(host);
+    shadowButton.focus();
+    host.click();
+    expect(content.getAttribute("data-state")).toBe("open");
+    inside.focus();
+    // happy-dom focuses any element; a browser ignores the call on a host without delegatesFocus
+    vi.spyOn(host, "focus").mockImplementation(() => {});
+    pressEscape();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("does not follow the button that opened it out of the trigger", () => {
+    const button = document.createElement("button");
+    mount(button);
+    button.focus();
+    button.click();
+    inside.focus();
+    document.body.append(button);
+    pressEscape();
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it("returns focus to the trigger element when it was opened from code", () => {
     mount(document.createElement("button"));
     outside.focus();
