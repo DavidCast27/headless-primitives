@@ -40,12 +40,9 @@ hp-tag[data-disabled] {
 }
 
 /* === Parts === */
-hp-tag-content {
-  gap: var(--hp-space-1, 0.25rem);
-}
-
 /* 24px minimum target size (WCAG 2.5.8) */
 hp-tag-dismiss {
+  margin-inline-start: var(--hp-space-1, 0.25rem);
   min-width: 1.5rem;
   min-height: 1.5rem;
   border-radius: var(--hp-radius-full, 9999px);

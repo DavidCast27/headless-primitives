@@ -1426,7 +1426,9 @@ hp-tag-group {
   align-items: center;
 }
 
-hp-tag {
+/* Not flex: browsers set apart the items of a flex box when they compute a name */
+hp-tag,
+hp-tag-content {
   display: inline-block;
 }
 

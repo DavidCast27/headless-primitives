@@ -22,15 +22,32 @@ const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditabl
 
 const NAVIGATION_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
 
-/** Text that content contributes to a name: skips hidden nodes, reads alternatives. */
-function contentName(node: Node): string {
-  if (node instanceof Text) return node.data;
-  if (!(node instanceof Element) || node.matches(UNNAMED)) return "";
-  return (
-    node.getAttribute("aria-label") ||
-    node.getAttribute("alt") ||
-    Array.from(node.childNodes, contentName).join("")
-  );
+/** Elements whose alternative text browsers set apart from the text around it. */
+const REPLACED = "img, svg";
+
+/**
+ * Text that content contributes to a name, after what browsers compute: hidden
+ * content is skipped, and whatever is not laid out inline is set apart by
+ * spaces. Generated content, text transforms and aria-labelledby are not read.
+ */
+function contentName(node: Element, visible: boolean, skipInvisible: boolean): string {
+  if (node.matches(UNNAMED)) return "";
+  if (node.localName === "br") return " ";
+  const style = getComputedStyle(node);
+  if (style.display === "none") return "";
+  // Computed visibility is inherited, and a descendant can turn it back on
+  if (skipInvisible) visible = style.visibility !== "hidden";
+  const alternative = visible && (node.getAttribute("aria-label") || node.getAttribute("alt"));
+  const text = alternative || childrenName(node, visible, skipInvisible);
+  const inline = ["", "inline", "contents"].includes(style.display);
+  return inline && !alternative && !node.matches(REPLACED) ? text : ` ${text} `;
+}
+
+function childrenName(node: Element, visible: boolean, skipInvisible: boolean): string {
+  return Array.from(node.childNodes, (child) => {
+    if (child instanceof Element) return contentName(child, visible, skipInvisible);
+    return visible && child instanceof Text ? child.data : "";
+  }).join("");
 }
 
 /** Writes only on change, so that the group's observer settles. */
@@ -372,7 +389,9 @@ export class HeadlessTag extends HeadlessElement {
       this.removeAttribute(OWN_LABEL_ATTR);
       return;
     }
-    const text = Array.from(this.childNodes, contentName).join("").replace(/\s+/g, " ").trim();
+    // A tag that is invisible as a whole is still named after its content
+    const skipInvisible = getComputedStyle(this).visibility !== "hidden";
+    const text = childrenName(this, true, skipInvisible).replace(/\s+/g, " ").trim();
     setAttr(this, "aria-label", text || null);
     setAttr(this, OWN_LABEL_ATTR, text || null);
   }

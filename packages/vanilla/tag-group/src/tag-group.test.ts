@@ -572,6 +572,34 @@ describe("properties", () => {
   });
 });
 
+describe("names follow the layout, as browsers compute them", () => {
+  const nameOf = async (content: string) => {
+    await render(`<hp-tag value="a"><hp-tag-content>${content}</hp-tag-content></hp-tag>`);
+    return tag("a").getAttribute("aria-label");
+  };
+
+  it.each([
+    ["<div>Foo</div><div>Bar</div>", "Foo Bar"],
+    ["Foo<br>Bar", "Foo Bar"],
+    ['<span style="display: block">Status</span><span>Open</span>', "Status Open"],
+    ["<span>Status</span><span>Open</span>", "StatusOpen"],
+    ["Re<b>act</b>", "React"],
+    ['<img alt="Star" src="x.png">React', "Star React"],
+    ['<span style="display: none">H</span>V', "V"],
+    ['<span style="visibility: hidden">H</span>V', "V"],
+    ['<span style="visibility: hidden">H<i style="visibility: visible">i</i></span>V', "iV"],
+  ])("names %s as %s", async (content, expected) => {
+    expect(await nameOf(content)).toBe(expected);
+  });
+
+  it("keeps the name of a tag that is invisible as a whole", async () => {
+    await render(
+      `<hp-tag value="a" style="visibility: hidden"><hp-tag-content>A</hp-tag-content></hp-tag>`,
+    );
+    expect(tag("a").getAttribute("aria-label")).toBe("A");
+  });
+});
+
 describe("batched updates", () => {
   const many = (count: number) =>
     Array.from({ length: count }, (_, i) => tagHtml(`t${i}`)).join("");

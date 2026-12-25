@@ -198,6 +198,8 @@ Un tag. Es el elemento que recibe el foco.
 - `aria-disabled="true"` y `data-disabled` si el tag o el grupo están deshabilitados.
 - `data-removable` si es `removable`.
 
+El nombre generado sigue lo que calcula el navegador: omite el contenido oculto y separa con espacios lo que no se muestra en línea (bloques, `<br>`, imágenes o los hijos de una caja flex). Por eso, si le das `display: flex` a `hp-tag-content`, `Re<b>act</b>` se lee "Re act". No lee `::before`, `::after`, `text-transform` ni `aria-labelledby` internos, y un cambio de estilos sin cambios en el DOM del grupo no lo recalcula: en esos casos define `aria-label`.
+
 ### `hp-tag-content`
 
 La celda que contiene el texto y el botón. Recibe `role="gridcell"`.
