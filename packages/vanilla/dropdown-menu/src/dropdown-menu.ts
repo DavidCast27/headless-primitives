@@ -19,6 +19,7 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   private _activeIndex: number = -1;
   private _scrollParents: EventTarget[] = [];
   private _openController: AbortController | null = null;
+  private _itemObserver: MutationObserver | null = null;
 
   private _disabled = false;
 
@@ -47,11 +48,15 @@ export class HeadlessDropdownMenu extends HeadlessElement {
     this._bind();
     this._sync();
     requestAnimationFrame(() => this._sync());
+    this._itemObserver = new MutationObserver(this._onMutations);
+    this._itemObserver.observe(this, { childList: true, subtree: true });
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._removeGlobalListeners();
+    this._itemObserver?.disconnect();
+    this._itemObserver = null;
   }
 
   private _setupRefs() {
@@ -68,9 +73,8 @@ export class HeadlessDropdownMenu extends HeadlessElement {
     if (this._content) {
       this._content.addEventListener("keydown", this._onMenuKeyDown);
     }
-    for (const item of this._items) {
-      item.addEventListener("click", this._onItemClick as EventListener);
-    }
+    // On the root, not on each item: items can arrive after this runs.
+    this.addEventListener("click", this._onItemClick);
   }
 
   private _setupRoving() {
@@ -123,6 +127,7 @@ export class HeadlessDropdownMenu extends HeadlessElement {
 
   private _onMenuKeyDown = (e: KeyboardEvent) => {
     if (!this.open) return;
+    this._flushItemChanges();
     const activeItem = this._items[this._activeIndex];
     switch (e.key) {
       case "ArrowDown":
@@ -161,11 +166,58 @@ export class HeadlessDropdownMenu extends HeadlessElement {
     }
   };
 
-  private _onItemClick = (e: MouseEvent) => {
-    const item = e.currentTarget as HeadlessDropdownMenuItem;
-    if (item.disabled) return;
+  private _onItemClick = (e: Event) => {
+    const target = e.target;
+    // A click inside a nested hp-dropdown-menu belongs to that menu.
+    if (!(target instanceof Element) || target.closest("hp-dropdown-menu") !== this) return;
+    const item = target.closest<HeadlessDropdownMenuItem>("hp-dropdown-menu-item");
+    if (!item || !this.contains(item) || item.disabled) return;
+    this._flushItemChanges();
     this._activateItem(item);
   };
+
+  private _onMutations = (records: MutationRecord[]) => {
+    const hasItem = (node: Node) =>
+      node instanceof Element &&
+      (node.matches("hp-dropdown-menu-item") ||
+        node.querySelector("hp-dropdown-menu-item") !== null);
+    const changed = records.some(
+      (record) =>
+        Array.from(record.addedNodes).some(hasItem) ||
+        Array.from(record.removedNodes).some(hasItem),
+    );
+    if (changed) this._syncItems();
+  };
+
+  // The observer reports after the current task. A click or a key press that comes
+  // before that asks for the pending changes here.
+  private _flushItemChanges() {
+    const records = this._itemObserver?.takeRecords();
+    if (records?.length) this._onMutations(records);
+  }
+
+  // Items that arrive or leave after connection, for example a list rendered from
+  // a request: they get what _sync() gives the items that were there from the start.
+  private _syncItems() {
+    const active = this._items[this._activeIndex] ?? null;
+    this._setupRefs();
+    for (const item of this._items) {
+      item.setAttribute("role", "menuitem");
+      item.setAttribute("aria-disabled", String(item.disabled));
+    }
+
+    // The highlight stays on its item, whatever its new position.
+    this._activeIndex = active ? this._items.indexOf(active) : -1;
+    if (active && this._activeIndex === -1) {
+      this._trigger?.removeAttribute("aria-activedescendant");
+    }
+    if (!this._open) return;
+    this._setupRoving();
+    if (this._activeIndex === -1) {
+      const startIndex = this._items.findIndex((i) => !i.disabled);
+      if (startIndex >= 0) this._setActiveIndex(startIndex);
+    }
+  }
 
   private _activateItem(item: HeadlessDropdownMenuItem) {
     const detail: DropdownMenuSelectDetail = {

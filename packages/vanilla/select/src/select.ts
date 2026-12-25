@@ -22,6 +22,7 @@ export class HeadlessSelect extends HeadlessElement {
   private _activeIndex: number = -1;
   private _scrollParents: EventTarget[] = [];
   private _openController: AbortController | null = null;
+  private _itemObserver: MutationObserver | null = null;
 
   private _disabled = false;
   private _name = "";
@@ -82,11 +83,15 @@ export class HeadlessSelect extends HeadlessElement {
     this._bind();
     this._sync();
     requestAnimationFrame(() => this._sync());
+    this._itemObserver = new MutationObserver(this._onMutations);
+    this._itemObserver.observe(this, { childList: true, subtree: true });
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._removeGlobalListeners();
+    this._itemObserver?.disconnect();
+    this._itemObserver = null;
   }
 
   private _setupRefs() {
@@ -113,9 +118,8 @@ export class HeadlessSelect extends HeadlessElement {
     if (this._content) {
       this._content.addEventListener("keydown", this._onListboxKeyDown);
     }
-    for (const item of this._items) {
-      item.addEventListener("click", this._onItemClick as EventListener);
-    }
+    // On the root, not on each item: items can arrive after this runs.
+    this.addEventListener("click", this._onItemClick);
   }
 
   private _setupRoving() {
@@ -168,6 +172,7 @@ export class HeadlessSelect extends HeadlessElement {
 
   private _onListboxKeyDown = (e: KeyboardEvent) => {
     if (!this.open) return;
+    this._flushItemChanges();
     const activeItem = this._items[this._activeIndex];
     switch (e.key) {
       case "ArrowDown":
@@ -202,11 +207,61 @@ export class HeadlessSelect extends HeadlessElement {
     }
   };
 
-  private _onItemClick = (e: MouseEvent) => {
-    const item = e.currentTarget as HeadlessSelectItem;
-    if (item.disabled) return;
+  private _onItemClick = (e: Event) => {
+    const target = e.target;
+    // A click inside a nested hp-select belongs to that select.
+    if (!(target instanceof Element) || target.closest("hp-select") !== this) return;
+    const item = target.closest<HeadlessSelectItem>("hp-select-item");
+    if (!item || !this.contains(item) || item.disabled) return;
+    this._flushItemChanges();
     this._selectItem(item);
   };
+
+  private _onMutations = (records: MutationRecord[]) => {
+    const hasItem = (node: Node) =>
+      node instanceof Element &&
+      (node.matches("hp-select-item") || node.querySelector("hp-select-item") !== null);
+    const changed = records.some(
+      (record) =>
+        Array.from(record.addedNodes).some(hasItem) ||
+        Array.from(record.removedNodes).some(hasItem),
+    );
+    if (changed) this._syncItems();
+  };
+
+  // The observer reports after the current task. Code that needs the items before
+  // that, like select() right after a render, asks for the pending changes here.
+  private _flushItemChanges() {
+    const records = this._itemObserver?.takeRecords();
+    if (records?.length) this._onMutations(records);
+  }
+
+  // Items that arrive or leave after connection, for example a list rendered from
+  // a request: they get what _sync() gives the items that were there from the start.
+  private _syncItems() {
+    const active = this._items[this._activeIndex] ?? null;
+    this._setupRefs();
+    for (const item of this._items) {
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-disabled", String(item.disabled));
+    }
+    this._syncSelection();
+
+    // The highlight stays on its item, whatever its new position.
+    this._activeIndex = active ? this._items.indexOf(active) : -1;
+    if (active && this._activeIndex === -1) {
+      this._trigger?.removeAttribute("aria-activedescendant");
+    }
+    if (!this._open) return;
+    this._setupRoving();
+    if (this._activeIndex === -1) {
+      const selected = this._currentItem();
+      const startIndex = selected
+        ? this._items.indexOf(selected)
+        : this._items.findIndex((i) => !i.disabled);
+      if (startIndex >= 0) this._setActiveIndex(startIndex);
+    }
+  }
 
   private _selectItem(item: HeadlessSelectItem) {
     const newValue = item.value;
@@ -411,6 +466,7 @@ export class HeadlessSelect extends HeadlessElement {
   }
 
   select(value: string) {
+    this._flushItemChanges();
     const item = this._items.find((i) => i.value === value);
     if (item && !item.disabled) this._selectItem(item);
   }

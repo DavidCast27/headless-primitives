@@ -271,6 +271,204 @@ describe("HpDropdownMenu", () => {
   });
 });
 
+describe("items added or removed after connection", () => {
+  let menu: any;
+  let content: HTMLElement;
+  let selections: any[];
+
+  // The observer that reports new items runs after the current task.
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+  const key = (name: string) =>
+    content.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+  const activeId = () =>
+    menu.querySelector("hp-dropdown-menu-trigger").getAttribute("aria-activedescendant");
+
+  function createItem(value: string, label = value.toUpperCase()) {
+    const item = document.createElement("hp-dropdown-menu-item") as any;
+    item.setAttribute("value", value);
+    item.textContent = label;
+    return item;
+  }
+
+  const TWO_ITEMS = `<hp-dropdown-menu-item value="a">A</hp-dropdown-menu-item><hp-dropdown-menu-item value="c">C</hp-dropdown-menu-item>`;
+
+  async function mount(items = `<hp-dropdown-menu-item value="a">A</hp-dropdown-menu-item>`) {
+    const el = document.createElement("hp-dropdown-menu") as any;
+    el.innerHTML = `
+      <hp-dropdown-menu-trigger>Open</hp-dropdown-menu-trigger>
+      <hp-dropdown-menu-content>${items}</hp-dropdown-menu-content>`;
+    document.body.replaceChildren(el);
+    menu = el;
+    content = el.querySelector("hp-dropdown-menu-content");
+    selections = [];
+    // hp-select bubbles: keep only the ones of this menu.
+    el.addEventListener("hp-select", (e: CustomEvent) => {
+      if (e.target === el) selections.push(e.detail);
+    });
+    // Past the frame in which the menu reads its children again.
+    await settle();
+  }
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("activates a late item on click", async () => {
+    await mount();
+    const late = createItem("b");
+    content.append(late);
+    menu.open = true;
+    late.click();
+    expect(selections).toEqual([{ value: "b", label: "B", item: late }]);
+    expect(menu.open).toBe(false);
+  });
+
+  it("activates an item that arrives while the menu is open, by click", async () => {
+    await mount();
+    menu.open = true;
+    const late = createItem("b");
+    content.append(late);
+    late.click();
+    expect(selections).toEqual([{ value: "b", label: "B", item: late }]);
+  });
+
+  it("activates a late item with a click on one of its children", async () => {
+    await mount();
+    const late = createItem("b");
+    late.innerHTML = "<span>B</span>";
+    content.append(late);
+    late.querySelector("span").click();
+    expect(selections.map((detail) => detail.value)).toEqual(["b"]);
+  });
+
+  it("does not activate a late item that is disabled", async () => {
+    await mount();
+    const late = createItem("b");
+    late.setAttribute("disabled", "");
+    content.append(late);
+    late.click();
+    expect(selections).toEqual([]);
+  });
+
+  it("reaches an item that arrives while the menu is open with the keyboard", async () => {
+    await mount();
+    menu.open = true;
+    const late = createItem("b");
+    content.append(late);
+    key("End");
+    expect(activeId()).toBe(late.id);
+    key("Enter");
+    expect(selections).toEqual([{ value: "b", label: "B", item: late }]);
+  });
+
+  it("gives a late item the same attributes as the first ones", async () => {
+    await mount();
+    menu.open = true;
+    const late = createItem("b");
+    const lateDisabled = createItem("c");
+    lateDisabled.setAttribute("disabled", "");
+    content.append(late, lateDisabled);
+    await settle();
+    const first = content.querySelector("hp-dropdown-menu-item")!;
+    for (const name of ["role", "aria-disabled", "data-hp-component"]) {
+      expect(late.getAttribute(name)).toBe(first.getAttribute(name));
+    }
+    expect(late.id).not.toBe("");
+    expect(late.getAttribute("tabindex")).toBe("-1");
+    expect(lateDisabled.getAttribute("aria-disabled")).toBe("true");
+    late.disabled = true;
+    expect(late.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("highlights the first item that arrives in an open, empty menu", async () => {
+    await mount("");
+    menu.open = true;
+    const disabled = createItem("a");
+    disabled.setAttribute("disabled", "");
+    const late = createItem("b");
+    content.append(disabled, late, createItem("c"));
+    await settle();
+    expect(activeId()).toBe(late.id);
+    // The one tab stop of the menu, as when it opens with its items in place.
+    expect(late.getAttribute("tabindex")).toBe("0");
+    expect(content.querySelectorAll('[tabindex="0"]').length).toBe(1);
+  });
+
+  it("keeps the highlight on its item when another one is added before it", async () => {
+    await mount(TWO_ITEMS);
+    menu.open = true;
+    key("End");
+    const last = content.querySelector('[value="c"]')!;
+    expect(activeId()).toBe(last.id);
+    content.prepend(createItem("b"));
+    await settle();
+    expect(activeId()).toBe(last.id);
+    key("Enter");
+    expect(selections.map((detail) => detail.value)).toEqual(["c"]);
+  });
+
+  it("ignores a removed item", async () => {
+    await mount(TWO_ITEMS);
+    const removed = content.querySelector('[value="c"]') as HTMLElement;
+    removed.remove();
+    removed.click();
+    expect(selections).toEqual([]);
+
+    menu.open = true;
+    key("End");
+    expect(activeId()).toBe(content.querySelector('[value="a"]')!.id);
+  });
+
+  it("moves the highlight when the highlighted item is removed", async () => {
+    await mount(TWO_ITEMS);
+    menu.open = true;
+    key("End");
+    content.querySelector('[value="c"]')!.remove();
+    await settle();
+    expect(activeId()).toBe(content.querySelector('[value="a"]')!.id);
+
+    content.querySelector('[value="a"]')!.remove();
+    await settle();
+    expect(activeId()).toBeNull();
+  });
+
+  it("leaves the click on an item of a nested menu to that menu", async () => {
+    await mount();
+    const inner = document.createElement("hp-dropdown-menu") as any;
+    inner.innerHTML = `
+      <hp-dropdown-menu-trigger>Inner</hp-dropdown-menu-trigger>
+      <hp-dropdown-menu-content><hp-dropdown-menu-item value="x">X</hp-dropdown-menu-item></hp-dropdown-menu-content>`;
+    content.querySelector("hp-dropdown-menu-item")!.append(inner);
+    const innerSelections: any[] = [];
+    inner.addEventListener("hp-select", (e: CustomEvent) => {
+      if (e.target === inner) innerSelections.push(e.detail.value);
+    });
+    menu.open = true;
+
+    (inner.querySelector("hp-dropdown-menu-item") as HTMLElement).click();
+    expect(innerSelections).toEqual(["x"]);
+    expect(selections).toEqual([]);
+
+    // Not on one of its items, but still inside the nested menu.
+    (inner.querySelector("hp-dropdown-menu-content") as HTMLElement).click();
+    expect(selections).toEqual([]);
+    expect(menu.open).toBe(true);
+  });
+
+  it("keeps working after the menu is moved in the document", async () => {
+    await mount();
+    const wrapper = document.createElement("div");
+    document.body.append(wrapper);
+    wrapper.append(menu);
+    const late = createItem("b");
+    content.append(late);
+    await settle();
+    expect(late.getAttribute("role")).toBe("menuitem");
+    late.click();
+    expect(selections.map((detail) => detail.value)).toEqual(["b"]);
+  });
+});
+
 describe("disabled assigned as a property after connection", () => {
   it("updates aria-disabled", async () => {
     document.body.innerHTML = `
