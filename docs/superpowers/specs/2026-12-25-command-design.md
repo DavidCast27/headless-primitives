@@ -86,7 +86,7 @@ Empty shows when no item is visible and `loading` is off. The root keeps one vis
 - Enter executes the active item. Enter during IME composition is ignored.
 - Click executes an item. Pointer movement activates it, and pressing an item does not take focus from the input _(call)_.
 - Escape is not handled, so a surrounding dialog can close.
-- The active item is scrolled into view whenever it changes, including while typing, and whenever the visible items change (which ones or their order), because they can push it away, so Enter never runs an item the user cannot see. Pointer activation does not scroll. Other changes, such as an edited message, do not scroll either, to respect a manual scroll. Changes made by code while the focus is elsewhere wait until the palette is focused, because scrolling an item into view also moves the page. It is skipped when `scrollIntoView` does not exist _(call)_.
+- The active item is scrolled into view whenever it changes, including while typing, and whenever the visible items before it change (which ones or their order), because they can push it away, so Enter never runs an item the user cannot see. Pointer activation does not scroll. Other changes, such as results added after it or an edited message, do not scroll either, to respect a manual scroll. Changes made by code while the focus is elsewhere wait until the palette is focused, because scrolling an item into view also moves the page. It is skipped when `scrollIntoView` does not exist _(call)_.
 
 ## Events
 
@@ -108,7 +108,7 @@ The root emits both. `hp-highlight` matches the name used by `hp-combobox`. A di
 ## Styling contract
 
 - `data-state="active|inactive"` on items.
-- Filtered items, groups, separators, empty and loading use `data-hidden` and are hidden by `utils/src/base.css`, never by inline styles _(call)_. Items need both states independently, so visibility does not share `data-state`.
+- Filtered items, groups, separators, empty and loading use `data-hidden` and are hidden by `utils/src/base.css`, never by inline styles _(call)_. That rule and the one for the `hidden` attribute use `!important`, so a `display` set by the consumer does not show them. Items need both states independently, so visibility does not share `data-state`.
 - `base.css` holds structure only. `styles/src/command.css` holds the optional theme.
 
 ## Lifecycle constraints

@@ -876,7 +876,7 @@ describe("hp-command", () => {
       expect(scrollIntoView.mock.contexts).toEqual([items[3]]);
     });
 
-    it("follows the active item when the visible items around it change", async () => {
+    it("follows the active item when the visible items before it change", async () => {
       const { root, input, list, items } = mount(palette(`value="Close"`));
       await flush();
       input.focus();
@@ -901,6 +901,29 @@ describe("hp-command", () => {
       input.focus();
       expect(shown().length).toBe(4);
       expect(root.value).toBe("Close");
+    });
+
+    it("does not jump back when the items after the active one change", async () => {
+      const { root, input, list, items } = mount();
+      await flush();
+      input.focus();
+      root.value = "Open File";
+      scrollIntoView.mockClear();
+      list.append(createItem("More"));
+      await flush();
+      list.append(createItem("Even more"), items[3]);
+      root.loading = true;
+      items[2].remove();
+      await flush();
+      input.blur();
+      list.append(createItem("Last"));
+      await flush();
+      input.focus();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      expect(root.value).toBe("Open File");
+      items[0].remove();
+      await flush();
+      expect(scrollIntoView.mock.contexts).toEqual([items[1]]);
     });
 
     it("does not undo a manual scroll for changes that keep the visible items", async () => {
@@ -1673,17 +1696,22 @@ describe("hp-command", () => {
 });
 
 describe("base.css", () => {
-  it("hides the filtered parts even if the consumer sets their display", () => {
+  it("hides the filtered and hidden parts even if the consumer sets their display", () => {
     const style = document.createElement("style");
     style.textContent = `${baseCss}
       #menu hp-command-item, #menu hp-command-group { display: flex; }`;
     document.head.append(style);
     const { items, type } = mount(`<div id="menu">${palette("", GROUPS)}</div>`);
-    const displays = () =>
-      [...items, items[0].parentElement!].map((element) => getComputedStyle(element).display);
+    const group = items[0].parentElement!;
+    const displays = () => [...items, group].map((element) => getComputedStyle(element).display);
     expect(displays()).toEqual(["flex", "flex", "flex", "flex"]);
     type("close");
     expect(displays()).toEqual(["none", "none", "flex", "none"]);
+    type("");
+    items[1].hidden = true;
+    expect(displays()).toEqual(["flex", "none", "flex", "flex"]);
+    group.hidden = true;
+    expect(displays()).toEqual(["flex", "none", "flex", "none"]);
     style.remove();
   });
 });

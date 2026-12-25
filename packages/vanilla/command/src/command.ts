@@ -78,17 +78,18 @@ interface SyncedState {
   active: HeadlessCommandItem | null;
   // Frameworks can reuse the active node for another item, which only changes its value.
   value: string;
-  visibleItems: HeadlessCommandItem[];
+  /** The visible items before the active one, which can push it out of view. */
+  itemsBefore: HeadlessCommandItem[];
 }
 
 function hasSameActive(a: SyncedState, b: SyncedState): boolean {
   return a.active === b.active && a.value === b.value;
 }
 
-function hasSameItems(a: SyncedState, b: SyncedState): boolean {
+function hasSameItemsBefore(a: SyncedState, b: SyncedState): boolean {
   return (
-    a.visibleItems.length === b.visibleItems.length &&
-    a.visibleItems.every((item, index) => item === b.visibleItems[index])
+    a.itemsBefore.length === b.itemsBefore.length &&
+    a.itemsBefore.every((item, index) => item === b.itemsBefore[index])
   );
 }
 
@@ -108,7 +109,7 @@ export class HeadlessCommand extends HeadlessElement {
   private _enabledItems: HeadlessCommandItem[] = [];
   // An element and not its value, because values can be repeated.
   private _active: HeadlessCommandItem | null = null;
-  private _synced: SyncedState = { active: null, value: "", visibleItems: [] };
+  private _synced: SyncedState = { active: null, value: "", itemsBefore: [] };
   /** A `value` that has no match yet. It waits for one until the user types or navigates. */
   private _requestedValue: string | null = null;
   /** The next sync picks the best item instead of keeping the active one. */
@@ -257,7 +258,10 @@ export class HeadlessCommand extends HeadlessElement {
     this._syncInput(list, visibleItems.length > 0);
     // Discards the writes above. Changes made by the consumer were read by this sync.
     this._observer?.takeRecords();
-    this._synced = { active: this._active, value: this.value, visibleItems };
+    const itemsBefore = this._active
+      ? visibleItems.slice(0, visibleItems.indexOf(this._active))
+      : [];
+    this._synced = { active: this._active, value: this.value, itemsBefore };
     return isFulfilled;
   }
 
@@ -451,11 +455,12 @@ export class HeadlessCommand extends HeadlessElement {
   }
 
   /**
-   * Shows the active item when it changes, or when the items around it do, because they can push it
-   * out of view. Any other change keeps the scroll position that the user may have chosen.
+   * Shows the active item when it changes, or when the items before it do, because they can push it
+   * out of view. Any other change, such as more results at the end, keeps the scroll position that
+   * the user may have chosen.
    */
   private _revealChanges(previous: SyncedState) {
-    if (hasSameActive(previous, this._synced) && hasSameItems(previous, this._synced)) return;
+    if (hasSameActive(previous, this._synced) && hasSameItemsBefore(previous, this._synced)) return;
     this._scrollIfFocused();
   }
 

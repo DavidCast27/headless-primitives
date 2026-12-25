@@ -1298,9 +1298,14 @@ hp-command-loading[hidden] {
   display: none;
 }
 
-/* !important: consumers commonly set `display` on items, which would show the filtered ones.
-   One selector and not a list: happy-dom matches every element with a list split across lines. */
+/* !important: consumers commonly set `display` on items, which would show the filtered ones and
+   those with `hidden`, which the palette skips.
+   Two rules and not a list: happy-dom matches every element with a list split across lines. */
 [data-hp-component^="command-"][data-hidden] {
+  display: none !important;
+}
+
+[data-hp-component^="command-"][hidden] {
   display: none !important;
 }
 
