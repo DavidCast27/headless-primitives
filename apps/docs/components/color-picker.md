@@ -247,9 +247,7 @@ import "@headless-primitives/popover";
   outline-offset: 2px;
 }
 
-/* hp-popover computes coordinates relative to itself, so the content cannot stay fixed */
 hp-popover-content.color-popover {
-  position: absolute;
   padding: 16px;
   border: 1px solid #e2e8f0;
   border-radius: 12px;

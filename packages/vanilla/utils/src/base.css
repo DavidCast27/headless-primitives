@@ -631,6 +631,16 @@ hp-toolbar[aria-orientation="vertical"] {
   z-index: var(--hp-z-index-popover);
 }
 
+/* El ancho no depende de `left`: con `width: auto`, el texto cambiaría de líneas al
+ * reubicarse y taparía el trigger. 16px son los 8px de margen a cada lado que deja hp-popover;
+ * border-box los respeta si el contenido tiene padding. 100vw incluye la barra de scroll, así
+ * que un texto muy largo puede quedar unos píxeles debajo de ella. */
+hp-popover-content {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+}
+
 /* Select floating content — anchored to trigger */
 hp-select-content {
   position: absolute;

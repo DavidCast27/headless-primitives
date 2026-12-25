@@ -52,9 +52,7 @@
   outline-offset: 2px;
 }
 
-/* hp-popover computes coordinates relative to itself, so the content cannot stay fixed */
 .color-demo-popover {
-  position: absolute;
   width: 280px;
   padding: 1rem;
   border: 1px solid var(--hp-border);

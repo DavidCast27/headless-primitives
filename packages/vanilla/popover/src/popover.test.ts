@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./index.js"; // triggers @customElement decorator registration
 import type { HeadlessPopover, HeadlessPopoverTrigger, HeadlessPopoverContent } from "./popover.js";
 
@@ -17,6 +17,7 @@ describe("HpPopover", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     popover.remove();
   });
 
@@ -28,6 +29,21 @@ describe("HpPopover", () => {
     expect(content.getAttribute("role")).toBe("dialog");
     expect(content.getAttribute("data-state")).toBe("closed");
     expect(content.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("usa solo el atributo que base.css posiciona como fixed", () => {
+    expect(content.hasAttribute("data-hp-overlay-content")).toBe(true);
+    expect(content.hasAttribute("data-hp-popover-content")).toBe(false);
+  });
+
+  it("coloca el content en coordenadas del viewport, no de hp-popover", () => {
+    popover.getBoundingClientRect = () => new DOMRect(250, 150, 80, 35);
+    trigger.getBoundingClientRect = () => new DOMRect(250, 150, 80, 35);
+    // happy-dom no calcula layout: sin esto, el ancho del viewport es 0
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1000);
+    popover.open();
+    expect(content.style.left).toBe("250px");
+    expect(content.style.top).toBe("193px");
   });
 
   it("abre el popover al hacer click en el trigger", () => {

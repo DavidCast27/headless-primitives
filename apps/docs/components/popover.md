@@ -208,8 +208,23 @@ Contenido flotante con focus trap y posicionamiento computado.
 - `data-state` — `"open"` | `"closed"`.
 - `data-side` — `"bottom"` | `"top"` (calculado automáticamente).
 - `data-align` — Refleja el valor de `align`.
-- `data-hp-overlay-content` — Presente siempre.
+- `data-hp-overlay-content` — Presente siempre (usado por `base.css` para la visibilidad y el posicionamiento fijo).
 - `id` — Generado automáticamente si no proporcionado.
+
+#### Separación y ancho
+
+El componente calcula `top` y `left`, así que un `margin` no mueve el content. Para separarlo más del trigger usa `translate`, con el valor opuesto cuando se abre hacia arriba. `transform` no sirve: la animación de entrada lo reemplaza.
+
+```css
+hp-popover-content {
+  translate: 0 4px;
+}
+hp-popover-content[data-side="top"] {
+  translate: 0 -4px;
+}
+```
+
+`base.css` le da el ancho de su texto, hasta `100vw - 16px`. Cámbialo con `width` o `max-width`, pero no con `width: auto`: el texto cambiaría de líneas al reubicarse.
 
 ## Accesibilidad
 
