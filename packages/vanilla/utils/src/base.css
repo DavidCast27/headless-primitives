@@ -1298,14 +1298,9 @@ hp-command-loading[hidden] {
   display: none;
 }
 
-/* !important: consumers commonly set `display` on items, which would show the filtered ones. */
-hp-command-input[data-hidden],
-hp-command-list[data-hidden],
-hp-command-group[data-hidden],
-hp-command-item[data-hidden],
-hp-command-separator[data-hidden],
-hp-command-empty[data-hidden],
-hp-command-loading[data-hidden] {
+/* !important: consumers commonly set `display` on items, which would show the filtered ones.
+   One selector and not a list: happy-dom matches every element with a list split across lines. */
+[data-hp-component^="command-"][data-hidden] {
   display: none !important;
 }
 
