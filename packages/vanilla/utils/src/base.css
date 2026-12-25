@@ -1282,6 +1282,11 @@ hp-command-loading {
   display: block;
 }
 
+/* Contains the status region, which is absolutely positioned. */
+hp-command {
+  position: relative;
+}
+
 hp-command[hidden],
 hp-command-input[hidden],
 hp-command-list[hidden],

@@ -107,6 +107,12 @@
       color: HighlightText;
     }
 
+    /* The adjustment is inherited, so children such as shortcut hints would keep their own color.
+       !important: that color usually comes from unlayered CSS. */
+    hp-command-item[data-state="active"] * {
+      color: inherit !important;
+    }
+
     hp-command-item[aria-disabled="true"] {
       color: GrayText;
       opacity: 1;
