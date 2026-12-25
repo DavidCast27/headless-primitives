@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import {
   uid,
   FocusTrap,
@@ -126,16 +126,28 @@ describe("Utils", () => {
     });
   });
 
-  describe("FocusTrap with a negative tabindex", () => {
+  describe("FocusTrap tab stops", () => {
     let container: HTMLElement;
-    let trap: FocusTrap;
+    let outside: HTMLButtonElement;
+    let traps: FocusTrap[] = [];
 
-    const mount = (html: string) => {
+    const find = (id: string) => container.querySelector<HTMLElement>(`#${id}`)!;
+    const trapFocusIn = (element: HTMLElement) => {
+      const trap = new FocusTrap(element);
+      traps.push(trap);
+      trap.activate();
+      return trap;
+    };
+    // Browsers do not focus hidden, inert or disabled elements, but happy-dom does.
+    const refuseFocus = (...ids: string[]) => {
+      for (const id of ids) find(id).focus = () => {};
+    };
+    const mount = (html: string, unfocusable: string[] = []) => {
       container = document.createElement("div");
       container.innerHTML = html;
       document.body.append(container);
-      trap = new FocusTrap(container);
-      trap.activate();
+      refuseFocus(...unfocusable);
+      trapFocusIn(container);
     };
     const press = (shiftKey: boolean) => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey }));
@@ -143,13 +155,20 @@ describe("Utils", () => {
     };
     const tab = () => press(false);
     const shiftTab = () => press(true);
-    const focus = (id: string) => container.querySelector<HTMLElement>(`#${id}`)!.focus();
-    const setTabindex = (id: string, value: string) =>
-      container.querySelector(`#${id}`)!.setAttribute("tabindex", value);
+    const focus = (id: string) => find(id).focus();
+    const setTabindex = (id: string, value: string) => find(id).setAttribute("tabindex", value);
+
+    beforeEach(() => {
+      outside = document.createElement("button");
+      outside.id = "outside";
+      document.body.append(outside);
+    });
 
     afterEach(() => {
-      trap.deactivate();
+      for (const trap of traps.reverse()) trap.deactivate();
+      traps = [];
       container.remove();
+      outside.remove();
     });
 
     it.each([
@@ -197,7 +216,7 @@ describe("Utils", () => {
       );
 
       focus("x");
-      container.querySelector<HTMLElement>("#x")!.click();
+      find("x").click();
 
       expect(document.activeElement?.id).toBe("x");
     });
@@ -252,8 +271,6 @@ describe("Utils", () => {
     });
 
     it("brings focus that left the container back to the first tab stop", () => {
-      const outside = document.createElement("button");
-      document.body.append(outside);
       mount(
         '<button id="r1" tabindex="0"></button><button id="r2" tabindex="-1"></button>' +
           '<button id="b"></button>',
@@ -262,10 +279,230 @@ describe("Utils", () => {
       setTabindex("r2", "0");
 
       outside.focus();
-      const focused = document.activeElement?.id;
-      outside.remove();
 
-      expect(focused).toBe("r2");
+      expect(document.activeElement?.id).toBe("r2");
+    });
+
+    it("starts on a control out of the Tab order when the container has no tab stop", () => {
+      mount(
+        '<p>Text</p><button id="x" tabindex="-1"></button><button id="y" tabindex="-1"></button>',
+      );
+
+      expect(document.activeElement?.id).toBe("x");
+      expect([tab(), shiftTab()]).toEqual(["x", "x"]);
+    });
+
+    it("brings focus back to a control out of the Tab order when the container has no tab stop", () => {
+      mount('<div id="x" tabindex="-1"></div>');
+
+      outside.focus();
+
+      expect(document.activeElement?.id).toBe("x");
+    });
+
+    it("brings focus in on Tab when it is outside and the container has no tab stop", () => {
+      mount('<button id="x" tabindex="-1"></button>');
+      find("x").blur();
+      expect(document.activeElement).toBe(document.body);
+
+      expect(tab()).toBe("x");
+    });
+
+    it("leaves focus where it was when nothing in the container takes it", () => {
+      outside.focus();
+      mount("<p>Text</p>");
+
+      expect(document.activeElement?.id).toBe("outside");
+    });
+
+    describe("with elements that cannot take focus", () => {
+      it("skips a tab stop that cannot take focus", () => {
+        mount('<button id="a"></button><button id="h"></button><button id="b"></button>', ["h"]);
+
+        expect([tab(), tab(), tab()]).toEqual(["b", "a", "b"]);
+        expect([shiftTab(), shiftTab(), shiftTab()]).toEqual(["a", "b", "a"]);
+      });
+
+      it("skips one that is added while the trap is active", () => {
+        mount('<button id="a"></button><button id="b"></button>');
+        find("a").insertAdjacentHTML("afterend", '<button id="h"></button>');
+        refuseFocus("h");
+
+        expect([tab(), tab()]).toEqual(["b", "a"]);
+        expect([shiftTab(), shiftTab()]).toEqual(["b", "a"]);
+      });
+
+      it("starts on the first tab stop that takes focus", () => {
+        mount('<button id="h"></button><button id="a"></button>', ["h"]);
+
+        expect(document.activeElement?.id).toBe("a");
+      });
+
+      it("starts on a control out of the Tab order when no tab stop takes focus", () => {
+        mount('<button id="h"></button><button id="x" tabindex="-1"></button>', ["h"]);
+
+        expect(document.activeElement?.id).toBe("x");
+      });
+
+      it("brings focus that left the container back to the first tab stop that takes it", () => {
+        mount('<button id="h"></button><button id="a"></button>', ["h"]);
+
+        outside.focus();
+
+        expect(document.activeElement?.id).toBe("a");
+      });
+
+      it("stops trying when no tab stop takes focus", () => {
+        outside.focus();
+        mount('<button id="h1"></button><button id="h2"></button>', ["h1", "h2"]);
+
+        expect([tab(), shiftTab()]).toEqual(["outside", "outside"]);
+      });
+
+      it("stops on a tab stop that passes the focus on to another element", () => {
+        mount(
+          '<button id="a"></button><div id="group" tabindex="0">' +
+            '<button id="x" tabindex="-1"></button></div><button id="b"></button>',
+        );
+        find("group").focus = () => find("x").focus();
+
+        expect([tab(), tab()]).toEqual(["x", "b"]);
+        expect([shiftTab(), shiftTab()]).toEqual(["x", "a"]);
+      });
+    });
+
+    it("gives up when other code takes the focus back every time", () => {
+      mount('<button id="a"></button><button id="b"></button>');
+      const takeFocusBack = (event: Event) => {
+        if (container.contains(event.target as Node)) outside.focus();
+      };
+      document.addEventListener("focusin", takeFocusBack);
+
+      try {
+        focus("b");
+      } finally {
+        document.removeEventListener("focusin", takeFocusBack);
+      }
+
+      expect(document.activeElement?.id).toBe("outside");
+    });
+
+    describe("beside another trap", () => {
+      let second: HTMLElement;
+
+      const mountBoth = () => {
+        mount('<button id="a1"></button><button id="a2"></button>');
+        second = document.createElement("div");
+        second.innerHTML = '<button id="b1"></button><button id="b2"></button>';
+        document.body.append(second);
+        trapFocusIn(second);
+      };
+
+      afterEach(() => second.remove());
+
+      it("does not take turns with it without end to bring the focus back", () => {
+        mountBoth();
+
+        outside.focus();
+
+        expect(document.activeElement?.id).toBe("b1");
+      });
+
+      it("leaves Tab to the trap that holds the focus", () => {
+        mountBoth();
+        outside.focus();
+
+        expect([tab(), tab(), tab()]).toEqual(["b2", "b1", "b2"]);
+        expect([shiftTab(), shiftTab()]).toEqual(["b1", "b2"]);
+      });
+    });
+
+    describe("nested in another trap", () => {
+      const NESTED =
+        '<button id="o1"></button><div id="inner"><button id="i1"></button>' +
+        '<button id="i2"></button></div><button id="o2"></button>';
+
+      it("leaves Tab to the nested trap that holds the focus", () => {
+        mount(NESTED);
+        trapFocusIn(find("inner"));
+
+        expect(document.activeElement?.id).toBe("i1");
+        expect([tab(), tab(), tab()]).toEqual(["i2", "i1", "i2"]);
+        expect([shiftTab(), shiftTab(), shiftTab()]).toEqual(["i1", "i2", "i1"]);
+      });
+
+      it("leaves Tab to a nested trap that is added while it is active", () => {
+        mount('<button id="o1"></button><div id="inner"></div><button id="o2"></button>');
+        find("inner").innerHTML =
+          '<button id="i1"></button><button id="x" tabindex="-1"></button><button id="i2"></button>';
+        trapFocusIn(find("inner"));
+
+        expect(document.activeElement?.id).toBe("i1");
+        expect([tab(), tab()]).toEqual(["i2", "i1"]);
+        expect([shiftTab(), shiftTab()]).toEqual(["i2", "i1"]);
+      });
+
+      it("brings focus that moves to the outer trap back into the nested one", () => {
+        mount(NESTED);
+        trapFocusIn(find("inner"));
+
+        focus("o2");
+
+        expect(document.activeElement?.id).toBe("i1");
+      });
+
+      it("takes Tab back when the nested trap is deactivated", () => {
+        mount(NESTED);
+        focus("o1");
+        const nested = trapFocusIn(find("inner"));
+
+        nested.deactivate();
+
+        expect(document.activeElement?.id).toBe("o1");
+        expect([tab(), tab(), tab(), tab()]).toEqual(["i1", "i2", "o2", "o1"]);
+      });
+
+      it("leaves Tab to a nested trap from another copy of the package", () => {
+        // Each component bundles its own copy of FocusTrap, so two traps only share the DOM.
+        mount(NESTED);
+        find("inner").setAttribute("data-hp-focus-trap", "");
+        focus("i1");
+        const event = new KeyboardEvent("keydown", { key: "Tab", cancelable: true });
+
+        document.dispatchEvent(event);
+
+        expect(document.activeElement?.id).toBe("i1");
+        expect(event.defaultPrevented).toBe(false);
+      });
+
+      it("leaves Tab to a nested modal that does not mark itself", () => {
+        // The versions of the components that predate the mark set aria-modal.
+        mount(NESTED);
+        find("inner").setAttribute("aria-modal", "true");
+        focus("i1");
+        const event = new KeyboardEvent("keydown", { key: "Tab", cancelable: true });
+
+        document.dispatchEvent(event);
+
+        expect(document.activeElement?.id).toBe("i1");
+        expect(event.defaultPrevented).toBe(false);
+      });
+
+      it("handles Tab in a container that is itself a modal", () => {
+        mount('<button id="a"></button><button id="b"></button>');
+        container.setAttribute("aria-modal", "true");
+
+        expect([tab(), tab()]).toEqual(["b", "a"]);
+      });
+
+      it("marks its container only while it is active", () => {
+        mount(NESTED);
+        expect(container.hasAttribute("data-hp-focus-trap")).toBe(true);
+
+        traps[0].deactivate();
+
+        expect(container.hasAttribute("data-hp-focus-trap")).toBe(false);
+      });
     });
   });
 

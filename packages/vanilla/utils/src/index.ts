@@ -72,6 +72,19 @@ function hasNegativeTabindex(element: Element): boolean {
 }
 
 /**
+ * Marks the container of an active trap. `hp-dialog`, `hp-alert-dialog` and `hp-drawer`
+ * each bundle their own copy of `FocusTrap`, so two traps can only see each other in
+ * the DOM.
+ */
+const ACTIVE_TRAP_ATTRIBUTE = "data-hp-focus-trap";
+
+/**
+ * What keeps the focus for itself: an active trap, or a modal. The versions of those
+ * components that predate the mark already set `aria-modal`.
+ */
+const FOCUS_HOLDER_SELECTOR = `[${ACTIVE_TRAP_ATTRIBUTE}], [aria-modal="true"]`;
+
+/**
  * Focus Trap utility for containing focus within a container.
  */
 export class FocusTrap {
@@ -79,6 +92,8 @@ export class FocusTrap {
   private _active = false;
   private _previouslyFocusedElement: HTMLElement | null = null;
   private _focusableElements: HTMLElement[] = [];
+  private _untabbableElements: HTMLElement[] = [];
+  private _isMovingFocus = false;
 
   constructor(container: HTMLElement) {
     this._container = container;
@@ -87,6 +102,7 @@ export class FocusTrap {
   activate() {
     if (this._active) return;
     this._active = true;
+    this._container.setAttribute(ACTIVE_TRAP_ATTRIBUTE, "");
 
     // Save the currently focused element
     this._previouslyFocusedElement = document.activeElement as HTMLElement;
@@ -95,9 +111,7 @@ export class FocusTrap {
     this._updateFocusableElements();
 
     // Focus the first focusable element
-    if (this._focusableElements.length > 0) {
-      this._focusableElements[0].focus();
-    }
+    this._focusFirstElement();
 
     // Listen for focus events
     document.addEventListener("focusin", this._handleFocusIn);
@@ -107,6 +121,7 @@ export class FocusTrap {
   deactivate() {
     if (!this._active) return;
     this._active = false;
+    this._container.removeAttribute(ACTIVE_TRAP_ATTRIBUTE);
 
     document.removeEventListener("focusin", this._handleFocusIn);
     document.removeEventListener("keydown", this._handleKeyDown);
@@ -128,10 +143,53 @@ export class FocusTrap {
       "[contenteditable='true']",
     ];
 
+    const matches = Array.from(
+      this._container.querySelectorAll(focusableSelectors.join(", ")),
+    ) as HTMLElement[];
+
     // A negative tabindex takes any element out of the Tab order, native controls included.
-    this._focusableElements = (
-      Array.from(this._container.querySelectorAll(focusableSelectors.join(", "))) as HTMLElement[]
-    ).filter((element) => !hasNegativeTabindex(element));
+    this._focusableElements = matches.filter((element) => !hasNegativeTabindex(element));
+    this._untabbableElements = matches.filter(hasNegativeTabindex);
+  }
+
+  /**
+   * Focuses the first of `elements` that takes focus. Hidden, inert and disabled elements
+   * do not take it, and only the browser knows which ones those are.
+   */
+  private _focusFirstOf(elements: HTMLElement[]): boolean {
+    const previous = document.activeElement;
+    // Another trap can take the focus back at once. Answering that from here would make
+    // the two take turns without end.
+    this._isMovingFocus = true;
+    try {
+      for (const element of elements) {
+        element.focus();
+        // An element can also pass the focus on to another one.
+        if (document.activeElement === element || document.activeElement !== previous) return true;
+      }
+      return false;
+    } finally {
+      this._isMovingFocus = false;
+    }
+  }
+
+  /**
+   * Moves focus to the first tab stop. A container without one still needs the focus to
+   * get the keyboard, so it then goes to the first element out of the Tab order.
+   */
+  private _focusFirstElement() {
+    if (!this._focusFirstOf(this._focusableElements)) {
+      this._focusFirstOf(this._untabbableElements);
+    }
+  }
+
+  /**
+   * Whether a trap or modal that is not around this container holds `element`: one
+   * nested in it, or one beside it. That one handles the focus there, not this trap.
+   */
+  private _isHeldElsewhere(element: EventTarget | null): boolean {
+    const holder = element instanceof Element ? element.closest(FOCUS_HOLDER_SELECTOR) : null;
+    return !!holder && !holder.contains(this._container);
   }
 
   /** How many tab stops come before `node` in the document. */
@@ -143,20 +201,19 @@ export class FocusTrap {
   }
 
   private _handleFocusIn = (event: FocusEvent) => {
-    if (!this._active) return;
+    if (!this._active || this._isMovingFocus) return;
 
     const target = event.target as HTMLElement;
-    if (!this._container.contains(target)) {
+    if (!this._container.contains(target) && !this._isHeldElsewhere(target)) {
       // Focus is outside the container, bring it back
       this._updateFocusableElements();
-      if (this._focusableElements.length > 0) {
-        this._focusableElements[0].focus();
-      }
+      this._focusFirstElement();
     }
   };
 
   private _handleKeyDown = (event: KeyboardEvent) => {
     if (!this._active || event.key !== "Tab") return;
+    if (this._isHeldElsewhere(document.activeElement)) return;
 
     event.preventDefault();
 
@@ -175,17 +232,20 @@ export class FocusTrap {
       previousIndex = followingIndex - 1;
     }
 
-    const lastIndex = this._focusableElements.length - 1;
-    let nextIndex;
+    // Every tab stop once, from the nearest one in the direction of travel, wrapping
+    // around. Focus goes to the first that takes it.
+    const count = this._focusableElements.length;
+    const startIndex = event.shiftKey ? previousIndex : followingIndex;
+    const step = event.shiftKey ? -1 : 1;
+    const inTabOrder = this._focusableElements.map(
+      (_, offset) => this._focusableElements[(startIndex + step * offset + count) % count],
+    );
 
-    if (event.shiftKey) {
-      // Shift+Tab: move to previous
-      nextIndex = previousIndex >= 0 ? previousIndex : lastIndex;
-    } else {
-      // Tab: move to next
-      nextIndex = followingIndex <= lastIndex ? followingIndex : 0;
+    if (this._focusFirstOf(inTabOrder)) return;
+
+    // No tab stop took the focus. If it is outside, it comes in as it does on activation.
+    if (!this._container.contains(document.activeElement)) {
+      this._focusFirstOf(this._untabbableElements);
     }
-
-    this._focusableElements[nextIndex]?.focus();
   };
 }
