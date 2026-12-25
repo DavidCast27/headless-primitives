@@ -635,10 +635,34 @@ hp-toolbar[aria-orientation="vertical"] {
  * reubicarse y taparía el trigger. 16px son los 8px de margen a cada lado que deja hp-popover;
  * border-box los respeta si el contenido tiene padding. 100vw incluye la barra de scroll, así
  * que un texto muy largo puede quedar unos píxeles debajo de ella. */
-hp-popover-content {
+hp-popover-content,
+hp-hover-card-content {
   box-sizing: border-box;
   width: max-content;
   max-width: calc(100vw - 16px);
+}
+
+/* Cubre los 8px hasta el trigger, para que un puntero lento no salga de la tarjeta al
+ * cruzarlos. Un contenido que recorte su desbordamiento (overflow) lo pierde. */
+hp-hover-card-content[data-side]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 8px;
+}
+
+hp-hover-card-content[data-side="bottom"]::before {
+  bottom: 100%;
+}
+
+hp-hover-card-content[data-side="top"]::before {
+  top: 100%;
+}
+
+/* Antes de definirse el elemento no tiene data-state y se vería abierto. */
+hp-hover-card-content:not(:defined) {
+  display: none;
 }
 
 /* Select floating content — anchored to trigger */
@@ -2079,6 +2103,50 @@ hp-popover-content[data-state="closed"][data-side="top"] {
   to {
     opacity: 0;
     transform: translateY(4px) scale(0.97);
+  }
+}
+
+/* Hover card — una sola animación por sentido: cambiar de lado solo cambia la variable, así
+ * que no se repite al girar con la tarjeta abierta. La entrada usa `backwards`: con `both`
+ * queda un transform aplicado y Chromium puede impedir seleccionar el texto. */
+hp-hover-card-content {
+  --hp-hover-card-slide: -6px;
+}
+
+hp-hover-card-content[data-side="top"] {
+  --hp-hover-card-slide: 6px;
+}
+
+hp-hover-card-content[data-state="open"] {
+  animation: hp-hover-card-in var(--hp-duration, 150ms) var(--hp-ease-out, ease-out) backwards;
+}
+
+/* data-side solo existe tras abrirse: la salida no corre al cargar la página. */
+hp-hover-card-content[data-state="closed"][data-side] {
+  animation: hp-hover-card-out var(--hp-duration-fast, 100ms) var(--hp-ease, ease) both;
+}
+
+@keyframes hp-hover-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--hp-hover-card-slide)) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes hp-hover-card-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(var(--hp-hover-card-slide)) scale(0.97);
   }
 }
 

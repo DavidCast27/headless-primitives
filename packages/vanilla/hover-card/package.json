@@ -1,0 +1,48 @@
+{
+  "name": "@headless-primitives/hover-card",
+  "version": "1.0.0",
+  "description": "Headless hover card primitive for rich previews shown on hover or keyboard focus",
+  "keywords": [
+    "a11y",
+    "accessibility",
+    "floating",
+    "headless",
+    "hover-card",
+    "preview",
+    "web-components"
+  ],
+  "license": "MIT",
+  "author": "David Castrillón",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": true,
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": "./dist/index.umd.cjs"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@headless-primitives/utils": "workspace:*",
+    "lit": "^3.3.2"
+  },
+  "peerDependencies": {
+    "lit": "^3.3.2"
+  }
+}
