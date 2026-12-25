@@ -75,7 +75,7 @@ Pasa el puntero sobre un enlace o llega hasta él con `Tab`. Con la tarjeta abie
   <hp-hover-card>
     <hp-hover-card-trigger><a href="/users/ada">@ada</a></hp-hover-card-trigger>
     <hp-hover-card-content
-      class="max-w-xs rounded-lg border border-gray-200 bg-white p-4 text-gray-900 shadow-lg"
+      class="max-w-xs! rounded-lg border border-gray-200 bg-white p-4 text-gray-900 shadow-lg"
     >
       <strong>Ada Lovelace</strong>
       <span class="my-1 block text-sm text-gray-600">Escribió el primer algoritmo.</span>
@@ -229,6 +229,8 @@ hp-hover-card-content[data-side="top"] {
 ```
 
 `base.css` le da el ancho de su contenido, hasta `100vw - 16px`. Limítalo con `max-width`, no con `width: auto`.
+
+Si tu CSS está dentro de un `@layer`, como las utilidades de Tailwind v4, `base.css` tiene prioridad porque no usa capas. En ese caso necesitas `!important`: por ejemplo, `w-80!` o `max-w-sm!`.
 
 ## Accesibilidad
 
