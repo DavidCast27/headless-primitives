@@ -1,7 +1,75 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import type { MenuController } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import type { HeadlessMenubarContent } from "./menubar-menu.js";
-import type { MenubarSelectDetail } from "./types.js";
+import type { ActivationSource } from "./internal.js";
+import type {
+  MenubarCheckedChangeDetail,
+  MenubarRadioChangeDetail,
+  MenubarSelectDetail,
+} from "./types.js";
+
+/** What all items share: `value`, `disabled` and `hp-select`. */
+abstract class MenubarItemBase extends HeadlessElement {
+  private _value = "";
+  private _disabled = false;
+
+  @property({ type: String })
+  get value(): string {
+    return this._value;
+  }
+  set value(value: string | null) {
+    this._value = String(value ?? "");
+    if (this.isConnected) this.sync();
+  }
+
+  @property({ type: Boolean })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(value: boolean) {
+    this._disabled = Boolean(value);
+    if (this.isConnected) this.sync();
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.sync();
+    requestAnimationFrame(() => this.sync());
+  }
+
+  /** @internal The panel calls it when the user activates the item. */
+  activate(_source: ActivationSource): void {
+    this.select();
+  }
+
+  /** Runs `change`, emits `hp-select` and closes the whole menu unless something keeps it open. */
+  protected select({ change, keepOpen = false }: { change?(): void; keepOpen?: boolean } = {}) {
+    // Read first, because a handler of the events may change or remove the item.
+    const panel = this.closest<HTMLElement & { controller?: MenuController | null }>(
+      '[role="menu"]',
+    );
+    const detail: MenubarSelectDetail = {
+      value: this._value,
+      label: this.textContent?.trim() || null,
+      item: this,
+    };
+    change?.();
+    const event = this.emit("select", detail);
+    if (!keepOpen && !event.defaultPrevented) panel?.controller?.root.close({ restoreFocus: true });
+  }
+
+  /** @internal */
+  sync() {
+    this.setAttribute("tabindex", "-1");
+    if (this._disabled) this.setAttribute("aria-disabled", "true");
+    else this.removeAttribute("aria-disabled");
+  }
+
+  protected syncChecked(checked: boolean) {
+    this.setAttribute("aria-checked", String(checked));
+    this.setAttribute("data-state", checked ? "checked" : "unchecked");
+  }
+}
 
 /**
  * An action of a menu. Activating it closes the menu.
@@ -12,24 +80,76 @@ import type { MenubarSelectDetail } from "./types.js";
  * `preventDefault()` keeps the menu open.
  */
 @customElement("hp-menubar-item")
-export class HeadlessMenubarItem extends HeadlessElement {
-  private _value = "";
-  private _disabled = false;
+export class HeadlessMenubarItem extends MenubarItemBase {
+  /** @internal */
+  sync() {
+    super.sync();
+    this.setAttribute("data-hp-component", "menubar-item");
+    this.setAttribute("role", "menuitem");
+  }
+}
 
+/**
+ * An option that is on or off. Space toggles it without closing the menu.
+ *
+ * @element hp-menubar-checkbox-item
+ *
+ * @fires hp-change - The user toggled the item; detail: { checked }
+ * @fires hp-select - Follows `hp-change`; detail: { value, label, item }. Calling
+ * `preventDefault()` keeps the menu open, but does not undo the change.
+ */
+@customElement("hp-menubar-checkbox-item")
+export class HeadlessMenubarCheckboxItem extends MenubarItemBase {
+  private _checked = false;
+
+  @property({ type: Boolean })
+  get checked(): boolean {
+    return this._checked;
+  }
+  set checked(value: boolean) {
+    this._checked = Boolean(value);
+    if (this.isConnected) this.sync();
+  }
+
+  /** @internal */
+  activate(source: ActivationSource): void {
+    this.select({ change: () => this._toggle(), keepOpen: source === "space" });
+  }
+
+  /** @internal */
+  sync() {
+    super.sync();
+    this.setAttribute("data-hp-component", "menubar-checkbox-item");
+    this.setAttribute("role", "menuitemcheckbox");
+    this.syncChecked(this._checked);
+  }
+
+  private _toggle() {
+    this.checked = !this._checked;
+    const detail: MenubarCheckedChangeDetail = { checked: this._checked };
+    this.emit("change", detail);
+  }
+}
+
+/**
+ * Radio items of which one is selected. It is not a menu: arrows move through its items as part of
+ * the panel.
+ *
+ * @element hp-menubar-radio-group
+ *
+ * @fires hp-change - The user selected another item; detail: { value }
+ */
+@customElement("hp-menubar-radio-group")
+export class HeadlessMenubarRadioGroup extends HeadlessElement {
+  private _value = "";
+
+  /** The value of the selected item, or `""` for none. */
   @property({ type: String })
   get value(): string {
     return this._value;
   }
   set value(value: string | null) {
     this._value = String(value ?? "");
-  }
-
-  @property({ type: Boolean })
-  get disabled(): boolean {
-    return this._disabled;
-  }
-  set disabled(value: boolean) {
-    this._disabled = Boolean(value);
     if (this.isConnected) this._sync();
   }
 
@@ -39,24 +159,51 @@ export class HeadlessMenubarItem extends HeadlessElement {
     requestAnimationFrame(() => this._sync());
   }
 
-  /** @internal The panel calls it when the user activates the item. */
-  activate(_source: "pointer" | "enter" | "space"): void {
-    // Looked up first, because a handler of the event may remove the item.
-    const content = this.closest<HeadlessMenubarContent>('[role="menu"]');
-    const detail: MenubarSelectDetail = {
-      value: this._value,
-      label: this.textContent?.trim() || null,
-      item: this,
-    };
-    const event = this.emit("select", detail);
-    if (!event.defaultPrevented) content?.controller?.root.close({ restoreFocus: true });
+  /** @internal The user chose an item. */
+  choose(value: string) {
+    if (value === this._value) return;
+    this.value = value;
+    const detail: MenubarRadioChangeDetail = { value };
+    this.emit("change", detail);
   }
 
   private _sync() {
-    this.setAttribute("data-hp-component", "menubar-item");
-    this.setAttribute("role", "menuitem");
-    this.setAttribute("tabindex", "-1");
-    if (this._disabled) this.setAttribute("aria-disabled", "true");
-    else this.removeAttribute("aria-disabled");
+    this.setAttribute("data-hp-component", "menubar-radio-group");
+    this.setAttribute("role", "group");
+    // Items that are not upgraded yet read the value once they are.
+    this.querySelectorAll<HeadlessMenubarRadioItem>("hp-menubar-radio-item").forEach((item) =>
+      item.sync?.(),
+    );
+  }
+}
+
+/**
+ * One of the options of a radio group. Space selects it without closing the menu.
+ *
+ * @element hp-menubar-radio-item
+ *
+ * @fires hp-select - The user activated the item, also when it was already selected; detail:
+ * { value, label, item }. Calling `preventDefault()` keeps the menu open.
+ */
+@customElement("hp-menubar-radio-item")
+export class HeadlessMenubarRadioItem extends MenubarItemBase {
+  /** @internal */
+  activate(source: ActivationSource): void {
+    this.select({
+      change: () => this._group?.choose(this.value),
+      keepOpen: source === "space",
+    });
+  }
+
+  /** @internal */
+  sync() {
+    super.sync();
+    this.setAttribute("data-hp-component", "menubar-radio-item");
+    this.setAttribute("role", "menuitemradio");
+    this.syncChecked(this.value !== "" && this._group?.value === this.value);
+  }
+
+  private get _group(): HeadlessMenubarRadioGroup | null {
+    return this.closest<HeadlessMenubarRadioGroup>("hp-menubar-radio-group");
   }
 }

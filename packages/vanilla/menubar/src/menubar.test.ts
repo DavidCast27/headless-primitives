@@ -2,9 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "./index.js";
 import type {
   HeadlessMenubar,
+  HeadlessMenubarCheckboxItem,
   HeadlessMenubarContent,
   HeadlessMenubarItem,
   HeadlessMenubarMenu,
+  HeadlessMenubarRadioGroup,
+  HeadlessMenubarRadioItem,
+  HeadlessMenubarSub,
+  HeadlessMenubarSubContent,
+  HeadlessMenubarSubTrigger,
 } from "./index.js";
 
 const menu = (value: string, label: string, items: string, triggerAttributes = "") => `
@@ -14,6 +20,11 @@ const menu = (value: string, label: string, items: string, triggerAttributes = "
   </hp-menubar-menu>`;
 const item = (value: string, label: string, attributes = "") =>
   `<hp-menubar-item value="${value}" ${attributes}>${label}</hp-menubar-item>`;
+const sub = (label: string, items: string, attributes = "") => `
+  <hp-menubar-sub ${attributes}>
+    <hp-menubar-sub-trigger>${label}</hp-menubar-sub-trigger>
+    <hp-menubar-sub-content>${items}</hp-menubar-sub-content>
+  </hp-menubar-sub>`;
 
 const FILE = menu("file", "File", item("new", "New") + item("open", "Open") + item("quit", "Quit"));
 const EDIT = menu("edit", "Edit", item("undo", "Undo") + item("redo", "Redo"));
@@ -41,6 +52,19 @@ const panel = (label: string) =>
   trigger(label).parentElement!.querySelector<HeadlessMenubarContent>("hp-menubar-content")!;
 const itemOf = (value: string) =>
   document.querySelector<HeadlessMenubarItem>(`hp-menubar-item[value="${value}"]`)!;
+const byValue = <T extends HTMLElement>(value: string) =>
+  document.querySelector<T>(`[role^="menuitem"][value="${value}"]`)!;
+
+const subTriggers = () => [
+  ...document.querySelectorAll<HeadlessMenubarSubTrigger>("hp-menubar-sub-trigger"),
+];
+const subTrigger = (label: string) =>
+  subTriggers().find((element) => element.textContent!.trim() === label)!;
+const subOf = (label: string) => subTrigger(label).parentElement as HeadlessMenubarSub;
+const subPanel = (label: string) =>
+  [...subOf(label).children].find((element): element is HeadlessMenubarSubContent =>
+    element.matches("hp-menubar-sub-content"),
+  )!;
 
 const labels = (elements: Element[]) => elements.map((element) => element.textContent!.trim());
 const focused = () => document.activeElement!.textContent!.trim();
@@ -55,6 +79,25 @@ const openMenus = () =>
       return open;
     }),
   );
+/** The open submenus, after checking that all their parts agree. */
+const openSubs = () =>
+  labels(
+    subTriggers().filter((element) => {
+      const label = element.textContent!.trim();
+      const open = subPanel(label).getAttribute("data-state") === "open";
+      expect(element.getAttribute("aria-expanded")).toBe(String(open));
+      expect(element.getAttribute("data-state")).toBe(open ? "open" : "closed");
+      expect(subPanel(label).controller!.isOpen).toBe(open);
+      return open;
+    }),
+  );
+
+function checkedState(element: Element): boolean {
+  const checked = element.getAttribute("aria-checked") === "true";
+  expect(element.getAttribute("aria-checked")).toBe(String(checked));
+  expect(element.getAttribute("data-state")).toBe(checked ? "checked" : "unchecked");
+  return checked;
+}
 
 function press(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
   const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
@@ -81,6 +124,17 @@ function record(type: string, target: EventTarget = document.body) {
   target.addEventListener(type, listener);
   cleanups.push(() => target.removeEventListener(type, listener));
   return details;
+}
+
+/** Like `record`, for several types in the order they fire. */
+function recordOrder(...types: string[]) {
+  const events: [type: string, detail: unknown][] = [];
+  const listener = (event: Event) => events.push([event.type, (event as CustomEvent).detail]);
+  for (const type of types) {
+    document.body.addEventListener(type, listener);
+    cleanups.push(() => document.body.removeEventListener(type, listener));
+  }
+  return events;
 }
 
 /** Runs the pending mutation callbacks and animation frames. */
@@ -891,6 +945,659 @@ describe("hp-menubar", () => {
       pointer("pointerdown", document.body);
       expect(content.controller).toBeNull();
       expect(changes).toEqual([]);
+    });
+  });
+
+  describe("checkbox items", () => {
+    const VIEW_CHECKS = menu(
+      "view",
+      "View",
+      `<hp-menubar-checkbox-item value="ruler">Ruler</hp-menubar-checkbox-item>
+       <hp-menubar-checkbox-item value="grid" checked>Grid</hp-menubar-checkbox-item>
+       <hp-menubar-checkbox-item value="off" disabled>Off</hp-menubar-checkbox-item>`,
+    );
+    const checkbox = (value: string) => byValue<HeadlessMenubarCheckboxItem>(value);
+
+    it("exposes its role and state", () => {
+      mount(VIEW_CHECKS);
+      expect(checkbox("ruler").getAttribute("role")).toBe("menuitemcheckbox");
+      expect(checkbox("ruler").getAttribute("tabindex")).toBe("-1");
+      expect(checkedState(checkbox("ruler"))).toBe(false);
+      expect(checkedState(checkbox("grid"))).toBe(true);
+    });
+
+    it("toggles with a click, reports it and closes the menu", () => {
+      mount(VIEW_CHECKS);
+      const events = recordOrder("hp-change", "hp-select", "hp-value-change");
+      trigger("View").click();
+      checkbox("ruler").click();
+      expect(checkbox("ruler").checked).toBe(true);
+      expect(checkedState(checkbox("ruler"))).toBe(true);
+      expect(openMenus()).toEqual([]);
+      expect(document.activeElement).toBe(trigger("View"));
+      expect(events).toEqual([
+        ["hp-value-change", { value: "view" }],
+        ["hp-change", { checked: true }],
+        ["hp-select", { value: "ruler", label: "Ruler", item: checkbox("ruler") }],
+        ["hp-value-change", { value: "" }],
+      ]);
+
+      trigger("View").click();
+      checkbox("ruler").click();
+      expect(checkedState(checkbox("ruler"))).toBe(false);
+      expect(events[5]).toEqual(["hp-change", { checked: false }]);
+    });
+
+    it("has its new state by the time hp-change fires", () => {
+      mount(VIEW_CHECKS);
+      const seen: boolean[] = [];
+      checkbox("ruler").addEventListener("hp-change", () => {
+        seen.push(checkbox("ruler").checked, checkedState(checkbox("ruler")));
+      });
+      trigger("View").click();
+      checkbox("ruler").click();
+      expect(seen).toEqual([true, true]);
+    });
+
+    it("toggles with Enter and closes the menu", () => {
+      mount(VIEW_CHECKS);
+      trigger("View").focus();
+      press("ArrowDown");
+      press("Enter");
+      expect(checkedState(checkbox("ruler"))).toBe(true);
+      expect(openMenus()).toEqual([]);
+    });
+
+    it("toggles with Space and keeps the menu open and focus on the item", () => {
+      mount(VIEW_CHECKS);
+      const changes = record("hp-change");
+      const selections = record("hp-select");
+      trigger("View").focus();
+      press("ArrowDown");
+      press(" ");
+      expect(checkedState(checkbox("ruler"))).toBe(true);
+      expect(openMenus()).toEqual(["View"]);
+      expect(document.activeElement).toBe(checkbox("ruler"));
+      press(" ");
+      expect(checkedState(checkbox("ruler"))).toBe(false);
+      expect(changes).toEqual([{ checked: true }, { checked: false }]);
+      expect(selections).toHaveLength(2);
+    });
+
+    it("keeps the change when hp-select is prevented, and the menu open", () => {
+      const menubar = mount(VIEW_CHECKS);
+      menubar.addEventListener("hp-select", (event) => event.preventDefault());
+      trigger("View").click();
+      checkbox("ruler").click();
+      expect(checkedState(checkbox("ruler"))).toBe(true);
+      expect(openMenus()).toEqual(["View"]);
+    });
+
+    it("closes the menu even if the hp-change handler removes the item", () => {
+      const menubar = mount(VIEW_CHECKS);
+      menubar.addEventListener("hp-change", () => checkbox("ruler").remove());
+      trigger("View").click();
+      checkbox("ruler").click();
+      expect(openMenus()).toEqual([]);
+    });
+
+    it("follows `checked` and `disabled` from JavaScript without events", () => {
+      mount(VIEW_CHECKS);
+      const events = recordOrder("hp-change", "hp-select");
+      checkbox("ruler").checked = true;
+      checkbox("grid").checked = false;
+      checkbox("grid").disabled = true;
+      expect(checkedState(checkbox("ruler"))).toBe(true);
+      expect(checkedState(checkbox("grid"))).toBe(false);
+      expect(checkbox("grid").getAttribute("aria-disabled")).toBe("true");
+      settle();
+      expect(checkedState(checkbox("ruler"))).toBe(true);
+      expect(events).toEqual([]);
+    });
+
+    it("keeps `checked` set before it connects", () => {
+      mount(FILE);
+      const late = document.createElement("hp-menubar-checkbox-item");
+      (late as HeadlessMenubarCheckboxItem).checked = true;
+      panel("File").append(late);
+      expect(checkedState(late)).toBe(true);
+    });
+
+    it("does nothing while disabled", () => {
+      mount(VIEW_CHECKS);
+      const events = recordOrder("hp-change", "hp-select");
+      trigger("View").click();
+      checkbox("off").click();
+      checkbox("off").focus();
+      press("Enter");
+      press(" ");
+      expect(checkedState(checkbox("off"))).toBe(false);
+      expect(openMenus()).toEqual(["View"]);
+      expect(events).toEqual([]);
+    });
+  });
+
+  describe("radio items", () => {
+    const radio = (value: string, attributes = "") =>
+      `<hp-menubar-radio-item value="${value}" ${attributes}>${value}</hp-menubar-radio-item>`;
+    const THEME = menu(
+      "theme",
+      "Theme",
+      `<hp-menubar-radio-group value="light">
+        ${radio("light")}${radio("dark")}${radio("off", "disabled")}
+      </hp-menubar-radio-group>${item("reset", "Reset")}`,
+    );
+    const group = () =>
+      document.querySelector<HeadlessMenubarRadioGroup>("hp-menubar-radio-group")!;
+    const selected = () =>
+      labels(
+        [...document.querySelectorAll("hp-menubar-radio-item")].filter((element) =>
+          checkedState(element),
+        ),
+      );
+
+    it("exposes roles and exactly one checked item", () => {
+      mount(THEME);
+      expect(group().getAttribute("role")).toBe("group");
+      expect(byValue("dark").getAttribute("role")).toBe("menuitemradio");
+      expect(byValue("dark").getAttribute("tabindex")).toBe("-1");
+      expect(selected()).toEqual(["light"]);
+    });
+
+    it("selects with a click, reports it from the group and closes the menu", () => {
+      mount(THEME);
+      const events = recordOrder("hp-change", "hp-select");
+      const fromGroup: (EventTarget | null)[] = [];
+      group().addEventListener("hp-change", (event) => fromGroup.push(event.target));
+      trigger("Theme").click();
+      byValue("dark").click();
+      expect(group().value).toBe("dark");
+      expect(selected()).toEqual(["dark"]);
+      expect(openMenus()).toEqual([]);
+      expect(fromGroup).toEqual([group()]);
+      expect(events).toEqual([
+        ["hp-change", { value: "dark" }],
+        ["hp-select", { value: "dark", label: "dark", item: byValue("dark") }],
+      ]);
+    });
+
+    it("emits no hp-change when the selected item is chosen again", () => {
+      mount(THEME);
+      const events = recordOrder("hp-change", "hp-select");
+      trigger("Theme").click();
+      byValue("light").click();
+      expect(events.map(([type]) => type)).toEqual(["hp-select"]);
+      expect(selected()).toEqual(["light"]);
+      expect(openMenus()).toEqual([]);
+    });
+
+    it("moves with arrows without selecting, and leaves the group", () => {
+      mount(THEME);
+      const changes = record("hp-change");
+      trigger("Theme").focus();
+      press("ArrowDown");
+      press("ArrowDown");
+      expect(focused()).toBe("dark");
+      press("ArrowDown");
+      expect(focused()).toBe("Reset");
+      expect(selected()).toEqual(["light"]);
+      expect(changes).toEqual([]);
+    });
+
+    it("selects with Space and keeps the menu open and focus on the item", () => {
+      mount(THEME);
+      const changes = record("hp-change");
+      trigger("Theme").focus();
+      press("ArrowDown");
+      press("ArrowDown");
+      press(" ");
+      expect(selected()).toEqual(["dark"]);
+      expect(openMenus()).toEqual(["Theme"]);
+      expect(document.activeElement).toBe(byValue("dark"));
+      expect(changes).toEqual([{ value: "dark" }]);
+    });
+
+    it("reflects the value of the group on items added later", () => {
+      mount(THEME);
+      group().value = "sepia";
+      expect(selected()).toEqual([]);
+      group().append(create(radio("sepia")), create(radio("mono")));
+      expect(selected()).toEqual(["sepia"]);
+    });
+
+    it("follows values from JavaScript without events", () => {
+      mount(THEME);
+      const changes = record("hp-change");
+      group().value = "dark";
+      expect(selected()).toEqual(["dark"]);
+      byValue<HeadlessMenubarRadioItem>("dark").value = "night";
+      expect(selected()).toEqual([]);
+      group().value = "night";
+      expect(selected()).toEqual(["dark"]); // its text
+      group().value = null as unknown as string;
+      expect(group().value).toBe("");
+      expect(selected()).toEqual([]);
+      expect(changes).toEqual([]);
+    });
+
+    it("checks nothing without a value, not even an item without one", () => {
+      mount(menu("a", "A", `<hp-menubar-radio-group>${radio("")}</hp-menubar-radio-group>`));
+      expect(selected()).toEqual([]);
+    });
+
+    it("keeps nested groups apart", () => {
+      mount(
+        menu(
+          "a",
+          "A",
+          `<hp-menubar-radio-group value="x">${radio("x")}${sub(
+            "More",
+            `<hp-menubar-radio-group value="y">${radio("y")}${radio("z")}</hp-menubar-radio-group>`,
+          )}</hp-menubar-radio-group>`,
+        ),
+      );
+      const changes = record("hp-change");
+      trigger("A").click();
+      subOf("More").open = true;
+      byValue("z").click();
+      expect(selected()).toEqual(["x", "z"]);
+      expect(group().value).toBe("x");
+      expect(changes).toEqual([{ value: "z" }]);
+    });
+
+    it("does nothing while disabled", () => {
+      mount(THEME);
+      const events = recordOrder("hp-change", "hp-select");
+      trigger("Theme").click();
+      byValue("off").click();
+      byValue("off").focus();
+      press(" ");
+      press("Enter");
+      expect(selected()).toEqual(["light"]);
+      expect(openMenus()).toEqual(["Theme"]);
+      expect(events).toEqual([]);
+    });
+  });
+
+  describe("submenus", () => {
+    const NESTED = menu(
+      "file",
+      "File",
+      item("new", "New") +
+        sub("Share", item("email", "Email") + sub("Social", item("post", "Post"))) +
+        sub("Export", item("pdf", "PDF")),
+    );
+
+    /** Opens File > Share > Social with the keyboard. */
+    function enterThirdPanel() {
+      trigger("File").focus();
+      press("ArrowDown");
+      press("ArrowDown");
+      press("ArrowRight");
+      press("ArrowDown");
+      press("ArrowRight");
+    }
+
+    it("links each sub-trigger with its panel", () => {
+      mount(NESTED);
+      for (const label of ["Share", "Social", "Export"]) {
+        const opener = subTrigger(label);
+        const content = subPanel(label);
+        expect(subOf(label).getAttribute("role")).toBe("none");
+        expect(opener.getAttribute("role")).toBe("menuitem");
+        expect(opener.getAttribute("tabindex")).toBe("-1");
+        expect(opener.getAttribute("aria-haspopup")).toBe("menu");
+        expect(opener.id).not.toBe("");
+        expect(content.id).not.toBe("");
+        expect(opener.getAttribute("aria-controls")).toBe(content.id);
+        expect(content.getAttribute("role")).toBe("menu");
+        expect(content.getAttribute("tabindex")).toBe("-1");
+        expect(content.getAttribute("aria-labelledby")).toBe(opener.id);
+      }
+      expect(openSubs()).toEqual([]);
+    });
+
+    it("keeps the ids of the consumer", () => {
+      mount(
+        menu("file", "File", sub("Share", ""))
+          .replace("<hp-menubar-sub-trigger", "$& id='t'")
+          .replace("<hp-menubar-sub-content", "$& id='c'"),
+      );
+      settle();
+      expect(subTrigger("Share").getAttribute("aria-controls")).toBe("c");
+      expect(subPanel("Share").getAttribute("aria-labelledby")).toBe("t");
+    });
+
+    it("reaches the third panel by keyboard, and Escape closes one level at a time", () => {
+      mount(NESTED);
+      const changes = record("hp-value-change");
+      enterThirdPanel();
+      expect(focused()).toBe("Post");
+      expect(openSubs()).toEqual(["Share", "Social"]);
+      press("Escape");
+      expect(document.activeElement).toBe(subTrigger("Social"));
+      expect(openSubs()).toEqual(["Share"]);
+      press("Escape");
+      expect(document.activeElement).toBe(subTrigger("Share"));
+      expect(openSubs()).toEqual([]);
+      expect(openMenus()).toEqual(["File"]);
+      press("Escape");
+      expect(document.activeElement).toBe(trigger("File"));
+      expect(changes).toEqual([{ value: "file" }, { value: "" }]);
+    });
+
+    it.each(["Enter", " ", "ArrowRight"])("opens with %j and focuses its first item", (key) => {
+      mount(NESTED);
+      const selections = record("hp-select");
+      trigger("File").focus();
+      press("ArrowDown");
+      press("ArrowDown");
+      press(key);
+      expect(openSubs()).toEqual(["Share"]);
+      expect(focused()).toBe("Email");
+      expect(selections).toEqual([]);
+    });
+
+    it("ArrowLeft closes only the submenu", () => {
+      mount(NESTED + EDIT);
+      enterThirdPanel();
+      press("ArrowLeft");
+      expect(document.activeElement).toBe(subTrigger("Social"));
+      expect(openSubs()).toEqual(["Share"]);
+      expect(openMenus()).toEqual(["File"]);
+    });
+
+    it("ArrowRight on a submenu item opens the next top-level menu", () => {
+      mount(NESTED + EDIT);
+      enterThirdPanel();
+      const changes = record("hp-value-change");
+      press("ArrowRight");
+      expect(openMenus()).toEqual(["Edit"]);
+      expect(openSubs()).toEqual([]);
+      expect(focused()).toBe("Undo");
+      expect(changes).toEqual([{ value: "edit" }]);
+    });
+
+    it("a click opens it, leaves focus on the sub-trigger and selects nothing", () => {
+      mount(NESTED);
+      const selections = record("hp-select");
+      trigger("File").click();
+      realClick(subTrigger("Share"));
+      expect(openSubs()).toEqual(["Share"]);
+      expect(document.activeElement).toBe(subTrigger("Share"));
+      expect(selections).toEqual([]);
+    });
+
+    it("opens after a hover, and closes after leaving for another item", () => {
+      mount(NESTED);
+      trigger("File").click();
+      pointer("pointermove", subTrigger("Share"));
+      expect(openSubs()).toEqual([]);
+      vi.advanceTimersByTime(100);
+      expect(openSubs()).toEqual(["Share"]);
+      pointer("pointermove", itemOf("new"));
+      vi.advanceTimersByTime(299);
+      expect(openSubs()).toEqual(["Share"]);
+      vi.advanceTimersByTime(1);
+      expect(openSubs()).toEqual([]);
+    });
+
+    it("selecting fires once, closes everything and focuses the top-level trigger", () => {
+      mount(NESTED);
+      const selections = record("hp-select");
+      const changes = record("hp-value-change");
+      enterThirdPanel();
+      press("Enter");
+      expect(selections).toEqual([{ value: "post", label: "Post", item: itemOf("post") }]);
+      expect(openMenus()).toEqual([]);
+      expect(openSubs()).toEqual([]);
+      expect(document.activeElement).toBe(trigger("File"));
+      expect(changes).toEqual([{ value: "file" }, { value: "" }]);
+    });
+
+    it("is closed when its menu opens again", () => {
+      mount(NESTED);
+      enterThirdPanel();
+      pointer("pointerdown", document.body);
+      expect(openSubs()).toEqual([]);
+      trigger("File").click();
+      expect(openMenus()).toEqual(["File"]);
+      expect(openSubs()).toEqual([]);
+    });
+
+    it("does not open while its trigger is disabled, except from code", () => {
+      mount(NESTED);
+      subTrigger("Share").disabled = true;
+      expect(subTrigger("Share").getAttribute("aria-disabled")).toBe("true");
+      trigger("File").focus();
+      press("ArrowDown");
+      press("ArrowDown");
+      expect(document.activeElement).toBe(subTrigger("Export"));
+      realClick(subTrigger("Share"));
+      press("ArrowRight");
+      vi.advanceTimersByTime(500);
+      expect(openSubs()).toEqual([]);
+      subOf("Share").open = true;
+      expect(openSubs()).toEqual(["Share"]);
+      subTrigger("Share").disabled = false;
+      expect(subTrigger("Share").hasAttribute("aria-disabled")).toBe(false);
+    });
+
+    describe("open", () => {
+      it("follows the user", () => {
+        mount(NESTED);
+        enterThirdPanel();
+        expect(subOf("Share").open).toBe(true);
+        expect(subOf("Social").open).toBe(true);
+        press("Escape");
+        expect(subOf("Social").open).toBe(false);
+        press("Tab");
+        expect(subOf("Share").open).toBe(false);
+      });
+
+      it("opens and closes from JavaScript without moving focus or emitting", () => {
+        mount(NESTED);
+        trigger("File").click();
+        const events = recordOrder("hp-change", "hp-select", "hp-value-change");
+        subOf("Share").open = true;
+        expect(openSubs()).toEqual(["Share"]);
+        subOf("Export").open = true;
+        expect(openSubs()).toEqual(["Export"]);
+        expect(subOf("Share").open).toBe(false);
+        subOf("Export").open = false;
+        expect(openSubs()).toEqual([]);
+        expect(document.activeElement).toBe(trigger("File"));
+        expect(events).toEqual([]);
+      });
+
+      it("does not leave focus in a panel that it closes", () => {
+        mount(NESTED);
+        enterThirdPanel();
+        subOf("Social").open = false;
+        expect(document.activeElement).toBe(subTrigger("Social"));
+        subOf("Export").open = true;
+        expect(document.activeElement).toBe(subTrigger("Export"));
+      });
+
+      it("waits for its menu when set while that is closed", () => {
+        mount(NESTED);
+        subOf("Social").open = true;
+        subOf("Share").open = true;
+        settle();
+        expect(openSubs()).toEqual([]);
+        trigger("File").click();
+        expect(openSubs()).toEqual(["Share", "Social"]);
+        trigger("File").click();
+        trigger("File").click();
+        expect(openSubs()).toEqual([]);
+      });
+
+      it("works as an attribute", () => {
+        mount(menu("file", "File", sub("Share", item("email", "Email"), "open")), 'value="file"');
+        expect(openSubs()).toEqual(["Share"]);
+        settle();
+        expect(openSubs()).toEqual(["Share"]);
+      });
+
+      it("works on a tree built before it is connected", () => {
+        const menubar = create<HeadlessMenubar>(`<hp-menubar>${NESTED}</hp-menubar>`);
+        const [share, social] = menubar.querySelectorAll<HeadlessMenubarSub>("hp-menubar-sub");
+        social.open = true;
+        share.open = true;
+        menubar.value = "file";
+        document.body.replaceChildren(menubar);
+        expect(openSubs()).toEqual(["Share", "Social"]);
+        settle();
+        expect(openSubs()).toEqual(["Share", "Social"]);
+      });
+    });
+
+    describe("changes in the DOM", () => {
+      // Browsers mark a whole tree as connected first, so the menubar opens the panels before
+      // their own connectedCallback runs. happy-dom goes one by one.
+      it("keeps its state when the parts connect after it opened", () => {
+        mount(NESTED);
+        enterThirdPanel();
+        for (const element of bar().querySelectorAll<HeadlessMenubarSub>("*")) {
+          element.connectedCallback?.();
+        }
+        expect(openSubs()).toEqual(["Share", "Social"]);
+        press("Escape");
+        expect(openSubs()).toEqual(["Share"]);
+      });
+
+      // innerHTML connects the parents while their children still wait for their upgrade.
+      it.each(["hp-menubar-sub", "hp-menubar-sub-trigger", "hp-menubar-sub-content"])(
+        "ignores a %s that is not upgraded yet",
+        (tag) => {
+          const menubar = mount(NESTED);
+          menubar.value = "file";
+          const element = menubar.querySelector<HeadlessMenubarSub>(tag)!;
+          const upgraded = Object.getPrototypeOf(element) as object;
+          Object.setPrototypeOf(element, HTMLElement.prototype);
+          expect(() => menubar.refresh()).not.toThrow();
+          Object.setPrototypeOf(element, upgraded);
+          element.connectedCallback();
+          subOf("Share").open = true;
+          subOf("Social").open = true;
+          expect(openSubs()).toEqual(["Share", "Social"]);
+        },
+      );
+
+      it("stays open when the menubar moves, and still works", () => {
+        const menubar = mount(NESTED);
+        enterThirdPanel();
+        const destination = document.createElement("section");
+        document.body.append(destination);
+        destination.append(menubar);
+        settle();
+        expect(openMenus()).toEqual(["File"]);
+        expect(openSubs()).toEqual(["Share", "Social"]);
+
+        const selections = record("hp-select");
+        itemOf("post").click();
+        expect(selections).toHaveLength(1);
+        expect(openMenus()).toEqual([]);
+        expect(openSubs()).toEqual([]);
+      });
+
+      it("shows as closed while it is removed", () => {
+        const menubar = mount(NESTED);
+        enterThirdPanel();
+        const share = subOf("Share");
+        const content = subPanel("Share");
+        const opener = subTrigger("Share");
+        menubar.remove();
+        settle();
+        expect(content.controller).toBeNull();
+        expect(content.getAttribute("data-state")).toBe("closed");
+        expect(opener.getAttribute("aria-expanded")).toBe("false");
+        document.body.append(menubar);
+        expect(share.open).toBe(true);
+        expect(openSubs()).toEqual(["Share", "Social"]);
+      });
+
+      it("works after the panel of its menu is replaced", () => {
+        mount(NESTED);
+        const share = subOf("Share");
+        const replacement = create<HTMLElement>("<hp-menubar-content></hp-menubar-content>");
+        panel("File").replaceWith(replacement);
+        replacement.append(share);
+        settle();
+        trigger("File").focus();
+        press("ArrowDown");
+        press("ArrowRight");
+        press("ArrowDown");
+        press("ArrowRight");
+        expect(focused()).toBe("Post");
+        press("Enter");
+        expect(document.activeElement).toBe(trigger("File"));
+        expect(openSubs()).toEqual([]);
+      });
+
+      it("works after the trigger of its menu is replaced", () => {
+        mount(NESTED);
+        trigger("File").replaceWith(create("<hp-menubar-trigger>Archive</hp-menubar-trigger>"));
+        settle();
+        trigger("Archive").click();
+        subOf("Share").open = true;
+        itemOf("email").click();
+        expect(document.activeElement).toBe(trigger("Archive"));
+        expect(openSubs()).toEqual([]);
+      });
+
+      it("works after its own trigger and panel are replaced", () => {
+        mount(NESTED);
+        const old = subPanel("Share");
+        const oldTrigger = subTrigger("Share");
+        subPanel("Share").replaceWith(
+          create(
+            `<hp-menubar-sub-content>${sub("Late", item("late", "Late item"))}</hp-menubar-sub-content>`,
+          ),
+        );
+        subTrigger("Share").replaceWith(
+          create("<hp-menubar-sub-trigger>Send</hp-menubar-sub-trigger>"),
+        );
+        settle();
+        expect(old.controller).toBeNull();
+        expect(oldTrigger.hasAttribute("aria-controls")).toBe(false);
+        expect(subTrigger("Send").getAttribute("aria-controls")).toBe(subPanel("Send").id);
+        trigger("File").focus();
+        press("ArrowDown");
+        press("ArrowDown");
+        press("ArrowRight");
+        press("ArrowRight");
+        expect(focused()).toBe("Late item");
+      });
+
+      it("wires nested submenus added later", () => {
+        mount(FILE);
+        trigger("File").click();
+        panel("File").append(create(sub("Share", item("email", "Email"))));
+        subPanel("Share").append(create(sub("Social", item("post", "Post"))));
+        subOf("Share").open = true;
+        subOf("Social").open = true;
+        expect(openSubs()).toEqual(["Share", "Social"]);
+        itemOf("post").click();
+        expect(openMenus()).toEqual([]);
+        expect(openSubs()).toEqual([]);
+      });
+
+      it("shows as closed a panel whose markup says open", () => {
+        mount(NESTED.replace("<hp-menubar-sub-content", "$& data-state='open'"), 'value="file"');
+        settle();
+        expect(openSubs()).toEqual([]);
+      });
+
+      it("resets its trigger when its panel is removed", () => {
+        mount(NESTED);
+        trigger("File").click();
+        subOf("Export").open = true;
+        subPanel("Export").remove();
+        settle();
+        expect(subTrigger("Export").getAttribute("aria-expanded")).toBe("false");
+        expect(subTrigger("Export").hasAttribute("aria-controls")).toBe(false);
+      });
     });
   });
 });

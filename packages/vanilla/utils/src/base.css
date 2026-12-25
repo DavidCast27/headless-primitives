@@ -97,6 +97,12 @@ hp-menubar-menu,
 hp-menubar-trigger,
 hp-menubar-content,
 hp-menubar-item,
+hp-menubar-checkbox-item,
+hp-menubar-radio-group,
+hp-menubar-radio-item,
+hp-menubar-sub,
+hp-menubar-sub-trigger,
+hp-menubar-sub-content,
 hp-tree,
 hp-tree-item,
 hp-tree-group,
@@ -1326,26 +1332,38 @@ hp-skeleton:not(:defined):not([loading="false"]) {
 hp-menubar {
   display: flex;
 }
-hp-menubar-menu {
+hp-menubar-menu,
+hp-menubar-sub {
   position: relative;
 }
 /* No overflow: it would clip nested submenus. The width must not depend on the narrow menu. */
-hp-menubar-content {
+hp-menubar-content,
+hp-menubar-sub-content {
   position: absolute;
   z-index: var(--hp-z-index-popover);
   top: 100%;
   left: 0;
   width: max-content;
 }
+hp-menubar-sub-content {
+  top: 0;
+  left: 100%;
+}
 /* A transition of visibility belongs here only. On the open state it would keep the panel hidden
    while its first item receives focus, which the browser then ignores. */
-hp-menubar-content:not([data-state="open"]) {
+hp-menubar-content:not([data-state="open"]),
+hp-menubar-sub-content:not([data-state="open"]) {
   visibility: hidden;
 }
 hp-menubar[hidden],
 hp-menubar-menu[hidden],
 hp-menubar-trigger[hidden],
-hp-menubar-item[hidden] {
+hp-menubar-item[hidden],
+hp-menubar-checkbox-item[hidden],
+hp-menubar-radio-group[hidden],
+hp-menubar-radio-item[hidden],
+hp-menubar-sub[hidden],
+hp-menubar-sub-trigger[hidden] {
   display: none;
 }
 

@@ -1,8 +1,8 @@
 import { HeadlessElement, MenuController, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
+import { itemOptions } from "./internal.js";
+import type { HeadlessMenubarSub } from "./menubar-sub.js";
 import type { HeadlessMenubar } from "./menubar.js";
-
-type ActivationSource = "pointer" | "enter" | "space";
 
 /** The menubar around an element. It may not be upgraded yet; it refreshes once it is. */
 const menubarOf = (element: Element) => element.closest<HeadlessMenubar>("hp-menubar");
@@ -116,7 +116,7 @@ export class HeadlessMenubarContent extends HeadlessElement {
     this._destroyController();
   }
 
-  /** @internal Links the panel with the current trigger of its menu. */
+  /** @internal Links the panel with the current trigger of its menu, and then its submenus. */
   refresh() {
     if (!this.isConnected) return;
     const trigger =
@@ -125,25 +125,29 @@ export class HeadlessMenubarContent extends HeadlessElement {
       this._destroyController();
       if (trigger) this._createController(trigger);
     }
+    this._subs.forEach((sub) => sub.refresh?.());
     // A trigger that is not upgraded yet has no id; it refreshes the menubar once it is.
     if (!trigger?.id) return;
     trigger.setAttribute("aria-controls", this.id);
     this.setAttribute("aria-labelledby", trigger.id);
   }
 
+  /** Outer ones first, because nested ones need their controllers. */
+  private get _subs() {
+    return this.querySelectorAll<HeadlessMenubarSub>("hp-menubar-sub");
+  }
+
   private _createController(trigger: HTMLElement) {
     this._trigger = trigger;
     this._controller = new MenuController({
+      ...itemOptions,
       content: this,
       trigger,
       placement: "bottom-start",
-      itemSelector: '[role^="menuitem"]',
       onOpenChange: (open) => {
         this._syncState(open);
-        if (!open) menubarOf(this)?.panelClosed(this);
-      },
-      onActivate: (item, source) => {
-        (item as { activate?(source: ActivationSource): void }).activate?.(source);
+        if (open) this._subs.forEach((sub) => sub.syncOpen?.());
+        else menubarOf(this)?.panelClosed(this);
       },
       isInside: (target) => menubarOf(this)?.hasEnabledTrigger(target) ?? false,
       onNavigateOut: (direction) => menubarOf(this)?.openAdjacent(this, direction),

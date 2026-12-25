@@ -9,3 +9,11 @@ export interface MenubarSelectDetail {
   label: string | null;
   item: HTMLElement;
 }
+
+export interface MenubarCheckedChangeDetail {
+  checked: boolean;
+}
+
+export interface MenubarRadioChangeDetail {
+  value: string;
+}
