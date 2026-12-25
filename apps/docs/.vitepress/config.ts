@@ -107,6 +107,7 @@ export default defineConfig({
           { text: "Popover", link: "/components/popover" },
           { text: "Progress", link: "/components/progress" },
           { text: "Radio Group", link: "/components/radio-group" },
+          { text: "Resizable", link: "/components/resizable" },
           { text: "Select", link: "/components/select" },
           { text: "Separator", link: "/components/separator" },
           { text: "Skeleton", link: "/components/skeleton" },

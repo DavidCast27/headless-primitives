@@ -27,6 +27,7 @@ import "@headless-primitives/meter";
 import "@headless-primitives/popover";
 import "@headless-primitives/progress";
 import "@headless-primitives/radio-group";
+import "@headless-primitives/resizable";
 import "@headless-primitives/select";
 import "@headless-primitives/separator";
 import "@headless-primitives/skeleton";
@@ -71,6 +72,7 @@ import { meterDemo } from "./demos/meter.demo";
 import { popoverDemo } from "./demos/popover.demo";
 import { progressDemo } from "./demos/progress.demo";
 import { radioGroupDemo } from "./demos/radio-group.demo";
+import { resizableDemo } from "./demos/resizable.demo";
 import { selectDemo } from "./demos/select.demo";
 import { separatorDemo } from "./demos/separator.demo";
 import { skeletonDemo } from "./demos/skeleton.demo";
@@ -114,6 +116,7 @@ const ROUTES: Record<string, ComponentDemo> = {
   popover: popoverDemo,
   progress: progressDemo,
   "radio-group": radioGroupDemo,
+  resizable: resizableDemo,
   select: selectDemo,
   separator: separatorDemo,
   skeleton: skeletonDemo,

@@ -1,0 +1,131 @@
+/**
+ * Playground demo styles: resizable
+ *
+ * :where() keeps the handle rules weak, so the "Estilos base" toggle can replace them.
+ */
+
+/* The demo card centers its content, which would shrink the groups to their text */
+#demo-area:has(> .rsz-demo) {
+  width: 100%;
+}
+
+/* Playground tokens for text: the "Estilos base" theme replaces the --hp-* ones with light values */
+.rsz-demo {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  width: 100%;
+}
+
+.rsz-demo-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.rsz-demo-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  text-align: left;
+  color: var(--text-secondary);
+}
+
+.rsz-demo-frame {
+  height: 220px;
+  border: 1px solid var(--hp-border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.rsz-demo-frame-tall {
+  height: 300px;
+}
+
+.rsz-demo-frame-short {
+  height: 120px;
+}
+
+/* Spacing goes on an inner element: padding on a panel would skew its proportion */
+.rsz-demo-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.rsz-demo-button {
+  padding: 0.375rem 0.75rem;
+  font: inherit;
+  color: var(--text-primary);
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.rsz-demo-iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.rsz-demo-meta {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.rsz-demo-meta code {
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+}
+
+:where(.rsz-demo) hp-resizable-handle {
+  position: relative;
+  z-index: 1;
+  width: 4px;
+  background: var(--hp-border-strong);
+}
+
+:where(.rsz-demo) hp-resizable-handle:where([data-orientation="vertical"]) {
+  width: auto;
+  height: 4px;
+}
+
+:where(.rsz-demo) hp-resizable-handle:where(:hover, [data-dragging]):where(:not([data-disabled])) {
+  background: var(--hp-accent);
+}
+
+:where(.rsz-demo) hp-resizable-handle:where([data-disabled]) {
+  opacity: 0.5;
+}
+
+/* Inside the bar, so no ancestor with hidden overflow clips the ring */
+.rsz-demo hp-resizable-handle:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Decorative grip, centered over the line */
+.rsz-demo-grip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 32px;
+  border-radius: 9999px;
+  background: var(--hp-text-secondary);
+  transform: translate(-50%, -50%);
+}
+
+/* Forced colors remove backgrounds, so keep the bars visible */
+@media (forced-colors: active) {
+  :where(.rsz-demo) hp-resizable-handle {
+    background: CanvasText;
+  }
+}

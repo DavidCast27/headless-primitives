@@ -24,6 +24,7 @@ import "@headless-primitives/meter";
 import "@headless-primitives/popover";
 import "@headless-primitives/progress";
 import "@headless-primitives/radio-group";
+import "@headless-primitives/resizable";
 import "@headless-primitives/select";
 import "@headless-primitives/separator";
 import "@headless-primitives/skeleton";

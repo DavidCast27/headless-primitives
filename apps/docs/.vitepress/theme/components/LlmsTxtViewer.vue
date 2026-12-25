@@ -63,6 +63,7 @@ packages/vanilla/
   popover/        # @headless-primitives/popover
   progress/       # @headless-primitives/progress
   radio-group/    # @headless-primitives/radio-group
+  resizable/      # @headless-primitives/resizable
   select/         # @headless-primitives/select
   separator/      # @headless-primitives/separator
   skeleton/       # @headless-primitives/skeleton

@@ -42,6 +42,7 @@
     "./navigation-menu.css": "./src/navigation-menu.css",
     "./scroll-area.css": "./src/scroll-area.css",
     "./toolbar.css": "./src/toolbar.css",
+    "./resizable.css": "./src/resizable.css",
     "./verify-aria.js": "./src/verify-aria.js"
   },
   "publishConfig": {
