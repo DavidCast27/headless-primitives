@@ -86,6 +86,8 @@ All tokens live in `packages/vanilla/styles/src/theme.css`:
 
 /* Transitions */
 --hp-transition-fast: 100ms ease / --hp-transition: 150ms ease / --hp-transition-slow: 200ms ease
+--hp-duration-fast: 100ms / --hp-duration: 150ms / --hp-duration-slow: 200ms
+--hp-ease / --hp-ease-out /* combine with --hp-duration-*, never with --hp-transition-* */
 
 /* Misc */
 --hp-opacity-disabled: 0.5 / --hp-backdrop-bg / --hp-focus-outline-color / --hp-focus-outline-width
@@ -137,7 +139,7 @@ hp-button[aria-pressed="true"] {
 
 /* Reuse @keyframes from base.css — do NOT redefine */
 hp-dialog-content[data-state="open"] {
-  animation: hp-dialog-in var(--hp-transition-slow) var(--hp-ease-out) both;
+  animation: hp-dialog-in var(--hp-duration-slow) var(--hp-ease-out) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

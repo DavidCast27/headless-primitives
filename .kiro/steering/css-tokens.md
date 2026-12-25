@@ -65,7 +65,8 @@ Todos los tokens usan el prefijo `--hp-` ("headless primitives"). Definidos en `
 ## Reglas de uso
 
 - **Prohibido en `@styles`**: hex crudos, px crudos, valores de timing crudos — siempre referenciar un token `--hp-*`
-- **En archivos de demo** (`apps/playground/src/demos/*.css`): usar `var(--hp-token, fallback-hardcodeado)` es CORRECTO — el fallback solo activa si el token no está definido
+- **En archivos de demo** (`apps/playground/src/styles/*.css`): usar `var(--hp-token, fallback-hardcodeado)` es CORRECTO — el fallback solo activa si el token no está definido
+- **Transiciones**: `--hp-transition*` ya incluye el easing. No le agregues otro (`var(--hp-transition) var(--hp-ease)` es inválido); para combinar duración y easing usa `--hp-duration*` con `--hp-ease*`
 - **Naming**: `--hp-<role>` para tokens de tema, `--hp-<componente>-<propiedad>` para overrides específicos de componente
 
 ## Objetivos WCAG

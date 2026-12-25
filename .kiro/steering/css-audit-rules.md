@@ -40,7 +40,7 @@ Solo marcar como bug si contiene hex crudos o `rgba()` — esos SÍ son bugs.
 
 ## Fallbacks en var() de archivos de demo
 
-En `apps/playground/src/demos/*.css` y archivos de docs, usar `var(--hp-text, #1f2937)` con fallback hardcodeado es **CORRECTO**. El fallback solo activa si el token no está definido. No eliminar fallbacks de llamadas `var()` en archivos de demo.
+En `apps/playground/src/styles/*.css` y archivos de docs, usar `var(--hp-text, #1f2937)` con fallback hardcodeado es **CORRECTO**. El fallback solo activa si el token no está definido. No eliminar fallbacks de llamadas `var()` en archivos de demo.
 
 ## Patrón correcto para `@styles`
 
