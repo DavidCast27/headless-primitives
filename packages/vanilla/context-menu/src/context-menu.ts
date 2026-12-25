@@ -20,7 +20,11 @@ export class HeadlessContextMenu extends HeadlessElement {
   private _cursorX = 0;
   private _cursorY = 0;
   private _openController: AbortController | null = null;
-  private _itemObserver: MutationObserver | null = null;
+  // Never disconnected: an item removed while the menu is out of the document
+  // must lose its click listener too.
+  private _itemObserver = new MutationObserver((records) => this._onMutations(records));
+  private _boundItems = new Set<HeadlessContextMenuItem>();
+  private _listHighlightReported = false;
   private _previousFocus: HTMLElement | null = null;
   private _scrollParents: EventTarget[] = [];
 
@@ -42,15 +46,12 @@ export class HeadlessContextMenu extends HeadlessElement {
     this._bind();
     this._sync();
     requestAnimationFrame(() => this._sync());
-    this._itemObserver = new MutationObserver(this._onMutations);
     this._itemObserver.observe(this, { childList: true, subtree: true });
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._removeGlobalListeners();
-    this._itemObserver?.disconnect();
-    this._itemObserver = null;
     if (HeadlessContextMenu._currentOpen === this) {
       HeadlessContextMenu._currentOpen = null;
     }
@@ -70,8 +71,24 @@ export class HeadlessContextMenu extends HeadlessElement {
     if (this._content) {
       this._content.addEventListener("keydown", this._onMenuKeyDown);
     }
-    // On the root, not on each item: items can arrive after this runs.
-    this.addEventListener("click", this._onItemClick);
+    this._bindItems();
+  }
+
+  // One click listener on each item of this menu, none on the items that left it
+  // or that belong to a nested hp-context-menu.
+  private _bindItems() {
+    const own = new Set(this._items.filter((item) => item.closest("hp-context-menu") === this));
+    for (const item of own) item.addEventListener("click", this._onItemClick);
+    const left = [...this._boundItems].filter((item) => !own.has(item));
+    this._boundItems = own;
+    if (left.length === 0) return;
+    // In a later task. When a click listener of the page removes the item, this
+    // runs before the click reaches the listener of the menu, which must still run.
+    setTimeout(() => {
+      for (const item of left) {
+        if (!this._boundItems.has(item)) item.removeEventListener("click", this._onItemClick);
+      }
+    });
   }
 
   private _setupRoving() {
@@ -172,16 +189,17 @@ export class HeadlessContextMenu extends HeadlessElement {
   };
 
   private _onItemClick = (e: Event) => {
-    const target = e.target;
-    // A click inside a nested hp-context-menu belongs to that menu.
-    if (!(target instanceof Element) || target.closest("hp-context-menu") !== this) return;
-    const item = target.closest<HeadlessContextMenuItem>("hp-context-menu-item");
-    if (!item || !this.contains(item) || item.disabled) return;
-    this._flushItemChanges();
+    const item = e.currentTarget as HeadlessContextMenuItem;
+    // A click inside a nested hp-context-menu belongs to that menu. The path is used
+    // because a listener that ran before this one may have detached the target.
+    const root = e
+      .composedPath()
+      .find((node) => node instanceof Element && node.localName === "hp-context-menu");
+    if (root !== this || item.disabled) return;
     this._activateItem(item);
   };
 
-  private _onMutations = (records: MutationRecord[]) => {
+  private _onMutations(records: MutationRecord[]) {
     const hasItem = (node: Node) =>
       node instanceof Element &&
       (node.matches("hp-context-menu-item") || node.querySelector("hp-context-menu-item") !== null);
@@ -191,36 +209,50 @@ export class HeadlessContextMenu extends HeadlessElement {
         Array.from(record.removedNodes).some(hasItem),
     );
     if (changed) this._syncItems();
-  };
+  }
 
-  // The observer reports after the current task. A click or a key press that comes
-  // before that asks for the pending changes here.
+  // The observer reports after the current task. A key press that comes before
+  // that asks for the pending changes here.
   private _flushItemChanges() {
-    const records = this._itemObserver?.takeRecords();
-    if (records?.length) this._onMutations(records);
+    const records = this._itemObserver.takeRecords();
+    if (records.length) this._onMutations(records);
   }
 
   // Items that arrive or leave after connection, for example a list rendered from
   // a request: they get what _sync() gives the items that were there from the start.
   private _syncItems() {
-    const active = this._items[this._activeIndex] ?? null;
+    const previous = this._items[this._activeIndex] ?? null;
+    const previousIndex = this._activeIndex;
     this._setupRefs();
+    this._bindItems();
     for (const item of this._items) {
       item.setAttribute("role", "menuitem");
       item.setAttribute("aria-disabled", String(item.disabled));
     }
 
     // The highlight stays on its item, whatever its new position.
-    this._activeIndex = active ? this._items.indexOf(active) : -1;
-    if (active && this._activeIndex === -1) {
+    this._activeIndex = previous ? this._items.indexOf(previous) : -1;
+    if (previous && this._activeIndex === -1) {
       this._content?.removeAttribute("aria-activedescendant");
     }
     if (!this._open) return;
     this._setupRoving();
-    if (this._activeIndex === -1) {
-      const startIndex = this._items.findIndex((i) => !i.disabled);
-      if (startIndex >= 0) this._setActiveIndex(startIndex);
+    if (this._activeIndex !== -1) return;
+
+    // The highlighted item left, or there was none. When the menu was rendered
+    // again, the item with the same value takes over, the one in the same place
+    // first. Otherwise the highlight goes where it is when the menu opens.
+    const same = (item?: HeadlessContextMenuItem) =>
+      !!previous && !!item && !item.disabled && item.value === previous.value;
+    const sameIndex = same(this._items[previousIndex])
+      ? previousIndex
+      : this._items.findIndex(same);
+    if (sameIndex >= 0) {
+      this._setActiveIndex(sameIndex, true);
+      return;
     }
+    const startIndex = this._items.findIndex((i) => !i.disabled);
+    if (startIndex >= 0) this._setActiveIndex(startIndex, true);
   }
 
   private _activateItem(item: HeadlessContextMenuItem) {
@@ -261,7 +293,7 @@ export class HeadlessContextMenu extends HeadlessElement {
     this._setActiveIndex(this._items.indexOf(target));
   }
 
-  private _setActiveIndex(index: number) {
+  private _setActiveIndex(index: number, fromList = false) {
     if (!this._content) return;
     if (index < 0 || index >= this._items.length) return;
     this._activeIndex = index;
@@ -270,6 +302,11 @@ export class HeadlessContextMenu extends HeadlessElement {
       if (!active.id) active.id = `hp-context-menu-item-${active.hpId}`;
       this._content.setAttribute("aria-activedescendant", active.id);
       active.scrollIntoView({ block: "nearest" });
+      // A change of the list reports the new highlight once, then stays quiet until
+      // the user or the API moves it: a handler that renders the list again in
+      // response must not start a loop.
+      if (fromList && this._listHighlightReported) return;
+      this._listHighlightReported = fromList;
       this._emitHighlight();
     }
   }
@@ -330,6 +367,7 @@ export class HeadlessContextMenu extends HeadlessElement {
         HeadlessContextMenu._currentOpen = null;
       }
       this._removeGlobalListeners();
+      this._listHighlightReported = false;
       if (this._prevOpen) this.emit("close");
     }
     this._prevOpen = this._open;
