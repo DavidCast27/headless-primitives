@@ -71,7 +71,7 @@ hp-button {
 }
 ```
 
-El paquete no usa `!important` en ninguna regla excepto `.hp-visually-hidden` (requisito de accesibilidad).
+El paquete no usa `!important` en ninguna regla excepto `.hp-visually-hidden` (requisito de accesibilidad). `base.css` también lo usa en la regla del atributo `hidden`: un elemento `hp-*` con `hidden` recibe `display: none !important`, porque esa regla tiene que ganar al `display` del componente y al de tu CSS.
 
 ---
 

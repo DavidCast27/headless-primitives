@@ -275,8 +275,9 @@ La reducción visual de opacidad para los estados deshabilitados proviene de `@s
 ```
 
 - Funciona antes de que el componente se registre y sin JavaScript.
-- Usa `!important` para ganar también al `display` que definas en tu propio CSS, sea cual sea su selector. Solo se aplica mientras el atributo está presente: al quitarlo, el elemento recupera su `display`.
-- `hidden="until-found"` queda en manos del navegador, que oculta el contenido y conserva la caja.
+- Usa `!important` para ganar también a cualquier `display` sin `!important` de tu propio CSS: con cualquier selector, dentro de un `@layer` o en línea. Si tu declaración también usa `!important`, gana la tuya cuando su selector iguala o supera la especificidad `(0,2,0)` de esta regla (con la misma especificidad gana la que aparece después), cuando está dentro de un `@layer` o cuando es un estilo en línea.
+- Solo se aplica mientras el atributo está presente: al quitarlo, el elemento recupera su `display`.
+- `hidden="until-found"` queda en manos del navegador: la regla no lo toca. Donde está soportado, el navegador aplica `content-visibility: hidden`, que oculta el contenido y conserva la caja del elemento. No tiene efecto en los elementos con `display: inline`, como `hp-label` o `hp-select-value`. En un navegador sin soporte, el elemento sigue visible si `base.css` o tu CSS le dan un `display`.
 - No afecta a los elementos que no son `hp-*`.
 
 ---

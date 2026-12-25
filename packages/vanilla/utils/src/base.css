@@ -129,9 +129,9 @@ hp-aspect-ratio {
 /* --- hidden --- */
 /* Most components get a `display` from this file or from the consumer, and any of them would
    override the `[hidden] { display: none }` of the browser. This rule gives `hidden` back its
-   meaning on every hp-* element. It is `!important` because it has to win over a `display` set
-   with any selector, and it only matches while the attribute is present.
-   `hidden="until-found"` is left to the browser, which hides the content and keeps the box.
+   meaning on every hp-* element. It is `!important` because it has to win over a normal
+   `display` declaration with any selector, and it only matches while the attribute is present.
+   `hidden="until-found"` is left to the browser.
    Every element of the library has to be listed: a test in `utils` fails when one is missing. */
 :where(
     hp-accordion,
