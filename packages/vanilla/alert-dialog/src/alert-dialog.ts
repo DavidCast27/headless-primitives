@@ -27,7 +27,8 @@ const CLOSED_DIALOG_CONTENT =
   'hp-dialog-content[data-state="closed"], hp-alert-dialog-content[data-state="closed"]';
 
 // hp-dialog and hp-alert-dialog are bundled apart, so they share no state: the
-// DOM tells which ones are open. One inside a closed dialog is hidden with it.
+// DOM tells which ones are open. One inside a closed dialog is not counted: it
+// is not visible, so it must not keep the page locked.
 function isAnyDialogOpen() {
   return Array.from(document.querySelectorAll(OPEN_DIALOG_CONTENT)).some(
     (content) => !content.closest(CLOSED_DIALOG_CONTENT),
