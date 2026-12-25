@@ -236,7 +236,7 @@ Indicador de paginación individual.
 #### Atributos ARIA gestionados automáticamente
 
 - `role="button"` — Identifica el indicador como un botón.
-- `aria-label` — Etiqueta dinámica ("Go to slide N").
+- `aria-label` — Etiqueta dinámica ("Go to slide N") que sigue a `index`. Un `aria-label` propio nunca se reemplaza.
 - `aria-pressed` — `"true"` si es el slide activo actual.
 - `data-state` — `"active"` | `"inactive"` para estilizado CSS.
 

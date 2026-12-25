@@ -1,6 +1,6 @@
 import { expect, test, describe, beforeEach } from "vitest";
 import "./index.js";
-import type { HpCarousel } from "./carousel.js";
+import type { HpCarousel, HpCarouselDot } from "./carousel.js";
 
 describe("HpCarousel", () => {
   let carousel: HpCarousel;
@@ -129,6 +129,115 @@ describe("Bug Condition: item discovery and data-state", () => {
     await c.updateComplete;
     c.setAttribute("label", "Test");
     expect(c.getAttribute("aria-label")).toBe("Test");
+  });
+});
+
+describe("hp-carousel-dot label", () => {
+  function mountDot(attributes = ""): HpCarouselDot {
+    document.body.innerHTML = `<hp-carousel-dot ${attributes}></hp-carousel-dot>`;
+    return document.querySelector("hp-carousel-dot") as HpCarouselDot;
+  }
+
+  const labelOf = (dot: HpCarouselDot) => dot.getAttribute("aria-label");
+
+  test("names the dot after its slide", () => {
+    expect(labelOf(mountDot())).toBe("Go to slide 1");
+    expect(labelOf(mountDot('index="1"'))).toBe("Go to slide 2");
+  });
+
+  test("follows index set as a property", () => {
+    const dot = mountDot('index="0"');
+    dot.index = 2;
+    expect(labelOf(dot)).toBe("Go to slide 3");
+    dot.index = 0;
+    expect(labelOf(dot)).toBe("Go to slide 1");
+  });
+
+  test("follows index set as an attribute", () => {
+    const dot = mountDot('index="0"');
+    dot.setAttribute("index", "2");
+    expect(labelOf(dot)).toBe("Go to slide 3");
+    dot.removeAttribute("index");
+    expect(labelOf(dot)).toBe("Go to slide 1");
+  });
+
+  test("follows index set before the dot connects", () => {
+    const dot = document.createElement("hp-carousel-dot") as HpCarouselDot;
+    dot.index = 2;
+    expect(dot.getAttributeNames()).toEqual([]);
+    document.body.append(dot);
+    expect(labelOf(dot)).toBe("Go to slide 3");
+  });
+
+  test("follows index changed while the dot is disconnected", () => {
+    const dot = mountDot('index="0"');
+    dot.remove();
+    dot.index = 2;
+    document.body.append(dot);
+    expect(labelOf(dot)).toBe("Go to slide 3");
+  });
+
+  test("never replaces an author label from the markup", () => {
+    const dot = mountDot('index="0" aria-label="First photo"');
+    expect(labelOf(dot)).toBe("First photo");
+    dot.index = 2;
+    expect(labelOf(dot)).toBe("First photo");
+    dot.setAttribute("index", "1");
+    expect(labelOf(dot)).toBe("First photo");
+  });
+
+  test("never replaces an author label written before the dot connects", () => {
+    const dot = document.createElement("hp-carousel-dot") as HpCarouselDot;
+    dot.setAttribute("aria-label", "First photo");
+    dot.index = 2;
+    document.body.append(dot);
+    expect(labelOf(dot)).toBe("First photo");
+  });
+
+  test("never replaces an author label written after mount", () => {
+    const dot = mountDot('index="0"');
+    dot.setAttribute("aria-label", "First photo");
+    dot.index = 2;
+    expect(labelOf(dot)).toBe("First photo");
+    dot.setAttribute("aria-label", "Third photo");
+    dot.index = 1;
+    expect(labelOf(dot)).toBe("Third photo");
+  });
+
+  test("never replaces an author label written while the dot is disconnected", () => {
+    const dot = mountDot('index="0"');
+    dot.remove();
+    dot.setAttribute("aria-label", "First photo");
+    dot.index = 2;
+    document.body.append(dot);
+    expect(labelOf(dot)).toBe("First photo");
+  });
+
+  test("names the dot again when the author removes their label", () => {
+    const dot = mountDot('index="1" aria-label="Second photo"');
+    dot.removeAttribute("aria-label");
+    expect(labelOf(dot)).toBe("Go to slide 2");
+    dot.index = 2;
+    expect(labelOf(dot)).toBe("Go to slide 3");
+
+    dot.setAttribute("aria-label", "Third photo");
+    dot.index = 0;
+    dot.removeAttribute("aria-label");
+    expect(labelOf(dot)).toBe("Go to slide 1");
+  });
+
+  test("keeps updating its own label in a clone", () => {
+    const clone = mountDot('index="0"').cloneNode(true) as HpCarouselDot;
+    document.body.append(clone);
+    clone.index = 2;
+    expect(labelOf(clone)).toBe("Go to slide 3");
+  });
+
+  test("keeps an author label in a clone", () => {
+    const clone = mountDot('index="0" aria-label="First photo"').cloneNode(true) as HpCarouselDot;
+    document.body.append(clone);
+    clone.index = 2;
+    expect(labelOf(clone)).toBe("First photo");
   });
 });
 
