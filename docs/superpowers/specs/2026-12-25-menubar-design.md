@@ -124,7 +124,8 @@ Rules:
   the chain closes it without moving focus back. Listeners end with an `AbortSignal`.
 - **Position:** coordinates are inline styles, recomputed with `startPositionLoop`. A panel flips to
   the opposite side when it does not fit and the other side does. By the same rule, a `bottom-start`
-  panel aligns to the trigger's inline end when it does not fit aligned to the inline start.
+  panel aligns to the trigger's inline end when it does not fit aligned to the inline start, and an
+  `inline-end` panel aligns its bottom to the trigger's bottom when it does not fit aligned to its top.
 - **Typeahead:** printable characters match the start of the item text; the buffer resets after
   500 ms. A repeated character cycles through matches. Space activates unless a search is in progress.
 
@@ -170,12 +171,14 @@ it would affect `toolbar`. The menubar handles its own trigger row.
 
 ## Styles
 
-- `base.css`: display, positioning and visibility only. Colors, spacing and shadows go in
+- `base.css`: display and positioning only. Colors, spacing and shadows go in
   `styles/src/menubar.css`.
 - Panels set no `overflow`, because it would clip nested submenus. The docs explain this limit for
   consumers who add scrolling.
-- Visibility must change without a delay on open. With a `visibility` transition, the panel is still
-  hidden when the item receives `focus()`, and the browser ignores the call.
+- Closed panels are `display: none`. Panels that are only invisible still count as scrollable
+  overflow, on the page or in a dialog around them. `data-state` changes before the item receives
+  `focus()`, which updates styles, so the panel is displayed in time.
+- Exit animations need `transition-behavior: allow-discrete` on `display`.
 
 ## Testing
 

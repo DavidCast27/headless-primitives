@@ -429,7 +429,7 @@ export class MenuController {
       left = isRtl
         ? pickSide(leftSide, right, width, window.innerWidth)
         : pickSide(right, leftSide, width, window.innerWidth);
-      top = anchor.top;
+      top = pickSide(anchor.top, anchor.bottom - height, height, window.innerHeight);
     }
 
     const origin = this._containingBlockOrigin();

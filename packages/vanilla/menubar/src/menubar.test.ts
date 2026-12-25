@@ -1704,20 +1704,20 @@ describe("hp-menubar", () => {
     });
   });
 
-  // Out of flow and out of the scrollable area: closed submenus would make the page scroll sideways.
-  it("takes closed panels out of the scrollable area", () => {
+  // Structural guard: happy-dom has no layout, so the overflow itself is only visible in a browser.
+  it("has base.css remove closed panels from layout", () => {
     const style = document.createElement("style");
     // happy-dom matches every element against a selector list that spans several lines
     style.textContent = baseCss.replace(/,\s+/g, ", ");
     document.head.append(style);
     mount(menu("file", "File", sub("Share", item("email", "Email"))));
-    const position = (element: Element) => getComputedStyle(element).position;
+    const display = (element: Element) => getComputedStyle(element).display;
 
-    expect(position(panel("File"))).toBe("fixed");
-    expect(position(subPanel("Share"))).toBe("fixed");
+    expect(display(panel("File"))).toBe("none");
+    expect(display(subPanel("Share"))).toBe("none");
     trigger("File").click();
-    expect(position(panel("File"))).toBe("absolute");
-    expect(position(subPanel("Share"))).toBe("fixed");
+    expect(display(panel("File"))).toBe("block");
+    expect(display(subPanel("Share"))).toBe("none");
     style.remove();
   });
 });

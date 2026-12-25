@@ -1349,14 +1349,11 @@ hp-menubar-sub-content {
   top: 0;
   left: 100%;
 }
-/* A transition of visibility belongs here only. On the open state it would keep the panel hidden
-   while its first item receives focus, which the browser then ignores.
-   Closed panels are fixed because absolute ones still make the page scroll. An animation on close
-   has to set `position: absolute` again. */
+/* Closed panels take no space: hidden ones would still make their container scroll. An animation on
+   close needs `transition-behavior: allow-discrete` on `display`. */
 hp-menubar-content:not([data-state="open"]),
 hp-menubar-sub-content:not([data-state="open"]) {
-  position: fixed;
-  visibility: hidden;
+  display: none;
 }
 hp-menubar[hidden],
 hp-menubar-menu[hidden],

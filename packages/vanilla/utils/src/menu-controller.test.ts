@@ -822,10 +822,24 @@ describe("MenuController", () => {
       });
     });
 
+    it("aligns a submenu to the bottom of its anchor when only that fits", () => {
+      expect(open("inline-end", new DOMRect(50, 700, 80, 20), size)).toEqual({
+        left: "130px",
+        top: "620px",
+      });
+      expect(open("inline-end", new DOMRect(500, 700, 80, 20), size, rtl)).toEqual({
+        left: "300px",
+        top: "620px",
+      });
+    });
+
     it("keeps the default side when neither fits", () => {
       const huge = { width: 2000, height: 2000 };
       expect(open("bottom-start", new DOMRect(50, 300, 80, 20), huge).top).toBe("324px");
-      expect(open("inline-end", new DOMRect(50, 300, 80, 20), huge).left).toBe("130px");
+      expect(open("inline-end", new DOMRect(50, 300, 80, 20), huge)).toEqual({
+        left: "130px",
+        top: "300px",
+      });
     });
 
     it("aligns to the anchor's right edge when only that fits", () => {
