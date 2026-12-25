@@ -25,6 +25,7 @@ packages/vanilla/
   collapsible/    # @headless-primitives/collapsible
   color-picker/   # @headless-primitives/color-picker
   combobox/       # @headless-primitives/combobox
+  command/        # @headless-primitives/command
   context-menu/   # @headless-primitives/context-menu
   dialog/         # @headless-primitives/dialog
   drawer/         # @headless-primitives/drawer

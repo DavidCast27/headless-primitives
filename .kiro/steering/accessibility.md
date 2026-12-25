@@ -78,6 +78,16 @@ Teclado requerido para `hp-scroll-area-scrollbar`:
 role="checkbox", aria-checked="true|false|mixed", aria-disabled, aria-required
 ```
 
+### Command
+
+```
+hp-command-input > input: role="combobox", aria-expanded, aria-controls, aria-activedescendant
+hp-command-list: role="listbox", tabindex="-1", aria-busy; hp-command-group: role="group"
+hp-command-item: role="option", aria-selected (ítem activo), aria-disabled
+```
+
+El foco no sale del input. Teclado: flechas y `Home`/`End` cambian el ítem activo; `Enter` lo ejecuta.
+
 ### Tag Group
 
 ```

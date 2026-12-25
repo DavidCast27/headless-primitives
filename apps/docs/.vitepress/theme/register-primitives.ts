@@ -13,6 +13,7 @@ import "@headless-primitives/checkbox";
 import "@headless-primitives/collapsible";
 import "@headless-primitives/color-picker";
 import "@headless-primitives/combobox";
+import "@headless-primitives/command";
 import "@headless-primitives/context-menu";
 import "@headless-primitives/carousel";
 import "@headless-primitives/dialog";
