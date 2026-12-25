@@ -125,16 +125,12 @@ export class HeadlessMenubarContent extends HeadlessElement {
       this._destroyController();
       if (trigger) this._createController(trigger);
     }
-    this._subs.forEach((sub) => sub.refresh?.());
+    // Outer ones first, because nested ones need their controllers.
+    this.querySelectorAll<HeadlessMenubarSub>("hp-menubar-sub").forEach((sub) => sub.refresh?.());
     // A trigger that is not upgraded yet has no id; it refreshes the menubar once it is.
     if (!trigger?.id) return;
     trigger.setAttribute("aria-controls", this.id);
     this.setAttribute("aria-labelledby", trigger.id);
-  }
-
-  /** Outer ones first, because nested ones need their controllers. */
-  private get _subs() {
-    return this.querySelectorAll<HeadlessMenubarSub>("hp-menubar-sub");
   }
 
   private _createController(trigger: HTMLElement) {
@@ -146,8 +142,7 @@ export class HeadlessMenubarContent extends HeadlessElement {
       placement: "bottom-start",
       onOpenChange: (open) => {
         this._syncState(open);
-        if (open) this._subs.forEach((sub) => sub.syncOpen?.());
-        else menubarOf(this)?.panelClosed(this);
+        if (!open) menubarOf(this)?.panelClosed(this);
       },
       isInside: (target) => menubarOf(this)?.hasEnabledTrigger(target) ?? false,
       onNavigateOut: (direction) => menubarOf(this)?.openAdjacent(this, direction),

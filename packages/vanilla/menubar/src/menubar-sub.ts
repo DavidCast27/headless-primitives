@@ -2,10 +2,11 @@ import { HeadlessElement, MenuController, customElement } from "@headless-primit
 import { property } from "lit/decorators.js";
 import { itemOptions } from "./internal.js";
 import type { HeadlessMenubarContent } from "./menubar-menu.js";
+import type { HeadlessMenubar } from "./menubar.js";
 
-/** Links all submenus of the menu around an element, outer ones first. */
-const refreshMenu = (element: Element) =>
-  element.closest<HeadlessMenubarContent>("hp-menubar-content")?.refresh?.();
+/** Links the submenus with their parts and applies their `open`. */
+const refreshMenubar = (element: Element) =>
+  element.closest<HeadlessMenubar>("hp-menubar")?.refresh?.();
 
 const subOf = (element: Element) => element.closest<HeadlessMenubarSub>("hp-menubar-sub");
 
@@ -17,6 +18,8 @@ const subOf = (element: Element) => element.closest<HeadlessMenubarSub>("hp-menu
 @customElement("hp-menubar-sub")
 export class HeadlessMenubarSub extends HeadlessElement {
   private _open = false;
+  /** Code set `open` and it was not applied yet. Otherwise `open` ends with the panel around it. */
+  private _requested = false;
   private _controller: MenuController | null = null;
   // What the controller was created with.
   private _parent: MenuController | null = null;
@@ -30,6 +33,7 @@ export class HeadlessMenubarSub extends HeadlessElement {
   }
   set open(value: boolean) {
     this._open = Boolean(value);
+    this._requested = this._open;
     this.syncOpen();
   }
 
@@ -41,10 +45,10 @@ export class HeadlessMenubarSub extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this._sync();
-    refreshMenu(this);
+    refreshMenubar(this);
     requestAnimationFrame(() => {
       this._sync();
-      refreshMenu(this);
+      refreshMenubar(this);
     });
   }
 
@@ -58,29 +62,34 @@ export class HeadlessMenubarSub extends HeadlessElement {
     if (!this.isConnected) return;
     const trigger = this._own<HeadlessMenubarSubTrigger>("hp-menubar-sub-trigger");
     const content = this._own<HeadlessMenubarSubContent>("hp-menubar-sub-content");
-    const parent =
-      this.parentElement?.closest<HeadlessMenubarContent | HeadlessMenubarSubContent>(
-        "hp-menubar-content, hp-menubar-sub-content",
-      )?.controller ?? null;
+    const parent = this._findParent();
 
     // A parent that was recreated has destroyed this controller.
     if (trigger !== this._trigger || content !== this._content || parent !== this._parent) {
       this._destroyController();
       if (trigger && content && parent) this._createController(trigger, content, parent);
     }
-    // Parts that are not upgraded yet have no id; they refresh the menu once they are.
+    // Parts that are not upgraded yet have no id; they refresh the menubar once they are.
     if (this._controller && trigger?.id && content?.id) {
       trigger.setAttribute("aria-controls", content.id);
       content.setAttribute("aria-labelledby", trigger.id);
     }
-    this.syncOpen();
   }
 
-  /** @internal Applies `open`, which waits while the panel around it is closed. */
+  /**
+   * @internal Applies `open`. While the panel around it is closed, a request waits, but the state
+   * of a submenu that was open before is dropped.
+   */
   syncOpen() {
+    if (!this.isConnected) return;
+    const isParentOpen = this._findParent()?.isOpen ?? false;
+    if (!isParentOpen && !this._requested) this._open = false;
+
     const controller = this._controller;
-    const open = this._open && (this._parent?.isOpen ?? false);
-    if (!controller || controller.isOpen === open) return;
+    if (!controller) return;
+    const open = this._open && isParentOpen;
+    if (open) this._requested = false;
+    if (controller.isOpen === open) return;
     if (open) controller.open();
     else controller.close();
 
@@ -90,6 +99,14 @@ export class HeadlessMenubarSub extends HeadlessElement {
     if (activeElement?.closest('hp-menubar-sub-content:not([data-state="open"])')) {
       this._trigger?.focus({ preventScroll: true });
     }
+  }
+
+  /** The controller of the panel around this submenu. */
+  private _findParent(): MenuController | null {
+    const panel = this.parentElement?.closest<HeadlessMenubarContent | HeadlessMenubarSubContent>(
+      "hp-menubar-content, hp-menubar-sub-content",
+    );
+    return panel?.controller ?? null;
   }
 
   /** Leaves out the parts of nested submenus. */
@@ -113,8 +130,8 @@ export class HeadlessMenubarSub extends HeadlessElement {
       placement: "inline-end",
       onOpenChange: (open) => {
         this._open = open;
+        this._requested = false;
         this._syncParts();
-        if (!open) return;
         content
           .querySelectorAll<HeadlessMenubarSub>("hp-menubar-sub")
           .forEach((sub) => sub.syncOpen?.());
@@ -123,7 +140,7 @@ export class HeadlessMenubarSub extends HeadlessElement {
     this._syncParts();
   }
 
-  /** Final for the controllers of nested submenus too. Keeps `open` for the next controller. */
+  /** Final for the controllers of nested submenus too. Keeps `open` for a reconnect. */
   private _destroyController() {
     if (!this._controller) return;
     this._controller.destroy();
@@ -171,7 +188,7 @@ export class HeadlessMenubarSubTrigger extends HeadlessElement {
     super.connectedCallback();
     if (!this.id) this.id = this.hpId;
     this._sync();
-    refreshMenu(this);
+    refreshMenubar(this);
     requestAnimationFrame(() => this._sync());
   }
 
@@ -208,7 +225,7 @@ export class HeadlessMenubarSubContent extends HeadlessElement {
     super.connectedCallback();
     if (!this.id) this.id = this.hpId;
     this._sync();
-    refreshMenu(this);
+    refreshMenubar(this);
     requestAnimationFrame(() => this._sync());
   }
 

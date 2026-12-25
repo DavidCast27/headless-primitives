@@ -1,6 +1,7 @@
 import { HeadlessElement, Typeahead, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { HeadlessMenubarContent, HeadlessMenubarMenu } from "./menubar-menu.js";
+import type { HeadlessMenubarSub } from "./menubar-sub.js";
 import type { MenubarValueChangeDetail } from "./types.js";
 
 const isEnabled = (menu: HeadlessMenubarMenu) =>
@@ -258,6 +259,8 @@ export class HeadlessMenubar extends HeadlessElement {
       content?.controller?.close();
     }
     openMenu?.content?.controller?.open();
+    // Only now is it known which submenus are inside an open menu.
+    this.querySelectorAll<HeadlessMenubarSub>("hp-menubar-sub").forEach((sub) => sub.syncOpen?.());
     // Focus must not stay in a hidden panel, or the keyboard stops working.
     if (abandoned) (openMenu ?? abandoned).trigger?.focus({ preventScroll: true });
   }

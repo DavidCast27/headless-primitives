@@ -1170,10 +1170,11 @@ describe("hp-menubar", () => {
       const changes = record("hp-change");
       group().value = "dark";
       expect(selected()).toEqual(["dark"]);
-      byValue<HeadlessMenubarRadioItem>("dark").value = "night";
+      const dark = byValue<HeadlessMenubarRadioItem>("dark");
+      dark.value = "night";
       expect(selected()).toEqual([]);
       group().value = "night";
-      expect(selected()).toEqual(["dark"]); // its text
+      expect(checkedState(dark)).toBe(true);
       group().value = null as unknown as string;
       expect(group().value).toBe("");
       expect(selected()).toEqual([]);
@@ -1355,6 +1356,37 @@ describe("hp-menubar", () => {
       expect(changes).toEqual([{ value: "file" }, { value: "" }]);
     });
 
+    describe.each(["hp-menubar-sub", "hp-menubar-sub-content"])(
+      "a handler that removes the %s of the item",
+      (tag) => {
+        const CHECK = `<hp-menubar-checkbox-item value="copy">Copy</hp-menubar-checkbox-item>`;
+
+        it.each(["hp-select", "hp-change"])("on %s does not keep the menu open", (type) => {
+          const menubar = mount(menu("file", "File", sub("Share", CHECK)));
+          menubar.addEventListener(type, () => menubar.querySelector(tag)!.remove());
+          trigger("File").focus();
+          press("ArrowDown");
+          press("ArrowRight");
+          press("Enter");
+          expect(menubar.value).toBe("");
+          expect(openMenus()).toEqual([]);
+          expect(document.activeElement).toBe(trigger("File"));
+        });
+
+        it("can still prevent closing", () => {
+          const menubar = mount(menu("file", "File", sub("Share", CHECK)));
+          menubar.addEventListener("hp-select", (event) => {
+            event.preventDefault();
+            menubar.querySelector(tag)!.remove();
+          });
+          trigger("File").click();
+          subOf("Share").open = true;
+          byValue("copy").click();
+          expect(openMenus()).toEqual(["File"]);
+        });
+      },
+    );
+
     it("is closed when its menu opens again", () => {
       mount(NESTED);
       enterThirdPanel();
@@ -1515,6 +1547,75 @@ describe("hp-menubar", () => {
         document.body.append(menubar);
         expect(share.open).toBe(true);
         expect(openSubs()).toEqual(["Share", "Social"]);
+      });
+
+      it("is closed after its menu closed while the menubar was removed", () => {
+        const menubar = mount(NESTED);
+        enterThirdPanel();
+        menubar.remove();
+        menubar.value = "";
+        document.body.append(menubar);
+        settle();
+        expect(subOf("Share").open).toBe(false);
+        trigger("File").click();
+        expect(openMenus()).toEqual(["File"]);
+        expect(openSubs()).toEqual([]);
+      });
+
+      it("is closed after its menu closed while its panel was removed", () => {
+        mount(NESTED);
+        trigger("File").click();
+        const share = subOf("Share");
+        const content = subPanel("Share");
+        share.open = true;
+        share.open = true; // setting it again leaves no request behind
+        content.remove();
+        settle();
+        pointer("pointerdown", document.body);
+        expect(share.open).toBe(false);
+        share.append(content);
+        settle();
+        trigger("File").click();
+        expect(openSubs()).toEqual([]);
+      });
+
+      it("is closed after the submenu around it closed while its panel was removed", () => {
+        mount(NESTED);
+        enterThirdPanel();
+        const social = subOf("Social");
+        const content = subPanel("Social");
+        content.remove();
+        settle();
+        subOf("Share").open = false;
+        social.append(content);
+        settle();
+        subOf("Share").open = true;
+        expect(openSubs()).toEqual(["Share"]);
+      });
+
+      it("is closed when it returns to a menu that closed meanwhile", () => {
+        const menubar = mount(NESTED);
+        trigger("File").click();
+        const share = subOf("Share");
+        share.open = true;
+        share.remove();
+        settle();
+        menubar.value = "";
+        panel("File").append(share);
+        menubar.value = "file";
+        expect(openSubs()).toEqual([]);
+      });
+
+      it("opens with its menu when code asked for it while it was removed", () => {
+        const menubar = mount(NESTED);
+        const share = subOf("Share");
+        menubar.remove();
+        share.open = true;
+        document.body.append(menubar);
+        settle();
+        expect(openSubs()).toEqual([]);
+        trigger("File").click();
+        expect(openSubs()).toEqual(["Share"]);
       });
 
       it("works after the panel of its menu is replaced", () => {

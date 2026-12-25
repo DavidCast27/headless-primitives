@@ -44,10 +44,9 @@ abstract class MenubarItemBase extends HeadlessElement {
 
   /** Runs `change`, emits `hp-select` and closes the whole menu unless something keeps it open. */
   protected select({ change, keepOpen = false }: { change?(): void; keepOpen?: boolean } = {}) {
-    // Read first, because a handler of the events may change or remove the item.
-    const panel = this.closest<HTMLElement & { controller?: MenuController | null }>(
-      '[role="menu"]',
-    );
+    // Read first, because a handler of the events may change the item or remove its submenu.
+    const menu = this.closest<HTMLElement & { controller?: MenuController | null }>('[role="menu"]')
+      ?.controller?.root;
     const detail: MenubarSelectDetail = {
       value: this._value,
       label: this.textContent?.trim() || null,
@@ -55,7 +54,7 @@ abstract class MenubarItemBase extends HeadlessElement {
     };
     change?.();
     const event = this.emit("select", detail);
-    if (!keepOpen && !event.defaultPrevented) panel?.controller?.root.close({ restoreFocus: true });
+    if (!keepOpen && !event.defaultPrevented) menu?.close({ restoreFocus: true });
   }
 
   /** @internal */
