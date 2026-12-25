@@ -32,9 +32,9 @@ export class HeadlessAlertDialog extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "alert-dialog");
-    this.addEventListener("hp-close", this._close);
-    this.addEventListener("hp-cancel", this._close);
-    this.addEventListener("hp-action", this._close);
+    this.addEventListener("hp-close", this._handleCloseRequest);
+    this.addEventListener("hp-cancel", this._handleCloseRequest);
+    this.addEventListener("hp-action", this._handleCloseRequest);
     this._setup();
     requestAnimationFrame(() => this._setup());
   }
@@ -78,9 +78,9 @@ export class HeadlessAlertDialog extends HeadlessElement {
     this._setupDone = false;
     this._content?.removeEventListener("keydown", this._handleKeyDown);
     this._trigger?.removeEventListener("click", this._open);
-    this.removeEventListener("hp-close", this._close);
-    this.removeEventListener("hp-cancel", this._close);
-    this.removeEventListener("hp-action", this._close);
+    this.removeEventListener("hp-close", this._handleCloseRequest);
+    this.removeEventListener("hp-cancel", this._handleCloseRequest);
+    this.removeEventListener("hp-action", this._handleCloseRequest);
   }
 
   private get _trigger() {
@@ -161,6 +161,21 @@ export class HeadlessAlertDialog extends HeadlessElement {
 
     this._focusTrap?.deactivate();
     this.emit("close");
+  };
+
+  // hp-close, hp-cancel and hp-action bubble, so they also arrive from components
+  // nested in the content (a select, another alert dialog). Only this alert dialog
+  // and its own cancel and action buttons ask it to close. A button in the shadow
+  // root of a wrapper finds no alert dialog, but its request is for this one.
+  private _handleCloseRequest = (event: Event) => {
+    const source = event.composedPath()[0] as Element;
+    if (source !== this) {
+      const part = source.localName;
+      if (part !== "hp-alert-dialog-cancel" && part !== "hp-alert-dialog-action") return;
+      const owner = source.closest("hp-alert-dialog");
+      if (owner && owner !== this) return;
+    }
+    this._close();
   };
 
   /** Public API */

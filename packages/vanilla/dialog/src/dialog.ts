@@ -23,7 +23,7 @@ export class HeadlessDialog extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "dialog");
-    this.addEventListener("hp-close", this._close);
+    this.addEventListener("hp-close", this._handleCloseRequest);
     // _setup() runs synchronously — in happy-dom and real browsers, children appended
     // before appendChild(parent) are already connected when connectedCallback fires.
     // We also schedule a rAF pass for the VitePress/SSR hydration case where children
@@ -74,7 +74,7 @@ export class HeadlessDialog extends HeadlessElement {
     this._content?.removeEventListener("keydown", this._handleKeyDown);
     this._backdrop?.removeEventListener("click", this._close);
     this._trigger?.removeEventListener("click", this._open);
-    this.removeEventListener("hp-close", this._close);
+    this.removeEventListener("hp-close", this._handleCloseRequest);
   }
 
   private get _trigger() {
@@ -141,6 +141,20 @@ export class HeadlessDialog extends HeadlessElement {
 
     this._focusTrap?.deactivate();
     this.emit("close");
+  };
+
+  // hp-close bubbles, so it also arrives from components nested in the content
+  // (a select, another dialog). Only this dialog and its own close button ask it
+  // to close. A close button in the shadow root of a wrapper finds no dialog, but
+  // its request is for this one.
+  private _handleCloseRequest = (event: Event) => {
+    const source = event.composedPath()[0] as Element;
+    if (source !== this) {
+      if (source.localName !== "hp-dialog-close") return;
+      const owner = source.closest("hp-dialog");
+      if (owner && owner !== this) return;
+    }
+    this._close();
   };
 
   /** Public API */

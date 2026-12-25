@@ -112,6 +112,79 @@ describe("HpDialogClose", () => {
   });
 });
 
+describe("HpDialog close requests", () => {
+  // The event that HeadlessElement.emit("close") dispatches.
+  const closeEvent = () =>
+    new CustomEvent("hp-close", { bubbles: true, composed: true, cancelable: true });
+
+  const state = (id: string) => document.getElementById(id)!.getAttribute("data-state");
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <hp-dialog id="outer">
+        <hp-dialog-trigger>Open</hp-dialog-trigger>
+        <hp-dialog-backdrop></hp-dialog-backdrop>
+        <hp-dialog-content id="outer-content">
+          <hp-select id="select"></hp-select>
+          <hp-dialog id="inner">
+            <hp-dialog-trigger>Open inner</hp-dialog-trigger>
+            <hp-dialog-backdrop></hp-dialog-backdrop>
+            <hp-dialog-content id="inner-content">
+              <hp-dialog-close id="inner-close">Close inner</hp-dialog-close>
+            </hp-dialog-content>
+          </hp-dialog>
+          <hp-dialog-close id="outer-close">Close</hp-dialog-close>
+        </hp-dialog-content>
+      </hp-dialog>
+    `;
+    (document.getElementById("outer") as HeadlessDialog).open();
+    (document.getElementById("inner") as HeadlessDialog).open();
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("stays open when a nested select closes", () => {
+    // hp-select is not registered here: this is the event it emits when it closes.
+    document.getElementById("select")!.dispatchEvent(closeEvent());
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it("stays open when a nested dialog closes from its close button", () => {
+    document.getElementById("inner-close")!.click();
+    expect(state("inner-content")).toBe("closed");
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it("stays open when a nested dialog closes with close()", () => {
+    (document.getElementById("inner") as HeadlessDialog).close();
+    expect(state("inner-content")).toBe("closed");
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it("closes from its own close button and leaves a nested dialog as it was", () => {
+    document.getElementById("outer-close")!.click();
+    expect(state("outer-content")).toBe("closed");
+    expect(state("inner-content")).toBe("open");
+  });
+
+  it("closes when hp-close is dispatched on the dialog itself", () => {
+    document.getElementById("outer")!.dispatchEvent(closeEvent());
+    expect(state("outer-content")).toBe("closed");
+  });
+
+  it("closes from a close button in the shadow root of a wrapper", () => {
+    const wrapper = document.createElement("div");
+    const close = document.createElement("hp-dialog-close");
+    wrapper.attachShadow({ mode: "open" }).appendChild(close);
+    document.getElementById("outer-content")!.appendChild(wrapper);
+
+    close.click();
+    expect(state("outer-content")).toBe("closed");
+  });
+});
+
 describe("HpDialog ARIA labelling", () => {
   it("dialog content has aria-labelledby pointing to title id and aria-describedby to description id", () => {
     document.body.innerHTML = `
