@@ -163,7 +163,7 @@ Los ejemplos con imports usan el nombre del paquete, así que necesitan un bundl
 | Asignar `disabled` (propiedad) | Deshabilita                           | Solo bloquea el click: usa el atributo `disabled`   |
 | Asignar `disabled = false`     | Habilita                              | Retira el atributo solo si lo puso el propio toggle |
 | Rol                            | `button` + `aria-pressed`             | `radio` (`type="single"`) o `button` (`multiple`)   |
-| `tabindex`                     | `0` (`-1` dentro de `hp-toolbar`)     | `0` si está presionado, `-1` si no                  |
+| `tabindex`                     | `0` (`-1` dentro de `hp-toolbar`)     | Lo asigna el grupo: `0` en un solo toggle           |
 
 `setPressed(valor)` cambia el estado sin emitir eventos en ambos modos; dentro de un grupo, la siguiente sincronización del grupo lo sobrescribe. Al pasar de suelto a un grupo, un toggle descarta su estado y toma el de `group.value`; al salir, conserva el estado visible.
 

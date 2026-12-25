@@ -209,16 +209,24 @@ Toggle individual. El elemento lo define [`@headless-primitives/toggle`](/compon
 - `aria-pressed` — `"true"` | `"false"`.
 - `aria-disabled` — Sincronizado con `disabled`.
 - `data-state` — `"on"` | `"off"`.
-- `tabindex` — `0` para el presionado, `-1` para los demás (roving).
+- `tabindex` — `0` en un solo toggle del grupo, `-1` en los demás (roving). Lo gestiona el grupo o, dentro de `hp-toolbar`, la toolbar.
 
 ## Accesibilidad
 
 Implementa roving tabindex y gestión de foco según orientación.
 
+El grupo tiene una sola parada de `Tab` mientras algún toggle se pueda usar. Se entra por:
+
+- `type="single"`: el toggle presionado; si no hay, el último que tuvo el foco; si no, el primero.
+- `type="multiple"`: el último que tuvo el foco; si no hay, el primero presionado; si no, el primero.
+
+Los toggles deshabilitados, ocultos o dentro de un `<fieldset disabled>` se omiten. Dentro de `hp-toolbar`, la parada de `Tab` es la de la toolbar.
+
 ### Navegación por teclado
 
 | Tecla                                              | Acción                                 |
 | -------------------------------------------------- | -------------------------------------- |
+| `Tab` / `Shift+Tab`                                | Entra al grupo o sale de él.           |
 | `ArrowRight` (horizontal) / `ArrowDown` (vertical) | Siguiente toggle.                      |
 | `ArrowLeft` (horizontal) / `ArrowUp` (vertical)    | Toggle anterior.                       |
 | `Home`                                             | Primer toggle.                         |

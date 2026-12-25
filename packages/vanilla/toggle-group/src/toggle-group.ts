@@ -6,6 +6,16 @@ import { property } from "lit/decorators.js";
 // It registers the tag only if it is free.
 export { HeadlessToggle };
 
+// `:disabled` never matches a custom element, so look for the fieldset itself.
+// Its first legend stays enabled.
+const DISABLED_FIELDSET = "fieldset:disabled > :not(legend:first-of-type)";
+
+const isEnabled = (el: Element) =>
+  !el.matches("[disabled], [aria-disabled='true']") && !el.closest(DISABLED_FIELDSET);
+
+const isShown = (el: Element) =>
+  !el.closest("[inert]") && (el.checkVisibility?.({ checkVisibilityCSS: true }) ?? true);
+
 @customElement("hp-toggle-group")
 export class HeadlessToggleGroup extends HeadlessElement {
   @property({ type: String, reflect: true }) orientation: "horizontal" | "vertical" = "horizontal";
@@ -14,6 +24,9 @@ export class HeadlessToggleGroup extends HeadlessElement {
   @property({ type: Boolean, reflect: true }) required = false;
 
   private _value: string[] = [];
+  private _lastUsed: Element | null = null;
+  private _observer: MutationObserver | null = null;
+  private _checkPending = false;
 
   get value(): string[] {
     return [...this._value];
@@ -39,12 +52,22 @@ export class HeadlessToggleGroup extends HeadlessElement {
     });
     this.addEventListener("keydown", this._handleKeyDown, { signal: this.signal });
     this.addEventListener("slotchange", () => this._updateToggles(), { signal: this.signal });
+    this.addEventListener("focusin", this._handleFocusIn, { signal: this.signal });
+    this.addEventListener("focusout", this._handleFocusOut, { signal: this.signal });
+    document.addEventListener("keydown", this._handleTab, { capture: true, signal: this.signal });
+    this._observer = new MutationObserver(this._handleMutations);
+    this._observer.observe(this, { subtree: true, childList: true, attributes: true });
 
     // Set aria-orientation immediately
     this.setAttribute("aria-orientation", this.getAttribute("orientation") || "horizontal");
 
     // Double rAF to ensure children are upgraded in dynamic injection contexts
     requestAnimationFrame(() => requestAnimationFrame(() => this._updateToggles()));
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._observer?.disconnect();
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -81,9 +104,76 @@ export class HeadlessToggleGroup extends HeadlessElement {
       const isPressed = this._value.includes(toggle.value);
       if (typeof toggle.setPressed === "function") toggle.setPressed(isPressed);
     });
+    this._syncTabStop();
   }
 
+  // Without the toggles of a nested group, which manages its own.
+  private _getToggles(): HeadlessToggle[] {
+    const toggles = Array.from(this.querySelectorAll<HeadlessToggle>("hp-toggle"));
+    return toggles.filter((t) => t.closest("hp-toggle-group") === this);
+  }
+
+  // Each toggle writes its own tabindex from its pressed state alone. Only the
+  // group can tell which one has to be the tab stop, so it corrects them.
+  private _syncTabStop() {
+    // An enclosing toolbar has a single tab stop for all its items
+    if (!this.isConnected || this.closest("hp-toolbar")) return;
+    const toggles = this._getToggles();
+    const stop = this._findTabStop(toggles);
+    for (const toggle of toggles) {
+      if (toggle !== stop && toggle.hasAttribute("disabled")) {
+        toggle.removeAttribute("tabindex");
+        continue;
+      }
+      const tabindex = toggle === stop ? "0" : "-1";
+      if (toggle.getAttribute("tabindex") !== tabindex) toggle.setAttribute("tabindex", tabindex);
+    }
+  }
+
+  private _findTabStop(toggles: HeadlessToggle[]): HeadlessToggle | undefined {
+    if (this.hasAttribute("disabled")) return undefined;
+    const enabled = toggles.filter(isEnabled);
+    const shown = enabled.filter(isShown);
+    // In a hidden group, keep one for when it is shown
+    const usable = shown.length > 0 ? shown : enabled;
+
+    const { activeElement } = this.getRootNode() as Document | ShadowRoot;
+    const focused = usable.find((t) => t.contains(activeElement));
+    const last = usable.find((t) => t === this._lastUsed);
+    const pressed = usable.find((t) => t.getAttribute("data-state") === "on");
+    // APG: a radio group is entered through its checked radio
+    const entry = this.type === "single" ? (pressed ?? last) : (last ?? pressed);
+    return focused ?? entry ?? usable[0];
+  }
+
+  private _handleFocusIn = (event: FocusEvent) => {
+    this._lastUsed = (event.target as Element).closest("hp-toggle");
+    this._syncTabStop();
+  };
+
+  private _handleFocusOut = (event: FocusEvent) => {
+    if (!this.contains(event.relatedTarget as Node | null)) this._syncTabStop();
+  };
+
+  // Checking once per frame keeps the page responsive even if other code
+  // answers each write with another one.
+  private _handleMutations = () => {
+    if (this._checkPending) return;
+    this._checkPending = true;
+    requestAnimationFrame(() => {
+      this._checkPending = false;
+      this._syncTabStop();
+    });
+  };
+
+  // Changes outside the group (an ancestor, a stylesheet) are not observed, so
+  // check again right before the browser moves focus.
+  private _handleTab = (event: KeyboardEvent) => {
+    if (event.key === "Tab") this._syncTabStop();
+  };
+
   private _handleTogglePress = (event: CustomEvent) => {
+    this._lastUsed = event.target as Element;
     this._togglePressByValue(event.detail.value);
   };
 
@@ -106,9 +196,11 @@ export class HeadlessToggleGroup extends HeadlessElement {
 
   private _handleKeyDown = (event: KeyboardEvent) => {
     if (this.disabled) return;
-    const toggles = Array.from(
-      this.querySelectorAll("hp-toggle:not([disabled])"),
-    ) as HeadlessToggle[];
+    // Focusing a toggle that is not usable does nothing, so navigation would get
+    // stuck on it.
+    const toggles = this._getToggles().filter(
+      (t) => !t.hasAttribute("disabled") && (t === event.target || (isEnabled(t) && isShown(t))),
+    );
     const currentIndex = toggles.indexOf(event.target as HeadlessToggle);
     if (currentIndex === -1) return;
 
