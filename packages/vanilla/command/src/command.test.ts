@@ -1154,41 +1154,72 @@ describe("hp-command", () => {
       expect(highlights).toEqual(["Two"]);
     });
 
-    it("reports the item changes and then assigns the value or the search in silence", async () => {
+    // A framework render does this, and a controlled consumer would write the event back to `value`.
+    it("stays silent when the value or the search is assigned along with new items", async () => {
       const { root, list, highlights } = mount();
       await flush();
-      list.replaceChildren(createItem("A"), createItem("B"));
+      const [a, b] = [createItem("A"), createItem("B")];
+      list.replaceChildren(a, b);
+      scrollIntoView.mockClear();
       root.value = "B";
+      expect(scrollIntoView.mock.contexts).toEqual([b]);
       await flush();
       expect(root.value).toBe("B");
-      expect(highlights).toEqual(["A"]);
-      list.append(createItem("C"));
-      root.search = "c";
+      list.replaceChildren(createItem("C"), createItem("D"));
+      root.search = "d";
       await flush();
-      expect(root.value).toBe("C");
-      expect(highlights).toEqual(["A"]);
+      expect(root.value).toBe("D");
+      expect(highlights).toEqual([]);
     });
 
-    it("supports a highlight handler that assigns properties and changes the items", async () => {
-      const { root, list, items, highlights } = mount(palette("loading"));
+    it("stays silent when a filter swap hides the item that a removal activated", async () => {
+      const { root, list, items, highlights } = await setupFilterSwap();
+      list.append(createItem("Three"));
+      items[0].remove();
+      root.filter = (text) => text === "Three";
       await flush();
-      root.addEventListener(
-        "hp-highlight",
-        () => {
-          root.label = "Handled";
-          root.value = "Close";
-          items[3].remove();
-        },
-        { once: true },
-      );
+      expect(root.value).toBe("Three");
+      expect(highlights).toEqual([]);
+    });
+
+    it("reports once that no item is left when a property is assigned too", async () => {
+      const { root, list, highlights } = mount(palette("loading"));
+      await flush();
+      list.replaceChildren();
+      root.loading = false;
+      await flush();
+      expect(highlights).toEqual([""]);
+    });
+
+    it("lets a highlight handler assign the property that is being assigned", async () => {
+      const { root, list, items } = mount(palette("loading"));
+      await flush();
+      root.addEventListener("hp-highlight", () => {
+        root.loading = true;
+        root.value = "Close";
+      });
       items[0].remove();
       root.loading = false;
-      expect(root.loading).toBe(false);
-      expect(list.getAttribute("aria-label")).toBe("Handled");
-      expect(root.value).toBe("Open File");
       await flush();
-      // The second one is for the item that the handler removed.
-      expect(highlights).toEqual(["Open File", "Open File"]);
+      expect(root.loading).toBe(true);
+      expect(list.getAttribute("aria-busy")).toBe("true");
+      expect(root.value).toBe("Close");
+    });
+
+    it("does not loop inside a setter when a handler changes the items every time", async () => {
+      const { root, items, highlights } = mount(palette("loading"));
+      await flush();
+      let changes = 0;
+      root.addEventListener("hp-highlight", () => {
+        // Limited, because the observer would go on for as long as the active item moves.
+        if (changes++ < 2) root.querySelector("[data-state=active]")!.remove();
+      });
+      items[0].remove();
+      root.loading = false;
+      expect(highlights).toEqual(["Open File"]);
+      await flush();
+      await flush();
+      expect(highlights).toEqual(["Open File", "Close", ""]);
     });
 
     it("stops observing while it is detached", async () => {

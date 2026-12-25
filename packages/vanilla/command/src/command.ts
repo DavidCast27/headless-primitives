@@ -99,9 +99,9 @@ export class HeadlessCommand extends HeadlessElement {
     return this._active?.value ?? "";
   }
   set value(value: string) {
-    this._applyItemChanges();
-    this._requestedValue = value || null;
-    this._syncAndReveal();
+    this._assign(() => {
+      this._requestedValue = value || null;
+    });
   }
 
   @property({ type: String })
@@ -109,15 +109,15 @@ export class HeadlessCommand extends HeadlessElement {
     return this._filter;
   }
   set filter(value: CommandFilter) {
-    this._applyItemChanges();
-    const previous = this._filter;
-    this._filter = toFilter(value);
-    if (this._filter === previous) return;
-    // Frameworks pass a new inline function on every render: that must not undo the navigation.
-    if (typeof this._filter !== "function" || typeof previous !== "function") {
-      this._reactivate = true;
-    }
-    this._syncAndReveal();
+    this._assign(() => {
+      const previous = this._filter;
+      this._filter = toFilter(value);
+      if (this._filter === previous) return;
+      // Frameworks pass a new inline function on every render: that must not undo the navigation.
+      if (typeof this._filter !== "function" || typeof previous !== "function") {
+        this._reactivate = true;
+      }
+    });
   }
 
   @property({ converter: loopConverter })
@@ -137,11 +137,11 @@ export class HeadlessCommand extends HeadlessElement {
   set search(value: string) {
     // Before the item changes too, so that they do not take the text of a new input as the query.
     this._isSearchAssigned = true;
-    this._applyItemChanges();
-    this._isSearchAssigned = true;
-    this._setSearch(value ?? "");
-    if (this._search === "") this._reactivate = true;
-    this._syncAndReveal();
+    this._assign(() => {
+      this._isSearchAssigned = true;
+      this._setSearch(value ?? "");
+      if (this._search === "") this._reactivate = true;
+    });
   }
 
   @property({ type: Boolean, reflect: true })
@@ -149,9 +149,9 @@ export class HeadlessCommand extends HeadlessElement {
     return this._loading;
   }
   set loading(value: boolean) {
-    this._applyItemChanges();
-    this._loading = Boolean(value);
-    this._syncAndReveal();
+    this._assign(() => {
+      this._loading = Boolean(value);
+    });
   }
 
   /** Accessible name of the input and the list when the consumer gives them none. */
@@ -160,9 +160,9 @@ export class HeadlessCommand extends HeadlessElement {
     return this._label;
   }
   set label(value: string) {
-    this._applyItemChanges();
-    this._label = value ?? "";
-    this._syncAndReveal();
+    this._assign(() => {
+      this._label = value ?? "";
+    });
   }
 
   override connectedCallback() {
@@ -175,7 +175,7 @@ export class HeadlessCommand extends HeadlessElement {
     this.addEventListener("mousedown", this._onMousedown, options);
     this.addEventListener("pointermove", this._onPointermove, options);
 
-    this._observer ??= new MutationObserver(() => this._syncFromItems());
+    this._observer ??= new MutationObserver(() => this._onItemChanges());
     this._observer.observe(this, {
       childList: true,
       characterData: true,
@@ -379,27 +379,31 @@ export class HeadlessCommand extends HeadlessElement {
     syncLabel(input, this._label, Boolean(input.labels?.length));
   }
 
-  /** Returns whether the active item changed for another reason than a requested `value`. */
-  private _syncAndReveal(): boolean {
+  /**
+   * Assigns a property, which is silent. Its sync would also hide the item changes that the
+   * observer has not delivered yet, so they are applied first, under the old state. They are told
+   * at the end, once everything is written, unless the property moved the active item elsewhere.
+   */
+  private _assign(write: () => void) {
+    const previous = this._active;
+    const hasItemChanges = Boolean(this._observer?.takeRecords().length);
+    const isFulfilled = hasItemChanges && this._sync();
+    const chosen = this._active;
+    write();
+    this._sync();
+    // Only on a change: assigning the same value back after a pointer move must not scroll.
+    if (!this._settled || this._active === previous) return;
+    this._scrollToActive();
+    if (chosen !== previous && chosen === this._active && !isFulfilled) this._emitHighlight();
+  }
+
+  private _onItemChanges() {
     const previous = this._active;
     const isFulfilled = this._sync();
-    // Only on a change: assigning the same value back after a pointer move must not scroll.
-    if (!this._settled || this._active === previous) return false;
+    if (!this._settled || this._active === previous) return;
     this._scrollToActive();
-    return !isFulfilled;
-  }
-
-  private _syncFromItems() {
-    if (this._syncAndReveal()) this._emitHighlight();
-  }
-
-  /**
-   * Applies the item changes that the observer has not delivered yet. Setters call it before they
-   * assign, because their own sync is silent and would hide them. It repeats because a handler of
-   * `hp-highlight` can change the items again.
-   */
-  private _applyItemChanges() {
-    while (this._observer?.takeRecords().length) this._syncFromItems();
+    // Fulfilling a request is still the assignment of `value`.
+    if (!isFulfilled) this._emitHighlight();
   }
 
   private _scrollToActive() {
