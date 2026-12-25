@@ -257,20 +257,9 @@ hp-popover-content.color-popover {
 }
 ```
 
-```js [main.js]
-const popover = document.querySelector(".accent-picker hp-popover");
-const trigger = popover.querySelector("hp-popover-trigger");
-const content = popover.querySelector("hp-popover-content");
-
-popover.addEventListener("hp-close", () => {
-  if (content.contains(document.activeElement)) trigger.focus();
-});
-```
-
 :::
 
 - `popover.css` reutiliza las clases `color-panel` y `color-swatch` del [primer ejemplo](#con-estilos-personalizados): incluye también ese CSS.
-- `hp-popover` no devuelve el foco al cerrarse; el script anterior lo hace.
 - Los thumbs sobresalen de las superficies. Si el contenido del popover tiene scroll, deja al menos `18px` de padding para no recortarlos: la mitad del thumb más los `6px` del anillo de foco.
 - Soltar un arrastre fuera del panel no cierra el popover.
 
@@ -726,13 +715,6 @@ No existe un patrón WAI-ARIA APG para selectores de color. El área y los slide
 import { onMounted } from "vue";
 
 onMounted(() => {
-  const popover = document.querySelector(".accent-picker hp-popover");
-  const trigger = popover.querySelector("hp-popover-trigger");
-  const content = popover.querySelector("hp-popover-content");
-  popover.addEventListener("hp-close", () => {
-    if (content.contains(document.activeElement)) trigger.focus();
-  });
-
   const preview = document.querySelector("#demo-color-preview");
   document.querySelector("#demo-color-hue").addEventListener("hp-input", (event) => {
     preview.value = event.detail.value;
