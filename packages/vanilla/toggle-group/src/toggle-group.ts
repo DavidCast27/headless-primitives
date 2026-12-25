@@ -78,8 +78,9 @@ export class HeadlessToggleGroup extends HeadlessElement {
   }
 
   private _updateToggles() {
-    const toggles = Array.from(this.querySelectorAll("hp-toggle")) as HeadlessToggle[];
-    if (this.hasAttribute("disabled")) toggles.forEach((t) => t.setAttribute("disabled", ""));
+    if (this.hasAttribute("disabled")) {
+      this._getToggles().forEach((t) => t.setAttribute("disabled", ""));
+    }
     this.setAttribute("aria-orientation", this.getAttribute("orientation") || "horizontal");
     if (this.hasAttribute("required")) {
       this.setAttribute("aria-required", "true");
@@ -92,8 +93,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
   }
 
   private _syncToggles() {
-    const toggles = Array.from(this.querySelectorAll("hp-toggle")) as HeadlessToggle[];
-    toggles.forEach((toggle) => {
+    this._getToggles().forEach((toggle) => {
       const isPressed = this._value.includes(toggle.value);
       if (typeof toggle.setPressed === "function") toggle.setPressed(isPressed);
     });
@@ -173,6 +173,10 @@ export class HeadlessToggleGroup extends HeadlessElement {
   };
 
   private _handleTogglePress = (event: CustomEvent) => {
+    // The press of a toggle in a nested group bubbles up to here. A toggle in the
+    // shadow root of a wrapper finds no group, but its press is for this one.
+    const owner = (event.composedPath()[0] as Element).closest("hp-toggle-group");
+    if (owner && owner !== this) return;
     this._remember(event.target);
     this._togglePressByValue(event.detail.value);
   };

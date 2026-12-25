@@ -8,6 +8,6 @@ Give `hp-toggle-group` exactly one tab stop while at least one of its toggles ca
 - With `type="multiple"`, it enters at the last focused toggle, else at the first pressed one, else at the first.
 - The tab stop moves to another toggle when its toggle is disabled, hidden or removed.
 - The arrow keys, `Home` and `End` now skip toggles that are hidden or inert.
-- A nested `hp-toggle-group` is independent for the keyboard: the arrow keys of the outer group no longer enter it, and `Space` or `Enter` on one of its toggles no longer changes the outer value too.
+- A nested `hp-toggle-group` is now independent. A click, `Space` or `Enter` on one of its toggles no longer changes the outer value too, the arrow keys of the outer group no longer enter it, and setting `value` or `disabled` on the outer group no longer affects its toggles. Its `hp-toggle-press` and `hp-change` events still bubble.
 
 The group overwrites any `tabindex` that the page writes on its toggles. The only exception is a group inside `hp-toolbar`, where the toolbar manages the tab stop.
