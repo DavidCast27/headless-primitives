@@ -7,4 +7,4 @@
 
 They now close only on a request from their own close, cancel or action button, or on an `hp-close`, `hp-cancel` or `hp-action` event dispatched on the dialog element itself. Two cases that closed them before no longer do: a button inside a closed shadow root, and an `hp-dialog-close` placed directly in an `hp-alert-dialog`.
 
-`hp-dialog` also ignores an `Escape` key press that a nested component used and cancelled. `Escape` closes an open `hp-select` or a nested dialog first, and the dialog on the next press.
+`hp-dialog` also ignores an `Escape` key press that a nested component used and cancelled. `Escape` closes an open `hp-select` or a nested dialog first, and the dialog on the next press. A component that handles `Escape` on `document`, such as `hp-popover`, is the exception: one press still closes it together with the dialog.
