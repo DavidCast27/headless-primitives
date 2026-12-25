@@ -220,9 +220,11 @@ export class HeadlessToolbar extends HeadlessElement {
     if (items.length === 0) return;
 
     const target = e.target as HTMLElement;
-    // The trigger used this key to open its popup, whose items follow it. Skipping
-    // the ones not shown yet would move focus past the popup.
-    const opensPopup = e.defaultPrevented && target.matches("[aria-haspopup], [role='combobox']");
+    // The trigger, or the one around the focused button, used this key to open its
+    // popup, whose items follow it. Skipping the ones not shown yet would move
+    // focus past the popup.
+    const trigger = target.closest("[aria-haspopup], [role='combobox']");
+    const opensPopup = e.defaultPrevented && this.contains(trigger);
     // Rebuild roving tabindex with current items in case DOM changed. Focusing
     // an item that is not usable does nothing, so navigation would get stuck on it.
     this._rovingTabindex.updateElements(

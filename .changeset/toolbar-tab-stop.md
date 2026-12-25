@@ -8,7 +8,7 @@ Keep `hp-toolbar` reachable with `Tab`. When none of its usable items has `tabin
 - when the item holding the tab stop is disabled, hidden or removed, or is hidden from the start;
 - when toggles are added later, or parsed after the toolbar initializes.
 
-The arrow keys, `Home` and `End` now skip items that are hidden or disabled by a `<fieldset disabled>`. Before, they got stuck on them. They also work in a toolbar that was empty when it was connected.
+The arrow keys, `Home` and `End` now skip items that are hidden or disabled by a `<fieldset disabled>`. Before, they got stuck on them. They also work in a toolbar that was filled after it was connected, where they are now taken from text and range inputs too.
 
 Items that leave the toolbar with the `tabindex="-1"` it wrote can be reached again. The exception is `hp-toggle`, which in most load orders keeps `-1` and still needs a `tabindex="0"` from the page.
 

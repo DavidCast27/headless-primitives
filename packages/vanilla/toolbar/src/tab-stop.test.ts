@@ -341,6 +341,14 @@ describe("hp-toolbar tab stop — nested toolbars", () => {
     expect(stops()).toEqual(["b"]);
   });
 
+  it("leaves it to the outer toolbar when both are inside a dialog", async () => {
+    container.setAttribute("role", "dialog");
+    await mount(buttons("a") + nested(buttons("m", "n")));
+    get("a").focus();
+    await settle();
+    expect(stops()).toEqual(["a"]);
+  });
+
   it("gets one from the outer toolbar when no outer item is usable", async () => {
     await mount(buttons("a") + nested(buttons("m", "n")));
     get("a").focus();
@@ -508,5 +516,23 @@ describe("hp-toolbar arrow keys — items that cannot take focus", () => {
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
     );
     expect(document.activeElement).toBe(get("b"));
+  });
+
+  it.each([
+    ["does not move past the popup when the focused button is inside its trigger", true, "t"],
+    ["skips hidden items when only an ancestor of the toolbar has a popup", false, "b"],
+  ])("%s", async (_, inside, expected) => {
+    const popup = `role="button" aria-haspopup="menu"`;
+    if (!inside) container.setAttribute("aria-haspopup", "menu");
+    await mount(
+      `${buttons("a")}<div ${inside ? popup : ""}>${buttons("t")}</div>${hidden("h")}${buttons("b")}`,
+    );
+    get("h").focus = () => {};
+    get("t").parentElement?.addEventListener("keydown", (e) => e.preventDefault());
+    get("t").focus();
+    get("t").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(get(expected));
   });
 });
