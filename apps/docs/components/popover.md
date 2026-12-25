@@ -226,6 +226,8 @@ hp-popover-content[data-side="top"] {
 
 `base.css` le da el ancho de su texto, hasta `100vw - 16px`. Cámbialo con `width` o `max-width`, pero no con `width: auto`: el texto cambiaría de líneas al reubicarse.
 
+Si tu CSS está dentro de un `@layer`, como las utilidades de Tailwind v4, `base.css` tiene prioridad porque no usa capas. En ese caso necesitas `!important`: por ejemplo, `w-80!` o `max-w-sm!`.
+
 ## Accesibilidad
 
 Adhiere al [patrón WAI-ARIA APG para Dialog (Non-modal)](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).

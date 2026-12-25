@@ -128,8 +128,14 @@ Esto significa que no necesitas gestionar la visibilidad de los paneles de pesta
   transform: translate(-50%, -50%);
 }
 
-/* El contenido flotante (popovers) es posicionado por el JS del componente */
-[data-hp-popover-content],
+/* El JS del componente calcula top y left; el ancho no depende de la posición */
+hp-popover-content {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+}
+
+/* El tooltip se posiciona respecto a su contenedor */
 [data-hp-tooltip-content] {
   position: absolute;
   z-index: var(--hp-z-index-popover);
