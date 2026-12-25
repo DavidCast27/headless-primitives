@@ -17,13 +17,16 @@ beforeEach(() => {
   // Not implemented by happy-dom
   Object.assign(HTMLElement.prototype, {
     checkVisibility(this: HTMLElement) {
-      return this.isConnected && !this.closest("[hidden]");
+      // `data-hide` on the body stands for a stylesheet that hides one element
+      return !this.closest("[hidden]") && document.body.dataset.hide !== this.id;
     },
   });
 });
 
 afterEach(() => {
   document.body.innerHTML = "";
+  delete document.body.dataset.hide;
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility");
 });
@@ -65,16 +68,25 @@ describe("hp-toggle-group tab stop: entry point", () => {
   it.each([
     ["disabled", toggle("a", "disabled")],
     ["hidden", toggle("a", "hidden")],
-    ["in a disabled fieldset", `<fieldset disabled><div>${toggle("a")}</div></fieldset>`],
     ["inert", toggle("a", "inert")],
   ])("skips a pressed toggle that is %s", async (_, first) => {
     await mount(`value="a"`, first + toggle("b"));
     expect(stops()).toEqual(["b"]);
   });
 
-  it("counts the toggles in the legend of a disabled fieldset", async () => {
-    await mount("", `<fieldset disabled><legend>${toggle("a")}</legend>${toggle("b")}</fieldset>`);
-    expect(stops()).toEqual(["a"]);
+  // These still react to the mouse, so they have to work with the keyboard too
+  it.each([
+    ["fieldset", "<fieldset disabled>", "</fieldset>"],
+    ["element with aria-disabled", "<div>", "</div>"],
+  ])("keeps toggles that a disabled %s does not block", async (_, open, close) => {
+    await mount(`value="b"`, toggle("a") + open + toggle("b") + toggle("c") + close);
+    get("b").setAttribute("aria-disabled", "true");
+    get("c").setAttribute("aria-disabled", "true");
+    await settle();
+    expect(stops()).toEqual(["b"]);
+    get("b").focus();
+    press("ArrowRight", get("b"));
+    expect(document.activeElement).toBe(get("c"));
   });
 
   it("does not exist when every toggle is disabled", async () => {
@@ -142,13 +154,12 @@ describe("hp-toggle-group tab stop: changes", () => {
   });
 
   it("is checked again on Tab, for changes outside the group", async () => {
-    document.body.innerHTML = `<fieldset id="set" disabled><div>
-      <hp-toggle-group>${ABC}</hp-toggle-group></div></fieldset>`;
-    await settle();
-    expect(stops()).toEqual([]);
-    get("set").removeAttribute("disabled");
-    press("Tab");
+    await mount();
+    document.body.dataset.hide = "a";
+    press("Enter");
     expect(stops()).toEqual(["a"]);
+    press("Tab");
+    expect(stops()).toEqual(["b"]);
   });
 
   it("stays single when the type changes", async () => {
@@ -210,7 +221,7 @@ describe("hp-toggle-group tab stop: focus", () => {
       toggle("w", "hidden") +
         toggle("a") +
         toggle("x", "hidden") +
-        `<fieldset disabled><div>${toggle("y")}</div></fieldset>` +
+        toggle("y", "inert") +
         toggle("b") +
         toggle("z", "hidden"),
     );
@@ -226,6 +237,118 @@ describe("hp-toggle-group tab stop: focus", () => {
       press(key, document.activeElement as HTMLElement);
       expect(document.activeElement?.id).toBe(id);
       expect(stops()).toEqual([id]);
+    }
+  });
+});
+
+describe("hp-toggle-group tab stop: other content in the group", () => {
+  it("remembers the last toggle when another control takes focus", async () => {
+    await mount(`type="multiple"`, toggle("a") + toggle("b") + `<input id="input" />`);
+    get("b").focus();
+    get("input").focus();
+    get("outside").focus();
+    expect(stops()).toEqual(["b"]);
+  });
+
+  describe("nested group", () => {
+    const INNER = `<hp-toggle-group id="inner" type="multiple">${toggle("n1")}${toggle("n2")}</hp-toggle-group>`;
+    let outer: HeadlessToggleGroup;
+    let inner: HeadlessToggleGroup;
+
+    beforeEach(async () => {
+      outer = await mount(`type="multiple"`, toggle("a") + toggle("b") + INNER);
+      inner = get<HeadlessToggleGroup>("inner");
+    });
+
+    it("has its own tab stop", () => {
+      expect(stops()).toEqual(["a", "n1"]);
+    });
+
+    it("does not make the outer group forget its last toggle", async () => {
+      get("b").focus();
+      get("n2").focus();
+      get("outside").focus();
+      expect(stops()).toEqual(["b", "n2"]);
+      get("n1").click();
+      await settle();
+      expect(stops()).toEqual(["b", "n1"]);
+    });
+
+    it.each([
+      ["b", "ArrowRight", "a"],
+      ["a", "ArrowLeft", "b"],
+      ["a", "End", "b"],
+      ["n2", "ArrowRight", "n1"],
+      ["n2", "Home", "n1"],
+    ])("from %s, %s goes to %s", (from, key, to) => {
+      get(from).focus();
+      press(key, get(from));
+      expect(document.activeElement?.id).toBe(to);
+    });
+
+    it.each([" ", "Enter"])("%j changes only the value of its own group", (key) => {
+      get("n1").focus();
+      press(key, get("n1"));
+      expect(inner.value).toEqual(["n1"]);
+      expect(outer.value).toEqual([]);
+      get("a").focus();
+      press(key, get("a"));
+      expect(inner.value).toEqual(["n1"]);
+      expect(outer.value).toEqual(["a"]);
+    });
+  });
+});
+
+describe("hp-toggle-group tab stop: resources", () => {
+  it("stops observing when disconnected", async () => {
+    const active = new Set<MutationObserver>();
+    class TrackedObserver extends MutationObserver {
+      observe(target: Node, options: MutationObserverInit) {
+        active.add(this);
+        super.observe(target, options);
+      }
+      disconnect() {
+        active.delete(this);
+        super.disconnect();
+      }
+    }
+    vi.stubGlobal("MutationObserver", TrackedObserver);
+    const group = await mount();
+    expect(active.size).toBe(1);
+    group.remove();
+    expect(active.size).toBe(0);
+    document.body.append(group);
+    expect(active.size).toBe(1);
+  });
+
+  it("stops listening to the document when disconnected", async () => {
+    const group = await mount();
+    const isConnected = vi.fn(() => false);
+    Object.defineProperty(group, "isConnected", { get: isConnected, configurable: true });
+    press("Tab");
+    expect(isConnected).toHaveBeenCalled();
+    Reflect.deleteProperty(group, "isConnected");
+
+    group.remove();
+    isConnected.mockClear();
+    Object.defineProperty(group, "isConnected", { get: isConnected, configurable: true });
+    press("Tab");
+    expect(isConnected).not.toHaveBeenCalled();
+  });
+
+  it("checks once per frame, however many changes there are", async () => {
+    await mount();
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
+      frames.push(callback),
+    );
+    for (let round = 0; round < 2; round++) {
+      for (let change = 0; change < 3; change++) {
+        get("a").setAttribute("data-change", `${round}-${change}`);
+        await settle();
+      }
+      expect(frames.length).toBe(1);
+      frames.pop()?.(0);
     }
   });
 });

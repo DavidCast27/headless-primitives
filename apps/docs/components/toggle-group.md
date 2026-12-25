@@ -220,7 +220,7 @@ El grupo tiene una sola parada de `Tab` mientras algún toggle se pueda usar. Se
 - `type="single"`: el toggle presionado; si no hay, el último que tuvo el foco; si no, el primero.
 - `type="multiple"`: el último que tuvo el foco; si no hay, el primero presionado; si no, el primero.
 
-Los toggles deshabilitados, ocultos o dentro de un `<fieldset disabled>` se omiten. Dentro de `hp-toolbar`, la parada de `Tab` es la de la toolbar.
+Los toggles deshabilitados, ocultos o `inert` se omiten. Dentro de `hp-toolbar`, la parada de `Tab` es la de la toolbar.
 
 ### Navegación por teclado
 

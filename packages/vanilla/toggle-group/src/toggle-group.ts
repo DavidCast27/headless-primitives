@@ -6,13 +6,6 @@ import { property } from "lit/decorators.js";
 // It registers the tag only if it is free.
 export { HeadlessToggle };
 
-// `:disabled` never matches a custom element, so look for the fieldset itself.
-// Its first legend stays enabled.
-const DISABLED_FIELDSET = "fieldset:disabled > :not(legend:first-of-type)";
-
-const isEnabled = (el: Element) =>
-  !el.matches("[disabled], [aria-disabled='true']") && !el.closest(DISABLED_FIELDSET);
-
 const isShown = (el: Element) =>
   !el.closest("[inert]") && (el.checkVisibility?.({ checkVisibilityCSS: true }) ?? true);
 
@@ -132,7 +125,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
 
   private _findTabStop(toggles: HeadlessToggle[]): HeadlessToggle | undefined {
     if (this.hasAttribute("disabled")) return undefined;
-    const enabled = toggles.filter(isEnabled);
+    const enabled = toggles.filter((t) => !t.hasAttribute("disabled"));
     const shown = enabled.filter(isShown);
     // In a hidden group, keep one for when it is shown
     const usable = shown.length > 0 ? shown : enabled;
@@ -146,8 +139,15 @@ export class HeadlessToggleGroup extends HeadlessElement {
     return focused ?? entry ?? usable[0];
   }
 
+  // Keeps the previous one when the target is another control or belongs to a
+  // nested group.
+  private _remember(target: EventTarget | null) {
+    const toggle = (target as Element).closest("hp-toggle");
+    if (toggle?.closest("hp-toggle-group") === this) this._lastUsed = toggle;
+  }
+
   private _handleFocusIn = (event: FocusEvent) => {
-    this._lastUsed = (event.target as Element).closest("hp-toggle");
+    this._remember(event.target);
     this._syncTabStop();
   };
 
@@ -173,7 +173,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
   };
 
   private _handleTogglePress = (event: CustomEvent) => {
-    this._lastUsed = event.target as Element;
+    this._remember(event.target);
     this._togglePressByValue(event.detail.value);
   };
 
@@ -199,7 +199,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
     // Focusing a toggle that is not usable does nothing, so navigation would get
     // stuck on it.
     const toggles = this._getToggles().filter(
-      (t) => !t.hasAttribute("disabled") && (t === event.target || (isEnabled(t) && isShown(t))),
+      (t) => !t.hasAttribute("disabled") && (t === event.target || isShown(t)),
     );
     const currentIndex = toggles.indexOf(event.target as HeadlessToggle);
     if (currentIndex === -1) return;
