@@ -111,7 +111,7 @@ export class FocusTrap {
       "a[href]",
       "button:not([disabled])",
       "textarea:not([disabled])",
-      "input:not([disabled])",
+      "input:not([disabled]):not([type='hidden'])",
       "select:not([disabled])",
       "[tabindex]:not([tabindex='-1'])",
       "[contenteditable='true']",
@@ -150,6 +150,6 @@ export class FocusTrap {
       nextIndex = currentIndex < this._focusableElements.length - 1 ? currentIndex + 1 : 0;
     }
 
-    this._focusableElements[nextIndex].focus();
+    this._focusableElements[nextIndex]?.focus();
   };
 }

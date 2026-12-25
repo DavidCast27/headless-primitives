@@ -1195,6 +1195,80 @@ hp-slider[data-orientation="vertical"] [data-hp-slider-thumb] {
   transform: translate(-50%, 50%);
 }
 
+/* --- Color Picker --- */
+/* Structure only: surfaces and thumbs get their colors from the consumer. */
+hp-color-picker,
+hp-color-area,
+hp-color-slider,
+hp-color-input {
+  display: block;
+}
+
+hp-color-swatch {
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  vertical-align: middle;
+}
+
+hp-color-picker[hidden],
+hp-color-area[hidden],
+hp-color-slider[hidden],
+hp-color-swatch[hidden],
+hp-color-input[hidden] {
+  display: none;
+}
+
+hp-color-area,
+[data-hp-color-slider-track] {
+  position: relative;
+  touch-action: none;
+  user-select: none;
+}
+
+hp-color-area {
+  height: 150px;
+}
+
+[data-hp-color-slider-track] {
+  height: 24px;
+}
+
+[data-hp-color-area-thumb],
+[data-hp-color-slider-thumb] {
+  position: absolute;
+  left: var(--hp-color-x, 0%);
+  transform: translate(-50%, -50%);
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+}
+
+[data-hp-color-area-thumb] {
+  top: var(--hp-color-y, 0%);
+}
+
+[data-hp-color-slider-thumb] {
+  top: 50%;
+}
+
+/* Visually hidden but focusable. No pointer events, so the native slider never competes with
+   the drag. Kept at the center of the thumb so focusing it never scrolls a container. */
+[data-hp-color-range] {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+  pointer-events: none;
+}
+
 /* --- Badge --- */
 hp-badge {
   display: inline-flex;
@@ -1242,6 +1316,49 @@ hp-skeleton:not(:defined):not([loading="false"]) {
   hp-skeleton:not(:defined):not([loading="false"]) {
     visibility: hidden;
   }
+}
+
+/* --- Resizable --- */
+hp-resizable {
+  display: flex;
+  width: 100%;
+  height: 100%;
+}
+hp-resizable[orientation="vertical"]:not(:defined),
+hp-resizable[data-orientation="vertical"] {
+  flex-direction: column;
+}
+hp-resizable-panel {
+  display: block;
+  flex: var(--hp-resizable-size, 1) 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+hp-resizable-panel[data-empty] {
+  visibility: hidden;
+}
+hp-resizable-handle {
+  display: block;
+  flex: none;
+  touch-action: none;
+  user-select: none;
+  cursor: col-resize;
+}
+hp-resizable-handle:where([data-orientation="vertical"]),
+hp-resizable:where([orientation="vertical"]:not(:defined)) > hp-resizable-handle {
+  cursor: row-resize;
+}
+hp-resizable-handle[data-disabled] {
+  cursor: default;
+}
+hp-resizable[data-dragging] {
+  user-select: none;
+}
+hp-resizable[hidden],
+hp-resizable-panel[hidden],
+hp-resizable-handle[hidden] {
+  display: none;
 }
 
 /* --- Pin Input --- */

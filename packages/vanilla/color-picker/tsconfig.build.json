@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "declaration": true,
+    "stripInternal": true,
+    "emitDeclarationOnly": true,
+    "noEmit": false
+  },
+  "exclude": ["src/**/*.test.ts", "src/**/*.spec.ts"]
+}

@@ -80,6 +80,9 @@ importers:
       '@headless-primitives/collapsible':
         specifier: workspace:*
         version: link:../../packages/vanilla/collapsible
+      '@headless-primitives/color-picker':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/color-picker
       '@headless-primitives/combobox':
         specifier: workspace:*
         version: link:../../packages/vanilla/combobox
@@ -122,6 +125,9 @@ importers:
       '@headless-primitives/radio-group':
         specifier: workspace:*
         version: link:../../packages/vanilla/radio-group
+      '@headless-primitives/resizable':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/resizable
       '@headless-primitives/scroll-area':
         specifier: workspace:*
         version: link:../../packages/vanilla/scroll-area
@@ -213,6 +219,9 @@ importers:
       '@headless-primitives/collapsible':
         specifier: workspace:*
         version: link:../../packages/vanilla/collapsible
+      '@headless-primitives/color-picker':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/color-picker
       '@headless-primitives/combobox':
         specifier: workspace:*
         version: link:../../packages/vanilla/combobox
@@ -255,6 +264,9 @@ importers:
       '@headless-primitives/radio-group':
         specifier: workspace:*
         version: link:../../packages/vanilla/radio-group
+      '@headless-primitives/resizable':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/resizable
       '@headless-primitives/scroll-area':
         specifier: workspace:*
         version: link:../../packages/vanilla/scroll-area
@@ -458,6 +470,25 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
+
+  packages/vanilla/color-picker:
+    dependencies:
+      '@headless-primitives/utils':
+        specifier: workspace:*
+        version: link:../utils
+      lit:
+        specifier: ^3.3.2
+        version: 3.3.2
+    devDependencies:
+      happy-dom:
+        specifier: ^14.12.3
+        version: 14.12.3
+      vite:
+        specifier: ^5.4.2
+        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
+      vitest:
+        specifier: ^2.0.5
+        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/combobox:
     dependencies:
@@ -697,6 +728,25 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
+
+  packages/vanilla/resizable:
+    dependencies:
+      '@headless-primitives/utils':
+        specifier: workspace:*
+        version: link:../utils
+      lit:
+        specifier: ^3.3.2
+        version: 3.3.2
+    devDependencies:
+      happy-dom:
+        specifier: ^14.12.3
+        version: 14.12.3
+      vite:
+        specifier: ^5.4.2
+        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
+      vitest:
+        specifier: ^2.0.5
+        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/scroll-area:
     dependencies:

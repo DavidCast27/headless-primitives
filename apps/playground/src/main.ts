@@ -14,6 +14,7 @@ import "@headless-primitives/callout";
 import "@headless-primitives/navigation-menu";
 import "@headless-primitives/checkbox";
 import "@headless-primitives/collapsible";
+import "@headless-primitives/color-picker";
 import "@headless-primitives/combobox";
 import "@headless-primitives/context-menu";
 import "@headless-primitives/carousel";
@@ -27,6 +28,7 @@ import "@headless-primitives/meter";
 import "@headless-primitives/popover";
 import "@headless-primitives/progress";
 import "@headless-primitives/radio-group";
+import "@headless-primitives/resizable";
 import "@headless-primitives/select";
 import "@headless-primitives/separator";
 import "@headless-primitives/skeleton";
@@ -58,6 +60,7 @@ import { buttonDemo } from "./demos/button.demo";
 import { calloutDemo } from "./demos/callout.demo";
 import { checkboxDemo } from "./demos/checkbox.demo";
 import { collapsibleDemo } from "./demos/collapsible.demo";
+import { colorPickerDemo } from "./demos/color-picker.demo";
 import { comboboxDemo } from "./demos/combobox.demo";
 import { contextMenuDemo } from "./demos/context-menu.demo";
 import { carouselDemo } from "./demos/carousel.demo";
@@ -71,6 +74,7 @@ import { meterDemo } from "./demos/meter.demo";
 import { popoverDemo } from "./demos/popover.demo";
 import { progressDemo } from "./demos/progress.demo";
 import { radioGroupDemo } from "./demos/radio-group.demo";
+import { resizableDemo } from "./demos/resizable.demo";
 import { selectDemo } from "./demos/select.demo";
 import { separatorDemo } from "./demos/separator.demo";
 import { skeletonDemo } from "./demos/skeleton.demo";
@@ -101,6 +105,7 @@ const ROUTES: Record<string, ComponentDemo> = {
   callout: calloutDemo,
   checkbox: checkboxDemo,
   collapsible: collapsibleDemo,
+  "color-picker": colorPickerDemo,
   combobox: comboboxDemo,
   "context-menu": contextMenuDemo,
   carousel: carouselDemo,
@@ -114,6 +119,7 @@ const ROUTES: Record<string, ComponentDemo> = {
   popover: popoverDemo,
   progress: progressDemo,
   "radio-group": radioGroupDemo,
+  resizable: resizableDemo,
   select: selectDemo,
   separator: separatorDemo,
   skeleton: skeletonDemo,
