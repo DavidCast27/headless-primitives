@@ -45,10 +45,11 @@
   align-self: flex-start;
 }
 
-/* Leaves the card and the viewport padding: 1rem before the edge, less than a panel needs */
+/* Relative to the window, whatever the layout of the page */
 .mbr-demo-edge {
-  align-self: flex-end;
-  margin-right: calc(-5rem - max(0px, (100vw - var(--sidebar-width) - 1000px) / 2));
+  position: fixed;
+  right: 0;
+  bottom: 1rem;
 }
 
 /* ── Dialog ─────────────────────────────────────────────────────────── */
@@ -95,7 +96,7 @@
   color: var(--hp-text);
   background: var(--hp-surface);
   border: 1px solid var(--hp-border);
-  border-radius: 6px;
+  border-radius: var(--hp-radius, 6px);
 }
 
 :where(.mbr-demo) :is(hp-menubar-content, hp-menubar-sub-content) {
@@ -104,7 +105,7 @@
   color: var(--hp-text);
   background: var(--hp-surface);
   border: 1px solid var(--hp-border-strong);
-  border-radius: 6px;
+  border-radius: var(--hp-radius, 6px);
   box-shadow: var(--hp-shadow-lg);
 }
 
@@ -119,7 +120,7 @@
   position: relative;
   padding: 0.375rem 0.75rem;
   font-size: 0.875rem;
-  border-radius: 4px;
+  border-radius: var(--hp-radius-sm, 4px);
   cursor: pointer;
   user-select: none;
 }

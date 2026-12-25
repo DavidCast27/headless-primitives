@@ -140,6 +140,7 @@ export const menubarDemo: ComponentDemo = {
 
       <div class="mbr-demo-section">
         <span class="mbr-demo-label">Junto al borde derecho</span>
+        <span class="mbr-demo-meta">El menú «Cuenta» está en la esquina inferior derecha de la ventana.</span>
         <hp-menubar id="mbr-edge" class="mbr-demo-edge" aria-label="Cuenta">
           <hp-menubar-menu value="account">
             <hp-menubar-trigger>Cuenta</hp-menubar-trigger>
