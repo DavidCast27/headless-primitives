@@ -148,9 +148,12 @@ export class HeadlessToolbar extends HeadlessElement {
   private _remember(items: HTMLElement[]) {
     for (const el of items) {
       if (originalTabindex.has(el)) continue;
-      // The "-1" of a trigger enabled inside the toolbar is not its own value
+      // The "-1" of a trigger enabled inside the toolbar is not its own value, and
+      // neither is the "0" that it has as the tab stop. Any other value was written later.
       const outside = takeTabindexOutsideToolbar(el);
-      originalTabindex.set(el, outside === undefined ? el.getAttribute("tabindex") : outside);
+      const current = el.getAttribute("tabindex");
+      const isOwn = outside === undefined || (current !== "-1" && current !== "0");
+      originalTabindex.set(el, isOwn ? current : outside);
     }
   }
 

@@ -177,6 +177,40 @@ describe.each(triggers)("tabindex of %s enabled inside hp-toolbar", (tag) => {
     expect(await leave()).toBe("3");
   });
 
+  it.each([
+    ["while it is enabled", () => trigger().setAttribute("tabindex", "5")],
+    [
+      "while it is disabled",
+      async () => {
+        await setDisabled(true);
+        trigger().setAttribute("tabindex", "5");
+        await setDisabled(false);
+      },
+    ],
+    [
+      "after its toolbar was removed",
+      async () => {
+        const moved = trigger();
+        document.querySelector("hp-toolbar")!.remove();
+        moved.setAttribute("tabindex", "5");
+        document.body.innerHTML = `<hp-toolbar><button>B</button></hp-toolbar>`;
+        document.querySelector("hp-toolbar")!.append(moved);
+        await settle();
+      },
+    ],
+  ])("keeps a tabindex that the page writes later, %s", async (_, write) => {
+    // Disabled before it enters, so that no toolbar has it as an item
+    document.body.innerHTML = `<${tag} role="button">T</${tag}><hp-toolbar><button>B</button></hp-toolbar>`;
+    await settle();
+    await setDisabled(true);
+    document.querySelector("hp-toolbar")!.append(trigger());
+    await setDisabled(false);
+    expect(trigger().getAttribute("tabindex")).toBe("-1");
+    await write();
+    button().focus();
+    expect(await leave()).toBe("5");
+  });
+
   it("keeps a tabindex written after hp-toolbar took it as an item", async () => {
     await mountDisabled();
     await setDisabled(false);
