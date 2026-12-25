@@ -109,6 +109,16 @@ group.addEventListener("hp-remove", (event) => {
 
 Cuando el tag con foco sale del DOM, el grupo mueve el foco al siguiente tag utilizable, o al anterior si era el último. Si no queda ninguno, lo recibe el propio grupo. Funciona igual si lo quitas más tarde (por ejemplo, tras una petición) o si tu framework vuelve a renderizar la lista. Si no lo quitas, o si el usuario ya puso el foco en otro sitio, el foco no se mueve.
 
+::: tip Con un diálogo de confirmación
+Si pides confirmación antes de eliminar, **cierra el diálogo antes de quitar el tag**. Al cerrarse, el foco vuelve al tag y el grupo puede moverlo al siguiente. Si quitas el tag con el diálogo abierto, el foco se pierde.
+
+```js
+dialog.close();
+tag.remove();
+```
+
+:::
+
 ## Instalación
 
 ::: code-group

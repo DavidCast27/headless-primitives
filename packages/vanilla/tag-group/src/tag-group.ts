@@ -186,12 +186,12 @@ export class HeadlessTagGroup extends HeadlessElement {
 
     for (const tag of this._tags) setAttr(tag, "tabindex", tag === stop ? "0" : "-1");
 
-    // Without a usable tag, the group has to be able to receive the focus
-    if (usable.length === 0) {
+    // Without a tag that can take the focus, the group has to be able to
+    if (shown.length === 0) {
       if (this.hasAttribute("tabindex")) return;
       this.setAttribute("tabindex", "-1");
       this.setAttribute(OWN_TABINDEX_ATTR, "");
-    } else if (this.hasAttribute(OWN_TABINDEX_ATTR) && document.activeElement !== this) {
+    } else if (this.hasAttribute(OWN_TABINDEX_ATTR) && activeElement !== this) {
       this.removeAttribute("tabindex");
       this.removeAttribute(OWN_TABINDEX_ATTR);
     }
@@ -231,7 +231,9 @@ export class HeadlessTagGroup extends HeadlessElement {
     // this timer, and a tag that was removed is not connected anymore.
     setTimeout(() => {
       const { tag } = this._focused ?? {};
-      if (tag?.isConnected && !tag.contains(document.activeElement)) this._focused = null;
+      if (!tag?.isConnected) return;
+      const { activeElement } = tag.getRootNode() as Document | ShadowRoot;
+      if (!tag.contains(activeElement)) this._focused = null;
     });
   };
 
@@ -281,7 +283,12 @@ export class HeadlessTagGroup extends HeadlessElement {
 
     const target = event.target as HTMLElement;
     // A nested group handles its own keys
-    if (target.closest("hp-tag-group") !== this || target.closest(EDITABLE)) return;
+    if (target.closest("hp-tag-group") !== this) return;
+    // From the element typed in, even in a shadow root, up to the group: an editor
+    // around the group does not count
+    const path = event.composedPath();
+    const inside = path.slice(0, path.indexOf(this));
+    if (inside.some((node) => node instanceof Element && node.matches(EDITABLE))) return;
     const current = this._ownTag(target);
     if (!current) return;
 
@@ -312,7 +319,7 @@ export class HeadlessTag extends HeadlessElement {
   private _disabled = false;
   private _removable = false;
 
-  @property({ type: String })
+  @property({ type: String, reflect: true, useDefault: true })
   get value(): string {
     return this._value;
   }

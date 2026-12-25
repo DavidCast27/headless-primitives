@@ -1432,13 +1432,9 @@ hp-tag-content {
   display: inline-block;
 }
 
-hp-tag-content,
 hp-tag-dismiss {
   display: inline-flex;
   align-items: center;
-}
-
-hp-tag-dismiss {
   justify-content: center;
   cursor: pointer;
   user-select: none;
@@ -1450,6 +1446,8 @@ hp-tag-dismiss[aria-disabled="true"] {
 
 hp-tag-group[hidden],
 hp-tag[hidden],
+hp-tag-content[hidden],
+hp-tag-dismiss[hidden],
 hp-tag-dismiss[data-state="closed"] {
   display: none;
 }

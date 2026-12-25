@@ -600,6 +600,60 @@ describe("names follow the layout, as browsers compute them", () => {
   });
 });
 
+describe("editable content", () => {
+  it("leaves keys typed in a field inside a shadow root alone", async () => {
+    const group = await render(
+      `<hp-tag value="a" removable><hp-tag-content><div></div></hp-tag-content></hp-tag>${tagHtml("b")}`,
+    );
+    const values = removals(group);
+    const root = tag("a").querySelector("div")!.attachShadow({ mode: "open" });
+    root.innerHTML = "<input>";
+    const field = root.querySelector("input")!;
+    for (const key of ["Backspace", "End"]) {
+      expect(press(field, key, { composed: true }).defaultPrevented).toBe(false);
+    }
+    expect(values).toEqual([]);
+  });
+
+  it("handles keys in a group that sits inside an editor", async () => {
+    document.body.innerHTML = `<div contenteditable="true">
+      <hp-tag-group aria-label="F" contenteditable="false">${tagHtml("a")}${tagHtml("b")}</hp-tag-group>
+    </div>`;
+    await settle();
+    const values = removals(document.querySelector("hp-tag-group")!);
+    tag("a").focus();
+    press(tag("a"), "ArrowRight");
+    expect(focusedValue()).toBe("b");
+    press(tag("b"), "Delete");
+    expect(values).toEqual(["b"]);
+  });
+});
+
+describe("hidden tags and shadow roots", () => {
+  it("focuses the group when only hidden tags are left", async () => {
+    const group = await render(tagHtml("a") + tagHtml("b", "hidden"));
+    tag("a").focus();
+    tag("a").remove();
+    await settle();
+    expect(group.getAttribute("tabindex")).toBe("-1");
+    expect(document.activeElement).toBe(group);
+  });
+
+  it("keeps a focused empty group focusable inside a shadow root", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = '<hp-tag-group aria-label="F"></hp-tag-group>';
+    const group = root.querySelector("hp-tag-group") as HeadlessTagGroup;
+    await settle();
+    group.focus();
+    group.innerHTML = tagHtml("a");
+    await settle();
+    expect(root.activeElement).toBe(group);
+    expect(group.getAttribute("tabindex")).toBe("-1");
+  });
+});
+
 describe("batched updates", () => {
   const many = (count: number) =>
     Array.from({ length: count }, (_, i) => tagHtml(`t${i}`)).join("");
@@ -631,5 +685,76 @@ describe("writes that leave no attribute behind", () => {
     tag("a").disabled = false;
     await settle();
     expect(stops()).toEqual(["a"]);
+  });
+});
+
+describe("guards", () => {
+  it("does not take back focus moved right after the removal", async () => {
+    await render();
+    tag("a").focus();
+    tag("a").remove();
+    outside().focus();
+    await settle();
+    expect(document.activeElement).toBe(outside());
+  });
+
+  it("does not remove the outer tag for an inner one that is not removable", async () => {
+    const group = await render(
+      `<hp-tag value="outer" removable><hp-tag-content>Outer
+        <hp-tag-group aria-label="Inner">${tagHtml("x", "")}</hp-tag-group>
+      </hp-tag-content></hp-tag>`,
+    );
+    const values = removals(group);
+    press(tag("x"), "Delete");
+    expect(values).toEqual([]);
+  });
+
+  it("leaves Ctrl combinations and keys already handled alone", async () => {
+    const group = await render();
+    const values = removals(group);
+    press(tag("a"), "Delete", { ctrlKey: true });
+    tag("a").addEventListener("keydown", (e) => e.preventDefault());
+    press(tag("a"), "Delete");
+    expect(values).toEqual([]);
+  });
+
+  it("returns to the last used tag", async () => {
+    const group = await render();
+    tag("b").focus();
+    outside().focus();
+    group.insertAdjacentHTML("beforeend", tagHtml("d"));
+    await settle();
+    expect(stops()).toEqual(["b"]);
+  });
+
+  it("stops observing once disconnected", async () => {
+    const group = await render();
+    group.remove();
+    await settle();
+    const spy = vi.spyOn(group, "_sync");
+    group.append(document.createElement("span"));
+    await settle();
+    expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe("reflection", () => {
+  it("reflects properties set from JavaScript to attributes", async () => {
+    const group = await render();
+    group.disabled = true;
+    tag("a").disabled = true;
+    tag("b").removable = false;
+    const item = tag("c");
+    item.value = "z";
+    await settle();
+    expect(group.hasAttribute("disabled")).toBe(true);
+    expect(document.querySelector("hp-tag")!.hasAttribute("disabled")).toBe(true);
+    expect(tag("b").hasAttribute("removable")).toBe(false);
+    expect(item.getAttribute("value")).toBe("z");
+  });
+
+  it("writes no value attribute by default", async () => {
+    await render(`<hp-tag><hp-tag-content>A</hp-tag-content></hp-tag>`);
+    expect(document.querySelector("hp-tag")!.hasAttribute("value")).toBe(false);
   });
 });
