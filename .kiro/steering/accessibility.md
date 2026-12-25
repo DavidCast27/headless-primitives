@@ -48,6 +48,15 @@ role="button", aria-haspopup, aria-expanded, aria-controls, aria-disabled
 role="dialog" (o "alertdialog"), aria-modal="true", aria-hidden cuando cerrado
 ```
 
+### Hover Card
+
+```
+sin role ni aria-modal; contenido cerrado: aria-hidden="true" + inert
+trigger: tabindex="0" solo si no contiene nada enfocable
+```
+
+Abre con puntero o foco visible (no con touch). `Escape` cierra o cancela la apertura y devuelve el foco al trigger.
+
 ### Navigation Menu
 
 ```

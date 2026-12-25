@@ -1,0 +1,49 @@
+/**
+ * Playground demo styles: hover-card
+ */
+
+.hover-card-demo {
+  width: 100%;
+  max-width: 560px;
+  padding: 2rem;
+  line-height: 1.6;
+}
+
+.hover-card-demo a {
+  color: var(--hp-accent, #38bdf8);
+}
+
+.hover-card-narrow {
+  max-width: 320px;
+}
+
+.hover-card-right {
+  text-align: right;
+}
+
+.hover-card-panel {
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 1rem;
+  background: var(--hp-surface, #1e293b);
+  border: 1px solid var(--hp-border, #334155);
+  border-radius: var(--hp-radius-md, 8px);
+  box-shadow: var(--hp-shadow-lg, 0 10px 15px -3px rgb(0 0 0 / 0.3));
+  color: var(--hp-text, #f8fafc);
+  font-size: var(--hp-font-size-sm, 0.875rem);
+  line-height: 1.5;
+  text-align: left;
+}
+
+.hover-card-name,
+.hover-card-bio {
+  display: block;
+}
+
+.hover-card-name {
+  font-weight: 600;
+}
+
+.hover-card-bio {
+  margin: 0.25rem 0 0.5rem;
+  color: var(--hp-text-secondary, #94a3b8);
+}

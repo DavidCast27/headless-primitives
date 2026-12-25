@@ -31,6 +31,7 @@ Cada componente implementa el patrón oficial de la **WAI-ARIA Authoring Practic
 | `hp-dialog`       | [Dialog Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)      | `role="dialog"`, `aria-modal`, `aria-labelledby`                          |
 | `hp-alert-dialog` | [Alert Dialog Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/) | `role="alertdialog"`, `aria-modal`, `aria-labelledby`, `aria-describedby` |
 | `hp-popover`      | [Disclosure Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)    | `aria-expanded`, `aria-controls`                                          |
+| `hp-hover-card`   | Sin patrón APG (vista previa no modal)                                        | Sin rol; `aria-hidden` e `inert` en el contenido cerrado                  |
 | `hp-tooltip`      | [Tooltip Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/)          | `role="tooltip"`, `aria-describedby`                                      |
 | `hp-collapsible`  | [Disclosure Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)    | `aria-expanded`, `aria-controls`                                          |
 | `hp-toggle`       | [Button Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/button/)            | `role="button"`, `aria-pressed`                                           |

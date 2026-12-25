@@ -27,6 +27,7 @@
     "@headless-primitives/dropdown-menu": "workspace:*",
     "@headless-primitives/field": "workspace:*",
     "@headless-primitives/fieldset": "workspace:*",
+    "@headless-primitives/hover-card": "workspace:*",
     "@headless-primitives/label": "workspace:*",
     "@headless-primitives/meter": "workspace:*",
     "@headless-primitives/navigation-menu": "workspace:*",

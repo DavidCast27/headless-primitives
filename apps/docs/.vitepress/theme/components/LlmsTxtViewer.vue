@@ -57,6 +57,7 @@ packages/vanilla/
   drawer/         # @headless-primitives/drawer
   dropdown-menu/  # @headless-primitives/dropdown-menu
   field/          # @headless-primitives/field
+  hover-card/     # @headless-primitives/hover-card
   label/          # @headless-primitives/label
   meter/          # @headless-primitives/meter
   navigation-menu/ # @headless-primitives/navigation-menu

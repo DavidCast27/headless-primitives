@@ -1,0 +1,35 @@
+/**
+ * Docs demo styles: hover-card
+ */
+
+.vp-doc p.demo-hover-card-text {
+  margin: 0;
+  color: var(--vp-c-text-1);
+}
+
+.demo-hover-card {
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 1rem;
+  background: var(--vp-c-bg-elv);
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  box-shadow: var(--hp-shadow-lg);
+  color: var(--vp-c-text-1);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.demo-hover-card-name,
+.demo-hover-card-bio {
+  display: block;
+}
+
+.demo-hover-card-name {
+  font-weight: 600;
+}
+
+.demo-hover-card-bio {
+  margin: 0.25rem 0 0.5rem;
+  color: var(--vp-c-text-2);
+}
