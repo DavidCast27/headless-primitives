@@ -12,5 +12,7 @@ export default defineConfig({
   },
   test: {
     environment: "happy-dom",
+    // Vitest empties CSS imports by default, and the tests read the real base.css.
+    css: true,
   },
 });
