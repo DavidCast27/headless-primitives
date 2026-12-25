@@ -3,13 +3,15 @@
  *
  * Floating content anchored to a trigger, with computed position and focus management.
  * Uses HeadlessElement (LitElement light DOM) + @customElement + @property decorators.
- * Visibility is driven by data-state + base.css [data-hp-overlay-content].
+ * Visibility is driven by data-state + base.css [data-hp-overlay-content],
+ * which also makes the content position: fixed.
  * Only top/left coordinates are set as inline styles (computed anchor position).
  */
 import {
   HeadlessElement,
   customElement,
   getScrollParents,
+  positionOverlay,
   startPositionLoop,
   syncTriggerTabindex,
 } from "@headless-primitives/utils";
@@ -64,48 +66,19 @@ export class HeadlessPopover extends HeadlessElement {
     this._content.setAttribute("data-hp-overlay-content", "");
     this._content.setAttribute("data-state", "closed");
     this._content.setAttribute("aria-hidden", "true");
-    // hp-popover is the containing block for absolute positioning
+    // Containing block for consumers that make the content position: absolute
     this.style.position = "relative";
   }
 
   private _computePosition() {
     if (!this._trigger || !this._content) return;
 
-    const gap = 8;
-    const popoverRect = this.getBoundingClientRect();
-    const triggerRect = this._trigger.getBoundingClientRect();
-
-    const triggerLeft = triggerRect.left - popoverRect.left;
-    const triggerTop = triggerRect.top - popoverRect.top;
-    const triggerWidth = triggerRect.width;
-    const triggerHeight = triggerRect.height;
-
-    const contentW = this._content.offsetWidth || 0;
-    const contentH = this._content.offsetHeight || 0;
-
-    // Vertical: prefer below, flip to top if not enough space
-    let top = triggerTop + triggerHeight + gap;
-    let side: "bottom" | "top" = "bottom";
-    const spaceBelow = window.innerHeight - triggerRect.bottom;
-    const spaceAbove = triggerRect.top;
-    if (contentH > 0 && spaceBelow < contentH + gap && spaceAbove > contentH + gap) {
-      top = triggerTop - contentH - gap;
-      side = "top";
-    }
-
-    // Horizontal: align start or end of trigger
-    let left = this.align === "end" ? triggerLeft + triggerWidth - contentW : triggerLeft;
-
-    // Clamp to viewport
-    const minLeft = gap - popoverRect.left;
-    const maxLeft = window.innerWidth - contentW - gap - popoverRect.left;
-    left = Math.max(minLeft, Math.min(left, maxLeft));
-
-    // Only top/left are allowed as inline styles (computed coordinates, not visibility)
-    this._content.style.top = `${top}px`;
-    this._content.style.left = `${left}px`;
-    this._content.setAttribute("data-side", side);
-    this._content.setAttribute("data-align", this.align || "start");
+    positionOverlay({
+      anchor: this._trigger,
+      content: this._content,
+      align: this.align || "start",
+      gap: 8,
+    });
   }
 
   private _handleTriggerClick = (event: Event) => {

@@ -12,7 +12,6 @@ hp-popover-trigger {
 
 .popover-content,
 hp-popover-content.popover-content {
-  position: absolute;
   background-color: var(--hp-surface);
   color: var(--hp-text);
   padding: 16px;
