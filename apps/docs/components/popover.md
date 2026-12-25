@@ -195,6 +195,7 @@ Elemento que abre/cierra el popover al hacer click.
 - `tabindex="0"` — Habilitado cuando no está deshabilitado.
 - `aria-expanded` — `"true"` abierto / `"false"` cerrado.
 - `aria-controls` — ID del content cuando abierto.
+- `aria-disabled="true"` — Presente mientras el trigger está deshabilitado. Un trigger deshabilitado no abre ni cierra el popover.
 
 ### `hp-popover-content`
 

@@ -196,9 +196,9 @@ Botón que controla la visibilidad del contenido.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                               |
-| -------------------- | --------- | ----------- | ----------------------------------------- |
-| `disabled`           | `boolean` | heredado    | Heredado del contenedor `hp-collapsible`. |
+| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                                                    |
+| -------------------- | --------- | ----------- | ------------------------------------------------------------------------------ |
+| `disabled`           | `boolean` | `false`     | Deshabilita el trigger. Se suma al `disabled` del contenedor `hp-collapsible`. |
 
 #### Atributos ARIA gestionados automáticamente
 
