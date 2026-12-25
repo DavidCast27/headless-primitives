@@ -4,9 +4,13 @@ const WORD_START = 3;
 // "New File" to "Info".
 const CONSECUTIVE = 4;
 
+export function collapseWhitespace(text: string): string {
+  return text.replace(/\s+/gu, " ").trim();
+}
+
 /** Lowercases, strips accents, trims and collapses whitespace, so `creacion` finds `Creación`. */
 export function normalizeText(text: string): string {
-  return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/gu, " ").trim();
+  return collapseWhitespace(text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, ""));
 }
 
 function isWordStart(chars: string[], index: number): boolean {
