@@ -363,6 +363,52 @@ describe("hp-menubar", () => {
     });
   });
 
+  describe.each(["Enter", " "])("holding %j", (key) => {
+    it("opens the menu without activating its first item", () => {
+      mount();
+      const selections = record("hp-select");
+      const changes = record("hp-value-change");
+      trigger("File").focus();
+      press(key);
+      press(key, { repeat: true });
+      press(key, { repeat: true });
+      expect(openMenus()).toEqual(["File"]);
+      expect(focused()).toBe("New");
+      expect(selections).toEqual([]);
+      expect(changes).toEqual([{ value: "file" }]);
+    });
+
+    it("does not reopen the menu after activating an item", () => {
+      mount();
+      const selections = record("hp-select");
+      trigger("File").focus();
+      press("ArrowDown");
+      press(key);
+      const outer = record("keydown");
+      expect(press(key, { repeat: true }).defaultPrevented).toBe(true);
+      expect(outer).toEqual([]);
+      expect(openMenus()).toEqual([]);
+      expect(document.activeElement).toBe(trigger("File"));
+      expect(selections).toHaveLength(1);
+    });
+
+    it("does not enter a menu that a click opened", () => {
+      mount();
+      trigger("File").click();
+      press(key, { repeat: true });
+      expect(openMenus()).toEqual(["File"]);
+      expect(document.activeElement).toBe(trigger("File"));
+    });
+  });
+
+  it("moves along the triggers while an arrow is held", () => {
+    mount();
+    trigger("File").focus();
+    press("ArrowRight", { repeat: true });
+    press("ArrowRight", { repeat: true });
+    expect(focused()).toBe("View");
+  });
+
   describe("keys in a panel", () => {
     it.each([
       ["ArrowRight", "File", "Edit", "Undo"],

@@ -84,6 +84,48 @@ afterEach(() => {
 });
 
 describe("MenuController", () => {
+  describe("held keys", () => {
+    it.each(["Enter", " "])("consumes a repeated %j without activating the item", (key) => {
+      const { controller, onActivate } = createMenu(["A"]);
+      controller.open("first");
+      const outer = vi.fn();
+      document.body.addEventListener("keydown", outer, { once: true });
+
+      const event = press(key, { repeat: true });
+      document.body.removeEventListener("keydown", outer);
+
+      expect(event.defaultPrevented).toBe(true);
+      expect(outer).not.toHaveBeenCalled();
+      expect(onActivate).not.toHaveBeenCalled();
+      press(key);
+      expect(onActivate).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(["Enter", " "])("does not open a submenu with a repeated %j", (key) => {
+      const { root, share, shareTrigger } = createNestedMenus();
+      root.controller.open();
+      shareTrigger.focus();
+      press(key, { repeat: true });
+      expect(share.controller.isOpen).toBe(false);
+    });
+
+    it("moves with repeated arrows", () => {
+      const { controller, items } = createMenu(["A", "B", "C"]);
+      controller.open("first");
+      press("ArrowDown", { repeat: true });
+      press("ArrowDown", { repeat: true });
+      expect(document.activeElement).toBe(items[2]);
+    });
+
+    it("adds a repeated Space to a search", () => {
+      const { controller, items } = createMenu(["A", "B x", "B y"]);
+      controller.open("first");
+      for (const key of ["b", " "]) press(key, { repeat: key === " " });
+      press("y");
+      expect(document.activeElement).toBe(items[2]);
+    });
+  });
+
   describe("opening and closing", () => {
     it("focuses the first item, the last item or nothing", () => {
       const { controller, items, trigger } = createMenu(["A", "B", "C"]);

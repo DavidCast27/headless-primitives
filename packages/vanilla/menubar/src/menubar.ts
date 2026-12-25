@@ -185,14 +185,14 @@ export class HeadlessMenubar extends HeadlessElement {
     if (event.key === "Tab") {
       // The browser moves focus, so the event must stay untouched.
       if (this._openMenu) this._change("");
-    } else if (this._runKey(event.key, menu)) {
+    } else if (this._runKey(event, menu)) {
       event.preventDefault();
       event.stopPropagation();
     }
   };
 
   /** Returns whether the menubar uses the key. */
-  private _runKey(key: string, menu: HeadlessMenubarMenu): boolean {
+  private _runKey({ key, repeat }: KeyboardEvent, menu: HeadlessMenubarMenu): boolean {
     if ([...key].length === 1 && (key !== " " || this._typeahead.isSearching)) {
       this._search(key, menu);
       return true;
@@ -220,6 +220,8 @@ export class HeadlessMenubar extends HeadlessElement {
       case "Enter":
       case " ":
         if (!isEnabled(menu)) return false;
+        // Holding the key that activated an item must not open the menu again.
+        if (repeat && (key === "Enter" || key === " ")) return true;
         this._enter(menu, key === "ArrowUp" ? "last" : "first");
         return true;
       case "Escape":

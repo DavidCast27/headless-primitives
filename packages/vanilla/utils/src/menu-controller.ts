@@ -235,16 +235,17 @@ export class MenuController {
       this.root.close({ restoreFocus: true });
       return;
     }
-    if (this._runKey(event.key, this._itemFrom(event.target))) {
+    if (this._runKey(event, this._itemFrom(event.target))) {
       event.preventDefault();
       event.stopPropagation();
     }
   };
 
   /** Returns whether the menu uses the key. */
-  private _runKey(key: string, current: HTMLElement | null): boolean {
+  private _runKey({ key, repeat }: KeyboardEvent, current: HTMLElement | null): boolean {
     if (key === "Enter" || (key === " " && !this._typeahead.isSearching)) {
-      if (current) this._activate(current, key === "Enter" ? "enter" : "space");
+      // Holding the key that opened the menu must not activate its first item.
+      if (current && !repeat) this._activate(current, key === "Enter" ? "enter" : "space");
       return true;
     }
 
