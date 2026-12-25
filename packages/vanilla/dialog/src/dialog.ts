@@ -166,7 +166,9 @@ export class HeadlessDialog extends HeadlessElement {
   }
 
   private _handleKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
+    // A component nested in the content (an open select, another dialog) cancels
+    // the Escape that it uses to close itself.
+    if (event.key === "Escape" && !event.defaultPrevented) {
       event.preventDefault();
       this._close();
     }

@@ -117,6 +117,10 @@ describe("HpDialog close requests", () => {
   const closeEvent = () =>
     new CustomEvent("hp-close", { bubbles: true, composed: true, cancelable: true });
 
+  // A real key press bubbles and can be cancelled.
+  const escapeKey = () =>
+    new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+
   const state = (id: string) => document.getElementById(id)!.getAttribute("data-state");
 
   beforeEach(() => {
@@ -181,6 +185,25 @@ describe("HpDialog close requests", () => {
     document.getElementById("outer-content")!.appendChild(wrapper);
 
     close.click();
+    expect(state("outer-content")).toBe("closed");
+  });
+
+  it("stays open when a nested select uses Escape to close", () => {
+    // An open hp-select cancels the Escape that closes it.
+    const select = document.getElementById("select")!;
+    select.addEventListener("keydown", (event) => event.preventDefault());
+    select.dispatchEvent(escapeKey());
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it("stays open when Escape closes a nested dialog", () => {
+    document.getElementById("inner-close")!.dispatchEvent(escapeKey());
+    expect(state("inner-content")).toBe("closed");
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it("closes on an Escape that no nested component used", () => {
+    document.getElementById("select")!.dispatchEvent(escapeKey());
     expect(state("outer-content")).toBe("closed");
   });
 });
