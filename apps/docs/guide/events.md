@@ -4,48 +4,54 @@ Todos los eventos de Headless Primitives son **Custom Events nativos del navegad
 
 ## Referencia rápida
 
-| Componente           | Evento            | Detalle                                                                              | Disparado cuando              |
-| :------------------- | :---------------- | :----------------------------------------------------------------------------------- | :---------------------------- |
-| `hp-button`          | `hp-change`       | `{ pressed: boolean }`                                                               | Cambia `aria-pressed`         |
-| `hp-checkbox`        | `hp-change`       | `{ checked: boolean \| "mixed" }`                                                    | Cambia el estado checked      |
-| `hp-switch`          | `hp-change`       | `{ checked: boolean }`                                                               | Cambia el estado on/off       |
-| `hp-radio-group`     | `hp-change`       | `{ value: string }`                                                                  | Cambia la opción seleccionada |
-| `hp-toggle-group`    | `hp-change`       | `{ value: string[] }`                                                                | Cambia la selección del grupo |
-| `hp-toggle`          | `hp-change`       | `{ pressed: boolean }`                                                               | Cambia un toggle suelto       |
-| `hp-toggle`          | `hp-toggle-press` | `{ value: string }`                                                                  | El usuario activa un toggle   |
-| `hp-tabs`            | `hp-change`       | `{ value: string }`                                                                  | Cambia la pestaña activa      |
-| `hp-accordion`       | `hp-change`       | `{ open: boolean, value: string }`                                                   | Cambia cualquier panel        |
-| `hp-accordion-item`  | `hp-open`         | `{ value: string }`                                                                  | Un panel se expande           |
-| `hp-accordion-item`  | `hp-close`        | `{ value: string }`                                                                  | Un panel se colapsa           |
-| `hp-collapsible`     | `hp-change`       | `{ open: boolean }`                                                                  | Cambia el estado              |
-| `hp-collapsible`     | `hp-open`         | `{ value: boolean }`                                                                 | Se abre                       |
-| `hp-collapsible`     | `hp-close`        | `{ value: boolean }`                                                                 | Se cierra                     |
-| `hp-dialog`          | `hp-open`         | —                                                                                    | El dialog se abre             |
-| `hp-dialog`          | `hp-close`        | —                                                                                    | El dialog se cierra           |
-| `hp-alert-dialog`    | `hp-open`         | —                                                                                    | Se abre                       |
-| `hp-alert-dialog`    | `hp-close`        | —                                                                                    | Se cierra                     |
-| `hp-alert-dialog`    | `hp-cancel`       | —                                                                                    | El usuario activa cancel      |
-| `hp-alert-dialog`    | `hp-action`       | —                                                                                    | El usuario activa action      |
-| `hp-drawer`          | `hp-show`         | —                                                                                    | El drawer se abre             |
-| `hp-drawer`          | `hp-hide`         | —                                                                                    | El drawer se cierra           |
-| `hp-popover`         | `hp-open`         | —                                                                                    | El popover se abre            |
-| `hp-popover`         | `hp-close`        | —                                                                                    | El popover se cierra          |
-| `hp-tooltip`         | `hp-open`         | —                                                                                    | El tooltip aparece            |
-| `hp-tooltip`         | `hp-close`        | —                                                                                    | El tooltip desaparece         |
-| `hp-pin-input`       | `hp-change`       | `{ value: string }`                                                                  | Cambia cualquier dígito       |
-| `hp-pin-input`       | `hp-complete`     | `{ value: string }`                                                                  | Todos los campos completados  |
-| `hp-slider`          | `hp-input`        | `{ value: number }`                                                                  | Mientras se arrastra          |
-| `hp-slider`          | `hp-change`       | `{ value: number }`                                                                  | Al soltar o usar teclado      |
-| `hp-color-picker`    | `hp-input`        | `{ value: string, format: string, channels: { h, s, b, a } }`                        | Cada cambio del usuario       |
-| `hp-color-picker`    | `hp-change`       | `{ value: string, format: string, channels: { h, s, b, a } }`                        | El color se confirma          |
-| `hp-color-swatch`    | `hp-select`       | `{ value: string }`                                                                  | Se activa fuera de un picker  |
-| `hp-tree`            | `hp-select`       | `{ value: string, item: HTMLElement }` / `{ value, item, selectedValues: string[] }` | Se selecciona un ítem         |
-| `hp-tree-item`       | `hp-expand`       | `{ value: string, item: HTMLElement }`                                               | Un nodo se expande            |
-| `hp-tree-item`       | `hp-collapse`     | `{ value: string, item: HTMLElement }`                                               | Un nodo se colapsa            |
-| `hp-stepper`         | `hp-change`       | `{ value: number, prev: number }`                                                    | Cambia el paso activo         |
-| `hp-stepper`         | `hp-complete`     | `{ steps: number }`                                                                  | El wizard se completa         |
-| `hp-navigation-menu` | `hp-open`         | `{ value: string }`                                                                  | Un panel flyout se abre       |
-| `hp-navigation-menu` | `hp-close`        | `{ value: string }`                                                                  | Un panel flyout se cierra     |
+| Componente                 | Evento            | Detalle                                                                              | Disparado cuando                  |
+| :------------------------- | :---------------- | :----------------------------------------------------------------------------------- | :-------------------------------- |
+| `hp-button`                | `hp-change`       | `{ pressed: boolean }`                                                               | Cambia `aria-pressed`             |
+| `hp-checkbox`              | `hp-change`       | `{ checked: boolean \| "mixed" }`                                                    | Cambia el estado checked          |
+| `hp-switch`                | `hp-change`       | `{ checked: boolean }`                                                               | Cambia el estado on/off           |
+| `hp-radio-group`           | `hp-change`       | `{ value: string }`                                                                  | Cambia la opción seleccionada     |
+| `hp-toggle-group`          | `hp-change`       | `{ value: string[] }`                                                                | Cambia la selección del grupo     |
+| `hp-toggle`                | `hp-change`       | `{ pressed: boolean }`                                                               | Cambia un toggle suelto           |
+| `hp-toggle`                | `hp-toggle-press` | `{ value: string }`                                                                  | El usuario activa un toggle       |
+| `hp-tabs`                  | `hp-change`       | `{ value: string }`                                                                  | Cambia la pestaña activa          |
+| `hp-accordion`             | `hp-change`       | `{ open: boolean, value: string }`                                                   | Cambia cualquier panel            |
+| `hp-accordion-item`        | `hp-open`         | `{ value: string }`                                                                  | Un panel se expande               |
+| `hp-accordion-item`        | `hp-close`        | `{ value: string }`                                                                  | Un panel se colapsa               |
+| `hp-collapsible`           | `hp-change`       | `{ open: boolean }`                                                                  | Cambia el estado                  |
+| `hp-collapsible`           | `hp-open`         | `{ value: boolean }`                                                                 | Se abre                           |
+| `hp-collapsible`           | `hp-close`        | `{ value: boolean }`                                                                 | Se cierra                         |
+| `hp-dialog`                | `hp-open`         | —                                                                                    | El dialog se abre                 |
+| `hp-dialog`                | `hp-close`        | —                                                                                    | El dialog se cierra               |
+| `hp-alert-dialog`          | `hp-open`         | —                                                                                    | Se abre                           |
+| `hp-alert-dialog`          | `hp-close`        | —                                                                                    | Se cierra                         |
+| `hp-alert-dialog`          | `hp-cancel`       | —                                                                                    | El usuario activa cancel          |
+| `hp-alert-dialog`          | `hp-action`       | —                                                                                    | El usuario activa action          |
+| `hp-drawer`                | `hp-show`         | —                                                                                    | El drawer se abre                 |
+| `hp-drawer`                | `hp-hide`         | —                                                                                    | El drawer se cierra               |
+| `hp-popover`               | `hp-open`         | —                                                                                    | El popover se abre                |
+| `hp-popover`               | `hp-close`        | —                                                                                    | El popover se cierra              |
+| `hp-tooltip`               | `hp-open`         | —                                                                                    | El tooltip aparece                |
+| `hp-tooltip`               | `hp-close`        | —                                                                                    | El tooltip desaparece             |
+| `hp-pin-input`             | `hp-change`       | `{ value: string }`                                                                  | Cambia cualquier dígito           |
+| `hp-pin-input`             | `hp-complete`     | `{ value: string }`                                                                  | Todos los campos completados      |
+| `hp-slider`                | `hp-input`        | `{ value: number }`                                                                  | Mientras se arrastra              |
+| `hp-slider`                | `hp-change`       | `{ value: number }`                                                                  | Al soltar o usar teclado          |
+| `hp-color-picker`          | `hp-input`        | `{ value: string, format: string, channels: { h, s, b, a } }`                        | Cada cambio del usuario           |
+| `hp-color-picker`          | `hp-change`       | `{ value: string, format: string, channels: { h, s, b, a } }`                        | El color se confirma              |
+| `hp-color-swatch`          | `hp-select`       | `{ value: string }`                                                                  | Se activa fuera de un picker      |
+| `hp-tree`                  | `hp-select`       | `{ value: string, item: HTMLElement }` / `{ value, item, selectedValues: string[] }` | Se selecciona un ítem             |
+| `hp-tree-item`             | `hp-expand`       | `{ value: string, item: HTMLElement }`                                               | Un nodo se expande                |
+| `hp-tree-item`             | `hp-collapse`     | `{ value: string, item: HTMLElement }`                                               | Un nodo se colapsa                |
+| `hp-stepper`               | `hp-change`       | `{ value: number, prev: number }`                                                    | Cambia el paso activo             |
+| `hp-stepper`               | `hp-complete`     | `{ steps: number }`                                                                  | El wizard se completa             |
+| `hp-navigation-menu`       | `hp-open`         | `{ value: string }`                                                                  | Un panel flyout se abre           |
+| `hp-navigation-menu`       | `hp-close`        | `{ value: string }`                                                                  | Un panel flyout se cierra         |
+| `hp-menubar`               | `hp-value-change` | `{ value: string }`                                                                  | Se abre, cambia o cierra un menú  |
+| `hp-menubar-item`          | `hp-select`       | `{ value: string, label: string \| null, item: HTMLElement }`                        | Se activa un ítem                 |
+| `hp-menubar-checkbox-item` | `hp-change`       | `{ checked: boolean }`                                                               | El usuario lo marca o desmarca    |
+| `hp-menubar-checkbox-item` | `hp-select`       | `{ value: string, label: string \| null, item: HTMLElement }`                        | Se activa, después de `hp-change` |
+| `hp-menubar-radio-group`   | `hp-change`       | `{ value: string }`                                                                  | Cambia la opción seleccionada     |
+| `hp-menubar-radio-item`    | `hp-select`       | `{ value: string, label: string \| null, item: HTMLElement }`                        | Se activa un ítem                 |
 
 ---
 
@@ -502,6 +508,29 @@ nav.addEventListener("hp-close", () => {
   history.replaceState(null, "", location.pathname);
 });
 ```
+
+### `hp-menubar`
+
+Emite `hp-value-change` cuando el usuario abre, cambia o cierra un menú. Los ítems emiten `hp-select`, y los ítems checkbox y los grupos de radio emiten además `hp-change`. Los cambios por código no emiten eventos:
+
+```js
+const menubar = document.querySelector("hp-menubar");
+
+menubar.addEventListener("hp-value-change", (e) => {
+  console.log("Menú abierto:", e.detail.value); // string — "" si todos están cerrados
+});
+
+menubar.addEventListener("hp-select", (e) => {
+  console.log(e.detail.value, e.detail.label);
+});
+
+menubar.addEventListener("hp-change", (e) => {
+  if (e.target.matches("hp-menubar-radio-group")) console.log(e.detail.value);
+  else console.log(e.detail.checked); // ítem checkbox
+});
+```
+
+A diferencia de lo que describe la sección siguiente, `hp-select` sí se puede cancelar: `preventDefault()` mantiene el menú abierto.
 
 ---
 

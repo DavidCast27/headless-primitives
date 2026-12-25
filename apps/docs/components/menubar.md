@@ -8,7 +8,7 @@
 
 `base.css` coloca la barra en fila, posiciona los paneles y oculta los cerrados.
 
-> El fondo, el borde y el relleno de los paneles los añade esta documentación para que la demo sea legible: `base.css` los deja transparentes.
+> Para que la demo sea legible, esta documentación añade el fondo, el borde y el relleno vertical de los paneles, el relleno lateral de triggers e ítems y la línea del separador, con sus márgenes. Nada de eso viene de `base.css`.
 
 <div class="hp-demo-card">
   <hp-menubar class="mbr-docs-plain" aria-label="Menú de ejemplo sin estilos">
@@ -127,6 +127,7 @@ El menú **Ver** tiene un ítem marcable y un grupo de opciones. `Space` cambia 
 .menubar :is(hp-menubar-content, hp-menubar-sub-content) {
   min-width: 12rem;
   padding: 4px;
+  color: #111827;
   background: #fff;
   border: 1px solid #d1d5db;
   border-radius: 8px;
@@ -135,7 +136,8 @@ El menú **Ver** tiene un ítem marcable y un grupo de opciones. `Space` cambia 
 /* :where() lets the trigger rule below win; hidden items must stay hidden */
 .menubar :where([role^="menuitem"]:not([hidden])) {
   display: block;
-  padding: 6px 12px 6px 28px;
+  padding-block: 6px;
+  padding-inline: 28px 12px;
   border-radius: 4px;
   cursor: pointer;
   user-select: none;
@@ -148,6 +150,7 @@ El menú **Ver** tiene un ítem marcable y un grupo de opciones. `Space` cambia 
 .menubar hp-menubar-trigger[data-state="open"],
 .menubar hp-menubar-sub-trigger[data-state="open"],
 .menubar [data-highlighted] {
+  color: #111827;
   background: #f3f4f6;
 }
 
@@ -156,15 +159,16 @@ El menú **Ver** tiene un ítem marcable y un grupo de opciones. `Space` cambia 
   cursor: not-allowed;
 }
 
+/* "›" is a mirrored character: in RTL the browser draws it as "‹" */
 .menubar hp-menubar-sub-trigger::after {
   content: "›" / "";
-  float: right;
+  float: inline-end;
 }
 
 .menubar [data-state="checked"]::before {
   content: "✓" / "";
-  float: left;
-  margin-left: -18px;
+  float: inline-start;
+  margin-inline-start: -18px;
 }
 
 .menubar hp-separator {
@@ -186,19 +190,22 @@ El menú **Ver** tiene un ítem marcable y un grupo de opciones. `Space` cambia 
 ```html [index.html]
 <hp-menubar class="gap-1 rounded-lg border border-gray-300 p-1" aria-label="Main">
   <hp-menubar-menu value="view">
-    <hp-menubar-trigger class="cursor-pointer rounded px-3 py-1.5 data-[state=open]:bg-gray-100"
+    <hp-menubar-trigger
+      class="cursor-pointer rounded px-3 py-1.5 data-[state=open]:bg-gray-100 data-[state=open]:text-gray-900"
       >View</hp-menubar-trigger
     >
-    <hp-menubar-content class="min-w-48 rounded-lg border border-gray-300 bg-white p-1">
+    <hp-menubar-content
+      class="min-w-48 rounded-lg border border-gray-300 bg-white p-1 text-gray-900"
+    >
       <hp-menubar-checkbox-item
-        class="block cursor-pointer rounded px-3 py-1.5 data-[highlighted]:bg-gray-100 data-[state=checked]:font-semibold"
+        class="cursor-pointer rounded px-3 py-1.5 data-[highlighted]:bg-gray-100 data-[highlighted]:text-gray-900 data-[state=checked]:font-semibold"
         value="toolbar"
         checked
         >Toolbar</hp-menubar-checkbox-item
       >
       <hp-separator class="my-1 block h-px bg-gray-200"></hp-separator>
       <hp-menubar-item
-        class="block cursor-pointer rounded px-3 py-1.5 data-[highlighted]:bg-gray-100 aria-disabled:opacity-45"
+        class="cursor-pointer rounded px-3 py-1.5 data-[highlighted]:bg-gray-100 data-[highlighted]:text-gray-900 aria-disabled:opacity-45"
         value="reload"
         >Reload</hp-menubar-item
       >
@@ -209,7 +216,7 @@ El menú **Ver** tiene un ítem marcable y un grupo de opciones. `Space` cambia 
 
 :::
 
-`base.css` no usa `@layer`, así que gana a las utilidades de Tailwind v4 en `display`, `position`, `z-index`, `top`, `left` y `width` de los paneles. Usa `min-w-*` para el ancho.
+`base.css` no usa `@layer`, así que gana a las utilidades de Tailwind v4 en lo que define: `display` de la barra, triggers, ítems, grupos, submenús y paneles, y `position`, `z-index`, `top`, `left` y `width` de los paneles. Para el ancho de un panel usa `min-w-*`. `hp-separator` sí necesita `block`.
 
 </Flavor>
 
@@ -486,11 +493,37 @@ Para saber si un menú está abierto, usa `hp-value-change` en `hp-menubar`. Un 
 
 `base.css` no lo define a propósito. Si lo añades a un panel, sus submenús anidados quedan recortados.
 
-Lo mismo ocurre si un contenedor recorta. La hoja opcional de diálogo pone `overflow-y: auto` en `hp-dialog-content`, así que los menús abiertos dentro de `hp-dialog` se recortan. Para evitarlo, sobrescríbelo, sabiendo que el diálogo deja de tener scroll propio:
+Lo mismo ocurre si un contenedor recorta. La hoja opcional de diálogo pone `overflow-y: auto` en `hp-dialog-content`, así que los menús abiertos dentro de `hp-dialog` se recortan.
+
+Si el contenido del diálogo **siempre cabe en la ventana**, puedes quitar el recorte:
 
 ```css
 hp-dialog-content.has-menubar {
   overflow: visible;
+}
+```
+
+Usa esto solo en ese caso. El diálogo deja de tener scroll y `hp-dialog` bloquea el del `body`, así que lo que no quepa se pinta fuera de la caja y no se puede alcanzar.
+
+Con contenido largo, haz scroll en un envoltorio interior que no contenga el menubar:
+
+```html
+<hp-dialog-content class="has-menubar">
+  <hp-dialog-title>Document</hp-dialog-title>
+  <hp-menubar aria-label="Main">…</hp-menubar>
+  <div class="dialog-body">…</div>
+</hp-dialog-content>
+```
+
+```css
+hp-dialog-content.has-menubar {
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+hp-dialog-content.has-menubar > .dialog-body {
+  min-height: 0;
+  overflow-y: auto;
 }
 ```
 
