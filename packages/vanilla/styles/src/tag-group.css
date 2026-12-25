@@ -1,0 +1,58 @@
+/**
+ * @headless-primitives/styles — hp-tag-group / hp-tag
+ *
+ * Minimal specificity: element and attribute selectors, no !important.
+ */
+
+/* === Group === */
+hp-tag-group {
+  gap: var(--hp-space-2, 0.5rem);
+}
+
+hp-tag-group:focus-visible {
+  outline: var(--hp-focus-outline-width, 2px) solid var(--hp-focus-outline-color, #2563eb);
+  outline-offset: 2px;
+}
+
+/* === Tag === */
+hp-tag {
+  padding: var(--hp-space-1, 0.25rem) var(--hp-space-2, 0.5rem);
+  border: 1px solid var(--hp-border, #e2e8f0);
+  border-radius: var(--hp-radius-full, 9999px);
+  background-color: var(--hp-surface, #fff);
+  color: var(--hp-text, #0f172a);
+  font-size: var(--hp-font-size-sm, 0.875rem);
+  user-select: none;
+}
+
+hp-tag:hover:not([data-disabled]) {
+  background-color: var(--hp-bg-muted, #f1f5f9);
+}
+
+hp-tag:focus-visible {
+  outline: var(--hp-focus-outline-width, 2px) solid var(--hp-focus-outline-color, #2563eb);
+  outline-offset: 2px;
+}
+
+hp-tag[data-disabled] {
+  opacity: var(--hp-opacity-disabled, 0.5);
+  cursor: not-allowed;
+}
+
+/* === Parts === */
+hp-tag-content {
+  gap: var(--hp-space-1, 0.25rem);
+}
+
+/* 24px minimum target size (WCAG 2.5.8) */
+hp-tag-dismiss {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  border-radius: var(--hp-radius-full, 9999px);
+  color: var(--hp-text-secondary, #475569);
+}
+
+hp-tag-dismiss:hover:not([aria-disabled="true"]) {
+  background-color: var(--hp-border, #e2e8f0);
+  color: var(--hp-text, #0f172a);
+}
