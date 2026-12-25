@@ -93,6 +93,10 @@ hp-context-menu-content,
 hp-context-menu-item,
 hp-context-menu-separator,
 hp-context-menu-label,
+hp-menubar-menu,
+hp-menubar-trigger,
+hp-menubar-content,
+hp-menubar-item,
 hp-tree,
 hp-tree-item,
 hp-tree-group,
@@ -1316,6 +1320,33 @@ hp-skeleton:not(:defined):not([loading="false"]) {
   hp-skeleton:not(:defined):not([loading="false"]) {
     visibility: hidden;
   }
+}
+
+/* --- Menubar --- */
+hp-menubar {
+  display: flex;
+}
+hp-menubar-menu {
+  position: relative;
+}
+/* No overflow: it would clip nested submenus. The width must not depend on the narrow menu. */
+hp-menubar-content {
+  position: absolute;
+  z-index: var(--hp-z-index-popover);
+  top: 100%;
+  left: 0;
+  width: max-content;
+}
+/* A transition of visibility belongs here only. On the open state it would keep the panel hidden
+   while its first item receives focus, which the browser then ignores. */
+hp-menubar-content:not([data-state="open"]) {
+  visibility: hidden;
+}
+hp-menubar[hidden],
+hp-menubar-menu[hidden],
+hp-menubar-trigger[hidden],
+hp-menubar-item[hidden] {
+  display: none;
 }
 
 /* --- Resizable --- */
