@@ -59,6 +59,7 @@ The scrollable listbox. `hp-command-empty` and `hp-command-loading` go beside it
 
 - `value`: defaults to the trimmed text content when missing _(call)_.
 - `disabled`: stays visible when it matches, but cannot be activated or executed.
+- `hidden`, on the item or on anything around it inside the palette: the item is skipped and does not count as visible. `data-hidden` is not written on it for this reason, because it belongs to the filter _(call)_.
 
 ### `hp-command-separator`
 
@@ -85,7 +86,7 @@ Empty shows when no item is visible and `loading` is off. The root keeps one vis
 - Enter executes the active item. Enter during IME composition is ignored.
 - Click executes an item. Pointer movement activates it, and pressing an item does not take focus from the input _(call)_.
 - Escape is not handled, so a surrounding dialog can close.
-- The active item is scrolled into view whenever it changes, including while typing, so Enter never runs an item the user cannot see. Pointer activation does not scroll. Changes made by code while the focus is elsewhere wait until the palette is focused, because scrolling an item into view also moves the page. It is skipped when `scrollIntoView` does not exist _(call)_.
+- The active item is scrolled into view whenever it changes, including while typing, and whenever the visible items change (which ones or their order), because they can push it away, so Enter never runs an item the user cannot see. Pointer activation does not scroll. Other changes, such as an edited message, do not scroll either, to respect a manual scroll. Changes made by code while the focus is elsewhere wait until the palette is focused, because scrolling an item into view also moves the page. It is skipped when `scrollIntoView` does not exist _(call)_.
 
 ## Events
 
@@ -94,7 +95,7 @@ Empty shows when no item is visible and `loading` is off. The root keeps one vis
 | `hp-select`    | An item is executed with Enter or click                                                  | `{ value }` |
 | `hp-highlight` | The active item changes by navigation, pointer, typing or a change in the items _(call)_ | `{ value }` |
 
-The root emits both. `hp-highlight` matches the name used by `hp-combobox`. Initial activation and property assignment never emit. Consumers fetching results listen to the native `input` event, which bubbles in Light DOM. `value` is `""` when nothing is active.
+The root emits both. `hp-highlight` matches the name used by `hp-combobox`. A different `value` in the same active element also counts as a change, because frameworks can reuse the node for another item. Initial activation and property assignment never emit. Consumers fetching results listen to the native `input` event, which bubbles in Light DOM. `value` is `""` when nothing is active.
 
 ## Accessibility
 

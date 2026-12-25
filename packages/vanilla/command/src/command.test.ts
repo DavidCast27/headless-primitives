@@ -1,4 +1,6 @@
+/// <reference types="vite/client" />
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import baseCss from "@headless-primitives/utils/base.css?raw";
 import "./index.js";
 import type {
   CommandFilter,
@@ -339,6 +341,26 @@ describe("hp-command", () => {
       expect(active()).toEqual(["Close"]);
       root.value = "missing";
       expect(root.value).toBe("Close");
+    });
+
+    // Frameworks bind numbers as properties.
+    it("accepts numbers, also 0, like the value of an item", () => {
+      const items = ["a", "0", "2"].map((v) => `<hp-command-item value="${v}">I</hp-command-item>`);
+      const { root } = mount(palette("", items.join("")));
+      for (const value of [2, 0]) {
+        root.value = value as unknown as string;
+        expect(root.value).toBe(String(value));
+      }
+    });
+
+    it.each([null, undefined, ""])("takes %j as no request", async (value) => {
+      const { root, list } = mount(palette(`value="late"`));
+      await flush();
+      root.value = value as unknown as string;
+      const names = ["late", "null", "undefined"];
+      list.append(...names.map((name) => createItem(name)));
+      await flush();
+      expect(root.value).toBe("New File");
     });
   });
 
@@ -854,6 +876,84 @@ describe("hp-command", () => {
       expect(scrollIntoView.mock.contexts).toEqual([items[3]]);
     });
 
+    it("follows the active item when the visible items around it change", async () => {
+      const { root, input, list, items } = mount(palette(`value="Close"`));
+      await flush();
+      input.focus();
+      const shown = () => scrollIntoView.mock.contexts;
+      scrollIntoView.mockClear();
+      list.prepend(createItem("Remote"));
+      await flush();
+      expect(shown()).toEqual([items[3]]);
+      list.append(items[0]); // Same items in another order
+      await flush();
+      expect(shown()).toEqual([items[3], items[3]]);
+      list.prepend(createItem("Assigned"));
+      root.loading = true;
+      expect(shown().length).toBe(3);
+      await flush();
+      expect(shown().length).toBe(3);
+
+      input.blur();
+      list.prepend(createItem("Unfocused"));
+      await flush();
+      expect(shown().length).toBe(3);
+      input.focus();
+      expect(shown().length).toBe(4);
+      expect(root.value).toBe("Close");
+    });
+
+    it("does not undo a manual scroll for changes that keep the visible items", async () => {
+      const { root, input, list, type } = mount(
+        `<hp-command><hp-command-input></hp-command-input><hp-command-list>${ITEMS}</hp-command-list>
+         <hp-command-empty>None</hp-command-empty><footer>1 user</footer></hp-command>`,
+      );
+      await flush();
+      input.focus();
+      type("file");
+      await flush();
+      scrollIntoView.mockClear();
+      root.querySelector("footer")!.firstChild!.nodeValue = "2 users";
+      root.querySelector("hp-command-empty")!.textContent = "Nothing";
+      list.append(createItem("Other")); // Filtered out
+      await flush();
+      root.loading = true;
+      root.value = String(root.value);
+      await flush();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it("shows the active item after a focus that comes before the first frame", async () => {
+      // The root connects before its items, like in a browser, which upgrades them in order.
+      document.body.innerHTML = palette(`value="Close"`);
+      const root = document.querySelector<HeadlessCommand>("hp-command")!;
+      const list = root.querySelector("hp-command-list")!;
+      const input = root.querySelector("input")!;
+      input.focus();
+      await flush();
+      expect(scrollIntoView.mock.contexts).toEqual([list.lastElementChild]);
+
+      input.blur();
+      root.remove();
+      document.body.append(root);
+      scrollIntoView.mockClear();
+      root.value = "New File";
+      await flush();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      input.focus();
+      expect(scrollIntoView.mock.contexts).toEqual([list.firstElementChild]);
+    });
+
+    it("shows it again if the items change between an early keystroke and the frame", async () => {
+      const { input, list, items, press } = mount();
+      input.focus();
+      press("End");
+      list.prepend(createItem("Remote"));
+      scrollIntoView.mockClear();
+      await flush();
+      expect(scrollIntoView.mock.contexts).toEqual([items[3]]);
+    });
+
     it("works without scrollIntoView", () => {
       const { root, items, press } = mount();
       for (const item of items) Object.assign(item, { scrollIntoView: undefined });
@@ -1177,6 +1277,112 @@ describe("hp-command", () => {
       expect(scrollIntoView.mock.contexts).toEqual([items[2]]);
     });
 
+    // Vue without keys and React with index keys reuse the nodes for other items.
+    describe("in a reused node", () => {
+      const reuse = (items: HeadlessCommandItem[]) => {
+        items[0].firstChild!.nodeValue = "Reused";
+      };
+
+      it("reports the new value of the active item", async () => {
+        const { root, items, highlights } = mount();
+        await flush();
+        reuse(items);
+        await flush();
+        items[0].value = "attribute";
+        await flush();
+        expect(root.value).toBe("attribute");
+        expect(highlights).toEqual(["Reused", "attribute"]);
+      });
+
+      it("reports it once when a property is assigned too", async () => {
+        const { root, items, highlights } = mount(palette("loading"));
+        await flush();
+        reuse(items);
+        root.loading = false;
+        expect(highlights).toEqual(["Reused"]);
+        await flush();
+        expect(highlights).toEqual(["Reused"]);
+      });
+
+      it("reports it once when the user navigates before the observer runs", async () => {
+        const { items, press, highlights } = mount();
+        await flush();
+        reuse(items);
+        press("Home");
+        await flush();
+        expect(highlights).toEqual(["Reused"]);
+      });
+
+      it("is silent when that value or another one is assigned", async () => {
+        const { root, items, highlights } = mount();
+        await flush();
+        reuse(items);
+        root.value = "Reused";
+        await flush();
+        expect(root.value).toBe("Reused");
+        items[0].firstChild!.nodeValue = "Again";
+        root.value = "Close";
+        await flush();
+        expect(root.value).toBe("Close");
+        expect(highlights).toEqual([]);
+      });
+
+      it("is silent when it fulfills a pending value", async () => {
+        const { root, items, highlights } = mount(palette(`value="Reused"`));
+        await flush();
+        reuse(items);
+        await flush();
+        expect(root.value).toBe("Reused");
+        expect(highlights).toEqual([]);
+      });
+    });
+
+    it("skips the items that the consumer hides", async () => {
+      const { root, input, items, press, highlights, selections } = mount(
+        `<hp-command><hp-command-input></hp-command-input><hp-command-list>${GROUPS}</hp-command-list>
+         <hp-command-empty>None</hp-command-empty></hp-command>`,
+      );
+      await flush();
+      const [files, view] = root.querySelectorAll<HTMLElement>("hp-command-group");
+      const empty = root.querySelector("hp-command-empty")!;
+      const status = () => root.querySelector("[data-hp-command-status]")!.textContent;
+      items[0].hidden = true;
+      press("Enter");
+      items[0].click();
+      expect(selections).toEqual([]);
+      await flush();
+      expect(root.value).toBe("Open File");
+      expect(items[0].hasAttribute("data-hidden")).toBe(false);
+      expect(files.hasAttribute("data-hidden")).toBe(false);
+      press("ArrowUp");
+      expect(root.value).toBe("Close");
+
+      items[1].hidden = true;
+      await flush();
+      expect(files.hasAttribute("data-hidden")).toBe(true);
+      view.hidden = true;
+      await flush();
+      expect(root.value).toBe("");
+      expect(input.getAttribute("aria-expanded")).toBe("false");
+      expect(empty.hasAttribute("data-hidden")).toBe(false);
+      expect(status()).toBe("None");
+      (empty as HTMLElement).hidden = true;
+      await flush();
+      expect(status()).toBe("");
+
+      view.hidden = false;
+      items[0].hidden = false;
+      await flush();
+      expect(root.value).toBe("New File");
+      expect(files.hasAttribute("data-hidden")).toBe(false);
+      expect(highlights).toEqual(["Open File", "Close", "", "New File"]);
+    });
+
+    it("does not mistake a hidden container of the palette for hidden items", () => {
+      const { root } = mount(`<div hidden>${palette("hidden")}</div>`);
+      expect(root.value).toBe("New File");
+    });
+
     it("reports nothing active when the last item is removed", async () => {
       const { input, list, highlights } = mount();
       await flush();
@@ -1463,6 +1669,22 @@ describe("hp-command", () => {
     items[2].remove();
     await flush();
     expect(highlights).toEqual(["Quit", "Open File"]);
+  });
+});
+
+describe("base.css", () => {
+  it("hides the filtered parts even if the consumer sets their display", () => {
+    const style = document.createElement("style");
+    style.textContent = `${baseCss}
+      #menu hp-command-item, #menu hp-command-group { display: flex; }`;
+    document.head.append(style);
+    const { items, type } = mount(`<div id="menu">${palette("", GROUPS)}</div>`);
+    const displays = () =>
+      [...items, items[0].parentElement!].map((element) => getComputedStyle(element).display);
+    expect(displays()).toEqual(["flex", "flex", "flex", "flex"]);
+    type("close");
+    expect(displays()).toEqual(["none", "none", "flex", "none"]);
+    style.remove();
   });
 });
 

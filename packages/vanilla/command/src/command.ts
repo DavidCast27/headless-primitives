@@ -73,6 +73,25 @@ function syncLabel(element: HTMLElement, label: string, isNamed: boolean) {
   }
 }
 
+/** What a sync left, to find out what the next one changes. */
+interface SyncedState {
+  active: HeadlessCommandItem | null;
+  // Frameworks can reuse the active node for another item, which only changes its value.
+  value: string;
+  visibleItems: HeadlessCommandItem[];
+}
+
+function hasSameActive(a: SyncedState, b: SyncedState): boolean {
+  return a.active === b.active && a.value === b.value;
+}
+
+function hasSameItems(a: SyncedState, b: SyncedState): boolean {
+  return (
+    a.visibleItems.length === b.visibleItems.length &&
+    a.visibleItems.every((item, index) => item === b.visibleItems[index])
+  );
+}
+
 @customElement("hp-command")
 export class HeadlessCommand extends HeadlessElement {
   private _filter: CommandFilter = "fuzzy";
@@ -89,6 +108,7 @@ export class HeadlessCommand extends HeadlessElement {
   private _enabledItems: HeadlessCommandItem[] = [];
   // An element and not its value, because values can be repeated.
   private _active: HeadlessCommandItem | null = null;
+  private _synced: SyncedState = { active: null, value: "", visibleItems: [] };
   /** A `value` that has no match yet. It waits for one until the user types or navigates. */
   private _requestedValue: string | null = null;
   /** The next sync picks the best item instead of keeping the active one. */
@@ -105,8 +125,10 @@ export class HeadlessCommand extends HeadlessElement {
     return this._active?.value ?? "";
   }
   set value(value: string) {
+    // Frameworks may bind numbers, `0` included.
+    const text = String((value as unknown) ?? "");
     this._assign(() => {
-      this._requestedValue = value || null;
+      this._requestedValue = text || null;
     });
   }
 
@@ -187,7 +209,7 @@ export class HeadlessCommand extends HeadlessElement {
       childList: true,
       characterData: true,
       subtree: true,
-      attributeFilter: ["value", "disabled", "label"],
+      attributeFilter: ["value", "disabled", "label", "hidden"],
     });
 
     this._sync();
@@ -195,6 +217,8 @@ export class HeadlessCommand extends HeadlessElement {
       if (!this.isConnected) return;
       this._sync();
       this._settled = true;
+      // The focus may have arrived before there was an active item to show.
+      if (this._isScrollPending) this._scrollIfFocused();
     });
   }
 
@@ -202,6 +226,7 @@ export class HeadlessCommand extends HeadlessElement {
     super.disconnectedCallback();
     this._observer?.disconnect();
     this._settled = false;
+    this._isScrollPending = true;
   }
 
   /** Parts of this palette, without those of a nested one or those not upgraded yet. */
@@ -232,6 +257,7 @@ export class HeadlessCommand extends HeadlessElement {
     this._syncInput(list, visibleItems.length > 0);
     // Discards the writes above. Changes made by the consumer were read by this sync.
     this._observer?.takeRecords();
+    this._synced = { active: this._active, value: this.value, visibleItems };
     return isFulfilled;
   }
 
@@ -250,6 +276,12 @@ export class HeadlessCommand extends HeadlessElement {
     this._search = value;
   }
 
+  /** The consumer hides it, or something around it in the palette, with the `hidden` attribute. */
+  private _isHiddenByConsumer(part: Element): boolean {
+    const hidden = part.closest("[hidden]");
+    return hidden !== null && hidden !== this && this.contains(hidden);
+  }
+
   /** Hides the items that do not match. Returns the visible ones and the best enabled one. */
   private _applyFilter(items: HeadlessCommandItem[]) {
     const query = this._search.trim();
@@ -261,7 +293,8 @@ export class HeadlessCommand extends HeadlessElement {
     for (const item of items) {
       const score = this._score(item, query);
       item.toggleAttribute("data-hidden", score === 0);
-      if (score === 0) continue;
+      // `data-hidden` is only for the filter, but the items of the consumer's `hidden` do not count.
+      if (score === 0 || this._isHiddenByConsumer(item)) continue;
       visibleItems.push(item);
       if (item.disabled) continue;
       this._enabledItems.push(item);
@@ -359,7 +392,9 @@ export class HeadlessCommand extends HeadlessElement {
       // Never moved afterwards: a live region that is inserted again may not be announced.
       this.append(status);
     }
-    const texts = visible.map((message) => collapseWhitespace(message.textContent ?? ""));
+    const texts = visible
+      .filter((message) => !this._isHiddenByConsumer(message))
+      .map((message) => collapseWhitespace(message.textContent ?? ""));
     setText(status, texts.join(" "));
   }
 
@@ -394,25 +429,34 @@ export class HeadlessCommand extends HeadlessElement {
    * at the end, once everything is written, unless the property moved the active item elsewhere.
    */
   private _assign(write: () => void) {
-    const previous = this._active;
+    const previous = this._synced;
     const hasItemChanges = Boolean(this._observer?.takeRecords().length);
-    const isFulfilled = hasItemChanges && this._sync();
-    const chosen = this._active;
+    const isFulfilledByItems = hasItemChanges && this._sync();
+    const chosen = this._synced;
     write();
-    this._sync();
-    // Only on a change: assigning the same value back after a pointer move must not scroll.
-    if (!this._settled || this._active === previous) return;
-    this._scrollIfFocused();
-    if (chosen !== previous && chosen === this._active && !isFulfilled) this._emitHighlight();
+    const isFulfilled = this._sync() || isFulfilledByItems;
+    if (!this._settled) return;
+    this._revealChanges(previous);
+    const isMovedByItems = !hasSameActive(chosen, previous) && hasSameActive(chosen, this._synced);
+    if (isMovedByItems && !isFulfilled) this._emitHighlight();
   }
 
   private _onItemChanges() {
-    const previous = this._active;
+    const previous = this._synced;
     const isFulfilled = this._sync();
-    if (!this._settled || this._active === previous) return;
-    this._scrollIfFocused();
+    if (!this._settled) return;
+    this._revealChanges(previous);
     // Fulfilling a request is still the assignment of `value`.
-    if (!isFulfilled) this._emitHighlight();
+    if (!hasSameActive(previous, this._synced) && !isFulfilled) this._emitHighlight();
+  }
+
+  /**
+   * Shows the active item when it changes, or when the items around it do, because they can push it
+   * out of view. Any other change keeps the scroll position that the user may have chosen.
+   */
+  private _revealChanges(previous: SyncedState) {
+    if (hasSameActive(previous, this._synced) && hasSameItems(previous, this._synced)) return;
+    this._scrollIfFocused();
   }
 
   /**
@@ -426,26 +470,27 @@ export class HeadlessCommand extends HeadlessElement {
   }
 
   private _onFocusin = () => {
-    if (this._isScrollPending) this._scrollToActive();
+    // Before the first frame the items may not be ready. That frame shows the active one.
+    if (this._settled && this._isScrollPending) this._scrollToActive();
   };
 
   private _scrollToActive() {
-    this._isScrollPending = false;
+    this._isScrollPending = !this._settled;
     this._active?.scrollIntoView?.({ block: "nearest" });
   }
 
   /** Applies a change made by the user, who is told about it, unlike the owner of a property. */
-  private _syncFromUser(previous: HeadlessCommandItem | null, scroll: boolean) {
+  private _syncFromUser(scroll: boolean) {
+    const previous = this._synced;
     this._sync();
     // Also when it stays active, because the items around it may have changed.
     if (scroll) this._scrollToActive();
-    if (this._active !== previous) this._emitHighlight();
+    if (!hasSameActive(previous, this._synced)) this._emitHighlight();
   }
 
   private _activate(item: HeadlessCommandItem, scroll: boolean) {
-    const previous = this._active;
     this._active = item;
-    this._syncFromUser(previous, scroll);
+    this._syncFromUser(scroll);
   }
 
   private _emitHighlight() {
@@ -454,8 +499,8 @@ export class HeadlessCommand extends HeadlessElement {
   }
 
   private _select(item: HeadlessCommandItem) {
-    // The active item may have been disabled after the last sync.
-    if (item.disabled) return;
+    // The active item may have been disabled or hidden after the last sync.
+    if (item.disabled || this._isHiddenByConsumer(item)) return;
     const detail: CommandSelectDetail = { value: item.value };
     this.emit("select", detail);
   }
@@ -483,7 +528,7 @@ export class HeadlessCommand extends HeadlessElement {
     this._input = input;
     this._requestedValue = null;
     this._setSearch(input.value);
-    this._syncFromUser(this._active, true);
+    this._syncFromUser(true);
   };
 
   private _onKeydown = (event: KeyboardEvent) => {

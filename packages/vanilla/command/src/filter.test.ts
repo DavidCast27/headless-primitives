@@ -46,6 +46,14 @@ describe("exactScore", () => {
     expect(exactScore("New File", "nf")).toBe(0);
   });
 
+  it.each([
+    ["C++ (beta)", "+ ("],
+    ["🚀 Deploy", "🚀"],
+  ])("exact matches %s with %j literally", (text, query) => {
+    expect(exactScore(text, query)).toBeGreaterThan(0);
+    expect(exactScore("Cc beta", query)).toBe(0);
+  });
+
   it("exact ignores line breaks and indentation in the text", () =>
     expect(exactScore("New\n   File", "new file")).toBeGreaterThan(0));
 
