@@ -198,12 +198,12 @@ Contenedor raíz del menú contextual.
 
 #### Eventos
 
-| Evento         | Detalle                  | Descripción                                             |
-| -------------- | ------------------------ | ------------------------------------------------------- |
-| `hp-select`    | `{ value, label, item }` | Se emite al seleccionar una opción.                     |
-| `hp-highlight` | `{ value, label, item }` | Se emite al navegar/destacar una opción con el teclado. |
-| `hp-open`      | —                        | Se emite cuando el menú se abre.                        |
-| `hp-close`     | —                        | Se emite cuando el menú se cierra.                      |
+| Evento         | Detalle                  | Descripción                                                                                                                                                         |
+| -------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hp-select`    | `{ value, label, item }` | Se emite al seleccionar una opción.                                                                                                                                 |
+| `hp-highlight` | `{ value, label, item }` | Se emite al destacar una opción: al abrir el menú, al navegar con el teclado o cuando un cambio en las opciones mueve el destacado (como máximo una vez por tarea). |
+| `hp-open`      | —                        | Se emite cuando el menú se abre.                                                                                                                                    |
+| `hp-close`     | —                        | Se emite cuando el menú se cierra.                                                                                                                                  |
 
 ### `hp-context-menu-trigger`
 

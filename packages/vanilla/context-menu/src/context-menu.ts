@@ -302,11 +302,16 @@ export class HeadlessContextMenu extends HeadlessElement {
       if (!active.id) active.id = `hp-context-menu-item-${active.hpId}`;
       this._content.setAttribute("aria-activedescendant", active.id);
       active.scrollIntoView({ block: "nearest" });
-      // A change of the list reports the new highlight once, then stays quiet until
-      // the user or the API moves it: a handler that renders the list again in
-      // response must not start a loop.
-      if (fromList && this._listHighlightReported) return;
-      this._listHighlightReported = fromList;
+      // A change of the list reports the new highlight at most once per task, which
+      // is over when a timer has run: a handler that renders the list again in
+      // response must not block the page.
+      if (fromList) {
+        if (this._listHighlightReported) return;
+        this._listHighlightReported = true;
+        setTimeout(() => {
+          this._listHighlightReported = false;
+        });
+      }
       this._emitHighlight();
     }
   }
@@ -367,7 +372,6 @@ export class HeadlessContextMenu extends HeadlessElement {
         HeadlessContextMenu._currentOpen = null;
       }
       this._removeGlobalListeners();
-      this._listHighlightReported = false;
       if (this._prevOpen) this.emit("close");
     }
     this._prevOpen = this._open;

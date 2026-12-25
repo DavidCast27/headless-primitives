@@ -199,12 +199,12 @@ Contenedor raíz con gestión de estado y formularios.
 
 #### Eventos
 
-| Evento         | Detalle                  | Descripción                            |
-| -------------- | ------------------------ | -------------------------------------- |
-| `hp-change`    | `{ value, label, item }` | Cuando el usuario selecciona un item.  |
-| `hp-highlight` | `{ value, label, item }` | Cuando un item se destaca con teclado. |
-| `hp-open`      | —                        | Cuando el popup se abre.               |
-| `hp-close`     | —                        | Cuando el popup se cierra.             |
+| Evento         | Detalle                  | Descripción                                                                                                                                                 |
+| -------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hp-change`    | `{ value, label, item }` | Cuando el usuario selecciona un item.                                                                                                                       |
+| `hp-highlight` | `{ value, label, item }` | Cuando un item se destaca: al abrir la lista, al navegar con el teclado o cuando un cambio en los items mueve el destacado (como máximo una vez por tarea). |
+| `hp-open`      | —                        | Cuando el popup se abre.                                                                                                                                    |
+| `hp-close`     | —                        | Cuando el popup se cierra.                                                                                                                                  |
 
 ### `hp-select-trigger`
 

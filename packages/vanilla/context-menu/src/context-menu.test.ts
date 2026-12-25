@@ -758,33 +758,67 @@ describe("items added or removed after connection", () => {
         .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     };
 
-    it("does not loop when a hp-highlight handler renders the list again", async () => {
-      await mount(TWO_ITEMS);
-      let calls = 0;
-      menu.addEventListener("hp-highlight", () => {
-        // The cap makes a regression fail here instead of hanging the run.
-        if (++calls > 50) return;
-        content.innerHTML = TWO_ITEMS;
+    // In a browser the records of a change reach the component in a microtask of
+    // the task that made it. happy-dom delivers them in a later task, so the tests
+    // that depend on the task hand them over themselves: a key press reads them.
+    const deliver = () => key("Shift");
+
+    describe.each([
+      ["in the handler", (render: () => void) => render()],
+      ["in a microtask", (render: () => void) => queueMicrotask(render)],
+    ])("with a hp-highlight handler that renders the list again %s", (_when, schedule) => {
+      it("does not loop", async () => {
+        await mount(TWO_ITEMS);
+        let calls = 0;
+        menu.addEventListener("hp-highlight", () => {
+          // The cap makes a regression fail here instead of hanging the run.
+          if (++calls > 50) return;
+          schedule(() => {
+            content.innerHTML = TWO_ITEMS;
+            queueMicrotask(deliver);
+          });
+        });
+        open();
+        for (let i = 0; i < 10; i++) await settle();
+        expect(calls).toBe(3);
+        expect(activeId()).toBe(content.querySelector('[value="a"]')!.id);
       });
-      open();
-      for (let i = 0; i < 10; i++) await settle();
-      expect(calls).toBeGreaterThan(0);
-      expect(calls).toBeLessThanOrEqual(3);
-      expect(activeId()).toBe(content.querySelector('[value="a"]')!.id);
+
+      it("does not loop either with other items every time", async () => {
+        await mount(TWO_ITEMS);
+        let calls = 0;
+        menu.addEventListener("hp-highlight", () => {
+          if (++calls > 50) return;
+          schedule(() => {
+            content.replaceChildren(createItem(`x${calls}`), createItem(`y${calls}`));
+            queueMicrotask(deliver);
+          });
+        });
+        open();
+        for (let i = 0; i < 10; i++) await settle();
+        expect(calls).toBe(3);
+        expect(activeId()).toBe(content.querySelector("hp-context-menu-item")!.id);
+      });
     });
 
-    it("does not loop either when the handler renders other items every time", async () => {
+    it("reports each round when the handler renders other items in a later task", async () => {
       await mount(TWO_ITEMS);
-      let calls = 0;
+      menu.open = true;
+      watch();
+      let rounds = 0;
       menu.addEventListener("hp-highlight", () => {
-        if (++calls > 50) return;
-        content.replaceChildren(createItem(`x${calls}`), createItem(`y${calls}`));
+        // The loop is the handler's own, one round per task. The cap ends it.
+        if (rounds === 5) return;
+        setTimeout(() => {
+          rounds++;
+          content.replaceChildren(createItem(`x${rounds}`), createItem(`y${rounds}`));
+          queueMicrotask(deliver);
+        });
       });
-      open();
+      key("End");
       for (let i = 0; i < 10; i++) await settle();
-      expect(calls).toBeGreaterThan(0);
-      expect(calls).toBeLessThanOrEqual(3);
-      expect(activeId()).toBe(content.querySelector("hp-context-menu-item")!.id);
+      expect(values()).toEqual(["c", "x1", "x2", "x3", "x4", "x5"]);
+      expect(activeId()).toBe(content.querySelector('[value="x5"]')!.id);
     });
 
     it("stays on the item with the same value when the list is rendered again", async () => {
@@ -801,25 +835,53 @@ describe("items added or removed after connection", () => {
       expect(selections.map((detail) => detail.value)).toEqual(["c"]);
     });
 
-    it("reports a change of the list once, until the user moves the highlight", async () => {
-      await mount("");
+    it("reports every change of the list made in a task of its own", async () => {
+      await mount(TWO_ITEMS);
       menu.open = true;
       watch();
-      content.innerHTML = TWO_ITEMS;
-      await settle();
-      expect(values()).toEqual(["a"]);
+      const expected: string[] = [];
+      for (const value of ["p", "r", "t"]) {
+        content.replaceChildren(createItem(value), createItem(`${value}2`));
+        await settle();
+        const item = content.querySelector(`[value="${value}"]`)!;
+        expected.push(value);
+        expect(values()).toEqual(expected);
+        expect(highlights.at(-1).item).toBe(item);
+        expect(activeId()).toBe(item.id);
+      }
+      key("Enter");
+      expect(selections.map((detail) => detail.value)).toEqual(["t"]);
+    });
 
-      content.innerHTML = TWO_ITEMS;
-      await settle();
-      expect(values()).toEqual(["a"]);
-      expect(activeId()).toBe(content.querySelector('[value="a"]')!.id);
+    it("reports the new item when the list is rendered again with the same values", async () => {
+      await mount(TWO_ITEMS);
+      menu.open = true;
+      watch();
+      for (const count of [1, 2]) {
+        content.innerHTML = TWO_ITEMS;
+        await settle();
+        const item = content.querySelector('[value="a"]')!;
+        expect(highlights.length).toBe(count);
+        expect(highlights.at(-1)).toEqual({ value: "a", label: "A", item });
+        expect(activeId()).toBe(item.id);
+      }
+    });
 
-      key("ArrowDown");
-      expect(values()).toEqual(["a", "c"]);
-      content.innerHTML = TWO_ITEMS;
+    it("reports only the first of two changes made in one task", async () => {
+      await mount(TWO_ITEMS);
+      menu.open = true;
+      watch();
+      content.replaceChildren(createItem("p"));
+      deliver();
+      content.replaceChildren(createItem("r"));
+      deliver();
+      expect(values()).toEqual(["p"]);
+      expect(activeId()).toBe(content.querySelector('[value="r"]')!.id);
+
       await settle();
-      expect(values()).toEqual(["a", "c", "c"]);
-      expect(activeId()).toBe(content.querySelector('[value="c"]')!.id);
+      content.replaceChildren(createItem("t"));
+      await settle();
+      expect(values()).toEqual(["p", "t"]);
     });
 
     it("reports it again the next time the menu is open", async () => {

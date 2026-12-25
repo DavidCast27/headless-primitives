@@ -180,12 +180,12 @@ Contenedor raíz.
 
 #### Eventos
 
-| Evento         | Detalle                  | Descripción                            |
-| -------------- | ------------------------ | -------------------------------------- |
-| `hp-select`    | `{ value, label, item }` | Cuando se activa un item.              |
-| `hp-highlight` | `{ value, label, item }` | Cuando un item se destaca con teclado. |
-| `hp-open`      | —                        | El menú se abre.                       |
-| `hp-close`     | —                        | El menú se cierra.                     |
+| Evento         | Detalle                  | Descripción                                                                                                                                                |
+| -------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hp-select`    | `{ value, label, item }` | Cuando se activa un item.                                                                                                                                  |
+| `hp-highlight` | `{ value, label, item }` | Cuando un item se destaca: al abrir el menú, al navegar con el teclado o cuando un cambio en los items mueve el destacado (como máximo una vez por tarea). |
+| `hp-open`      | —                        | El menú se abre.                                                                                                                                           |
+| `hp-close`     | —                        | El menú se cierra.                                                                                                                                         |
 
 ### `hp-dropdown-menu-trigger`
 
