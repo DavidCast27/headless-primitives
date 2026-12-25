@@ -46,6 +46,7 @@ Todos los eventos de Headless Primitives son **Custom Events nativos del navegad
 | `hp-stepper`         | `hp-complete`     | `{ steps: number }`                                                                  | El wizard se completa         |
 | `hp-navigation-menu` | `hp-open`         | `{ value: string }`                                                                  | Un panel flyout se abre       |
 | `hp-navigation-menu` | `hp-close`        | `{ value: string }`                                                                  | Un panel flyout se cierra     |
+| `hp-tag`             | `hp-remove`       | `{ value: string }`                                                                  | Se pide eliminar un tag       |
 
 ---
 
@@ -383,6 +384,19 @@ picker.addEventListener("hp-change", (e) => {
 ```js
 document.querySelector("hp-color-swatch").addEventListener("hp-select", (e) => {
   console.log(e.detail.value); // string — el color de la muestra
+});
+```
+
+### `hp-tag-group`
+
+Cada `hp-tag` `removable` emite `hp-remove` cuando el usuario pide eliminarlo. El componente no lo quita: hazlo tú. El evento burbujea, así que ignora los de grupos anidados:
+
+```js
+const group = document.querySelector("hp-tag-group");
+
+group.addEventListener("hp-remove", (e) => {
+  if (e.target.closest("hp-tag-group") !== group) return;
+  e.target.remove(); // e.detail.value identifica al tag
 });
 ```
 

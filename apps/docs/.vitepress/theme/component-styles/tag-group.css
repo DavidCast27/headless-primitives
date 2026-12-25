@@ -1,0 +1,33 @@
+/**
+ * Docs demo styles: tag-group
+ */
+
+.demo-tag-group {
+  gap: 0.5rem;
+  min-height: 2rem;
+}
+
+.demo-tag-group hp-tag {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 9999px;
+  color: var(--vp-c-text-1);
+  font-size: 0.875rem;
+}
+
+.demo-tag-group hp-tag[data-disabled] {
+  opacity: 0.5;
+}
+
+.demo-tag-group hp-tag:focus-visible,
+.demo-tag-group:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
+}
+
+.demo-tag-group hp-tag-dismiss {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  margin-left: 0.25rem;
+  border-radius: 9999px;
+}
