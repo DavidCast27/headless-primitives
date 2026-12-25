@@ -78,17 +78,27 @@ export class HeadlessRadioGroup extends HeadlessElement {
     }
   }
 
+  // Without the radios of a nested group, which manages its own.
   private _getRadios(): HeadlessRadio[] {
+    return this._getAllRadios().filter((radio) => radio.closest("hp-radio-group") === this);
+  }
+
+  private _getAllRadios(): HeadlessRadio[] {
     const byTag = Array.from(this.querySelectorAll("hp-radio")) as HeadlessRadio[];
     if (byTag.length > 0) return byTag;
     return Array.from(this.querySelectorAll('[data-hp-component="radio"]')) as HeadlessRadio[];
   }
 
   private _updateRadios() {
+    // Like a native fieldset, disabled also reaches the radios of nested groups.
     // A radio that is not upgraded yet reads the state of the group when it connects.
-    this._getRadios().forEach((radio) => radio["_syncInheritedDisabled"]?.());
+    this._getAllRadios().forEach((radio) => radio["_syncInheritedDisabled"]?.());
     this._sync();
     this._syncRadios();
+    // The tab stop of a nested group depends on which of its radios are disabled.
+    this.querySelectorAll<HeadlessRadioGroup>("hp-radio-group").forEach((group) =>
+      group["_syncRadios"]?.(),
+    );
   }
 
   private _syncRadios() {
@@ -107,6 +117,10 @@ export class HeadlessRadioGroup extends HeadlessElement {
   }
 
   private _handleRadioSelect = (event: CustomEvent) => {
+    // The selection of a radio in a nested group bubbles up to here. A radio in the
+    // shadow root of a wrapper finds no group, but its selection is for this one.
+    const owner = (event.composedPath()[0] as Element).closest("hp-radio-group");
+    if (owner && owner !== this) return;
     this.value = event.detail.value;
     this._syncRadios();
     this.emit("change", { value: this.value });
