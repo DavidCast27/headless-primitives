@@ -1001,6 +1001,19 @@ describe("overlay open in the content", () => {
     expect(isOpen()).toBe(false);
   });
 
+  it("forgets an overlay that closed while the card was closed", async () => {
+    const overlay = openOverlay();
+    await tick(0);
+    card.open = false;
+    overlay.setAttribute("data-state", "closed");
+    await tick(0);
+
+    card.open = true;
+    content.append(document.createElement("p"));
+    await tick(1000);
+    expect(card.open).toBe(true);
+  });
+
   it("ignores changes of the content while no overlay closes", async () => {
     card.open = true;
     content.append(document.createElement("p"));
