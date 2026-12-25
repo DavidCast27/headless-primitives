@@ -78,6 +78,15 @@ Teclado requerido para `hp-scroll-area-scrollbar`:
 role="checkbox", aria-checked="true|false|mixed", aria-disabled, aria-required
 ```
 
+### Tag Group
+
+```
+role="grid" > role="row" (tag, enfocable) > role="gridcell"; role="group" sin tags
+hp-tag-dismiss: role="button", tabindex="-1"
+```
+
+Teclado: flechas y `Home`/`End` mueven el foco; `Delete`/`Backspace` piden eliminar.
+
 ### Tabs
 
 ```

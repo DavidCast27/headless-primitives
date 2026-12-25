@@ -1,0 +1,43 @@
+/**
+ * Playground demo styles: tag-group
+ */
+
+.tag-group-demo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 2rem;
+  width: 100%;
+  max-width: 480px;
+}
+
+.tag-group-demo hp-tag-group {
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  width: 100%;
+}
+
+.tag-group-demo hp-tag {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--hp-border, #334155);
+  border-radius: 9999px;
+  font-size: var(--hp-font-size-sm, 0.875rem);
+}
+
+.tag-group-demo hp-tag[data-disabled] {
+  opacity: 0.5;
+}
+
+.tag-group-demo hp-tag:focus-visible,
+.tag-group-demo hp-tag-group:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.tag-group-demo hp-tag-dismiss {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  margin-left: 0.25rem;
+  border-radius: 9999px;
+}
