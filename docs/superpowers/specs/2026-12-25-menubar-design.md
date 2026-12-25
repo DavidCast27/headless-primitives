@@ -26,28 +26,28 @@ is its first consumer.
 
 ## Approaches
 
-| Approach | Trade-off |
-| --- | --- |
+| Approach                              | Trade-off                                                |
+| ------------------------------------- | -------------------------------------------------------- |
 | **Shared engine in `utils` (chosen)** | More design now; one implementation for three components |
-| Everything inside `menubar` | Faster; leaves a third menu implementation to maintain |
-| Depend on `dropdown-menu` | Registers its tags and inherits its focus model |
+| Everything inside `menubar`           | Faster; leaves a third menu implementation to maintain   |
+| Depend on `dropdown-menu`             | Registers its tags and inherits its focus model          |
 
 ## Anatomy
 
-| Element | Role | Properties |
-| --- | --- | --- |
-| `hp-menubar` | `menubar` | `value` (open menu, `""` when closed), `disabled` |
-| `hp-menubar-menu` | `none` | `value` (generated when missing) |
-| `hp-menubar-trigger` | `menuitem` | `disabled` |
-| `hp-menubar-content` | `menu` | none |
-| `hp-menubar-item` | `menuitem` | `value`, `disabled` |
-| `hp-menubar-checkbox-item` | `menuitemcheckbox` | `value`, `checked`, `disabled` |
-| `hp-menubar-radio-group` | `group` | `value` |
-| `hp-menubar-radio-item` | `menuitemradio` | `value`, `disabled` |
-| `hp-menubar-separator` | `separator` | none |
-| `hp-menubar-sub` | `none` | `open` |
-| `hp-menubar-sub-trigger` | `menuitem` | `disabled` |
-| `hp-menubar-sub-content` | `menu` | none |
+| Element                    | Role               | Properties                                        |
+| -------------------------- | ------------------ | ------------------------------------------------- |
+| `hp-menubar`               | `menubar`          | `value` (open menu, `""` when closed), `disabled` |
+| `hp-menubar-menu`          | `none`             | `value` (generated when missing)                  |
+| `hp-menubar-trigger`       | `menuitem`         | `disabled`                                        |
+| `hp-menubar-content`       | `menu`             | none                                              |
+| `hp-menubar-item`          | `menuitem`         | `value`, `disabled`                               |
+| `hp-menubar-checkbox-item` | `menuitemcheckbox` | `value`, `checked`, `disabled`                    |
+| `hp-menubar-radio-group`   | `group`            | `value`                                           |
+| `hp-menubar-radio-item`    | `menuitemradio`    | `value`, `disabled`                               |
+| `hp-menubar-separator`     | `separator`        | none                                              |
+| `hp-menubar-sub`           | `none`             | `open`                                            |
+| `hp-menubar-sub-trigger`   | `menuitem`         | `disabled`                                        |
+| `hp-menubar-sub-content`   | `menu`             | none                                              |
 
 ```html
 <hp-menubar aria-label="Main">
@@ -78,7 +78,10 @@ panel. It is a plain class: it registers no elements and knows no tag names.
 ```typescript
 interface MenuControllerOptions {
   content: HTMLElement;
-  anchor: () => DOMRect;
+  /** Opens this panel. Counts as inside for dismissal and receives focus on restore. */
+  trigger?: HTMLElement;
+  /** Defaults to the trigger's rectangle. */
+  anchor?: () => DOMRect;
   placement: "bottom-start" | "inline-end";
   itemSelector: string;
   parent?: MenuController;
@@ -91,14 +94,16 @@ interface MenuControllerOptions {
 
 class MenuController {
   readonly isOpen: boolean;
+  /** Top of the chain; `root.close()` closes everything. */
+  readonly root: MenuController;
   open(focus?: "first" | "last" | "none"): void;
-  close(options?: { restoreFocus?: HTMLElement }): void;
+  close(options?: { restoreFocus?: boolean }): void;
   destroy(): void;
 }
 ```
 
 `anchor` returns a rectangle rather than an element so that `context-menu` can pass the cursor
-position.
+position. A parent finds the submenu of an item by comparing it with each child's `trigger`.
 
 Rules:
 
@@ -119,16 +124,16 @@ it would affect `toolbar`. The menubar handles its own trigger row.
 
 ## Behavior
 
-| Key | On a trigger | In a panel |
-| --- | --- | --- |
-| Left / Right | Previous / next trigger; keeps a menu open if one was open | Close / open a submenu, otherwise go to the adjacent menu |
-| Down | Open, focus first item | Next item, wraps |
-| Up | Open, focus last item | Previous item, wraps |
-| Enter / Space | Open, focus first item | Activate the item, or open the submenu |
-| Home / End | First / last trigger | First / last item |
-| Escape | Close the open menu | Close this panel, focus its trigger |
-| Tab | Leave the menubar | Close everything, continue from the menubar |
-| Character | Matching trigger | Matching item |
+| Key           | On a trigger                                               | In a panel                                                |
+| ------------- | ---------------------------------------------------------- | --------------------------------------------------------- |
+| Left / Right  | Previous / next trigger; keeps a menu open if one was open | Close / open a submenu, otherwise go to the adjacent menu |
+| Down          | Open, focus first item                                     | Next item, wraps                                          |
+| Up            | Open, focus last item                                      | Previous item, wraps                                      |
+| Enter / Space | Open, focus first item                                     | Activate the item, or open the submenu                    |
+| Home / End    | First / last trigger                                       | First / last item                                         |
+| Escape        | Close the open menu                                        | Close this panel, focus its trigger                       |
+| Tab           | Leave the menubar                                          | Close everything, continue from the menubar               |
+| Character     | Matching trigger                                           | Matching item                                             |
 
 - Left and Right are mirrored in RTL.
 - Disabled triggers and items are skipped, as in the rest of the library. `disabled` also blocks
@@ -142,12 +147,12 @@ it would affect `toolbar`. The menubar handles its own trigger row.
 
 ## Events
 
-| Event | Emitted by | Detail |
-| --- | --- | --- |
-| `hp-value-change` | `hp-menubar` | `{ value }` |
-| `hp-select` | the activated item | `{ value, label, item }` |
-| `hp-change` | checkbox item | `{ checked }` |
-| `hp-change` | radio group | `{ value }` |
+| Event             | Emitted by         | Detail                   |
+| ----------------- | ------------------ | ------------------------ |
+| `hp-value-change` | `hp-menubar`       | `{ value }`              |
+| `hp-select`       | the activated item | `{ value, label, item }` |
+| `hp-change`       | checkbox item      | `{ checked }`            |
+| `hp-change`       | radio group        | `{ value }`              |
 
 - Calling `preventDefault()` on `hp-select` keeps the menu open.
 - Events fire for user actions only, not when a property is set from code.
