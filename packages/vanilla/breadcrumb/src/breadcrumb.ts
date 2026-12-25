@@ -14,8 +14,9 @@ export class HeadlessBreadcrumb extends HeadlessElement {
     return this._label;
   }
   set label(v: string) {
-    if (this._label === v) return;
-    this._label = v;
+    const next = v ?? "Breadcrumb";
+    if (this._label === next) return;
+    this._label = next;
     if (this.isConnected) this._sync();
   }
 
@@ -34,6 +35,8 @@ export class HeadlessBreadcrumb extends HeadlessElement {
       this._label = next;
       if (this.isConnected) this._sync();
     }
+    // The setter writes nothing when the removed label was already the default one.
+    if (name === "aria-label" && next === null && this.isConnected) this._sync();
   }
 
   private _sync() {

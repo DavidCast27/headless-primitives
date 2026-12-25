@@ -176,6 +176,69 @@ describe("HpSlider", () => {
     expect(el.percentage).toBe(25);
   });
 
+  // ── Empty values: React and Vue assign null or undefined to clear a property ──
+
+  describe("without a value", () => {
+    const thumb = () => el.querySelector("[data-hp-slider-thumb]")!;
+    const values = () =>
+      ["aria-valuemin", "aria-valuenow", "aria-valuemax"].map((name) => thumb().getAttribute(name));
+
+    beforeEach(() => {
+      el.min = 10;
+      el.max = 90;
+      el.step = 5;
+      el.value = 50;
+    });
+
+    it.each([null, undefined])(
+      "restores the default value, kept in range, when value is %s",
+      (empty) => {
+        Object.assign(el, { value: empty });
+        expect(el.value).toBe(10);
+        expect(values()).toEqual(["10", "10", "90"]);
+        expect(el.getAttribute("data-value")).toBe("10");
+        expect(el.style.getPropertyValue("--hp-slider-percentage")).toBe("0%");
+      },
+    );
+
+    it.each([null, undefined])("restores the default min when min is %s", (empty) => {
+      Object.assign(el, { min: empty });
+      expect(el.min).toBe(0);
+      expect(values()).toEqual(["0", "50", "90"]);
+    });
+
+    it.each([null, undefined])("restores the default max when max is %s", (empty) => {
+      Object.assign(el, { max: empty });
+      expect(el.max).toBe(100);
+      expect(values()).toEqual(["10", "50", "100"]);
+    });
+
+    it.each([null, undefined])("restores the default step when step is %s", (empty) => {
+      Object.assign(el, { step: empty });
+      expect(el.step).toBe(1);
+      thumb().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      expect(el.value).toBe(51);
+    });
+
+    it.each([null, undefined])("clears the suffix when valueSuffix is %s", (empty) => {
+      el.showValue = true;
+      el.valueSuffix = "%";
+      Object.assign(el, { valueSuffix: empty });
+      expect(el.valueSuffix).toBe("");
+      expect(thumb().getAttribute("aria-valuetext")).toBe("50");
+      expect(el.querySelector("[data-hp-slider-output]")!.textContent).toBe("50");
+    });
+
+    it.each([null, undefined])("removes the label when label is %s", (empty) => {
+      el.label = "Volume";
+      expect(thumb().hasAttribute("aria-labelledby")).toBe(true);
+      Object.assign(el, { label: empty });
+      expect(el.label).toBe("");
+      expect(el.querySelector("[data-hp-slider-label]")).toBeNull();
+      expect(thumb().hasAttribute("aria-labelledby")).toBe(false);
+    });
+  });
+
   // ── Orientation ───────────────────────────────────────────────────────────
 
   it("sets aria-orientation=vertical on thumb when orientation=vertical", () => {

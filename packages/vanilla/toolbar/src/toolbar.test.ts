@@ -76,6 +76,32 @@ describe("hp-toolbar — orientation", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Orientation without a value: React and Vue assign null or undefined to clear a property
+// ---------------------------------------------------------------------------
+describe("hp-toolbar — orientation without a value", () => {
+  function mountVertical(): HeadlessToolbar {
+    container.innerHTML = '<hp-toolbar orientation="vertical"><button>A</button></hp-toolbar>';
+    return container.querySelector("hp-toolbar") as HeadlessToolbar;
+  }
+
+  it.each([null, undefined, ""])("restores horizontal when orientation is %j", (empty) => {
+    const el = mountVertical();
+    expect(el.getAttribute("aria-orientation")).toBe("vertical");
+    Object.assign(el, { orientation: empty });
+    expect(el.orientation).toBe("horizontal");
+    expect(el.getAttribute("aria-orientation")).toBe("horizontal");
+    expect(el.getAttribute("orientation")).toBe("horizontal");
+  });
+
+  it("restores horizontal when the orientation attribute is removed", () => {
+    const el = mountVertical();
+    el.removeAttribute("orientation");
+    expect(el.orientation).toBe("horizontal");
+    expect(el.getAttribute("aria-orientation")).toBe("horizontal");
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Label property
 // ---------------------------------------------------------------------------
 describe("hp-toolbar — label", () => {

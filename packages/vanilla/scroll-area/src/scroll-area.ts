@@ -29,7 +29,7 @@ export class HeadlessScrollArea extends HeadlessElement {
     return this._orientation;
   }
   set orientation(v: ScrollAreaOrientation) {
-    this._orientation = v;
+    this._orientation = v || "vertical";
     this._sync();
   }
 
@@ -213,7 +213,7 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
     return this._orientation;
   }
   set orientation(v: "vertical" | "horizontal") {
-    this._orientation = v;
+    this._orientation = v || "vertical";
     this._sync();
   }
 

@@ -21,7 +21,7 @@ export class HeadlessProgress extends HeadlessElement {
     return this._value;
   }
   set value(v: number | null) {
-    this._value = v;
+    this._value = v ?? null;
     this._sync();
   }
 
@@ -30,7 +30,7 @@ export class HeadlessProgress extends HeadlessElement {
     return this._min;
   }
   set min(v: number) {
-    this._min = v;
+    this._min = v ?? 0;
     this._sync();
   }
 
@@ -39,7 +39,7 @@ export class HeadlessProgress extends HeadlessElement {
     return this._max;
   }
   set max(v: number) {
-    this._max = v;
+    this._max = v ?? 100;
     this._sync();
   }
 

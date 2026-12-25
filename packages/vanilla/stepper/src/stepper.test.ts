@@ -421,6 +421,33 @@ describe("Stepper Components", () => {
     expect(root.value).toBe(2);
   });
 
+  // --- orientation without a value: React and Vue assign null or undefined to clear a property ---
+
+  describe("orientation without a value", () => {
+    async function createVertical() {
+      const root = createStepper();
+      root.orientation = "vertical";
+      await waitForUpdate(root);
+      return { root, list: root.querySelector("hp-stepper-list")! };
+    }
+
+    it.each([null, undefined, ""])("restores horizontal when orientation is %j", async (empty) => {
+      const { root, list } = await createVertical();
+      expect(list.getAttribute("aria-orientation")).toBe("vertical");
+      Object.assign(root, { orientation: empty });
+      expect(root.orientation).toBe("horizontal");
+      expect(root.getAttribute("data-orientation")).toBe("horizontal");
+      expect(list.getAttribute("aria-orientation")).toBe("horizontal");
+    });
+
+    it("restores horizontal when the orientation attribute is removed", async () => {
+      const { root, list } = await createVertical();
+      root.removeAttribute("orientation");
+      expect(root.getAttribute("data-orientation")).toBe("horizontal");
+      expect(list.getAttribute("aria-orientation")).toBe("horizontal");
+    });
+  });
+
   // --- data-index attribute ---
 
   it("sets data-index on items and panels", async () => {
