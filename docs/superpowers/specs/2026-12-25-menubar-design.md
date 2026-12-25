@@ -1,6 +1,6 @@
 # Menubar and shared menu engine
 
-Issue: [#57](https://github.com/DavidCast27/headless-primitives/issues/57). Status: awaiting approval.
+Issue: [#57](https://github.com/DavidCast27/headless-primitives/issues/57). Status: approved on 2026-12-25.
 
 ## Intent
 
