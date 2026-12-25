@@ -80,8 +80,12 @@ export class HeadlessCollapsible extends HeadlessElement {
       if (!trigger.id) trigger.id = this._triggerId;
       trigger.setAttribute("aria-expanded", String(open));
       trigger.setAttribute("aria-controls", this._contentId);
-      // Added to the own `disabled` of the trigger, which stays as the consumer set it
-      (trigger as HeadlessCollapsibleTrigger).setInheritedDisabled?.(disabled);
+    }
+
+    // Added to the own `disabled` of each trigger, which stays as the consumer set it.
+    // Every trigger inherited it when it connected; the ones of a nested collapsible are not ours.
+    for (const own of this.querySelectorAll<HeadlessCollapsibleTrigger>("hp-collapsible-trigger")) {
+      if (own.closest("hp-collapsible") === this) own.setInheritedDisabled?.(disabled);
     }
 
     if (content) {

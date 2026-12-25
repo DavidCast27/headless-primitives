@@ -263,6 +263,81 @@ describe("disabled of hp-collapsible and of its trigger", () => {
     expect(collapsible.open).toBe(true);
   });
 
+  it("enables every trigger of the collapsible, not only the first one", async () => {
+    const { collapsible, trigger } = createCollapsible();
+    const second = document.createElement("hp-collapsible-trigger");
+    collapsible.appendChild(second);
+    collapsible.disabled = true;
+    await raf();
+    expect((second as any).disabled).toBe(true);
+    expect(second.getAttribute("aria-disabled")).toBe("true");
+
+    collapsible.disabled = false;
+    await reflected();
+    for (const each of [trigger, second]) {
+      expect((each as any).disabled).toBe(false);
+      expect(each.hasAttribute("disabled")).toBe(false);
+      expect(each.hasAttribute("aria-disabled")).toBe(false);
+      expect(each.getAttribute("tabindex")).toBe("0");
+    }
+    second.click();
+    expect(collapsible.open).toBe(true);
+  });
+
+  // The trigger of the outer collapsible comes after its content, so the first trigger
+  // inside the outer one belongs to the inner one.
+  function createNested(outerAttrs = "", innerAttrs = "") {
+    const box = document.createElement("div");
+    box.innerHTML = `
+      <hp-collapsible id="outer" ${outerAttrs}>
+        <hp-collapsible-content>
+          <hp-collapsible id="inner" ${innerAttrs}>
+            <hp-collapsible-trigger id="inner-trigger">Inner</hp-collapsible-trigger>
+            <hp-collapsible-content>C</hp-collapsible-content>
+          </hp-collapsible>
+        </hp-collapsible-content>
+        <hp-collapsible-trigger id="outer-trigger">Outer</hp-collapsible-trigger>
+      </hp-collapsible>`;
+    const outer = box.firstElementChild as any;
+    document.body.appendChild(outer);
+    return {
+      outer,
+      inner: outer.querySelector("#inner") as any,
+      outerTrigger: outer.querySelector("#outer-trigger") as any,
+      innerTrigger: outer.querySelector("#inner-trigger") as any,
+    };
+  }
+
+  it("enables its own trigger when a nested collapsible comes first", async () => {
+    const { outer, inner, outerTrigger, innerTrigger } = createNested("disabled");
+    await raf();
+    expect(outerTrigger.disabled).toBe(true);
+    expect(innerTrigger.disabled).toBe(false);
+
+    outer.disabled = false;
+    await reflected();
+    expect(outerTrigger.disabled).toBe(false);
+    expect(outerTrigger.hasAttribute("aria-disabled")).toBe(false);
+    expect(outerTrigger.getAttribute("tabindex")).toBe("0");
+    expect(inner.open).toBe(false);
+  });
+
+  it("leaves the trigger of a disabled nested collapsible disabled", async () => {
+    const { outer, innerTrigger } = createNested("", "disabled");
+    await raf();
+    expect(innerTrigger.getAttribute("aria-disabled")).toBe("true");
+
+    outer.open = true;
+    outer.disabled = true;
+    await reflected();
+    outer.disabled = false;
+    await raf();
+    expect(innerTrigger.disabled).toBe(true);
+    expect(innerTrigger.hasAttribute("disabled")).toBe(true);
+    expect(innerTrigger.getAttribute("aria-disabled")).toBe("true");
+    expect(innerTrigger.hasAttribute("tabindex")).toBe(false);
+  });
+
   it("enables a trigger that is moved out of a disabled collapsible", async () => {
     const { collapsible, trigger } = createCollapsible();
     collapsible.disabled = true;
