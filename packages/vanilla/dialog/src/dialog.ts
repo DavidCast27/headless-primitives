@@ -167,7 +167,7 @@ export class HeadlessDialogTrigger extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "dialog-trigger");
     if (!this.hasAttribute("role")) this.setAttribute("role", "button");
-    if (!this.disabled) this.setAttribute("tabindex", "0");
+    if (!this.disabled && !this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
     this.addEventListener("keydown", this._handleKeyDown);
   }
 

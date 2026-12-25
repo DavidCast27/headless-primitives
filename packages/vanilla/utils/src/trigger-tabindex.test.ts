@@ -28,6 +28,75 @@ const triggers = [
 
 afterEach(() => (document.body.innerHTML = ""));
 
+describe.each(triggers)("tabindex of %s when it connects", (tag) => {
+  async function mount(html: string) {
+    document.body.innerHTML = html;
+    await settle();
+    return document.querySelector(tag) as HTMLElement;
+  }
+  // Focus on the button makes it the tab stop, so hp-toolbar writes "-1" on the trigger.
+  async function mountInToolbar(attributes = "") {
+    const trigger = await mount(
+      `<hp-toolbar><button>B</button><${tag} role="button" ${attributes}>T</${tag}></hp-toolbar>`,
+    );
+    document.querySelector("button")!.focus();
+    expect(trigger.getAttribute("tabindex")).toBe("-1");
+    return trigger;
+  }
+
+  it("is 0 if there is none", async () => {
+    const trigger = await mount(`<${tag}></${tag}>`);
+    expect(trigger.getAttribute("tabindex")).toBe("0");
+  });
+
+  it.each(["-1", "5"])("keeps tabindex=%s from the markup", async (value) => {
+    const trigger = await mount(`<${tag} tabindex="${value}"></${tag}>`);
+    expect(trigger.getAttribute("tabindex")).toBe(value);
+  });
+
+  it("keeps the one set before it connects", async () => {
+    const trigger = document.createElement(tag);
+    trigger.setAttribute("tabindex", "-1");
+    document.body.append(trigger);
+    await settle();
+    expect(trigger.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("keeps the one set later when it connects again", async () => {
+    const trigger = await mount(`<div></div><${tag}></${tag}>`);
+    trigger.setAttribute("tabindex", "5");
+    document.querySelector("div")!.append(trigger);
+    await settle();
+    expect(trigger.getAttribute("tabindex")).toBe("5");
+  });
+
+  it("gets back the one from the markup when it is enabled", async () => {
+    const trigger = await mount(`<${tag} disabled tabindex="3"></${tag}>`);
+    trigger.removeAttribute("disabled");
+    await settle();
+    expect(trigger.getAttribute("tabindex")).toBe("3");
+  });
+
+  it("keeps the tabindex that hp-toolbar wrote when it moves within it", async () => {
+    const trigger = await mountInToolbar();
+    document.querySelector("hp-toolbar")!.prepend(trigger);
+    await settle();
+    expect([...document.querySelectorAll("hp-toolbar > [tabindex='0']")]).toEqual([
+      document.querySelector("button"),
+    ]);
+  });
+
+  it.each([
+    ["the tabindex of the author", `tabindex="3"`, "3"],
+    ["0 if the author set none", "", "0"],
+  ])("gets back %s when it leaves hp-toolbar", async (_, attributes, expected) => {
+    const trigger = await mountInToolbar(attributes);
+    document.body.append(trigger);
+    await settle();
+    expect(trigger.getAttribute("tabindex")).toBe(expected);
+  });
+});
+
 describe.each(triggers)("tabindex of %s", (tag) => {
   async function mount(html: string) {
     document.body.innerHTML = html;

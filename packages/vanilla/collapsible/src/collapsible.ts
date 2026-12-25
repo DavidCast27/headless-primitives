@@ -107,7 +107,7 @@ export class HeadlessCollapsibleTrigger extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "collapsible-trigger");
     if (!this.hasAttribute("role")) this.setAttribute("role", "button");
-    if (!this.disabled) this.setAttribute("tabindex", "0");
+    if (!this.disabled && !this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
     this.addEventListener("click", this._handleClick);
     this.addEventListener("keydown", this._handleKeyDown);
   }
