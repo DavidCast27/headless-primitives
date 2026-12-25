@@ -1,0 +1,179 @@
+# Menubar and shared menu engine
+
+Issue: [#57](https://github.com/DavidCast27/headless-primitives/issues/57). Status: awaiting approval.
+
+## Intent
+
+Add `hp-menubar`, a desktop-style menu bar (File / Edit / View) that follows the
+[APG menubar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/).
+
+The issue assumes the panel and item logic of `dropdown-menu` can be reused. It cannot: the logic is
+private, bound to its own tags, and has no submenus, checkable items or typeahead. It also never
+focuses its items. The menu behavior therefore goes into a shared engine in `utils`, and `menubar`
+is its first consumer.
+
+## Goals
+
+- The full anatomy of the issue, plus `hp-menubar-radio-group`.
+- Real DOM focus on triggers and items, not `aria-activedescendant`.
+- An engine that `dropdown-menu` and `context-menu` can adopt later without API changes.
+
+## Non-goals
+
+- Migrating `dropdown-menu` or `context-menu`. Each gets its own PR.
+- Fixing the dialog bug with bubbling `hp-close` events (#83).
+- Vertical menubars, arrows, and portals.
+
+## Approaches
+
+| Approach | Trade-off |
+| --- | --- |
+| **Shared engine in `utils` (chosen)** | More design now; one implementation for three components |
+| Everything inside `menubar` | Faster; leaves a third menu implementation to maintain |
+| Depend on `dropdown-menu` | Registers its tags and inherits its focus model |
+
+## Anatomy
+
+| Element | Role | Properties |
+| --- | --- | --- |
+| `hp-menubar` | `menubar` | `value` (open menu, `""` when closed), `disabled` |
+| `hp-menubar-menu` | `none` | `value` (generated when missing) |
+| `hp-menubar-trigger` | `menuitem` | `disabled` |
+| `hp-menubar-content` | `menu` | none |
+| `hp-menubar-item` | `menuitem` | `value`, `disabled` |
+| `hp-menubar-checkbox-item` | `menuitemcheckbox` | `value`, `checked`, `disabled` |
+| `hp-menubar-radio-group` | `group` | `value` |
+| `hp-menubar-radio-item` | `menuitemradio` | `value`, `disabled` |
+| `hp-menubar-separator` | `separator` | none |
+| `hp-menubar-sub` | `none` | `open` |
+| `hp-menubar-sub-trigger` | `menuitem` | `disabled` |
+| `hp-menubar-sub-content` | `menu` | none |
+
+```html
+<hp-menubar aria-label="Main">
+  <hp-menubar-menu value="file">
+    <hp-menubar-trigger>File</hp-menubar-trigger>
+    <hp-menubar-content>
+      <hp-menubar-item value="new">New</hp-menubar-item>
+      <hp-menubar-sub>
+        <hp-menubar-sub-trigger>Share</hp-menubar-sub-trigger>
+        <hp-menubar-sub-content>
+          <hp-menubar-item value="email">Email</hp-menubar-item>
+        </hp-menubar-sub-content>
+      </hp-menubar-sub>
+    </hp-menubar-content>
+  </hp-menubar-menu>
+</hp-menubar>
+```
+
+Triggers carry `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`. Each panel is labelled by
+its trigger. State is exposed through `data-state` (`open`/`closed`, `checked`/`unchecked`) and
+`data-highlighted` on the focused item.
+
+## Engine
+
+`MenuController` lives in `packages/vanilla/utils/src/menu-controller.ts`. One instance drives one
+panel. It is a plain class: it registers no elements and knows no tag names.
+
+```typescript
+interface MenuControllerOptions {
+  content: HTMLElement;
+  anchor: () => DOMRect;
+  placement: "bottom-start" | "inline-end";
+  itemSelector: string;
+  parent?: MenuController;
+  onOpenChange(open: boolean): void;
+  onActivate(item: HTMLElement, source: "pointer" | "enter" | "space"): void;
+  onHighlight?(item: HTMLElement | null): void;
+  /** Left/Right that no submenu consumed. Menubar moves to the adjacent menu. */
+  onNavigateOut?(direction: "previous" | "next"): void;
+}
+
+class MenuController {
+  readonly isOpen: boolean;
+  open(focus?: "first" | "last" | "none"): void;
+  close(options?: { restoreFocus?: HTMLElement }): void;
+  destroy(): void;
+}
+```
+
+`anchor` returns a rectangle rather than an element so that `context-menu` can pass the cursor
+position.
+
+Rules:
+
+- **Ownership:** an item belongs to its closest `[role="menu"]`. Items are queried when needed and
+  events are delegated from the panel, so nested items never activate twice and items added later
+  work.
+- **Submenus:** controllers form a chain through `parent`. Closing a panel closes its descendants.
+  Opening a submenu closes its siblings.
+- **Dismissal:** only the root of a chain listens on the document. An outside press or focus leaving
+  the chain closes it without moving focus back. Listeners end with an `AbortSignal`.
+- **Position:** coordinates are inline styles, recomputed with `startPositionLoop`. A panel flips to
+  the opposite side when it does not fit and the other side does.
+- **Typeahead:** printable characters match the start of the item text; the buffer resets after
+  500 ms. A repeated character cycles through matches. Space activates unless a search is in progress.
+
+`RovingTabindex` stays unchanged. It lacks orientation, RTL and disabled-item support, and changing
+it would affect `toolbar`. The menubar handles its own trigger row.
+
+## Behavior
+
+| Key | On a trigger | In a panel |
+| --- | --- | --- |
+| Left / Right | Previous / next trigger; keeps a menu open if one was open | Close / open a submenu, otherwise go to the adjacent menu |
+| Down | Open, focus first item | Next item, wraps |
+| Up | Open, focus last item | Previous item, wraps |
+| Enter / Space | Open, focus first item | Activate the item, or open the submenu |
+| Home / End | First / last trigger | First / last item |
+| Escape | Close the open menu | Close this panel, focus its trigger |
+| Tab | Leave the menubar | Close everything, continue from the menubar |
+| Character | Matching trigger | Matching item |
+
+- Left and Right are mirrored in RTL.
+- Disabled triggers and items are skipped, as in the rest of the library. `disabled` also blocks
+  opening through a click; setting `value` from code still works.
+- The menubar always has exactly one tab stop while any trigger is enabled.
+- Hovering a trigger switches menus only when one is already open.
+- Hovering a sub-trigger opens its submenu after 100 ms. Leaving it closes after 300 ms, which leaves
+  time to reach the panel diagonally.
+- Activating an item closes the whole chain and returns focus to the top-level trigger. Space on a
+  checkbox or radio item toggles it and keeps the menu open.
+
+## Events
+
+| Event | Emitted by | Detail |
+| --- | --- | --- |
+| `hp-value-change` | `hp-menubar` | `{ value }` |
+| `hp-select` | the activated item | `{ value, label, item }` |
+| `hp-change` | checkbox item | `{ checked }` |
+| `hp-change` | radio group | `{ value }` |
+
+- Calling `preventDefault()` on `hp-select` keeps the menu open.
+- Events fire for user actions only, not when a property is set from code.
+- There is no `hp-open` or `hp-close`: an `hp-close` from a menubar inside a dialog would close the
+  dialog (#83).
+
+## Styles
+
+- `base.css`: display, positioning and visibility only. Colors, spacing and shadows go in
+  `styles/src/menubar.css`.
+- Panels set no `overflow`, because it would clip nested submenus. The docs explain this limit for
+  consumers who add scrolling.
+- Visibility must change without a delay on open. With a `visibility` transition, the panel is still
+  hidden when the item receives `focus()`, and the browser ignores the call.
+
+## Testing
+
+- Vitest: the engine on its own, then the menubar (roles, tab stop, every key in the table, submenus,
+  RTL, disabled items, typeahead, late items, events, properties set from JavaScript).
+- A Chromium pass over the playground demo for focus, hover, flipping and dismissal. happy-dom has no
+  layout and has hidden focus bugs in this repository before.
+
+## Delivery
+
+One branch, `feat/menubar`, with separate commits for the engine, the component, the styles, and the
+docs and playground demo. An ADR records the shared engine. Changesets cover `menubar`, `utils` and
+`styles`.
+
+The diff will exceed 400 lines. If it is hard to review, the engine can be split into its own PR.
