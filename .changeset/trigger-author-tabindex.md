@@ -23,7 +23,7 @@ Inside `hp-toolbar`:
 What stays as before:
 
 - A trigger taken out of an `hp-toolbar` that is itself no longer in the document, and a copy made with `cloneNode`, keep the `-1`, as every other toolbar item does.
-- A trigger gets `0` in place of the `tabindex` of the page when it leaves as the tab stop of the toolbar, when it leaves while it is disabled, and, if it has `disabled`, `role` and `tabindex` in the markup inside the toolbar, when it is defined before `hp-toolbar`.
+- A trigger gets `0` in place of the `tabindex` of the page when it leaves as the tab stop of the toolbar, and when it leaves while it is disabled. So does one of the five triggers above that has `disabled`, `role` and `tabindex` in the markup inside the toolbar and is defined before `hp-toolbar`.
 - A trigger whose `tabindex` was removed gets `0` the next time it is connected.
 
 `@headless-primitives/utils` adds the internal `takeTabindexOutsideToolbar()`, which `hp-toolbar` uses to read that value. The other trigger packages change only because they bundle `syncTriggerTabindex()`.
