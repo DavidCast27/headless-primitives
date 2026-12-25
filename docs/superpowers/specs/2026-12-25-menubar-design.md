@@ -152,8 +152,12 @@ it would affect `toolbar`. The menubar handles its own trigger row.
 - Hovering a trigger switches menus only when one is already open.
 - Hovering a sub-trigger opens its submenu after 100 ms. Leaving it closes after 300 ms, which leaves
   time to reach the panel diagonally.
-- Activating an item closes the whole chain and returns focus to the top-level trigger. Space on a
-  checkbox or radio item toggles it and keeps the menu open.
+- Activating an item moves focus to the top-level trigger, emits the events and then closes the whole
+  chain. Focus moves first so that a dialog opened by a handler returns it to a visible element. If
+  `hp-select` is prevented, focus goes back to the item unless a handler moved it. Space on a checkbox
+  or radio item toggles it, keeps the menu open and leaves focus on the item.
+- Removing the focused item from an open menu moves focus to its panel, or to the closest open one
+  around it, so that the keyboard keeps working.
 
 ## Events
 

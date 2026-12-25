@@ -1,8 +1,10 @@
 import { HeadlessElement, Typeahead, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { HeadlessMenubarContent, HeadlessMenubarMenu } from "./menubar-menu.js";
-import type { HeadlessMenubarSub } from "./menubar-sub.js";
+import type { HeadlessMenubarSub, HeadlessMenubarSubContent } from "./menubar-sub.js";
 import type { MenubarValueChangeDetail } from "./types.js";
+
+type MenubarPanel = HeadlessMenubarContent | HeadlessMenubarSubContent;
 
 const isEnabled = (menu: HeadlessMenubarMenu) =>
   menu.trigger !== null && menu.trigger.getAttribute("aria-disabled") !== "true";
@@ -23,8 +25,13 @@ export class HeadlessMenubar extends HeadlessElement {
   private _disabled = false;
   private _lastFocused: HeadlessMenubarMenu | null = null;
   private _typeahead = new Typeahead();
+  /** What last had focus while a menu was open, and the panels around it, inner ones first. */
+  private _focusPath: { element: Element; panels: MenubarPanel[] } | null = null;
   // Additions are also seen when the child connects; removals only here.
-  private _observer = new MutationObserver(() => this.refresh());
+  private _observer = new MutationObserver((records) => {
+    this.refresh();
+    this._recoverFocus(records);
+  });
 
   /** The open menu, or `""` when all are closed. */
   @property({ type: String })
@@ -174,6 +181,7 @@ export class HeadlessMenubar extends HeadlessElement {
   };
 
   private _handleFocusIn = (event: FocusEvent) => {
+    this._rememberFocus(event.target as Element);
     const menu = this._menuOfTrigger(event.target);
     if (!menu || !isEnabled(menu)) return;
     this._lastFocused = menu;
@@ -246,10 +254,34 @@ export class HeadlessMenubar extends HeadlessElement {
     if (event.key === "Tab") this._syncTabStop();
   };
 
+  // Focus of removed items
+
+  private _rememberFocus(element: Element) {
+    const panels: MenubarPanel[] = [];
+    let panel = element.closest<MenubarPanel>('[role="menu"]');
+    while (panel && this.contains(panel)) {
+      panels.push(panel);
+      panel = panel.parentElement!.closest<MenubarPanel>('[role="menu"]');
+    }
+    this._focusPath = { element, panels };
+  }
+
+  /** Removing the focused item leaves focus nowhere, and the keyboard would stop working. */
+  private _recoverFocus(records: MutationRecord[]) {
+    if (!this._focusPath || (document.activeElement ?? document.body) !== document.body) return;
+    const { element, panels } = this._focusPath;
+    const removed = records.flatMap((record) => [...record.removedNodes]);
+    if (!removed.some((node) => node.contains(element))) return;
+    panels
+      .find((panel) => this.contains(panel) && panel.controller?.isOpen)
+      ?.focus({ preventScroll: true });
+  }
+
   // State
 
   private _syncOpen() {
     const openMenu = this._openMenu;
+    if (!openMenu) this._focusPath = null;
     const { activeElement } = this.getRootNode() as Document | ShadowRoot;
     let abandoned: HeadlessMenubarMenu | undefined;
     for (const menu of this._menus) {

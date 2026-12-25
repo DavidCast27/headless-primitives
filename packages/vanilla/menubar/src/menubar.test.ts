@@ -145,16 +145,29 @@ const settle = () => vi.advanceTimersByTime(50);
 let cleanups: (() => void)[] = [];
 
 beforeEach(() => {
-  // Vitest does not fake frames by default. happy-dom also delivers mutations with them.
+  // Vitest does not fake frames by default.
   vi.useFakeTimers({
     toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"],
   });
+  // happy-dom delivers mutations with the frames of its own window, which Vitest leaves alone.
+  // `document.defaultView` is the global object of Vitest, so only a symbol leads to it.
+  const ownerWindow = Object.getOwnPropertySymbols(document).find(
+    ({ description }) => description === "ownerWindow",
+  )!;
+  const happyWindow = (document as unknown as Record<symbol, Window>)[ownerWindow];
+  vi.spyOn(happyWindow, "requestAnimationFrame").mockImplementation((callback) =>
+    requestAnimationFrame(callback),
+  );
+  vi.spyOn(happyWindow, "cancelAnimationFrame").mockImplementation((id) =>
+    cancelAnimationFrame(id),
+  );
 });
 
 afterEach(() => {
   cleanups.forEach((cleanup) => cleanup());
   cleanups = [];
   document.body.replaceChildren();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -826,6 +839,226 @@ describe("hp-menubar", () => {
       realClick(trigger("File"));
       press("Escape");
       expect(forbidden).toEqual([[], []]);
+    });
+  });
+
+  describe("focus during an activation", () => {
+    const SHARE = menu(
+      "file",
+      "File",
+      `${item("new", "New")}
+       <hp-menubar-checkbox-item value="wrap">Wrap</hp-menubar-checkbox-item>
+       <hp-menubar-radio-group>
+         <hp-menubar-radio-item value="dark">Dark</hp-menubar-radio-item>
+       </hp-menubar-radio-group>
+       ${sub("Share", item("email", "Email"))}`,
+    );
+
+    /** Opens File, and Share too if the item is in there, and focuses the item. */
+    function enterItem(value: string): HTMLElement {
+      trigger("File").focus();
+      press("ArrowDown");
+      if (value === "email") {
+        subTrigger("Share").focus();
+        press("ArrowRight");
+      }
+      byValue(value).focus();
+      return byValue(value);
+    }
+
+    function recordFocus() {
+      const seen: [type: string, element: Element | null][] = [];
+      for (const type of ["hp-change", "hp-select"]) {
+        bar().addEventListener(type, () => seen.push([type, document.activeElement]));
+      }
+      return seen;
+    }
+
+    // A dialog opened by the handler returns focus to where it was, and the item is hidden by then.
+    it.each([
+      ["new", ["hp-select"]],
+      ["wrap", ["hp-change", "hp-select"]],
+      ["dark", ["hp-change", "hp-select"]],
+      ["email", ["hp-select"]],
+    ])("is on the top-level trigger when %s reports %j", (value, types) => {
+      for (const activate of [() => press("Enter"), () => byValue(value).click()]) {
+        mount(SHARE);
+        enterItem(value);
+        const seen = recordFocus();
+        const changes = record("hp-value-change");
+        activate();
+        expect(seen).toEqual(types.map((type) => [type, trigger("File")]));
+        expect(openMenus()).toEqual([]);
+        expect(document.activeElement).toBe(trigger("File"));
+        expect(changes).toEqual([{ value: "" }]);
+      }
+    });
+
+    it("keeps the menu and its submenus open until the events are over", () => {
+      mount(SHARE);
+      enterItem("email");
+      const changes = record("hp-value-change");
+      const open: string[][] = [];
+      bar().addEventListener("hp-select", () => {
+        open.push(openMenus(), openSubs());
+        expect(changes).toEqual([]);
+      });
+      press("Enter");
+      expect(open).toEqual([["File"], ["Share"]]);
+      expect(changes).toEqual([{ value: "" }]);
+    });
+
+    it.each(["new", "wrap", "email"])("returns to %s when hp-select is prevented", (value) => {
+      mount(SHARE);
+      const element = enterItem(value);
+      const changes = record("hp-value-change");
+      bar().addEventListener("hp-select", (event) => event.preventDefault());
+      press("Enter");
+      expect(document.activeElement).toBe(element);
+      expect(element.hasAttribute("data-highlighted")).toBe(true);
+      expect(openMenus()).toEqual(["File"]);
+      expect(openSubs()).toEqual(value === "email" ? ["Share"] : []);
+      expect(changes).toEqual([]);
+    });
+
+    it.each([true, false])("stays where a handler moved it (prevented: %s)", (prevented) => {
+      mount(SHARE);
+      const outside = document.createElement("button");
+      document.body.append(outside);
+      enterItem("email");
+      const changes = record("hp-value-change");
+      bar().addEventListener("hp-select", (event) => {
+        if (prevented) event.preventDefault();
+        outside.focus();
+      });
+      press("Enter");
+      expect(document.activeElement).toBe(outside);
+      expect(changes).toEqual([{ value: "" }]);
+    });
+
+    it("stays on another item that a handler focused", () => {
+      mount(SHARE);
+      enterItem("new");
+      bar().addEventListener("hp-select", (event) => {
+        event.preventDefault();
+        byValue("wrap").focus();
+      });
+      press("Enter");
+      expect(document.activeElement).toBe(byValue("wrap"));
+      expect(openMenus()).toEqual(["File"]);
+    });
+
+    it("does not return to an item whose menu a handler closed", () => {
+      const menubar = mount(SHARE);
+      enterItem("new");
+      menubar.addEventListener("hp-select", (event) => {
+        event.preventDefault();
+        menubar.value = "";
+      });
+      press("Enter");
+      expect(document.activeElement).toBe(trigger("File"));
+    });
+
+    it.each(["wrap", "dark"])("does not move when Space changes %s", (value) => {
+      mount(SHARE);
+      const element = enterItem(value);
+      const seen = recordFocus();
+      const moves = record("focusin");
+      press(" ");
+      expect(seen).toEqual([
+        ["hp-change", element],
+        ["hp-select", element],
+      ]);
+      expect(moves).toEqual([]);
+    });
+  });
+
+  describe("removing the focused item", () => {
+    const NESTED = menu(
+      "file",
+      "File",
+      item("new", "New") + item("open", "Open") + sub("Share", item("email", "Email")),
+    );
+
+    function enterShare() {
+      trigger("File").focus();
+      press("ArrowUp");
+      press("ArrowRight");
+      expect(focused()).toBe("Email");
+    }
+
+    it("moves focus to its panel, where the keys still work", () => {
+      mount(NESTED);
+      trigger("File").focus();
+      press("ArrowDown");
+      const changes = record("hp-value-change");
+      itemOf("new").remove();
+      settle();
+      expect(document.activeElement).toBe(panel("File"));
+      expect(openMenus()).toEqual(["File"]);
+      expect(changes).toEqual([]);
+      press("ArrowDown");
+      expect(focused()).toBe("Open");
+      itemOf("open").remove();
+      settle();
+      press("Escape");
+      expect(document.activeElement).toBe(trigger("File"));
+    });
+
+    it("moves focus to the panel of a submenu", () => {
+      mount(NESTED);
+      enterShare();
+      itemOf("email").remove();
+      settle();
+      expect(document.activeElement).toBe(subPanel("Share"));
+      expect(openSubs()).toEqual(["Share"]);
+      press("ArrowLeft");
+      expect(document.activeElement).toBe(subTrigger("Share"));
+    });
+
+    it("moves focus to the panel around a submenu that was removed with it", () => {
+      mount(NESTED);
+      enterShare();
+      subOf("Share").remove();
+      settle();
+      expect(document.activeElement).toBe(panel("File"));
+    });
+
+    it("leaves focus alone when it is somewhere else", () => {
+      mount(NESTED);
+      trigger("File").focus();
+      press("ArrowDown");
+      itemOf("open").remove();
+      settle();
+      expect(document.activeElement).toBe(itemOf("new"));
+      itemOf("new").remove();
+      trigger("File").focus();
+      settle();
+      expect(document.activeElement).toBe(trigger("File"));
+    });
+
+    it("does not follow a removal after code took focus away from the item", () => {
+      mount(NESTED);
+      trigger("File").focus();
+      press("ArrowDown");
+      itemOf("new").blur();
+      itemOf("open").remove();
+      settle();
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it("does not take focus for an item that had it before the menu closed", () => {
+      const menubar = mount(NESTED);
+      trigger("File").focus();
+      press("ArrowDown");
+      const old = itemOf("new");
+      pointer("pointerdown", document.body);
+      old.blur();
+      menubar.value = "file";
+      old.remove();
+      settle();
+      expect(openMenus()).toEqual(["File"]);
+      expect(document.activeElement).toBe(document.body);
     });
   });
 

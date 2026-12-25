@@ -2,6 +2,7 @@ import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import type { MenuController } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { ActivationSource } from "./internal.js";
+import type { HeadlessMenubarMenu } from "./menubar-menu.js";
 import type {
   MenubarCheckedChangeDetail,
   MenubarRadioChangeDetail,
@@ -47,14 +48,25 @@ abstract class MenubarItemBase extends HeadlessElement {
     // Read first, because a handler of the events may change the item or remove its submenu.
     const menu = this.closest<HTMLElement & { controller?: MenuController | null }>('[role="menu"]')
       ?.controller?.root;
+    const trigger = this.closest<HeadlessMenubarMenu>("hp-menubar-menu")?.trigger;
     const detail: MenubarSelectDetail = {
       value: this._value,
       label: this.textContent?.trim() || null,
       item: this,
     };
+    // Before the events: a dialog that a handler opens returns focus to where it was, and by then
+    // the item is hidden.
+    if (!keepOpen) trigger?.focus({ preventScroll: true });
     change?.();
     const event = this.emit("select", detail);
-    if (!keepOpen && !event.defaultPrevented) menu?.close({ restoreFocus: true });
+    if (keepOpen) return;
+    if (!event.defaultPrevented) {
+      menu?.close({ restoreFocus: true });
+      return;
+    }
+    // A handler may have moved focus elsewhere or closed the menu.
+    const { activeElement } = this.getRootNode() as Document | ShadowRoot;
+    if (menu?.isOpen && activeElement === trigger) this.focus({ preventScroll: true });
   }
 
   /** @internal */
