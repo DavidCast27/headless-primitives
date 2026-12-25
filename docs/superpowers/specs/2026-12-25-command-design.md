@@ -85,7 +85,7 @@ Empty shows when no item is visible and `loading` is off. The root keeps one vis
 - Enter executes the active item. Enter during IME composition is ignored.
 - Click executes an item. Pointer movement activates it, and pressing an item does not take focus from the input _(call)_.
 - Escape is not handled, so a surrounding dialog can close.
-- The active item is scrolled into view whenever it changes, including while typing, so Enter never runs an item the user cannot see. Pointer activation does not scroll. It is skipped when `scrollIntoView` does not exist _(call)_.
+- The active item is scrolled into view whenever it changes, including while typing, so Enter never runs an item the user cannot see. Pointer activation does not scroll. Changes made by code while the focus is elsewhere wait until the palette is focused, because scrolling an item into view also moves the page. It is skipped when `scrollIntoView` does not exist _(call)_.
 
 ## Events
 

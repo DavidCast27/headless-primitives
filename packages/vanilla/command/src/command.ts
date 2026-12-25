@@ -96,6 +96,8 @@ export class HeadlessCommand extends HeadlessElement {
   /** The first frame after connecting has passed. Activation before it is neither told nor shown. */
   private _settled = false;
   private _pointer: { x: number; y: number } | null = null;
+  /** The active item may be out of view. It is shown when the palette gets the focus. */
+  private _isScrollPending = true;
 
   /** Value of the active item, `""` when there is none. */
   @property({ type: String })
@@ -178,6 +180,7 @@ export class HeadlessCommand extends HeadlessElement {
     this.addEventListener("click", this._onClick, options);
     this.addEventListener("mousedown", this._onMousedown, options);
     this.addEventListener("pointermove", this._onPointermove, options);
+    this.addEventListener("focusin", this._onFocusin, options);
 
     this._observer ??= new MutationObserver(() => this._onItemChanges());
     this._observer.observe(this, {
@@ -399,7 +402,7 @@ export class HeadlessCommand extends HeadlessElement {
     this._sync();
     // Only on a change: assigning the same value back after a pointer move must not scroll.
     if (!this._settled || this._active === previous) return;
-    this._scrollToActive();
+    this._scrollIfFocused();
     if (chosen !== previous && chosen === this._active && !isFulfilled) this._emitHighlight();
   }
 
@@ -407,12 +410,27 @@ export class HeadlessCommand extends HeadlessElement {
     const previous = this._active;
     const isFulfilled = this._sync();
     if (!this._settled || this._active === previous) return;
-    this._scrollToActive();
+    this._scrollIfFocused();
     // Fulfilling a request is still the assignment of `value`.
     if (!isFulfilled) this._emitHighlight();
   }
 
+  /**
+   * For changes made by code. Scrolling an item into view moves the page too, so late results would
+   * drag it to a palette that nobody is using.
+   */
+  private _scrollIfFocused() {
+    const { activeElement } = this.getRootNode() as Document | ShadowRoot;
+    if (this.contains(activeElement)) this._scrollToActive();
+    else this._isScrollPending = true;
+  }
+
+  private _onFocusin = () => {
+    if (this._isScrollPending) this._scrollToActive();
+  };
+
   private _scrollToActive() {
+    this._isScrollPending = false;
     this._active?.scrollIntoView?.({ block: "nearest" });
   }
 

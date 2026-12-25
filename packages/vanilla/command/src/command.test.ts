@@ -828,6 +828,32 @@ describe("hp-command", () => {
       expect(scrollIntoView.mock.contexts.at(-1)).toBe(items[3]);
     });
 
+    // Scrolling moves the page too, to a palette that nobody may be using.
+    it("waits for the focus to show the changes made by code", async () => {
+      const { root, input, list, items } = mount();
+      await flush();
+      root.value = "Close";
+      list.replaceChildren(...["A", "B"].map((text) => createItem(text)), items[3]);
+      root.value = "B";
+      await flush();
+      expect(root.value).toBe("B");
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      input.focus();
+      expect(scrollIntoView.mock.contexts).toEqual([list.children[1]]);
+      input.blur();
+      input.focus();
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows an initial value on the first focus", async () => {
+      const { input, items } = mount(palette(`value="Close"`));
+      await flush();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      input.focus();
+      expect(scrollIntoView.mock.contexts).toEqual([items[3]]);
+    });
+
     it("works without scrollIntoView", () => {
       const { root, items, press } = mount();
       for (const item of items) Object.assign(item, { scrollIntoView: undefined });
@@ -1137,6 +1163,7 @@ describe("hp-command", () => {
         ),
       );
       await flush();
+      input.focus();
       type("set");
       expect(root.value).toBe("Settings");
       highlights.length = 0;
@@ -1214,8 +1241,9 @@ describe("hp-command", () => {
 
     // A framework render does this, and a controlled consumer would write the event back to `value`.
     it("stays silent when the value or the search is assigned along with new items", async () => {
-      const { root, list, highlights } = mount();
+      const { root, input, list, highlights } = mount();
       await flush();
+      input.focus();
       const [a, b] = [createItem("A"), createItem("B")];
       list.replaceChildren(a, b);
       scrollIntoView.mockClear();
