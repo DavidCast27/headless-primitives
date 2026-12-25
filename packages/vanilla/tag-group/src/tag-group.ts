@@ -66,6 +66,7 @@ export class HeadlessTagGroup extends HeadlessElement {
   private _disabled = false;
   private _focused: FocusRecord | null = null;
   private _lastUsed: HeadlessTag | null = null;
+  private _batching = false;
   private _observer = new MutationObserver((records) => this._handleMutations(records));
   private _roving = new RovingTabindex([], () => {});
 
@@ -104,7 +105,19 @@ export class HeadlessTagGroup extends HeadlessElement {
     this._focused = null;
   }
 
-  /** @internal Also called by the tags when they connect or change. */
+  /**
+   * @internal Called by the tags when they connect or change. Syncs at once, but
+   * only once per task, so that changing many tags does not walk the list for
+   * each. The observer covers the later changes: each one writes an attribute.
+   */
+  _requestSync() {
+    if (this._batching) return;
+    this._batching = true;
+    this._sync();
+    queueMicrotask(() => (this._batching = false));
+  }
+
+  /** @internal */
   _sync() {
     if (!this.isConnected) return;
 
@@ -230,9 +243,12 @@ export class HeadlessTagGroup extends HeadlessElement {
    */
   private _successor({ tag, index, entries }: FocusRecord) {
     const usable = this._usableTags.filter(isShown);
+    const nodes = new Set(usable);
+    // In reverse, so that the first tag with a value wins
+    const values = new Map(usable.map((item) => [item.value, item] as const).reverse());
+    values.delete("");
     const match = (entry: FocusRecord["entries"][number]) =>
-      usable.find((item) => item === entry.tag) ??
-      usable.find((item) => entry.value !== "" && item.value === entry.value);
+      nodes.has(entry.tag) ? entry.tag : values.get(entry.value);
 
     const neighbours = [...entries.slice(index + 1), ...entries.slice(0, index).reverse()];
     for (const entry of [{ tag, value: entries[index].value }, ...neighbours]) {
@@ -310,7 +326,8 @@ export class HeadlessTag extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "tag");
     this._update();
-    requestAnimationFrame(() => this._update());
+    // Only its own state: the group has a frame of its own
+    requestAnimationFrame(() => this._syncTag());
   }
 
   private get _group() {
@@ -325,7 +342,7 @@ export class HeadlessTag extends HeadlessElement {
   private _update() {
     if (!this.isConnected) return;
     this._syncTag();
-    this._group?._sync?.();
+    this._group?._requestSync?.();
   }
 
   /** @internal Also called by the group and by the parts of the tag. */

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "./index.js";
 import type {
   HeadlessTag,
@@ -6,6 +6,19 @@ import type {
   HeadlessTagDismiss,
   HeadlessTagGroup,
 } from "./tag-group.js";
+
+// happy-dom only keeps a WeakRef to the callback of a MutationObserver, so any
+// garbage collection silently stops it. Hold it for the duration of the test.
+class StrongRef<T> {
+  constructor(private _value: T) {}
+  deref() {
+    return this._value;
+  }
+}
+
+beforeEach(() => {
+  vi.stubGlobal("WeakRef", StrongRef);
+});
 
 /** Lets MutationObserver callbacks, timers and animation frames run. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -53,6 +66,8 @@ const removeOnRequest = (group: Element) =>
   group.addEventListener("hp-remove", (e) => (e.target as Element).remove());
 
 afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   document.body.innerHTML = "";
 });
 
@@ -554,5 +569,39 @@ describe("properties", () => {
     const item = tag("a");
     item.value = null as unknown as string;
     expect(item.value).toBe("");
+  });
+});
+
+describe("batched updates", () => {
+  const many = (count: number) =>
+    Array.from({ length: count }, (_, i) => tagHtml(`t${i}`)).join("");
+  const spyOnSync = () =>
+    vi.spyOn(customElements.get("hp-tag-group")!.prototype as HeadlessTagGroup, "_sync");
+
+  it("syncs the group a fixed number of times when many tags arrive", async () => {
+    const spy = spyOnSync();
+    await render(many(50));
+    expect(spy.mock.calls.length).toBeLessThan(10);
+    expect(stops()).toEqual(["t0"]);
+  });
+
+  it("batches property writes and ends in the right state", async () => {
+    await render(many(50));
+    const spy = spyOnSync();
+    for (let i = 0; i < 49; i++) tag(`t${i}`).disabled = true;
+    await settle();
+    expect(spy.mock.calls.length).toBeLessThan(10);
+    expect(stops()).toEqual(["t49"]);
+  });
+});
+
+describe("writes that leave no attribute behind", () => {
+  it("still ends in the right state", async () => {
+    await render(tagHtml("a"));
+    // Lit reflects later, and by then there is no attribute to change
+    tag("a").disabled = true;
+    tag("a").disabled = false;
+    await settle();
+    expect(stops()).toEqual(["a"]);
   });
 });
