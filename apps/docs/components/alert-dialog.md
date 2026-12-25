@@ -220,7 +220,7 @@ Elemento que abre el alert dialog al hacer click.
 #### Atributos ARIA gestionados automáticamente
 
 - `role="button"` — Asignado si no se especifica.
-- `tabindex="0"` — Habilitado cuando no está deshabilitado.
+- `tabindex="0"` — Valor por defecto cuando no está deshabilitado y no hay otro. Un `tabindex` propio o gestionado por un contenedor (por ejemplo `hp-toolbar`) no se sobrescribe. Al deshabilitar se retira; al habilitar vuelve el valor propio o, dentro de `hp-toolbar`, `-1`: la toolbar elige su tab stop.
 - `aria-expanded` — `"true"` cuando el alert está abierto, `"false"` cuando cerrado.
 - `aria-controls` — ID del content cuando abierto.
 - `aria-disabled` — Sincronizado con el estado `disabled`.

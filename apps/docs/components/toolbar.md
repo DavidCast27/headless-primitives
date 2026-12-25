@@ -1155,7 +1155,7 @@ Contenedor raíz con `role="toolbar"`. Gestiona roving tabindex en todos sus ite
 - Los items dentro de un contenedor `inert` se consideran utilizables. Si uno de ellos tiene el `tabindex="0"`, el toolbar puede quedar inaccesible con `Tab`.
 - Las flechas omiten un item oculto aunque un listener de `hp-focus-change` lo muestre al recibir el evento. Hay que mostrarlo antes.
 - Asignar `tabindex="-1"` a todos los items no saca el toolbar de la secuencia de Tab.
-- Un `hp-toggle` que sale del toolbar puede conservar su `tabindex="-1"`. En ese caso, hay que asignarle `tabindex="0"`.
+- Un item que sale de un toolbar que ya no está en el documento conserva el `tabindex="-1"` que el toolbar le asignó, igual que una copia del item hecha con `cloneNode`. Un `hp-toggle` también puede conservarlo al salir de un toolbar que sigue en el documento. En esos casos, hay que asignarle `tabindex="0"`.
 
 <script setup>
 import { onMounted } from 'vue'
