@@ -220,7 +220,10 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   }
 
   private _syncDisabled() {
-    this._trigger?.setAttribute("aria-disabled", String(this._disabled));
+    if (!this._trigger) return;
+    // Also the trigger's own state: hp-toolbar skips items by aria-disabled.
+    const disabled = this._disabled || this._trigger.hasAttribute("disabled");
+    this._trigger.setAttribute("aria-disabled", String(disabled));
   }
 
   private _sync() {
@@ -350,6 +353,7 @@ export class HeadlessDropdownMenuTrigger extends HeadlessElement {
     // Before the first connection, connectedCallback() sets the initial tabindex.
     if (name !== "disabled" || !this.renderRoot || (old === null) === (next === null)) return;
     syncTriggerTabindex(this, next !== null);
+    this.closest<HeadlessDropdownMenu>("hp-dropdown-menu")?.["_syncDisabled"]?.();
   }
 }
 

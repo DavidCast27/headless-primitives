@@ -7,6 +7,8 @@ const savedTabindex = new WeakMap<HTMLElement, string>();
  *
  * hp-toolbar writes the tabindex of its items. There the value is not the author's, and
  * the item comes back with "-1" because another one may be the tab stop by then.
+ *
+ * @internal
  */
 export function syncTriggerTabindex(trigger: HTMLElement, disabled: boolean) {
   const inToolbar =

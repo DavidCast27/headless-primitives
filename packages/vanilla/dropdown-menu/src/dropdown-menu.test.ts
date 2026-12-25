@@ -303,3 +303,27 @@ describe("hp-dropdown-menu-trigger disabled", () => {
     expect(trigger.getAttribute("tabindex")).toBe("0");
   });
 });
+
+describe("aria-disabled of a trigger", () => {
+  it.each(["", "disabled"])(
+    "is true while it or the root is disabled (<trigger %s>)",
+    async (attrs) => {
+      document.body.innerHTML = `
+      <hp-dropdown-menu><hp-dropdown-menu-trigger ${attrs}>T</hp-dropdown-menu-trigger><hp-dropdown-menu-content></hp-dropdown-menu-content></hp-dropdown-menu>`;
+      const root = document.querySelector("hp-dropdown-menu") as any;
+      const trigger = document.querySelector("hp-dropdown-menu-trigger") as any;
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
+      await settle();
+      expect(trigger.getAttribute("aria-disabled")).toBe(String(attrs !== ""));
+      trigger.disabled = true;
+      await settle();
+      expect(trigger.getAttribute("aria-disabled")).toBe("true");
+      root.disabled = true;
+      root.disabled = false;
+      expect(trigger.getAttribute("aria-disabled")).toBe("true");
+      trigger.disabled = false;
+      await settle();
+      expect(trigger.getAttribute("aria-disabled")).toBe("false");
+    },
+  );
+});

@@ -57,9 +57,11 @@ Default values are not written as attributes, so existing markup renders the sam
 
 - `<hp-checkbox disabled>` no longer toggles on click or `Space`, and its `disabled` and `required` properties match the attributes.
 - `<hp-combobox-input disabled>` now disables the input.
-- `hp-radio-group`, `hp-toggle-group` and `hp-accordion` enable their items again when they stop being disabled. An item that you disabled, by property or attribute and at any time, stays disabled. Meanwhile, `item.disabled` is `true` if the item or its group is disabled, so setting it to `false` takes effect when the group is enabled. In `hp-toggle-group`, remove the `disabled` attribute that you wrote on a toggle: the property alone does not remove it. This also needs the `@headless-primitives/toggle` of this release: an older one installed separately forgets that it was disabled while its group was.
+- `hp-radio-group`, `hp-toggle-group` and `hp-accordion` enable their items again when they stop being disabled. An item that you disabled, by property or attribute and at any time, stays disabled. Meanwhile, `item.disabled` is `true` if the item or its group is disabled, and setting it to `false` takes effect when the group is enabled. The exception is a grouped `hp-toggle` with a `disabled` attribute that you wrote: remove the attribute, because the property does not. With `hp-toggle-group`, all this needs the `@headless-primitives/toggle` of this release: an older one installed separately forgets that it was disabled while its group was.
+- A disabled `hp-accordion` now also disables the items of the accordions nested in it.
 - `hp-toggle-group` keeps a `value` assigned before it is connected.
 - The triggers of select, dropdown menu, popover, tooltip and navigation menu enter and leave the tab sequence when `disabled` changes. These and the triggers of dialog, alert dialog, drawer, collapsible and accordion get back the `tabindex` they had, instead of always `0`. In `hp-toolbar` they come back with `-1`, because the toolbar chooses the tab stop.
+- The triggers of select and dropdown menu have `aria-disabled="true"` when they are disabled on their own, so `hp-toolbar` skips them.
 - With nothing checked, the tab stop of `hp-radio-group` is the first enabled radio instead of the first one.
 - `aria-required` in `hp-toggle-group` follows `required`.
 - Selecting another item right after a `hp-tree` is connected no longer leaves two items selected.

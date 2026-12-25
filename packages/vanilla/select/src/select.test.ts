@@ -124,3 +124,27 @@ describe("hp-select-trigger disabled", () => {
     expect(trigger.getAttribute("tabindex")).toBe("0");
   });
 });
+
+describe("aria-disabled of a trigger", () => {
+  it.each(["", "disabled"])(
+    "is true while it or the root is disabled (<trigger %s>)",
+    async (attrs) => {
+      document.body.innerHTML = `
+      <hp-select><hp-select-trigger ${attrs}>T</hp-select-trigger><hp-select-content></hp-select-content></hp-select>`;
+      const root = document.querySelector("hp-select") as any;
+      const trigger = document.querySelector("hp-select-trigger") as any;
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
+      await settle();
+      expect(trigger.getAttribute("aria-disabled")).toBe(String(attrs !== ""));
+      trigger.disabled = true;
+      await settle();
+      expect(trigger.getAttribute("aria-disabled")).toBe("true");
+      root.disabled = true;
+      root.disabled = false;
+      expect(trigger.getAttribute("aria-disabled")).toBe("true");
+      trigger.disabled = false;
+      await settle();
+      expect(trigger.getAttribute("aria-disabled")).toBe("false");
+    },
+  );
+});
