@@ -36,6 +36,9 @@ Todos los eventos de Headless Primitives son **Custom Events nativos del navegad
 | `hp-pin-input`       | `hp-complete`     | `{ value: string }`                                                                  | Todos los campos completados  |
 | `hp-slider`          | `hp-input`        | `{ value: number }`                                                                  | Mientras se arrastra          |
 | `hp-slider`          | `hp-change`       | `{ value: number }`                                                                  | Al soltar o usar teclado      |
+| `hp-color-picker`    | `hp-input`        | `{ value: string, format: string, channels: { h, s, b, a } }`                        | Cada cambio del usuario       |
+| `hp-color-picker`    | `hp-change`       | `{ value: string, format: string, channels: { h, s, b, a } }`                        | El color se confirma          |
+| `hp-color-swatch`    | `hp-select`       | `{ value: string }`                                                                  | Se activa fuera de un picker  |
 | `hp-tree`            | `hp-select`       | `{ value: string, item: HTMLElement }` / `{ value, item, selectedValues: string[] }` | Se selecciona un ítem         |
 | `hp-tree-item`       | `hp-expand`       | `{ value: string, item: HTMLElement }`                                               | Un nodo se expande            |
 | `hp-tree-item`       | `hp-collapse`     | `{ value: string, item: HTMLElement }`                                               | Un nodo se colapsa            |
@@ -354,6 +357,32 @@ Cuando se usa el atributo `show-value`, el valor visible se actualiza automátic
 // Sincronizar con una variable de estado
 slider.addEventListener("hp-change", (e) => {
   appState.volume = e.detail.value;
+});
+```
+
+### `hp-color-picker`
+
+Emite `hp-input` con cada cambio del usuario y `hp-change` cuando el color se confirma: al soltar, con cada tecla, al aplicar el texto o al elegir una muestra. Los cambios por código no emiten eventos:
+
+```js
+const picker = document.querySelector("hp-color-picker");
+
+picker.addEventListener("hp-input", (e) => {
+  console.log("Moviendo:", e.detail.value); // string — ej. "#3b82f6"
+});
+
+picker.addEventListener("hp-change", (e) => {
+  if (e.target !== picker) return; // evento de otro componente anidado
+  console.log("Color final:", e.detail.value);
+  console.log("Canales HSB:", e.detail.channels); // { h, s, b, a }
+});
+```
+
+`hp-color-area`, `hp-color-slider` y `hp-color-input` emiten los mismos eventos solo cuando están fuera de un picker. Una muestra `selectable` fuera de un picker emite `hp-select`:
+
+```js
+document.querySelector("hp-color-swatch").addEventListener("hp-select", (e) => {
+  console.log(e.detail.value); // string — el color de la muestra
 });
 ```
 

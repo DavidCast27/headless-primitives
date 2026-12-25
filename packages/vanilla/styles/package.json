@@ -33,6 +33,7 @@
     "./badge.css": "./src/badge.css",
     "./pin-input.css": "./src/pin-input.css",
     "./slider.css": "./src/slider.css",
+    "./color-picker.css": "./src/color-picker.css",
     "./stepper.css": "./src/stepper.css",
     "./carousel.css": "./src/carousel.css",
     "./atoms.css": "./src/atoms.css",
