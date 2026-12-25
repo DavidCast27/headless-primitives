@@ -126,7 +126,7 @@ hp-popover-content.color-popover {
   background: var(--vp-c-bg);
 }
 
-#demo-color-form {
+.demo-color-form {
   display: flex;
   flex-direction: column;
   align-items: flex-start;

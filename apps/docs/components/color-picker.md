@@ -385,7 +385,7 @@ palette.addEventListener("hp-select", (event) => {
 Con `name`, el picker mantiene un input oculto que se envía con el formulario.
 
 <div class="hp-demo-card">
-  <form id="demo-color-form">
+  <form id="demo-color-form" class="demo-color-form">
     <hp-color-picker class="color-panel" name="color" value="#7c3aed">
       <label for="demo-color-field">Color del tema</label>
       <hp-color-input>
