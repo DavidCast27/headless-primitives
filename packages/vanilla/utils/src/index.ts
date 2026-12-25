@@ -2,6 +2,7 @@ export * from "./headless-element.js";
 export * from "./uid.js";
 export * from "./custom-element.js";
 export * from "./overlay-position.js";
+export * from "./trigger-tabindex.js";
 
 /**
  * Handles roving tabindex for a group of elements.

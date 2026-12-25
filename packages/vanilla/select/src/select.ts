@@ -4,6 +4,7 @@ import {
   RovingTabindex,
   getScrollParents,
   startPositionLoop,
+  syncTriggerTabindex,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { SelectChangeDetail, SelectHighlightDetail } from "./types.js";
@@ -40,7 +41,7 @@ export class HeadlessSelect extends HeadlessElement {
     return this._name;
   }
   set name(v: string) {
-    this._name = v;
+    this._name = v ?? "";
     this._syncSelection();
   }
 
@@ -51,7 +52,7 @@ export class HeadlessSelect extends HeadlessElement {
     return this._placeholder;
   }
   set placeholder(v: string) {
-    this._placeholder = v;
+    this._placeholder = v ?? "";
     this._syncSelection();
   }
 
@@ -448,8 +449,7 @@ export class HeadlessSelectTrigger extends HeadlessElement {
     super.attributeChangedCallback(name, old, next);
     // Before the first connection, connectedCallback() sets the initial tabindex.
     if (name !== "disabled" || !this.renderRoot || (old === null) === (next === null)) return;
-    if (next !== null) this.removeAttribute("tabindex");
-    else this.setAttribute("tabindex", "0");
+    syncTriggerTabindex(this, next !== null);
   }
 }
 
@@ -481,7 +481,7 @@ export class HeadlessSelectItem extends HeadlessElement {
     return this._value;
   }
   set value(v: string) {
-    this._value = v;
+    this._value = v ?? "";
     if (this.hasUpdated) this.closest<HeadlessSelect>("hp-select")?.["_syncSelection"]?.();
   }
 

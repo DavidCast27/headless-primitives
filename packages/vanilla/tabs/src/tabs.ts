@@ -203,7 +203,7 @@ export class TabTrigger extends HeadlessElement {
     return this._value;
   }
   set value(v: string) {
-    this._value = v;
+    this._value = v ?? "";
     if (this.hasUpdated) syncTabs(this);
   }
 
@@ -271,7 +271,7 @@ export class TabPanel extends HeadlessElement {
     return this._value;
   }
   set value(v: string) {
-    this._value = v;
+    this._value = v ?? "";
     if (this.hasUpdated) syncTabs(this);
   }
 

@@ -69,7 +69,9 @@ set value(v: number | null) {
 **Usa un campo de clase solo si la propiedad no toca el DOM** (`@property() showDelay = 300`). El campo pasa por el accessor de Lit, pero Lit refleja el atributo de forma asíncrona y nada llama a `_sync()`. Si el valor afecta a ARIA, a `data-state` o a otro elemento, usa getter/setter: React 19 y Vue asignan propiedades, también después de montar.
 
 - **No cambies `useDefineForClassFields: false`** en `tsconfig.base.json`. Con `true`, cada campo tapa el accessor de Lit y asignar la propiedad no tiene efecto. Un test de `utils` lo comprueba en todos los paquetes.
-- **Con getter/setter y `reflect: true`, añade `useDefault: true`** si el valor inicial no es `false` ni `null`. Sin él, Lit escribe el valor por defecto como atributo (`value=""`). En los campos de clase, `HeadlessElement` lo añade solo.
+- **Con `reflect: true`, añade `useDefault: true`** si el valor inicial no es `false` ni `null`, tanto en campos como en getter/setter. Sin él, Lit escribe el valor por defecto como atributo (`value=""`).
+- **Un setter de texto acepta `null` y `undefined`** (`this._value = v ?? ""`): React y Vue los asignan para vaciar una propiedad, y el DOM los escribiría como texto.
+- **No escribas el `disabled` de un grupo en el `disabled` propio del ítem**: guarda el heredado aparte. Al habilitar el grupo, un ítem deshabilitado por el consumidor sigue deshabilitado.
 - **Al leer `value` o `disabled` de otro elemento, usa la propiedad** y deja el atributo como alternativa: el atributo llega más tarde.
 
 ### Imports relativos

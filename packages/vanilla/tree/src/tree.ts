@@ -12,8 +12,9 @@ export class HeadlessTree extends HeadlessElement {
     return this._selected;
   }
   set selected(v: string) {
-    this._selected = v;
-    if (this.hasUpdated && !this._multiSelect) this._selectByValue(v);
+    this._selected = v ?? "";
+    // renderRoot exists from the first connection, after the initial attributes.
+    if (this.renderRoot && !this._multiSelect) this._selectByValue(this._selected);
   }
 
   @property({ type: Boolean, reflect: true, attribute: "multi-select" })

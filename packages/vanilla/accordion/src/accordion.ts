@@ -1,5 +1,16 @@
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import { HeadlessElement, customElement, syncTriggerTabindex } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
+
+// The outer accordion also disables the items of the ones nested in it.
+function isInDisabledAccordion(item: Element): boolean {
+  let accordion = item.parentElement?.closest<HeadlessAccordion>("hp-accordion");
+  while (accordion) {
+    // Before the upgrade there is only the attribute.
+    if (accordion.disabled ?? accordion.hasAttribute("disabled")) return true;
+    accordion = accordion.parentElement?.closest<HeadlessAccordion>("hp-accordion");
+  }
+  return false;
+}
 
 @customElement("hp-accordion")
 export class HeadlessAccordion extends HeadlessElement {
@@ -40,7 +51,7 @@ export class HeadlessAccordion extends HeadlessElement {
   private _updateItems() {
     this._getItems().forEach((item) => {
       if (typeof item.setInheritedDisabled === "function") {
-        item.setInheritedDisabled(this.disabled);
+        item.setInheritedDisabled(isInDisabledAccordion(item));
       }
     });
   }
@@ -94,12 +105,11 @@ export class HeadlessAccordionItem extends HeadlessElement {
 
   @property({ type: Boolean, reflect: true })
   get disabled(): boolean {
-    return this._disabled;
+    return this._disabled || this._inheritedDisabled;
   }
+  // Only the state of the item: what the accordion adds goes through setInheritedDisabled().
   set disabled(val: boolean) {
-    const old = this._disabled;
-    this._disabled = val;
-    this.requestUpdate("disabled", old);
+    this._disabled = Boolean(val);
     if (this.isConnected) this._sync();
   }
 
@@ -108,20 +118,20 @@ export class HeadlessAccordionItem extends HeadlessElement {
     return this._value;
   }
   set value(v: string) {
-    this._value = v;
+    this._value = v ?? "";
   }
 
   private _value = "";
   private _open = false;
   private _disabled = false;
-  private _explicitlyDisabled = false;
+  private _inheritedDisabled = false;
   private _triggerId = "";
   private _contentId = "";
 
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "accordion-item");
-    this._explicitlyDisabled = this.disabled;
+    this.setInheritedDisabled(isInDisabledAccordion(this));
     // Written to the private field so that a generated value is not reflected.
     if (!this._value) this._value = this.hpId;
     this._triggerId = `hp-accordion-trigger-${this.value}`;
@@ -136,14 +146,20 @@ export class HeadlessAccordionItem extends HeadlessElement {
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
     super.attributeChangedCallback(name, old, next);
+    if (name === "disabled" && this.disabled && next === null) {
+      // Removed by the consumer while the accordion is disabled: reflect it again.
+      this.requestUpdate("disabled", false);
+    }
     if ((name === "open" || name === "disabled") && old !== next && this.isConnected) {
       this._sync();
     }
   }
 
   setInheritedDisabled(val: boolean) {
-    if (this._explicitlyDisabled) return;
-    this.disabled = val;
+    const old = this.disabled;
+    this._inheritedDisabled = val;
+    this.requestUpdate("disabled", old);
+    if (this.isConnected && this.disabled !== old) this._sync();
   }
 
   syncState() {
@@ -211,11 +227,10 @@ export class HeadlessAccordionTrigger extends HeadlessElement {
     if (name === "disabled") {
       if (this.disabled || next !== null) {
         this.setAttribute("aria-disabled", "true");
-        this.removeAttribute("tabindex");
       } else {
         this.removeAttribute("aria-disabled");
-        this.setAttribute("tabindex", "0");
       }
+      syncTriggerTabindex(this, this.disabled || next !== null);
     }
   }
 

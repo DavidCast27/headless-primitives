@@ -5,7 +5,7 @@
  * Uses HeadlessElement (LitElement light DOM) + @customElement + @property decorators.
  * Visibility driven by data-state + base.css [data-hp-tooltip-content].
  */
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import { HeadlessElement, customElement, syncTriggerTabindex } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
 @customElement("hp-tooltip")
@@ -136,8 +136,7 @@ export class HeadlessTooltipTrigger extends HeadlessElement {
     super.attributeChangedCallback(name, old, next);
     // Before the first connection, connectedCallback() sets the initial tabindex.
     if (name !== "disabled" || !this.renderRoot || (old === null) === (next === null)) return;
-    if (next !== null) this.removeAttribute("tabindex");
-    else this.setAttribute("tabindex", "0");
+    syncTriggerTabindex(this, next !== null);
   }
 }
 

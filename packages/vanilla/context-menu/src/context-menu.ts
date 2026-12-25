@@ -349,7 +349,7 @@ export class HeadlessContextMenuContent extends HeadlessElement {
 export class HeadlessContextMenuItem extends HeadlessElement {
   private _disabled = false;
 
-  @property({ type: String, reflect: true }) value = "";
+  @property({ type: String, reflect: true, useDefault: true }) value = "";
 
   @property({ type: Boolean, reflect: true })
   get disabled(): boolean {

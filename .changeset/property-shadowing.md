@@ -10,6 +10,7 @@
 "@headless-primitives/carousel": patch
 "@headless-primitives/checkbox": patch
 "@headless-primitives/collapsible": patch
+"@headless-primitives/color-picker": patch
 "@headless-primitives/combobox": patch
 "@headless-primitives/context-menu": patch
 "@headless-primitives/dialog": patch
@@ -24,6 +25,7 @@
 "@headless-primitives/popover": patch
 "@headless-primitives/progress": patch
 "@headless-primitives/radio-group": patch
+"@headless-primitives/resizable": patch
 "@headless-primitives/scroll-area": patch
 "@headless-primitives/select": patch
 "@headless-primitives/separator": patch
@@ -55,7 +57,10 @@ Default values are not written as attributes, so existing markup renders the sam
 
 - `<hp-checkbox disabled>` no longer toggles on click or `Space`, and its `disabled` and `required` properties match the attributes.
 - `<hp-combobox-input disabled>` now disables the input.
-- `hp-radio-group`, `hp-toggle-group` and `hp-accordion` enable their items again when they stop being disabled. Items disabled on their own stay disabled.
+- `hp-radio-group`, `hp-toggle-group` and `hp-accordion` enable their items again when they stop being disabled. An item that you disabled, by property or attribute and at any time, stays disabled. Meanwhile, `item.disabled` is `true` if the item or its group is disabled, so setting it to `false` takes effect when the group is enabled. With `hp-toggle-group`, this needs the `@headless-primitives/toggle` of this release: an older one installed separately forgets that it was disabled while its group was.
 - `hp-toggle-group` keeps a `value` assigned before it is connected.
-- The triggers of select, dropdown menu, popover, tooltip and navigation menu enter and leave the tab sequence when `disabled` changes.
-- Removing a reflected attribute restores the default value of the property instead of `null`.
+- The triggers of select, dropdown menu, popover, tooltip and navigation menu enter and leave the tab sequence when `disabled` changes. These and the triggers of dialog, alert dialog, drawer, collapsible and accordion get back the `tabindex` they had, instead of always `0`. In `hp-toolbar` they come back with `-1`, because the toolbar chooses the tab stop.
+- With nothing checked, the tab stop of `hp-radio-group` is the first enabled radio instead of the first one.
+- `aria-required` in `hp-toggle-group` follows `required`.
+- Selecting another item right after a `hp-tree` is connected no longer leaves two items selected.
+- In the properties fixed here, removing a reflected attribute restores the default value instead of `null`, and assigning `null` or `undefined` to a text property clears it instead of showing that word.

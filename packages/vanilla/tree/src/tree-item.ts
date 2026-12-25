@@ -13,7 +13,7 @@ export class HeadlessTreeItem extends HeadlessElement {
     return this._value;
   }
   set value(v: string) {
-    this._value = v;
+    this._value = v ?? "";
   }
 
   @property({ type: Boolean, reflect: true })

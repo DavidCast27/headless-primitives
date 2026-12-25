@@ -83,4 +83,19 @@ describe("hp-avatar-image properties", () => {
     expect(image.alt).toBe("Ada");
     expect(image.getAttribute("src")).toContain("ada.png");
   });
+
+  it.each([null, undefined])("%s clears src and alt", (empty) => {
+    for (const assignFirst of [true, false]) {
+      const element = document.createElement("hp-avatar-image") as any;
+      if (assignFirst) Object.assign(element, { src: empty, alt: empty });
+      document.body.replaceChildren(element);
+      if (!assignFirst) {
+        Object.assign(element, { src: "ada.png", alt: "Ada" });
+        Object.assign(element, { src: empty, alt: empty });
+      }
+      const image = element.querySelector("img") as HTMLImageElement;
+      expect(image.getAttribute("src")).toBe("");
+      expect(image.getAttribute("alt")).toBe("");
+    }
+  });
 });

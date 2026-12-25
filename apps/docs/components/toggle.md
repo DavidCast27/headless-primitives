@@ -165,6 +165,8 @@ Los ejemplos con imports usan el nombre del paquete, así que necesitan un bundl
 | Rol                            | `button` + `aria-pressed`             | `radio` (`type="single"`) o `button` (`multiple`)   |
 | `tabindex`                     | `0` (`-1` dentro de `hp-toolbar`)     | `0` si está presionado, `-1` si no                  |
 
+Mientras el grupo está deshabilitado, `toggle.disabled` vale `true` en todos sus toggles. Al habilitarlo, solo siguen deshabilitados los que deshabilitaste tú.
+
 `setPressed(valor)` cambia el estado sin emitir eventos en ambos modos; dentro de un grupo, la siguiente sincronización del grupo lo sobrescribe. Al pasar de suelto a un grupo, un toggle descarta su estado y toma el de `group.value`; al salir, conserva el estado visible.
 
 Un toggle que se añade por primera vez a un grupo ya activo no toma `group.value` en ese momento: se sincroniza cuando `group.value` cambia, igual que en `toggle-group` 1.1.0. Hasta entonces, si se crea con `createElement`, la propiedad y el atributo `pressed` asignados antes de insertarlo se ignoran y queda sin presionar; si llega como HTML (por ejemplo con `insertAdjacentHTML`), se respeta el atributo `pressed` del marcado. El estado fijado con `setPressed()` o `toggle()` antes de la inserción sí se conserva.

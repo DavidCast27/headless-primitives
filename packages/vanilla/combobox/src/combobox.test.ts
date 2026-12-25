@@ -123,4 +123,11 @@ describe("properties changed after connection", () => {
     combobox.placeholder = "Again";
     expect(input.disabled).toBe(true);
   });
+
+  it.each([null, undefined])("%s clears the placeholder", async (empty) => {
+    document.body.innerHTML = `<hp-combobox placeholder="Search"><hp-combobox-input></hp-combobox-input></hp-combobox>`;
+    await new Promise(requestAnimationFrame);
+    (document.querySelector("hp-combobox") as any).placeholder = empty;
+    expect(document.querySelector("input")!.placeholder).toBe("");
+  });
 });

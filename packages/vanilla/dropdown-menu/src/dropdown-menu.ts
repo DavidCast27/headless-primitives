@@ -4,6 +4,7 @@ import {
   RovingTabindex,
   getScrollParents,
   startPositionLoop,
+  syncTriggerTabindex,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { DropdownMenuSelectDetail, DropdownMenuHighlightDetail } from "./types.js";
@@ -348,8 +349,7 @@ export class HeadlessDropdownMenuTrigger extends HeadlessElement {
     super.attributeChangedCallback(name, old, next);
     // Before the first connection, connectedCallback() sets the initial tabindex.
     if (name !== "disabled" || !this.renderRoot || (old === null) === (next === null)) return;
-    if (next !== null) this.removeAttribute("tabindex");
-    else this.setAttribute("tabindex", "0");
+    syncTriggerTabindex(this, next !== null);
   }
 }
 
@@ -366,7 +366,7 @@ export class HeadlessDropdownMenuContent extends HeadlessElement {
 export class HeadlessDropdownMenuItem extends HeadlessElement {
   private _disabled = false;
 
-  @property({ type: String, reflect: true }) value = "";
+  @property({ type: String, reflect: true, useDefault: true }) value = "";
 
   @property({ type: Boolean, reflect: true })
   get disabled(): boolean {

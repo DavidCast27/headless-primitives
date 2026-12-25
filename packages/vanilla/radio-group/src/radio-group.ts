@@ -7,15 +7,13 @@ export class HeadlessRadioGroup extends HeadlessElement {
   private _disabled = false;
   private _required = false;
   private _orientation: "horizontal" | "vertical" = "vertical";
-  // Radios disabled by the group, so that enabling it leaves the others disabled.
-  private _disabledRadios = new Set<HeadlessRadio>();
 
   @property({ type: String, reflect: true, useDefault: true })
   get value(): string {
     return this._value;
   }
   set value(v: string) {
-    this._value = v;
+    this._value = v ?? "";
     if (this.isConnected) this._syncRadios();
   }
 
@@ -42,7 +40,7 @@ export class HeadlessRadioGroup extends HeadlessElement {
     return this._orientation;
   }
   set orientation(v: "horizontal" | "vertical") {
-    this._orientation = v;
+    this._orientation = v || "vertical";
     if (this.isConnected) this._sync();
   }
 
@@ -76,32 +74,25 @@ export class HeadlessRadioGroup extends HeadlessElement {
   }
 
   private _updateRadios() {
-    const radios = this._getRadios();
-    if (this._disabled) {
-      radios.forEach((radio) => {
-        if (radio.disabled || radio.hasAttribute("disabled")) return;
-        this._disabledRadios.add(radio);
-        radio.setAttribute("disabled", "");
-      });
-    } else {
-      this._disabledRadios.forEach((radio) => radio.removeAttribute("disabled"));
-      this._disabledRadios.clear();
-    }
+    // A radio that is not upgraded yet reads the state of the group when it connects.
+    this._getRadios().forEach((radio) => radio["_syncInheritedDisabled"]?.());
     this._sync();
     this._syncRadios();
   }
 
   private _syncRadios() {
     const radios = this._getRadios();
-    let hasChecked = false;
+    const isDisabled = (radio: HeadlessRadio) => radio.disabled ?? radio.hasAttribute("disabled");
+    let hasTabStop = false;
     radios.forEach((radio) => {
       // Read value from attribute as fallback for timing issues
       const radioValue = radio.value || radio.getAttribute("value") || "";
       const isChecked = radioValue === this.value;
       if (typeof radio.setChecked === "function") radio.setChecked(isChecked);
-      if (isChecked) hasChecked = true;
+      if (isChecked && !isDisabled(radio)) hasTabStop = true;
     });
-    if (!hasChecked && radios.length > 0) radios[0].tabIndex = 0;
+    // APG: with nothing checked, the group is entered through its first usable radio.
+    if (!hasTabStop) radios.find((radio) => !isDisabled(radio))?.setAttribute("tabindex", "0");
   }
 
   private _handleRadioSelect = (event: CustomEvent) => {
@@ -112,7 +103,7 @@ export class HeadlessRadioGroup extends HeadlessElement {
 
   private _handleKeyDown = (event: KeyboardEvent) => {
     if (this.disabled) return;
-    const radios = this._getRadios().filter((r) => !r.hasAttribute("disabled"));
+    const radios = this._getRadios().filter((r) => !r.disabled);
     const currentIndex = radios.indexOf(event.target as HeadlessRadio);
     if (currentIndex === -1) return;
 
@@ -151,6 +142,7 @@ export class HeadlessRadioGroup extends HeadlessElement {
 export class HeadlessRadio extends HeadlessElement {
   private _value = "";
   private _disabled = false;
+  private _inheritedDisabled = false;
   private _checked = false;
 
   @property({ type: String, reflect: true, useDefault: true })
@@ -158,14 +150,15 @@ export class HeadlessRadio extends HeadlessElement {
     return this._value;
   }
   set value(v: string) {
-    this._value = v;
+    this._value = v ?? "";
     this._syncGroup();
   }
 
   @property({ type: Boolean, reflect: true })
   get disabled(): boolean {
-    return this._disabled;
+    return this._disabled || this._inheritedDisabled;
   }
+  // Only the state of the radio: what the group adds goes to _inheritedDisabled.
   set disabled(v: boolean) {
     this._disabled = Boolean(v);
     if (this.isConnected) this._sync();
@@ -182,6 +175,24 @@ export class HeadlessRadio extends HeadlessElement {
     if (!this.hasAttribute("role")) this.setAttribute("role", "radio");
     this.setAttribute("tabindex", "-1");
     this.addEventListener("click", this._handleClick, { signal: this.signal });
+    this._syncInheritedDisabled();
+    this._sync();
+  }
+
+  attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    super.attributeChangedCallback(name, old, next);
+    if (name === "disabled" && this.disabled && next === null) {
+      // Removed by the consumer while the group is disabled: reflect it again.
+      this.requestUpdate("disabled", false);
+    }
+  }
+
+  private _syncInheritedDisabled() {
+    const group = this.closest<HeadlessRadioGroup>("hp-radio-group");
+    const old = this.disabled;
+    this._inheritedDisabled = Boolean(group && (group.disabled ?? group.hasAttribute("disabled")));
+    if (this.disabled === old) return;
+    this.requestUpdate("disabled", old);
     this._sync();
   }
 

@@ -114,7 +114,7 @@ export class HeadlessCombobox extends HeadlessElement {
     return this._placeholder;
   }
   set placeholder(v: string) {
-    this._placeholder = v;
+    this._placeholder = v ?? "";
     this._syncInputProps();
   }
 

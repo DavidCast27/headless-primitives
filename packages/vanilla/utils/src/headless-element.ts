@@ -1,19 +1,7 @@
 import { LitElement } from "lit";
-import type { PropertyDeclaration } from "lit";
 import { uid } from "./uid.js";
 
 export class HeadlessElement extends LitElement {
-  // Field initializers go through the Lit accessor, which would reflect the default
-  // value (`value=""`, `orientation="vertical"`) into markup that never set it.
-  // Accessors written by hand opt in with `useDefault: true`.
-  static override createProperty(name: PropertyKey, options?: PropertyDeclaration) {
-    const isField = !Object.hasOwn(this.prototype, name);
-    super.createProperty(
-      name,
-      isField && options?.reflect ? { useDefault: true, ...options } : options,
-    );
-  }
-
   // Garantiza Light DOM (ADR 0002)
   override createRenderRoot() {
     return this;

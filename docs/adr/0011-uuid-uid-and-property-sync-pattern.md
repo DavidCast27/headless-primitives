@@ -112,7 +112,7 @@ Pueden declararse como campo de clase:
 
 > **Actualización (2026-12-25):** esto exige `useDefineForClassFields: false` en `tsconfig.base.json` ([#82](https://github.com/DavidCast27/headless-primitives/issues/82)). Con `true`, el build emitía campos nativos que tapaban el accessor de Lit, y un valor asignado como propiedad (lo que hacen React 19 y Vue) no actualizaba ni reflejaba nada.
 
-Con `false`, el valor inicial pasa por el accessor durante el constructor. Para que Lit no lo refleje como atributo (`value=""`, `orientation="vertical"`), `HeadlessElement.createProperty` añade `useDefault: true` a los campos con `reflect: true`. Un getter/setter con `reflect: true` debe declararlo a mano si su valor inicial no es `false` ni `null`:
+Con `false`, el valor inicial pasa por el accessor durante el constructor. Para que Lit no lo refleje como atributo (`value=""`, `orientation="vertical"`), toda propiedad con `reflect: true` cuyo valor inicial no sea `false` ni `null` declara `useDefault: true`, sea campo o getter/setter:
 
 ```typescript
 private _value = "";
@@ -122,7 +122,7 @@ get value(): string { return this._value; }
 set value(v: string) { this._value = v; this._sync(); }
 ```
 
-El test `packages/vanilla/utils/src/reactive-properties.test.ts` comprueba en todos los paquetes que ningún elemento tape sus accessors.
+El test `packages/vanilla/utils/src/reactive-properties.test.ts` comprueba en todos los paquetes que ningún elemento tape sus accessors y que a ningún campo le falte `useDefault`.
 
 ---
 

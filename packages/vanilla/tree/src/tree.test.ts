@@ -747,4 +747,16 @@ describe("properties changed after connection", () => {
     tree.multiSelect = true;
     expect(tree.getAttribute("aria-multiselectable")).toBe("true");
   });
+
+  it("keeps one item selected when it changes in the tick of the connection", async () => {
+    document.body.innerHTML = `
+      <hp-tree selected="a">
+        <hp-tree-item value="a" selected></hp-tree-item>
+        <hp-tree-item value="b"></hp-tree-item>
+      </hp-tree>`;
+    (document.querySelector("hp-tree") as any).selected = "b";
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const items = Array.from(document.querySelectorAll("hp-tree-item"));
+    expect(items.map((item) => item.getAttribute("aria-selected"))).toEqual(["false", "true"]);
+  });
 });
