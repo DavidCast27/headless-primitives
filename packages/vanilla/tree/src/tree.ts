@@ -12,7 +12,10 @@ export class HeadlessTree extends HeadlessElement {
     return this._selected;
   }
   set selected(v: string) {
-    this._selected = v ?? "";
+    const next = v ?? "";
+    // Clearing an empty selection must not clear an item selected in the markup.
+    if (next === this._selected) return;
+    this._selected = next;
     // renderRoot exists from the first connection, after the initial attributes.
     if (this.renderRoot && !this._multiSelect) this._selectByValue(this._selected);
   }

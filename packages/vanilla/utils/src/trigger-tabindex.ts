@@ -16,7 +16,11 @@ export function syncTriggerTabindex(trigger: HTMLElement, disabled: boolean) {
     const current = trigger.getAttribute("tabindex");
     if (current !== null && !inToolbar) savedTabindex.set(trigger, current);
     trigger.removeAttribute("tabindex");
-  } else if (!trigger.hasAttribute("tabindex")) {
-    trigger.setAttribute("tabindex", inToolbar ? "-1" : (savedTabindex.get(trigger) ?? "0"));
+  } else {
+    if (!trigger.hasAttribute("tabindex")) {
+      trigger.setAttribute("tabindex", inToolbar ? "-1" : (savedTabindex.get(trigger) ?? "0"));
+    }
+    // The author can change or remove it from now on.
+    savedTabindex.delete(trigger);
   }
 }

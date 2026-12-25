@@ -49,6 +49,19 @@ describe.each(triggers)("tabindex of %s", (tag) => {
     expect(trigger.getAttribute("tabindex")).toBe("-1");
   });
 
+  it("forgets a tabindex that the author removed", async () => {
+    const { trigger, setDisabled } = await mount(`<${tag}></${tag}>`);
+    trigger.setAttribute("tabindex", "-1");
+    await setDisabled(true);
+    trigger.setAttribute("disabled", "true");
+    await setDisabled(false);
+    expect(trigger.getAttribute("tabindex")).toBe("-1");
+    trigger.removeAttribute("tabindex");
+    await setDisabled(true);
+    await setDisabled(false);
+    expect(trigger.getAttribute("tabindex")).toBe("0");
+  });
+
   it("is 0 if there was none", async () => {
     const { trigger, setDisabled } = await mount(`<${tag} disabled></${tag}>`);
     await setDisabled(false);

@@ -1,6 +1,17 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
+// The outer group also disables the radios of the ones nested in it.
+function isInDisabledGroup(radio: Element): boolean {
+  let group = radio.parentElement?.closest<HeadlessRadioGroup>("hp-radio-group");
+  while (group) {
+    // Before the upgrade there is only the attribute.
+    if (group.disabled ?? group.hasAttribute("disabled")) return true;
+    group = group.parentElement?.closest<HeadlessRadioGroup>("hp-radio-group");
+  }
+  return false;
+}
+
 @customElement("hp-radio-group")
 export class HeadlessRadioGroup extends HeadlessElement {
   private _value = "";
@@ -143,6 +154,7 @@ export class HeadlessRadio extends HeadlessElement {
   private _value = "";
   private _disabled = false;
   private _inheritedDisabled = false;
+  private _reflecting = false;
   private _checked = false;
 
   @property({ type: String, reflect: true, useDefault: true })
@@ -180,20 +192,26 @@ export class HeadlessRadio extends HeadlessElement {
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    // Written by _reflectDisabled(), so it says nothing about the radio's own state.
+    if (name === "disabled" && this._reflecting) return;
     super.attributeChangedCallback(name, old, next);
-    if (name === "disabled" && this.disabled && next === null) {
-      // Removed by the consumer while the group is disabled: reflect it again.
-      this.requestUpdate("disabled", false);
-    }
+    // Removed by the consumer while the group is disabled.
+    if (name === "disabled" && next === null && this.disabled) this._reflectDisabled();
   }
 
   private _syncInheritedDisabled() {
-    const group = this.closest<HeadlessRadioGroup>("hp-radio-group");
     const old = this.disabled;
-    this._inheritedDisabled = Boolean(group && (group.disabled ?? group.hasAttribute("disabled")));
+    this._inheritedDisabled = isInDisabledGroup(this);
     if (this.disabled === old) return;
-    this.requestUpdate("disabled", old);
+    this._reflectDisabled();
     this._sync();
+  }
+
+  // Lit would reflect it a microtask later.
+  private _reflectDisabled() {
+    this._reflecting = true;
+    this.toggleAttribute("disabled", this.disabled);
+    this._reflecting = false;
   }
 
   setChecked(val: boolean) {

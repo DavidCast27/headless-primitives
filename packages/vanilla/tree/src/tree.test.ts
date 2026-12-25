@@ -759,4 +759,17 @@ describe("properties changed after connection", () => {
     const items = Array.from(document.querySelectorAll("hp-tree-item"));
     expect(items.map((item) => item.getAttribute("aria-selected"))).toEqual(["false", "true"]);
   });
+
+  // Lit also does this, in the first update, for a property assigned before the upgrade.
+  it.each([undefined, null, ""])(
+    "%j assigned with nothing selected keeps the markup",
+    async (empty) => {
+      const tree = document.createElement("hp-tree") as any;
+      tree.innerHTML = `<hp-tree-item value="a" selected></hp-tree-item>`;
+      document.body.replaceChildren(tree);
+      tree.selected = empty;
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(tree.querySelector("hp-tree-item").getAttribute("aria-selected")).toBe("true");
+    },
+  );
 });
