@@ -152,6 +152,9 @@ importers:
       '@headless-primitives/tabs':
         specifier: workspace:*
         version: link:../../packages/vanilla/tabs
+      '@headless-primitives/tag-group':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/tag-group
       '@headless-primitives/toast':
         specifier: workspace:*
         version: link:../../packages/vanilla/toast
@@ -294,6 +297,9 @@ importers:
       '@headless-primitives/tabs':
         specifier: workspace:*
         version: link:../../packages/vanilla/tabs
+      '@headless-primitives/tag-group':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/tag-group
       '@headless-primitives/toast':
         specifier: workspace:*
         version: link:../../packages/vanilla/toast
@@ -847,6 +853,15 @@ importers:
         version: 3.3.2
 
   packages/vanilla/tabs:
+    dependencies:
+      '@headless-primitives/utils':
+        specifier: workspace:*
+        version: link:../utils
+      lit:
+        specifier: ^3.3.2
+        version: 3.3.2
+
+  packages/vanilla/tag-group:
     dependencies:
       '@headless-primitives/utils':
         specifier: workspace:*

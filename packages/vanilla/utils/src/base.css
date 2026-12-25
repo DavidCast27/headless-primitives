@@ -1419,6 +1419,39 @@ hp-callout-dismiss[data-state="closed"] {
   display: none;
 }
 
+/* --- Tag Group --- */
+hp-tag-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* Not flex: browsers set apart the items of a flex box when they compute a name */
+hp-tag,
+hp-tag-content {
+  display: inline-block;
+}
+
+hp-tag-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+hp-tag-dismiss[aria-disabled="true"] {
+  pointer-events: none;
+}
+
+hp-tag-group[hidden],
+hp-tag[hidden],
+hp-tag-content[hidden],
+hp-tag-dismiss[hidden],
+hp-tag-dismiss[data-state="closed"] {
+  display: none;
+}
+
 /* --- Dropdown Menu --- */
 hp-dropdown-menu {
   position: relative;

@@ -113,6 +113,10 @@ set value(v: string) {
 - Comunicación padre–hijo via custom events. Los `hp-*` hacen bubbling: ignora los de componentes anidados
 - Exportar todo desde `index.ts`
 
+## Eliminación a cargo del consumidor
+
+`hp-tag-group` no quita nodos: emite `hp-remove` y el consumidor actualiza el DOM, para que los frameworks conserven sus nodos. El grupo recuerda el tag enfocado y su posición **antes** de la eliminación, porque el navegador manda el foco a `body` antes de que corra el `MutationObserver`. Chrome además dispara `focusout` al quitar o mover el nodo enfocado; happy-dom no.
+
 ## Tests — convenciones
 
 ```typescript

@@ -31,6 +31,7 @@ import "@headless-primitives/separator";
 import "@headless-primitives/skeleton";
 import "@headless-primitives/switch";
 import "@headless-primitives/tabs";
+import "@headless-primitives/tag-group";
 import "@headless-primitives/toast";
 import "@headless-primitives/tooltip";
 import "@headless-primitives/toggle";

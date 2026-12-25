@@ -122,6 +122,7 @@ export default defineConfig({
           { text: "Tree View", link: "/components/tree" },
           { text: "Slider", link: "/components/slider" },
           { text: "Scroll Area", link: "/components/scroll-area" },
+          { text: "Tag Group", link: "/components/tag-group" },
           { text: "Toolbar", link: "/components/toolbar" },
           { text: "Visually Hidden", link: "/components/visually-hidden" },
         ],
