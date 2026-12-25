@@ -89,7 +89,16 @@ import { property } from "lit/decorators.js";
 
 @customElement("hp-my-component")
 export class HeadlessMyComponent extends HeadlessElement {
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  private _disabled = false;
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = v;
+    this._sync();
+  }
 
   connectedCallback() {
     super.connectedCallback();
@@ -111,7 +120,7 @@ export class HeadlessMyComponent extends HeadlessElement {
 
 1. **Always extend `HeadlessElement`** — never `HTMLElement` directly.
 2. **Use `@customElement("hp-*")`** decorator — never `customElements.define()` manually.
-3. **Use `@property()` from `lit/decorators.js`** for reactive HTML attributes.
+3. **Use `@property()` from `lit/decorators.js`** for reactive HTML attributes, always on a getter/setter. A class field (`@property() value = ""`) shadows the Lit accessor.
 4. **Use `this.emit("event", detail)`** — never `new CustomEvent()` directly (prefix `hp-` is auto-added).
 5. **Use `this.hpId`** for unique instance IDs (based on `uuid`), never `Math.random()`.
 6. **Control visibility via `data-state`** — never inline `display`, `visibility`, `opacity`, or `zIndex`.

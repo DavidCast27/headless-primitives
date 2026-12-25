@@ -39,9 +39,19 @@ import { property } from "lit/decorators.js";
 
 @customElement("hp-<name>")
 export class Headless<Name> extends HeadlessElement {
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  // Always getter/setter: a class field (`value = ""`) shadows the Lit accessor.
+  // _sync() updates the DOM synchronously (happy-dom doesn't run Lit async cycles).
+  private _disabled = false;
 
-  // For properties requiring sync DOM updates (happy-dom doesn't run Lit async cycles):
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = v;
+    this._sync();
+  }
+
   private _value = "";
   @property({ type: String })
   get value() {
@@ -75,6 +85,7 @@ export class Headless<Name> extends HeadlessElement {
 ## EVENTS, STATE & ATTRIBUTES
 
 - **Events**: `this.emit("change", { value })` → fires `hp-change` (auto-prefixed by HeadlessElement)
+- **Nested events**: `hp-*` events bubble; containers must ignore the ones from nested components
 - **Instance IDs**: `this.hpId` (UUID) — never use `Math.random()`
 - **Required attributes**: `data-hp-component`, `data-state`, `role`, `aria-*`
 - **Visibility**: ALWAYS use `data-state="open|closed"` + CSS. NEVER use inline `style.display`, `style.visibility`, `style.opacity` for show/hide.
@@ -212,27 +223,15 @@ When creating the documentation page for the component, you MUST strictly read a
 
 ### ⚠️ Demo styling in VitePress docs
 
-**NEVER use `<style>` block + attribute selectors for color variants in the demo.**
-VitePress may scope `<style>` blocks via Vue's scoping mechanism, which breaks CSS attribute selectors (e.g., `[data-variant="success"]`) on custom elements.
+Put demo styles in `apps/docs/.vitepress/theme/component-styles/<name>.css` and add its `@import` to `component-styles/index.css`. **NEVER add `<style>` blocks to the page.**
 
-**ALWAYS use inline styles directly on the element for colors:**
+These files load on every docs page, so scope every selector to a demo class. Attribute selectors work:
 
-```html
-<!-- ✅ Correct — inline styles always apply -->
-<hp-badge variant="success" style="background: #f0fdf4; color: #16a34a; border: 1px solid #bbf7d0;"
-  >Success</hp-badge
->
-
-<!-- ❌ Wrong — [data-variant] selector may not match in VitePress -->
-<hp-badge class="demo-badge" variant="success">Success</hp-badge>
-<style>
-  .demo-badge[data-variant="success"] {
-    background: #f0fdf4;
-  }
-</style>
+```css
+.demo-badge[data-variant="success"] {
+  background: #f0fdf4;
+}
 ```
-
-The `<style>` block is still valid for **structural** styles (display, border-radius, padding, font) that don't vary per variant.
 
 ### "Sin estilos (solo base.css)" section
 
@@ -250,7 +249,7 @@ This section must include a tip explaining that users can target `[data-variant]
 
 ```typescript
 import { ComponentDemo } from "../types";
-import "./<name>.css";
+import "../styles/<name>.css";
 
 export const <name>Demo: ComponentDemo = {
   title: "<Name> primitive",
@@ -262,7 +261,7 @@ export const <name>Demo: ComponentDemo = {
 
 Also add:
 
-- `apps/playground/src/demos/<name>.css` — demo styles
+- `apps/playground/src/styles/<name>.css` — demo styles
 - Register in `apps/playground/src/main.ts` under `ROUTES`
 - Add nav button to `apps/playground/index.html`
 

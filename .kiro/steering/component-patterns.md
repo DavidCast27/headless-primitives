@@ -35,7 +35,16 @@ import { property } from "lit/decorators.js";
 
 @customElement("hp-<name>")
 export class Headless<Name> extends HeadlessElement {
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  private _disabled = false;
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = v;
+    this._sync();
+  }
 
   connectedCallback() {
     super.connectedCallback(); // SIEMPRE llamar super primero
@@ -71,6 +80,8 @@ set value(v: string) {
 
 **No usar** `updated()` ni `willUpdate()` para sincronizar atributos ARIA o `data-state`.
 
+**Nunca declares una propiedad reactiva como campo de clase** (`@property() value = ""`). El build emite campos nativos que tapan el accessor de Lit, así que un valor asignado como propiedad (lo que hacen React 19 y Vue) no actualiza ni refleja nada. Usa siempre getter/setter, aunque la propiedad no toque el DOM. Varios componentes existentes todavía tienen ese patrón ([#82](https://github.com/DavidCast27/headless-primitives/issues/82)): no lo copies.
+
 ## Eventos, estado y atributos
 
 - **Eventos**: `this.emit("change", { value })` → dispara `hp-change` (prefijo `hp-` automático)
@@ -99,7 +110,7 @@ set value(v: string) {
 
 - Cada parte es su propia clase: `HeadlessAccordion`, `HeadlessAccordionItem`, etc.
 - Cada parte registra su propio custom element
-- Comunicación padre–hijo via custom events
+- Comunicación padre–hijo via custom events. Los `hp-*` hacen bubbling: ignora los de componentes anidados
 - Exportar todo desde `index.ts`
 
 ## Tests — convenciones
@@ -113,7 +124,7 @@ import type { Headless<Name> } from "./<name>"; // import solo de tipo
 
 1. Registrar como dependencia en `apps/playground/package.json`
 2. Crear `apps/playground/src/demos/<name>.demo.ts`
-3. Crear `apps/playground/src/demos/<name>.css`
+3. Crear `apps/playground/src/styles/<name>.css` e importarlo en la demo con `import "../styles/<name>.css"`
 4. Registrar en `ROUTES` de `apps/playground/src/main.ts`
 5. Añadir botón en `apps/playground/index.html`
 6. Registrar también en `apps/docs/package.json`

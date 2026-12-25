@@ -129,7 +129,17 @@ import { property } from "lit/decorators.js";
 
 @customElement("hp-mi-componente")
 export class HeadlessMiComponente extends HeadlessElement {
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  // Siempre getter/setter: un campo de clase tapa el accessor de Lit
+  private _disabled = false;
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = v;
+    this._sync();
+  }
 
   // Setter explícito para sync DOM en happy-dom (tests)
   private _value = "";
