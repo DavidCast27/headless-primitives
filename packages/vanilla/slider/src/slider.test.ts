@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./index.js"; // triggers @customElement decorator registration
 import type { HeadlessSlider } from "./slider.js";
 
@@ -360,6 +360,193 @@ describe("HpSlider", () => {
     const thumb = el.querySelector<HTMLElement>("[data-hp-slider-thumb]")!;
     thumb.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
     expect(fired).toBe(false);
+  });
+
+  // ── Pointer drag ──────────────────────────────────────────────────────────
+
+  describe("pointer drag", () => {
+    let track: HTMLElement;
+    let thumb: HTMLElement;
+    let events: string[];
+
+    function pointer(target: EventTarget, type: string, x = 0, init: PointerEventInit = {}) {
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          clientX: x,
+          clientY: 5,
+          pointerId: 1,
+          bubbles: true,
+          cancelable: true,
+          ...init,
+        }),
+      );
+    }
+
+    beforeEach(() => {
+      track = el.querySelector<HTMLElement>("[data-hp-slider-track]")!;
+      thumb = el.querySelector<HTMLElement>("[data-hp-slider-thumb]")!;
+      // happy-dom has no layout. With this track, `clientX` is the value.
+      track.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 10 }) as DOMRect;
+      events = [];
+      for (const type of ["hp-input", "hp-change"]) {
+        el.addEventListener(type, (event) =>
+          events.push(`${type}:${(event as CustomEvent<{ value: number }>).detail.value}`),
+        );
+      }
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("follows the pointer and commits on release", () => {
+      pointer(track, "pointerdown", 40);
+      expect(events).toEqual(["hp-input:40"]);
+
+      pointer(document, "pointermove", 60);
+      expect(events).toEqual(["hp-input:40", "hp-input:60"]);
+
+      pointer(document, "pointerup", 60);
+      expect(events).toEqual(["hp-input:40", "hp-input:60", "hp-change:60"]);
+
+      pointer(document, "pointermove", 10);
+      expect(el.value).toBe(60);
+      expect(events).toHaveLength(3);
+    });
+
+    it("keeps following the pointer outside the track", () => {
+      pointer(thumb, "pointerdown", 50);
+      pointer(document, "pointermove", 500, { clientY: 300 });
+      expect(el.value).toBe(100);
+      pointer(document, "pointermove", -50, { clientY: -300 });
+      expect(el.value).toBe(0);
+      pointer(document, "pointerup", -50, { clientY: -300 });
+      expect(events).toEqual(["hp-input:50", "hp-input:100", "hp-input:0", "hp-change:0"]);
+    });
+
+    it.each([
+      ["track", () => track],
+      ["thumb", () => thumb],
+    ])("captures the pointer on the thumb when the %s is pressed", (_name, pressed) => {
+      const capture = vi.spyOn(thumb, "setPointerCapture");
+      pointer(pressed(), "pointerdown", 40, { pointerId: 7 });
+      expect(capture.mock.calls).toEqual([[7]]);
+    });
+
+    it("still drags when the capture throws", () => {
+      vi.spyOn(thumb, "setPointerCapture").mockImplementation(() => {
+        throw new DOMException("No active pointer", "NotFoundError");
+      });
+      pointer(track, "pointerdown", 40);
+      pointer(document, "pointermove", 60);
+      pointer(document, "pointerup", 60);
+      expect(events).toEqual(["hp-input:40", "hp-input:60", "hp-change:60"]);
+    });
+
+    // The pointer was taken away, so no `pointerup` arrives.
+    it("ends the drag and commits once when the capture is lost", () => {
+      pointer(track, "pointerdown", 40);
+      pointer(document, "pointermove", 60);
+      pointer(thumb, "lostpointercapture");
+      expect(events).toEqual(["hp-input:40", "hp-input:60", "hp-change:60"]);
+
+      pointer(document, "pointermove", 10);
+      pointer(document, "pointerup", 10);
+      expect(el.value).toBe(60);
+      expect(events).toHaveLength(3);
+    });
+
+    // A release in a browser, also over an iframe: `pointerup` on the thumb, then the capture ends.
+    it("commits once when the capture is lost after the release", () => {
+      pointer(track, "pointerdown", 40);
+      pointer(thumb, "pointerup", 40);
+      pointer(thumb, "lostpointercapture");
+      expect(events).toEqual(["hp-input:40", "hp-change:40"]);
+    });
+
+    it("keeps dragging when another capture is lost", () => {
+      pointer(track, "pointerdown", 40);
+      pointer(thumb, "lostpointercapture", 0, { pointerId: 2 });
+      // Touch captures the pressed element first, which loses the pointer to the thumb.
+      pointer(el.querySelector("[data-hp-slider-range]")!, "lostpointercapture");
+      pointer(track, "lostpointercapture");
+
+      pointer(document, "pointermove", 60);
+      expect(events).toEqual(["hp-input:40", "hp-input:60"]);
+    });
+
+    it("drags again after the capture was lost", () => {
+      pointer(track, "pointerdown", 40);
+      pointer(thumb, "lostpointercapture");
+      pointer(track, "pointerdown", 20);
+      pointer(document, "pointermove", 30);
+      pointer(document, "pointerup", 30);
+      expect(events).toEqual([
+        "hp-input:40",
+        "hp-change:40",
+        "hp-input:20",
+        "hp-input:30",
+        "hp-change:30",
+      ]);
+    });
+
+    it("commits once on pointercancel", () => {
+      pointer(track, "pointerdown", 40);
+      pointer(thumb, "pointercancel");
+      pointer(thumb, "lostpointercapture");
+      expect(events).toEqual(["hp-input:40", "hp-change:40"]);
+
+      pointer(document, "pointermove", 10);
+      expect(el.value).toBe(40);
+      expect(events).toHaveLength(2);
+    });
+
+    it("does not start a drag when disabled", () => {
+      el.value = 20;
+      el.disabled = true;
+      const capture = vi.spyOn(thumb, "setPointerCapture");
+      const listen = vi.spyOn(document, "addEventListener");
+
+      pointer(track, "pointerdown", 40);
+      pointer(thumb, "pointerdown", 40);
+      pointer(document, "pointermove", 60);
+      pointer(thumb, "lostpointercapture");
+      pointer(document, "pointerup", 60);
+
+      expect(capture).not.toHaveBeenCalled();
+      expect(listen).not.toHaveBeenCalled();
+      expect(el.value).toBe(20);
+      expect(events).toEqual([]);
+    });
+
+    it("leaves no listeners behind when it is removed during a drag", () => {
+      const targets = [document, thumb].map((target) => ({
+        added: vi.spyOn(target, "addEventListener"),
+        removed: vi.spyOn(target, "removeEventListener"),
+      }));
+
+      pointer(track, "pointerdown", 40);
+      el.remove();
+
+      const listened = targets.flatMap(({ added }) => added.mock.calls.map(([type]) => type));
+      expect(listened.sort()).toEqual([
+        "lostpointercapture",
+        "pointercancel",
+        "pointermove",
+        "pointerup",
+      ]);
+      for (const { added, removed } of targets) {
+        for (const [type, listener] of added.mock.calls) {
+          expect(removed).toHaveBeenCalledWith(type, listener);
+        }
+      }
+
+      pointer(document, "pointermove", 60);
+      pointer(thumb, "lostpointercapture");
+      pointer(document, "pointerup", 60);
+      expect(el.value).toBe(40);
+      expect(events).toEqual(["hp-input:40"]);
+    });
   });
 
   // ── DOM structure — rail ──────────────────────────────────────────────────
