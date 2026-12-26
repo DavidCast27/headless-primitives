@@ -654,8 +654,8 @@ hp-select-content {
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity var(--hp-transition, 150ms) var(--hp-ease, ease),
-    visibility var(--hp-transition, 150ms) var(--hp-ease, ease);
+    opacity var(--hp-duration, 150ms) var(--hp-ease, ease),
+    visibility var(--hp-duration, 150ms) var(--hp-ease, ease);
   max-height: 20rem;
   overflow-y: auto;
   overflow-x: hidden;
@@ -665,6 +665,10 @@ hp-select-content[data-state="open"] {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
+  /* No delay on open: the panel is visible at once, so its items can take focus */
+  transition:
+    opacity var(--hp-duration, 150ms) var(--hp-ease, ease),
+    visibility 0s;
 }
 
 hp-select-content[data-state="closed"] {
@@ -849,8 +853,8 @@ hp-combobox-content {
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity var(--hp-transition, 150ms) var(--hp-ease, ease),
-    visibility var(--hp-transition, 150ms) var(--hp-ease, ease);
+    opacity var(--hp-duration, 150ms) var(--hp-ease, ease),
+    visibility var(--hp-duration, 150ms) var(--hp-ease, ease);
   max-height: 20rem;
   overflow-y: auto;
   overflow-x: hidden;
@@ -860,6 +864,10 @@ hp-combobox-content[data-state="open"] {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
+  /* No delay on open: the panel is visible at once, so its items can take focus */
+  transition:
+    opacity var(--hp-duration, 150ms) var(--hp-ease, ease),
+    visibility 0s;
 }
 
 hp-combobox-content[data-state="closed"] {
@@ -1537,8 +1545,8 @@ hp-dropdown-menu-content {
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity var(--hp-transition, 150ms) var(--hp-ease, ease),
-    visibility var(--hp-transition, 150ms) var(--hp-ease, ease);
+    opacity var(--hp-duration, 150ms) var(--hp-ease, ease),
+    visibility var(--hp-duration, 150ms) var(--hp-ease, ease);
   max-height: 20rem;
   overflow-y: auto;
   overflow-x: hidden;
@@ -1549,6 +1557,10 @@ hp-dropdown-menu-content[data-state="open"] {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
+  /* No delay on open: the panel is visible at once, so its items can take focus */
+  transition:
+    opacity var(--hp-duration, 150ms) var(--hp-ease, ease),
+    visibility 0s;
 }
 
 hp-dropdown-menu-content[data-state="closed"] {
@@ -1700,8 +1712,8 @@ hp-context-menu-content {
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity var(--hp-transition, 150ms) var(--hp-ease, ease),
-    visibility var(--hp-transition, 150ms) var(--hp-ease, ease);
+    opacity var(--hp-duration, 150ms) var(--hp-ease, ease),
+    visibility var(--hp-duration, 150ms) var(--hp-ease, ease);
   max-height: 20rem;
   overflow-y: auto;
   overflow-x: hidden;
@@ -1711,6 +1723,10 @@ hp-context-menu-content[data-state="open"] {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
+  /* No delay on open: the panel is visible at once, so its items can take focus */
+  transition:
+    opacity var(--hp-duration, 150ms) var(--hp-ease, ease),
+    visibility 0s;
 }
 
 hp-context-menu-content[data-state="closed"] {
@@ -2208,6 +2224,14 @@ hp-toast-container[data-position="bottom-center"] hp-toast {
 
   /* Paneles — sin fade */
   [data-hp-panel] {
+    transition: none !important;
+  }
+
+  /* Floating panels (Select, Combobox, Dropdown Menu, Context Menu) — no fade */
+  hp-select-content,
+  hp-combobox-content,
+  hp-dropdown-menu-content,
+  hp-context-menu-content {
     transition: none !important;
   }
 
