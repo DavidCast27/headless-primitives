@@ -191,6 +191,14 @@ hp-aspect-ratio {
     hp-combobox-content,
     hp-combobox-input,
     hp-combobox-option,
+    hp-command,
+    hp-command-empty,
+    hp-command-group,
+    hp-command-input,
+    hp-command-item,
+    hp-command-list,
+    hp-command-loading,
+    hp-command-separator,
     hp-context-menu,
     hp-context-menu-content,
     hp-context-menu-item,
@@ -224,6 +232,9 @@ hp-aspect-ratio {
     hp-field-label,
     hp-fieldset,
     hp-fieldset-legend,
+    hp-hover-card,
+    hp-hover-card-content,
+    hp-hover-card-trigger,
     hp-label,
     hp-menubar,
     hp-menubar-checkbox-item,
@@ -1500,17 +1511,6 @@ hp-command-loading {
 /* Contains the status region, which is absolutely positioned. */
 hp-command {
   position: relative;
-}
-
-hp-command[hidden],
-hp-command-input[hidden],
-hp-command-list[hidden],
-hp-command-group[hidden],
-hp-command-item[hidden],
-hp-command-separator[hidden],
-hp-command-empty[hidden],
-hp-command-loading[hidden] {
-  display: none;
 }
 
 /* !important: consumers commonly set `display` on items, which would show the filtered ones and
