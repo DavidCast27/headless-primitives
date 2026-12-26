@@ -193,6 +193,7 @@ Elemento que activa el tooltip al hacer hover o recibir focus.
 
 - `tabindex="0"` — Habilitado cuando no está deshabilitado.
 - `aria-describedby` — Referencia al ID del content cuando el tooltip es visible.
+- `aria-disabled="true"` — Presente mientras el trigger está deshabilitado. Un trigger deshabilitado no muestra el tooltip al hacer hover ni al recibir focus.
 
 ### `hp-tooltip-content`
 

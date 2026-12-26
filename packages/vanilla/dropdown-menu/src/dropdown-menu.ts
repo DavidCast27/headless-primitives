@@ -99,13 +99,13 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   }
 
   private _onTriggerClick = (e: Event) => {
-    if (this.disabled) return;
+    if (this.disabled || (e.currentTarget as HeadlessDropdownMenuTrigger).disabled) return;
     e.stopPropagation();
     this.toggle();
   };
 
   private _onTriggerKeyDown = (e: KeyboardEvent) => {
-    if (this.disabled) return;
+    if (this.disabled || (e.currentTarget as HeadlessDropdownMenuTrigger).disabled) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       this.openMenu();
@@ -346,12 +346,19 @@ export class HeadlessDropdownMenuTrigger extends HeadlessElement {
     if (!this.hasAttribute("tabindex") && !this.disabled) {
       this.setAttribute("tabindex", "0");
     }
+    // With `disabled` set before `tabindex`, the attribute callback ran too early
+    if (this.disabled) syncTriggerTabindex(this, true);
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
     super.attributeChangedCallback(name, old, next);
-    // Before the first connection, connectedCallback() sets the initial tabindex.
-    if (name !== "disabled" || !this.renderRoot || (old === null) === (next === null)) return;
+    if (name !== "disabled" || (old === null) === (next === null)) return;
+    // The root writes it again, with its own state, if there is one
+    if (next !== null) {
+      this.setAttribute("aria-disabled", "true");
+    } else {
+      this.removeAttribute("aria-disabled");
+    }
     syncTriggerTabindex(this, next !== null);
     this.closest<HeadlessDropdownMenu>("hp-dropdown-menu")?.["_syncDisabled"]?.();
   }

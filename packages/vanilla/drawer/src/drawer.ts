@@ -105,7 +105,9 @@ export class HeadlessDrawer extends HeadlessElement {
     return this.querySelector<HTMLElement>("hp-drawer-backdrop");
   }
 
-  private _show = () => {
+  // Also the click listener of the trigger: a disabled one does not open.
+  private _show = (event?: Event) => {
+    if ((event?.currentTarget as HeadlessDrawerTrigger | undefined)?.disabled) return;
     if (this._isOpen) return;
     this._setup();
     this._isOpen = true;
@@ -215,6 +217,7 @@ export class HeadlessDrawerTrigger extends HeadlessElement {
   }
 
   private _handleKeyDown = (e: KeyboardEvent) => {
+    if (this.disabled) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       this.click();
