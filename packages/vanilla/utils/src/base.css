@@ -641,6 +641,16 @@ hp-toolbar[aria-orientation="vertical"] {
   z-index: var(--hp-z-index-popover);
 }
 
+/* El ancho no depende de `left`: con `width: auto`, el texto cambiaría de líneas al
+ * reubicarse y taparía el trigger. 16px son los 8px de margen a cada lado que deja hp-popover;
+ * border-box los respeta si el contenido tiene padding. 100vw incluye la barra de scroll, así
+ * que un texto muy largo puede quedar unos píxeles debajo de ella. */
+hp-popover-content {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+}
+
 /* Select floating content — anchored to trigger */
 hp-select-content {
   position: absolute;
@@ -1277,6 +1287,64 @@ hp-color-area {
   white-space: nowrap;
   border-width: 0;
   pointer-events: none;
+}
+
+/* --- Command --- */
+/* Structure only: this file is unlayered, so anything set here cannot be themed from a layer. */
+hp-command,
+hp-command-input,
+hp-command-list,
+hp-command-group,
+hp-command-item,
+hp-command-separator,
+hp-command-empty,
+hp-command-loading {
+  display: block;
+}
+
+/* Contains the status region, which is absolutely positioned. */
+hp-command {
+  position: relative;
+}
+
+hp-command[hidden],
+hp-command-input[hidden],
+hp-command-list[hidden],
+hp-command-group[hidden],
+hp-command-item[hidden],
+hp-command-separator[hidden],
+hp-command-empty[hidden],
+hp-command-loading[hidden] {
+  display: none;
+}
+
+/* !important: consumers commonly set `display` on items, which would show the filtered ones and
+   those with `hidden`, which the palette skips.
+   Two rules and not a list: happy-dom matches every element with a list split across lines. */
+[data-hp-component^="command-"][data-hidden] {
+  display: none !important;
+}
+
+[data-hp-component^="command-"][hidden] {
+  display: none !important;
+}
+
+hp-command-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Same technique as hp-visually-hidden: the live region must stay in the accessibility tree. */
+[data-hp-command-status] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
 }
 
 /* --- Badge --- */

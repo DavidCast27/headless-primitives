@@ -39,6 +39,8 @@ Todos los eventos de Headless Primitives son **Custom Events nativos del navegad
 | `hp-color-picker`          | `hp-input`        | `{ value: string, format: string, channels: { h, s, b, a } }`                        | Cada cambio del usuario           |
 | `hp-color-picker`          | `hp-change`       | `{ value: string, format: string, channels: { h, s, b, a } }`                        | El color se confirma              |
 | `hp-color-swatch`          | `hp-select`       | `{ value: string }`                                                                  | Se activa fuera de un picker      |
+| `hp-command`               | `hp-select`       | `{ value: string }`                                                                  | Se ejecuta un ítem                |
+| `hp-command`               | `hp-highlight`    | `{ value: string }`                                                                  | Cambia el ítem activo             |
 | `hp-tree`                  | `hp-select`       | `{ value: string, item: HTMLElement }` / `{ value, item, selectedValues: string[] }` | Se selecciona un ítem             |
 | `hp-tree-item`             | `hp-expand`       | `{ value: string, item: HTMLElement }`                                               | Un nodo se expande                |
 | `hp-tree-item`             | `hp-collapse`     | `{ value: string, item: HTMLElement }`                                               | Un nodo se colapsa                |
@@ -390,6 +392,24 @@ picker.addEventListener("hp-change", (e) => {
 ```js
 document.querySelector("hp-color-swatch").addEventListener("hp-select", (e) => {
   console.log(e.detail.value); // string — el color de la muestra
+});
+```
+
+### `hp-command`
+
+La raíz emite `hp-select` al ejecutar un ítem con `Enter` o clic, y `hp-highlight` cuando el ítem activo cambia por el teclado, el puntero, la búsqueda o un cambio en los ítems. Asignar una propiedad no emite eventos:
+
+```js
+const palette = document.querySelector("hp-command");
+
+palette.addEventListener("hp-select", (e) => {
+  if (e.target !== palette) return; // otros componentes también emiten hp-select
+  console.log("Ejecutar:", e.detail.value);
+});
+
+palette.addEventListener("hp-highlight", (e) => {
+  if (e.target !== palette) return;
+  console.log("Ítem activo:", e.detail.value); // "" si no hay ninguno
 });
 ```
 

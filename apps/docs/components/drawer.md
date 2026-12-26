@@ -253,6 +253,7 @@ Panel deslizante con focus trap.
 - `data-position` — Sincronizado desde el `position` del padre.
 - `data-hp-overlay-content` — Presente siempre.
 - `data-hp-drawer-content` — Presente siempre.
+- `data-hp-focus-trap` — Presente mientras está abierto. De uso interno del focus trap: no dependas de él en estilos ni en scripts.
 - `id` — Generado automáticamente si no proporcionado.
 
 ### `hp-drawer-backdrop`
