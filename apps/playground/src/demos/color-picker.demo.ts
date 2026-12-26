@@ -56,12 +56,5 @@ export const colorPickerDemo: ComponentDemo = {
         if (output) output.textContent = value;
       });
     });
-
-    // hp-popover does not return focus, which would be lost with the hidden content
-    const trigger = document.querySelector<HTMLElement>(".color-demo-trigger");
-    const content = document.querySelector(".color-demo-popover");
-    document.querySelector(".color-demo hp-popover")?.addEventListener("hp-close", () => {
-      if (content?.contains(document.activeElement)) trigger?.focus();
-    });
   },
 };

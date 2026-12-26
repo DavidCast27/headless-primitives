@@ -164,6 +164,168 @@ describe("HpPopover", () => {
   });
 });
 
+describe("hp-popover focus on close", () => {
+  let popover: HeadlessPopover;
+  let trigger: HeadlessPopoverTrigger;
+  let content: HeadlessPopoverContent;
+  let inside: HTMLButtonElement;
+  let outside: HTMLButtonElement;
+
+  const mount = (triggerChild?: HTMLElement) => {
+    popover = document.createElement("hp-popover") as HeadlessPopover;
+    trigger = document.createElement("hp-popover-trigger") as HeadlessPopoverTrigger;
+    content = document.createElement("hp-popover-content") as HeadlessPopoverContent;
+    inside = document.createElement("button");
+    outside = document.createElement("button");
+    if (triggerChild) trigger.append(triggerChild);
+    content.append(inside);
+    popover.append(trigger, content);
+    document.body.replaceChildren(popover, outside);
+  };
+
+  const pressEscape = () =>
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+  beforeEach(() => mount());
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it("returns focus to the trigger when Escape closes it with focus inside the content", () => {
+    trigger.focus();
+    trigger.click();
+    inside.focus();
+    pressEscape();
+    expect(content.getAttribute("data-state")).toBe("closed");
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("returns focus from a nested component inside the content", () => {
+    const nested = document.createElement("hp-popover");
+    const nestedTrigger = document.createElement("hp-popover-trigger");
+    nested.append(nestedTrigger, document.createElement("hp-popover-content"));
+    content.append(nested);
+    popover.open();
+    nestedTrigger.focus();
+    pressEscape();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("returns focus to the native button that opened it, when the trigger wraps one", () => {
+    const button = document.createElement("button");
+    mount(button);
+    button.focus();
+    button.click();
+    expect(content.getAttribute("data-state")).toBe("open");
+    inside.focus();
+    pressEscape();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("falls back to the trigger when the button that opened it is disabled on close", () => {
+    const button = document.createElement("button");
+    mount(button);
+    button.focus();
+    button.click();
+    inside.focus();
+    button.disabled = true;
+    // happy-dom focuses disabled buttons; a browser ignores the call
+    vi.spyOn(button, "focus").mockImplementation(() => {});
+    pressEscape();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("falls back to the trigger when the element that opened it does not take focus", () => {
+    // A custom element with the real button in its shadow root: the opener is the host
+    const host = document.createElement("span");
+    const shadowButton = document.createElement("button");
+    host.attachShadow({ mode: "open" }).append(shadowButton);
+    mount(host);
+    shadowButton.focus();
+    host.click();
+    expect(content.getAttribute("data-state")).toBe("open");
+    inside.focus();
+    // happy-dom focuses any element; a browser ignores the call on a host without delegatesFocus
+    vi.spyOn(host, "focus").mockImplementation(() => {});
+    pressEscape();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("does not follow the button that opened it out of the trigger", () => {
+    const button = document.createElement("button");
+    mount(button);
+    button.focus();
+    button.click();
+    inside.focus();
+    document.body.append(button);
+    pressEscape();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("returns focus to the trigger element when it was opened from code", () => {
+    mount(document.createElement("button"));
+    outside.focus();
+    popover.open();
+    inside.focus();
+    popover.close();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("returns focus when a control inside the content calls close()", () => {
+    inside.addEventListener("click", () => popover.close());
+    trigger.focus();
+    trigger.click();
+    inside.focus();
+    inside.click();
+    expect(content.getAttribute("data-state")).toBe("closed");
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("has moved focus before hp-close, so a listener can send it elsewhere", () => {
+    let activeOnClose: Element | null = null;
+    popover.addEventListener("hp-close", () => {
+      activeOnClose = document.activeElement;
+      outside.focus();
+    });
+    popover.open();
+    inside.focus();
+    pressEscape();
+    expect(activeOnClose).toBe(trigger);
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it("does not steal focus from the element clicked outside", () => {
+    trigger.focus();
+    trigger.click();
+    inside.focus();
+    // A real click moves focus on mousedown, before the click event
+    outside.focus();
+    outside.click();
+    expect(content.getAttribute("data-state")).toBe("closed");
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it("leaves focus alone when Escape is pressed with focus outside the content", () => {
+    popover.open();
+    outside.focus();
+    pressEscape();
+    expect(content.getAttribute("data-state")).toBe("closed");
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it.each(["scroll", "resize"])("returns focus without scrolling when %s closes it", (type) => {
+    const focus = vi.spyOn(trigger, "focus");
+    popover.open();
+    inside.focus();
+    window.dispatchEvent(new Event(type));
+    expect(content.getAttribute("data-state")).toBe("closed");
+    expect(document.activeElement).toBe(trigger);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+});
+
 describe("hp-popover-trigger disabled", () => {
   it("leaves the tab sequence while disabled", async () => {
     const root = document.createElement("hp-popover");
