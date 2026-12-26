@@ -116,6 +116,14 @@ export class Headless<Name> extends HeadlessElement {
 - `.hp-visually-hidden` utility
 - NO colors, borders, shadows, typography, themes
 
+### ⚠️ The shared `[hidden]` rule (CI fails if you skip this)
+
+`base.css` has one shared rule, `:where(hp-accordion, …)[hidden]:not([hidden="until-found" i])`, that lists every `hp-*` element of the library so that a consumer's `hidden` attribute hides it.
+
+- Add EVERY custom element the component registers to that list (root and all parts), keeping the alphabetical order.
+- Never write a per-component `[hidden]` rule (`hp-<name>[hidden] { display: none }`).
+- `packages/vanilla/utils/src/hidden.test.ts` fails when a registered element is missing from the list. That test runs in the `utils` package, not in the component's own package, so the component's tests pass without it and `main` goes red after the merge.
+
 ### ⚠️ Semantic color tokens (success / warning / danger / info)
 
 If the component has semantic variants, the tokens must be **defined in `theme.css`**, not just used as CSS fallbacks in the component's `.css` file. Add them to `:root` in `packages/vanilla/styles/src/theme.css` (light AND dark):
@@ -282,6 +290,7 @@ Omitting either causes the component to not resolve in that app.
 pnpm --filter "./<name>" run build     # vite build && tsc
 pnpm --filter "./<name>" run test      # vitest run
 pnpm --filter "./<name>" run typecheck # tsc --noEmit
+pnpm -C packages/vanilla/utils run test # includes hidden.test.ts: every new tag must be in the [hidden] list of base.css
 pnpm run lint                          # oxlint (whole monorepo)
 pnpm run format                        # oxfmt (whole monorepo)
 ```
@@ -295,10 +304,11 @@ When asked to create a component:
 1. Confirm the component name, its purpose, and whether it's simple or composite.
 2. List all required custom elements and their properties/events before writing any code.
 3. Create files in order: `types.ts` → `<name>.ts` → `index.ts` → `<name>.test.ts`.
-4. Ask if `@styles` CSS and playground demo are needed.
-5. Ask if VitePress docs are needed.
-6. After creating files, remind the user to run build + test to validate.
-7. Do not add features, fallbacks, or abstractions beyond what was explicitly requested.
+4. Add the component's structural rules to `base.css`, and add every new tag to the shared `[hidden]` list there. Run the `utils` tests to confirm.
+5. Ask if `@styles` CSS and playground demo are needed.
+6. Ask if VitePress docs are needed.
+7. After creating files, remind the user to run build + test to validate.
+8. Do not add features, fallbacks, or abstractions beyond what was explicitly requested.
 
 ---
 

@@ -376,6 +376,14 @@ hp-<nombre > -content[data-hp-overlay-content][data-state="closed"] {
 }
 ```
 
+### 5.1 Regla compartida de `hidden` (obligatorio)
+
+`base.css` tiene una sola regla compartida, `:where(...)[hidden]`, que enumera todos los elementos `hp-*` para que el atributo `hidden` del consumidor los oculte.
+
+- Añade a esa lista **cada etiqueta** que registra el componente (la raíz y todas sus partes), respetando el orden alfabético.
+- No escribas una regla `[hidden]` propia por componente.
+- El test `packages/vanilla/utils/src/hidden.test.ts` falla si falta una etiqueta registrada. Corre en el paquete `utils`, no en el del componente: los tests del componente pasan aunque falte, y `main` queda en rojo tras el merge.
+
 ---
 
 ## 6. Documentación (`apps/docs`)
@@ -419,6 +427,7 @@ Antes de hacer commit, verifica:
 - [ ] `pnpm --filter "./packages/vanilla/<nombre>" build` — sin errores
 - [ ] `pnpm --filter "./packages/vanilla/<nombre>" test` — todos los tests pasan
 - [ ] `pnpm --filter "./packages/vanilla/<nombre>" typecheck` — sin errores TypeScript
+- [ ] Todas las etiquetas nuevas están en la regla compartida `[hidden]` de `base.css` y `pnpm -C packages/vanilla/utils run test` pasa
 - [ ] `pnpm build && pnpm check:packages` — el contenido publicado es correcto
 - [ ] Playground carga y la demo funciona visualmente
 - [ ] Documentación renderiza correctamente en VitePress
