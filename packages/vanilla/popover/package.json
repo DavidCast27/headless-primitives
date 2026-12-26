@@ -1,6 +1,6 @@
 {
   "name": "@headless-primitives/popover",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Headless popover primitive for floating content with focus management",
   "keywords": [
     "a11y",

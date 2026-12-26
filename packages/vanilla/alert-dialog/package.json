@@ -1,6 +1,6 @@
 {
   "name": "@headless-primitives/alert-dialog",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Headless alert dialog primitive for destructive confirmations (W3C Alert Dialog pattern)",
   "keywords": [
     "a11y",

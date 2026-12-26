@@ -1,5 +1,27 @@
 # @headless-primitives/styles
 
+## 1.2.0
+
+### Minor Changes
+
+- 333b572: Take over the look of the `hp-select`, `hp-combobox`, `hp-dropdown-menu`, `hp-context-menu` and `hp-navigation-menu` panels, which `base.css` no longer provides: background, text color, border, radius and shadow. `select.css` and `combobox.css`, empty until now, also round the corners of the options.
+
+  Those panels, `hp-accordion-content`, `hp-collapsible-content` and `hp-tab-panel` now animate when they open, except with `prefers-reduced-motion: reduce`. The panel animations keep any `transform` you set on the panel. `theme.css` adds the `--hp-duration-fast`, `--hp-duration`, `--hp-duration-slow`, `--hp-ease` and `--hp-ease-out` tokens.
+
+  `tree.css` no longer sets `display` on `hp-tree-group`, because `base.css` controls it.
+
+- a0d4812: Add the optional `color-picker.css` stylesheet with gradients, focus ring, disabled state and forced-colors support.
+- ea36d9c: Add the optional `command.css` stylesheet with active, disabled and forced-colors styles. The list height is set with `--hp-command-list-max-height`.
+- cbc17cd: Add the optional `hover-card.css` stylesheet.
+- e7ffa34: Add `menubar.css`: bar, panels and items, highlighted, open and disabled states, checkbox and radio marks, submenu arrow, separators inside panels, forced-colors and reduced-motion styles.
+- 33bc28f: Add `resizable.css`: handle line and hit area (`--hp-resizable-handle-size`, `--hp-resizable-handle-hit-area`), hover, dragging, focus, disabled and forced-colors styles.
+- 20ec77a: Add the optional `tag-group.css` stylesheet.
+- 596589b: `toggle-group.css` now styles only the `hp-toggle` elements inside an `hp-toggle-group`, with the same specificity as before. Grouped toggles look the same; a standalone `hp-toggle` no longer receives segmented-group styles.
+
+### Patch Changes
+
+- e7718bf: Mark CSS files as having side effects, so that bundlers keep their imports.
+
 ## 1.1.0
 
 ### Minor Changes

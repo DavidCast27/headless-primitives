@@ -1,6 +1,6 @@
 {
   "name": "@headless-primitives/aspect-ratio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Headless aspect ratio primitive",
   "keywords": [
     "a11y",

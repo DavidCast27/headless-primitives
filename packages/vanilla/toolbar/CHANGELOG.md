@@ -1,5 +1,102 @@
 # @headless-primitives/toolbar
 
+## 1.1.1
+
+### Patch Changes
+
+- e7718bf: Mark the package as having side effects, so that bundlers keep a bare import such as `import "@headless-primitives/<component>"`, which registers the custom element.
+
+  Server-side rendering: because the import is now kept, it also runs in server bundles, where the bundled browser build of Lit throws `ReferenceError: HTMLElement is not defined`. Load the components only on the client, for example with a dynamic `import()` that the server build skips.
+
+- b52ffcc: Stop writing `null`, `undefined` or `NaN` into ARIA and data attributes when a property receives `null` or `undefined`, which is how React clears a property. Removing the attribute of these properties now has the same result.
+  - `label` in `hp-carousel` and `hp-breadcrumb` goes back to its default name ("Carousel", "Breadcrumb").
+  - `orientation` goes back to its default: `horizontal` in `hp-toolbar` and `hp-stepper`, `vertical` in `hp-scroll-area` and `hp-scroll-area-scrollbar`. An empty string does the same.
+  - `min`, `max` and `step` in `hp-slider`, and `min` and `max` in `hp-progress`, go back to their defaults (0, 100 and 1). `max = null` in `hp-slider` used to mean 0.
+  - `value` in `hp-slider` goes back to 0, kept inside the range. `value = undefined` in `hp-progress` makes it indeterminate, like `null`.
+  - `label` and `valueSuffix` in `hp-slider` are cleared.
+
+- 3d562f2: Fix properties set from JavaScript, which is how React 19 and Vue pass them. In 39 elements, `value`, `checked`, `disabled` and other properties were hidden by class fields, so assigning them updated and reflected nothing. The most visible case was `hp-tabs`, which selected no tab in React 19 or Vue.
+
+  Properties and attributes changed after the element is on the page now take effect too:
+  - `value`, `disabled`, `required` and `orientation` in `hp-radio-group`;
+  - `disabled`, `name` and `placeholder` in `hp-select`, and `disabled` and `placeholder` in `hp-combobox`;
+  - `disabled` in `hp-accordion`, `hp-dropdown-menu` and the items of every menu and list;
+  - `selected` in a single-select `hp-tree`, and `src` and `alt` in `hp-avatar-image`.
+
+  Default values are not written as attributes, so existing markup renders the same. What can change for existing code:
+  - `<hp-checkbox disabled>` no longer toggles on click or `Space`, and its `disabled` and `required` properties match the attributes.
+  - `<hp-combobox-input disabled>` now disables the input.
+  - `hp-radio-group`, `hp-toggle-group` and `hp-accordion` enable their items again when they stop being disabled. An item that you disabled, by property or attribute and at any time, stays disabled. Meanwhile, `item.disabled` is `true` if the item or its group is disabled, and setting it to `false` takes effect when the group is enabled. The exception is a grouped `hp-toggle` with a `disabled` attribute that you wrote: remove the attribute, because the property does not. With `hp-toggle-group`, all this needs the `@headless-primitives/toggle` of this release: an older one installed separately forgets that it was disabled while its group was.
+  - A disabled `hp-accordion` now also disables the items of the accordions nested in it.
+  - `hp-toggle-group` keeps a `value` assigned before it is connected.
+  - The triggers of select, dropdown menu, popover, tooltip and navigation menu enter and leave the tab sequence when `disabled` changes. These and the triggers of dialog, alert dialog, drawer, collapsible and accordion get back the `tabindex` they had, instead of always `0`. In `hp-toolbar` they come back with `-1`, because the toolbar chooses the tab stop.
+  - The triggers of select and dropdown menu have `aria-disabled="true"` when they are disabled on their own, so `hp-toolbar` skips them.
+  - With nothing checked, the tab stop of `hp-radio-group` is the first enabled radio instead of the first one.
+  - `aria-required` in `hp-toggle-group` follows `required`.
+  - Selecting another item right after a `hp-tree` is connected no longer leaves two items selected.
+  - In the properties fixed here, removing a reflected attribute restores the default value instead of `null`, and assigning `null` or `undefined` to a text property clears it instead of showing that word.
+
+- e7718bf: Publish the TypeScript declarations that `types` points to. They were missing from the package. The declarations are for ES modules; CommonJS consumers keep getting `any`.
+- f4c2ab8: Keep `hp-toolbar` reachable with `Tab`. When none of its usable items has `tabindex="0"`, the toolbar now gives it to one of them. Before, it could stay unreachable:
+  - when it contains an `hp-toggle-group` with nothing pressed, depending on load order;
+  - when the item holding the tab stop is disabled, hidden or removed, or is hidden from the start;
+  - when toggles are added later, or parsed after the toolbar initializes.
+
+  The arrow keys, `Home` and `End` now skip items that are hidden or disabled by a `<fieldset disabled>`. Before, they got stuck on them. They also work in a toolbar that was filled after it was connected, where they are now taken from text and range inputs too.
+
+  Items that leave the toolbar with the `tabindex="-1"` it wrote can be reached again. The exception is `hp-toggle`, which in most load orders keeps `-1` and still needs a `tabindex="0"` from the page.
+
+  What this changes for existing code:
+  - `hp-focus-change` no longer fires for hidden items, so a listener can no longer use it to reveal them. The `index` still counts them.
+  - Writing `tabindex="-1"` on every item no longer takes the toolbar out of the tab sequence.
+  - A `tabindex="-1"` that the page wrote on a native item inside the toolbar is removed when the item leaves.
+
+- 20ec77a: Keep the dismiss buttons of a `hp-tag-group` inside the toolbar out of its items. They added tab stops and arrow targets.
+- f049030: Keep the `tabindex` that the page sets on `hp-dialog-trigger`, `hp-alert-dialog-trigger`, `hp-drawer-trigger`, `hp-collapsible-trigger` and `hp-accordion-trigger`. Before, each of them replaced it with `0` every time it was connected. For example, `tabindex="-1"` on a trigger that wraps a native button did not remove the second tab stop. A trigger without `tabindex` still gets `tabindex="0"`.
+
+  Inside `hp-toolbar`:
+  - One of these five triggers that is moved within the toolbar keeps the `tabindex` that the toolbar wrote, so the move no longer adds a second tab stop. A trigger that is removed and inserted again later still adds one until an item gets focus, as before.
+  - A trigger that leaves a toolbar gets back the `tabindex` it would have outside: the one of the page, or `0` if there was none. This now also holds for a trigger that was enabled inside the toolbar. `hp-navigation-menu-trigger`, and the select, dropdown menu, popover and tooltip triggers when they had `role="button"` or `role="combobox"`, kept the `-1` that they got there.
+
+  With `hp-toolbar`, all this needs the `@headless-primitives/toolbar` of this release: with an older one, a trigger that leaves the toolbar can keep `-1`.
+
+  What stays as before:
+  - A trigger taken out of an `hp-toolbar` that is itself no longer in the document, and a copy made with `cloneNode`, keep the `-1`, as every other toolbar item does.
+  - A trigger gets `0` in place of the `tabindex` of the page when it leaves as the tab stop of the toolbar, and when it leaves while it is disabled. So does one of the five triggers above that has `disabled`, `role` and `tabindex` in the markup, when it is defined before `hp-toolbar` or inserted into a toolbar that is already there.
+  - A trigger whose `tabindex` was removed gets `0` the next time it is connected.
+
+  `@headless-primitives/utils` adds the internal `takeTabindexOutsideToolbar()`, which `hp-toolbar` uses to read that value. The other trigger packages change only because they bundle `syncTriggerTabindex()`.
+
+- Updated dependencies [5b12248]
+- Updated dependencies [e7718bf]
+- Updated dependencies [e7718bf]
+- Updated dependencies [a0d4812]
+- Updated dependencies [802af16]
+- Updated dependencies [1499857]
+- Updated dependencies [344f350]
+- Updated dependencies [a6026ba]
+- Updated dependencies [333b572]
+- Updated dependencies [8b50838]
+- Updated dependencies [3d562f2]
+- Updated dependencies [596589b]
+- Updated dependencies [333b572]
+- Updated dependencies [f049030]
+- Updated dependencies [e7718bf]
+- Updated dependencies [3a3d739]
+- Updated dependencies [a0d4812]
+- Updated dependencies [ea36d9c]
+- Updated dependencies [e7718bf]
+- Updated dependencies [cbc17cd]
+- Updated dependencies [e7ffa34]
+- Updated dependencies [73c44ac]
+- Updated dependencies [cbc17cd]
+- Updated dependencies [f739636]
+- Updated dependencies [ca1a256]
+- Updated dependencies [33bc28f]
+- Updated dependencies [f1f3390]
+- Updated dependencies [20ec77a]
+  - @headless-primitives/utils@1.2.0
+
 ## 1.1.0
 
 ### Major Changes

@@ -1,5 +1,87 @@
 # @headless-primitives/toggle-group
 
+## 1.2.0
+
+### Minor Changes
+
+- 596589b: `<hp-toggle>` is now the same element that `@headless-primitives/toggle` publishes, built into this package. Markup, events, `setPressed()` and the `HeadlessToggle` and `ToggleOptions` exports keep working, importing `toggle-group` still registers both tags, and the published files still load without a bundler.
+
+  A `<hp-toggle>` **outside** a group is now a standalone toggle. Compared with 1.1.0 it:
+  - flips on click, `Space` or `Enter`, and emits `hp-change` in addition to `hp-toggle-press`;
+  - has `tabindex="0"` instead of `-1`;
+  - reflects the `pressed` and `disabled` attributes.
+
+  Inside a group, `toggle()` behaves like a click and assigning `pressed` is ignored (it used to throw).
+
+### Patch Changes
+
+- e7718bf: Mark the package as having side effects, so that bundlers keep a bare import such as `import "@headless-primitives/<component>"`, which registers the custom element.
+
+  Server-side rendering: because the import is now kept, it also runs in server bundles, where the bundled browser build of Lit throws `ReferenceError: HTMLElement is not defined`. Load the components only on the client, for example with a dynamic `import()` that the server build skips.
+
+- 3d562f2: Fix properties set from JavaScript, which is how React 19 and Vue pass them. In 39 elements, `value`, `checked`, `disabled` and other properties were hidden by class fields, so assigning them updated and reflected nothing. The most visible case was `hp-tabs`, which selected no tab in React 19 or Vue.
+
+  Properties and attributes changed after the element is on the page now take effect too:
+  - `value`, `disabled`, `required` and `orientation` in `hp-radio-group`;
+  - `disabled`, `name` and `placeholder` in `hp-select`, and `disabled` and `placeholder` in `hp-combobox`;
+  - `disabled` in `hp-accordion`, `hp-dropdown-menu` and the items of every menu and list;
+  - `selected` in a single-select `hp-tree`, and `src` and `alt` in `hp-avatar-image`.
+
+  Default values are not written as attributes, so existing markup renders the same. What can change for existing code:
+  - `<hp-checkbox disabled>` no longer toggles on click or `Space`, and its `disabled` and `required` properties match the attributes.
+  - `<hp-combobox-input disabled>` now disables the input.
+  - `hp-radio-group`, `hp-toggle-group` and `hp-accordion` enable their items again when they stop being disabled. An item that you disabled, by property or attribute and at any time, stays disabled. Meanwhile, `item.disabled` is `true` if the item or its group is disabled, and setting it to `false` takes effect when the group is enabled. The exception is a grouped `hp-toggle` with a `disabled` attribute that you wrote: remove the attribute, because the property does not. With `hp-toggle-group`, all this needs the `@headless-primitives/toggle` of this release: an older one installed separately forgets that it was disabled while its group was.
+  - A disabled `hp-accordion` now also disables the items of the accordions nested in it.
+  - `hp-toggle-group` keeps a `value` assigned before it is connected.
+  - The triggers of select, dropdown menu, popover, tooltip and navigation menu enter and leave the tab sequence when `disabled` changes. These and the triggers of dialog, alert dialog, drawer, collapsible and accordion get back the `tabindex` they had, instead of always `0`. In `hp-toolbar` they come back with `-1`, because the toolbar chooses the tab stop.
+  - The triggers of select and dropdown menu have `aria-disabled="true"` when they are disabled on their own, so `hp-toolbar` skips them.
+  - With nothing checked, the tab stop of `hp-radio-group` is the first enabled radio instead of the first one.
+  - `aria-required` in `hp-toggle-group` follows `required`.
+  - Selecting another item right after a `hp-tree` is connected no longer leaves two items selected.
+  - In the properties fixed here, removing a reflected attribute restores the default value instead of `null`, and assigning `null` or `undefined` to a text property clears it instead of showing that word.
+
+- e7718bf: Publish the TypeScript declarations that `types` points to. They were missing from the package. The declarations are for ES modules; CommonJS consumers keep getting `any`.
+- 2ab4be1: Give `hp-toggle-group` exactly one tab stop while at least one of its toggles can be used. Before, `Tab` skipped the whole group when nothing was pressed, and stopped at every pressed toggle with `type="multiple"`.
+  - With `type="single"`, `Tab` enters at the pressed toggle, else at the last focused one, else at the first.
+  - With `type="multiple"`, it enters at the last focused toggle, else at the first pressed one, else at the first.
+  - The tab stop moves to another toggle when its toggle is disabled, hidden or removed.
+  - The arrow keys, `Home` and `End` now skip toggles that are hidden or inert.
+  - A nested `hp-toggle-group` now keeps its own value and tab stop. A click, `Space` or `Enter` on one of its toggles no longer changes the outer value too, the arrow keys of the outer group no longer enter it, and setting `value` on the outer group no longer affects its toggles. Disabling the outer group still disables them, and enabling it again enables them unless they or their own group are disabled. Its `hp-toggle-press` and `hp-change` events still bubble.
+
+  The group overwrites any `tabindex` that the page writes on its toggles. The only exception is a group inside `hp-toolbar`, where the toolbar manages the tab stop.
+
+- Updated dependencies [5b12248]
+- Updated dependencies [e7718bf]
+- Updated dependencies [e7718bf]
+- Updated dependencies [596589b]
+- Updated dependencies [a0d4812]
+- Updated dependencies [802af16]
+- Updated dependencies [1499857]
+- Updated dependencies [344f350]
+- Updated dependencies [a6026ba]
+- Updated dependencies [333b572]
+- Updated dependencies [8b50838]
+- Updated dependencies [3d562f2]
+- Updated dependencies [596589b]
+- Updated dependencies [333b572]
+- Updated dependencies [f049030]
+- Updated dependencies [e7718bf]
+- Updated dependencies [3a3d739]
+- Updated dependencies [a0d4812]
+- Updated dependencies [ea36d9c]
+- Updated dependencies [e7718bf]
+- Updated dependencies [cbc17cd]
+- Updated dependencies [e7ffa34]
+- Updated dependencies [73c44ac]
+- Updated dependencies [cbc17cd]
+- Updated dependencies [f739636]
+- Updated dependencies [ca1a256]
+- Updated dependencies [33bc28f]
+- Updated dependencies [f1f3390]
+- Updated dependencies [20ec77a]
+  - @headless-primitives/utils@1.2.0
+  - @headless-primitives/toggle@1.1.0
+
 ## 1.1.0
 
 ### Minor Changes
