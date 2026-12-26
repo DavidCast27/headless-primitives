@@ -60,6 +60,7 @@ packages/vanilla/
   field/          # @headless-primitives/field
   hover-card/     # @headless-primitives/hover-card
   label/          # @headless-primitives/label
+  menubar/        # @headless-primitives/menubar
   meter/          # @headless-primitives/meter
   navigation-menu/ # @headless-primitives/navigation-menu
   pin-input/      # @headless-primitives/pin-input

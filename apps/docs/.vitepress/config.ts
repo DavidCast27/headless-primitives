@@ -104,6 +104,7 @@ export default defineConfig({
           { text: "Fieldset", link: "/components/fieldset" },
           { text: "Hover Card", link: "/components/hover-card" },
           { text: "Label", link: "/components/label" },
+          { text: "Menubar", link: "/components/menubar" },
           { text: "Meter", link: "/components/meter" },
           { text: "Navigation Menu", link: "/components/navigation-menu" },
           { text: "Pin Input", link: "/components/pin-input" },

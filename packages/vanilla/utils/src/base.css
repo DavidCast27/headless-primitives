@@ -93,6 +93,16 @@ hp-context-menu-content,
 hp-context-menu-item,
 hp-context-menu-separator,
 hp-context-menu-label,
+hp-menubar-menu,
+hp-menubar-trigger,
+hp-menubar-content,
+hp-menubar-item,
+hp-menubar-checkbox-item,
+hp-menubar-radio-group,
+hp-menubar-radio-item,
+hp-menubar-sub,
+hp-menubar-sub-trigger,
+hp-menubar-sub-content,
 hp-tree,
 hp-tree-item,
 hp-tree-group,
@@ -215,6 +225,17 @@ hp-aspect-ratio {
     hp-fieldset,
     hp-fieldset-legend,
     hp-label,
+    hp-menubar,
+    hp-menubar-checkbox-item,
+    hp-menubar-content,
+    hp-menubar-item,
+    hp-menubar-menu,
+    hp-menubar-radio-group,
+    hp-menubar-radio-item,
+    hp-menubar-sub,
+    hp-menubar-sub-content,
+    hp-menubar-sub-trigger,
+    hp-menubar-trigger,
     hp-meter,
     hp-meter-fill,
     hp-meter-track,
@@ -1568,6 +1589,34 @@ hp-skeleton:not(:defined):not([loading="false"]) {
   hp-skeleton:not(:defined):not([loading="false"]) {
     visibility: hidden;
   }
+}
+
+/* --- Menubar --- */
+hp-menubar {
+  display: flex;
+}
+hp-menubar-menu,
+hp-menubar-sub {
+  position: relative;
+}
+/* No overflow: it would clip nested submenus. The width must not depend on the narrow menu. */
+hp-menubar-content,
+hp-menubar-sub-content {
+  position: absolute;
+  z-index: var(--hp-z-index-popover);
+  top: 100%;
+  left: 0;
+  width: max-content;
+}
+hp-menubar-sub-content {
+  top: 0;
+  left: 100%;
+}
+/* Closed panels take no space: hidden ones would still make their container scroll. An animation on
+   close needs `transition-behavior: allow-discrete` on `display`. */
+hp-menubar-content:not([data-state="open"]),
+hp-menubar-sub-content:not([data-state="open"]) {
+  display: none;
 }
 
 /* --- Resizable --- */

@@ -34,6 +34,7 @@ packages/vanilla/
   fieldset/       # @headless-primitives/fieldset
   hover-card/     # @headless-primitives/hover-card
   label/          # @headless-primitives/label
+  menubar/        # @headless-primitives/menubar
   meter/          # @headless-primitives/meter
   navigation-menu/ # @headless-primitives/navigation-menu
   pin-input/      # @headless-primitives/pin-input

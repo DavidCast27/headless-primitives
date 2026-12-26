@@ -1,0 +1,76 @@
+/**
+ * Docs demo styles: menubar
+ */
+
+/* base.css leaves panels transparent: give them a surface, or the demo cannot be read */
+.mbr-docs-plain :is(hp-menubar-content, hp-menubar-sub-content) {
+  padding-block: 0.25rem;
+  background: var(--vp-c-bg-elv);
+  border: 1px solid var(--vp-c-divider);
+}
+.mbr-docs-plain [role^="menuitem"] {
+  padding-inline: 0.5rem;
+}
+
+.mbr-docs {
+  gap: 0.25rem;
+  padding: 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  background: var(--vp-c-bg);
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+}
+.mbr-docs :is(hp-menubar-content, hp-menubar-sub-content) {
+  min-width: 13rem;
+  padding: 0.25rem;
+  background: var(--vp-c-bg-elv);
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  box-shadow: var(--vp-shadow-3);
+}
+/* :where() lets the trigger rule below win */
+.mbr-docs :where([role^="menuitem"]) {
+  position: relative;
+  display: block;
+  padding: 0.375rem 1.75rem;
+  border-radius: 4px;
+  cursor: pointer;
+  user-select: none;
+}
+.mbr-docs hp-menubar-trigger {
+  padding-inline: 0.75rem;
+}
+.mbr-docs :is(hp-menubar-trigger, hp-menubar-sub-trigger)[data-state="open"],
+.mbr-docs hp-menubar-trigger:hover,
+.mbr-docs [data-highlighted] {
+  background: var(--vp-c-default-soft);
+}
+.mbr-docs [aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.mbr-docs [data-state="checked"]::before {
+  content: "✓" / "";
+  position: absolute;
+  inset-inline-start: 0.5rem;
+}
+.mbr-docs hp-menubar-sub-trigger::after {
+  content: "›" / "";
+  position: absolute;
+  inset-inline-end: 0.75rem;
+}
+/* The type selectors outweigh the global rules of the separator demo */
+.mbr-docs hp-menubar-content hp-separator {
+  display: block;
+  height: 1px;
+  margin: 0.25rem 0;
+  background: var(--vp-c-divider);
+}
+@media (forced-colors: active) {
+  .mbr-docs :is(hp-menubar-trigger, hp-menubar-sub-trigger)[data-state="open"],
+  .mbr-docs [data-highlighted] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

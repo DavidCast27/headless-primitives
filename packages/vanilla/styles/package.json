@@ -47,6 +47,7 @@
     "./toolbar.css": "./src/toolbar.css",
     "./tag-group.css": "./src/tag-group.css",
     "./resizable.css": "./src/resizable.css",
+    "./menubar.css": "./src/menubar.css",
     "./verify-aria.js": "./src/verify-aria.js"
   },
   "publishConfig": {

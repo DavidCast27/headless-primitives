@@ -113,6 +113,9 @@ importers:
       '@headless-primitives/label':
         specifier: workspace:*
         version: link:../../packages/vanilla/label
+      '@headless-primitives/menubar':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/menubar
       '@headless-primitives/meter':
         specifier: workspace:*
         version: link:../../packages/vanilla/meter
@@ -261,6 +264,9 @@ importers:
       '@headless-primitives/label':
         specifier: workspace:*
         version: link:../../packages/vanilla/label
+      '@headless-primitives/menubar':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/menubar
       '@headless-primitives/meter':
         specifier: workspace:*
         version: link:../../packages/vanilla/meter
@@ -660,6 +666,25 @@ importers:
         version: 3.3.2
 
   packages/vanilla/label:
+    dependencies:
+      '@headless-primitives/utils':
+        specifier: workspace:*
+        version: link:../utils
+      lit:
+        specifier: ^3.3.2
+        version: 3.3.2
+    devDependencies:
+      happy-dom:
+        specifier: ^14.12.3
+        version: 14.12.3
+      vite:
+        specifier: ^5.4.2
+        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
+      vitest:
+        specifier: ^2.0.5
+        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
+
+  packages/vanilla/menubar:
     dependencies:
       '@headless-primitives/utils':
         specifier: workspace:*
