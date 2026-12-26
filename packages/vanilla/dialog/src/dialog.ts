@@ -13,6 +13,20 @@ import {
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
+const OPEN_DIALOG_CONTENT =
+  'hp-dialog-content[data-state="open"], hp-alert-dialog-content[data-state="open"]';
+const CLOSED_DIALOG_CONTENT =
+  'hp-dialog-content[data-state="closed"], hp-alert-dialog-content[data-state="closed"]';
+
+// hp-dialog and hp-alert-dialog are bundled apart, so they share no state: the
+// DOM tells which ones are open. One inside a closed dialog is not counted: it
+// is not visible, so it must not keep the page locked.
+function isAnyDialogOpen() {
+  return Array.from(document.querySelectorAll(OPEN_DIALOG_CONTENT)).some(
+    (content) => !content.closest(CLOSED_DIALOG_CONTENT),
+  );
+}
+
 @customElement("hp-dialog")
 export class HeadlessDialog extends HeadlessElement {
   private _isOpen = false;
@@ -23,7 +37,7 @@ export class HeadlessDialog extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "dialog");
-    this.addEventListener("hp-close", this._close);
+    this.addEventListener("hp-close", this._handleCloseRequest);
     // _setup() runs synchronously — in happy-dom and real browsers, children appended
     // before appendChild(parent) are already connected when connectedCallback fires.
     // We also schedule a rAF pass for the VitePress/SSR hydration case where children
@@ -74,7 +88,7 @@ export class HeadlessDialog extends HeadlessElement {
     this._content?.removeEventListener("keydown", this._handleKeyDown);
     this._backdrop?.removeEventListener("click", this._close);
     this._trigger?.removeEventListener("click", this._open);
-    this.removeEventListener("hp-close", this._close);
+    this.removeEventListener("hp-close", this._handleCloseRequest);
   }
 
   private get _trigger() {
@@ -122,9 +136,6 @@ export class HeadlessDialog extends HeadlessElement {
     if (!this._isOpen) return;
     this._isOpen = false;
 
-    document.body.style.overflow = "";
-    window.scrollTo(0, this._previousScrollPosition);
-
     const content = this._content;
     const backdrop = this._backdrop;
     const trigger = this._trigger;
@@ -139,8 +150,23 @@ export class HeadlessDialog extends HeadlessElement {
       trigger.removeAttribute("aria-controls");
     }
 
+    // The page stays locked while another dialog or alert dialog is open.
+    if (!isAnyDialogOpen()) document.body.style.overflow = "";
+    window.scrollTo(0, this._previousScrollPosition);
+
     this._focusTrap?.deactivate();
     this.emit("close");
+  };
+
+  // hp-close bubbles, so it also arrives from components nested in the content
+  // (a select, another dialog). Only this dialog and its own close button ask it
+  // to close. The button belongs to the first dialog on the event path, which
+  // also crosses shadow roots and slots.
+  private _handleCloseRequest = (event: Event) => {
+    const path = event.composedPath() as Element[];
+    if (path[0] !== this && path[0].localName !== "hp-dialog-close") return;
+    if (path.find((node) => node.localName === "hp-dialog") !== this) return;
+    this._close();
   };
 
   /** Public API */
@@ -152,7 +178,9 @@ export class HeadlessDialog extends HeadlessElement {
   }
 
   private _handleKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
+    // A component nested in the content (an open select, another dialog) cancels
+    // the Escape that it uses to close itself.
+    if (event.key === "Escape" && !event.defaultPrevented) {
       event.preventDefault();
       this._close();
     }

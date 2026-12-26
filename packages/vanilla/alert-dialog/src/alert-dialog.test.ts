@@ -143,6 +143,153 @@ describe("HpAlertDialog", () => {
   });
 });
 
+describe("HpAlertDialog close requests", () => {
+  // The event that HeadlessElement.emit(name) dispatches.
+  const hpEvent = (name: string) =>
+    new CustomEvent(`hp-${name}`, { bubbles: true, composed: true, cancelable: true });
+
+  const state = (id: string) => document.getElementById(id)!.getAttribute("data-state");
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <hp-alert-dialog id="outer">
+        <hp-alert-dialog-trigger>Open</hp-alert-dialog-trigger>
+        <hp-alert-dialog-backdrop></hp-alert-dialog-backdrop>
+        <hp-alert-dialog-content id="outer-content">
+          <hp-select id="select"></hp-select>
+          <hp-alert-dialog id="inner">
+            <hp-alert-dialog-trigger>Open inner</hp-alert-dialog-trigger>
+            <hp-alert-dialog-backdrop></hp-alert-dialog-backdrop>
+            <hp-alert-dialog-content id="inner-content">
+              <hp-alert-dialog-cancel id="inner-cancel">Cancel inner</hp-alert-dialog-cancel>
+              <hp-alert-dialog-action id="inner-action">Confirm inner</hp-alert-dialog-action>
+            </hp-alert-dialog-content>
+          </hp-alert-dialog>
+          <hp-alert-dialog-cancel id="outer-cancel">Cancel</hp-alert-dialog-cancel>
+          <hp-alert-dialog-action id="outer-action">Confirm</hp-alert-dialog-action>
+        </hp-alert-dialog-content>
+      </hp-alert-dialog>
+    `;
+    (document.getElementById("outer") as HeadlessAlertDialog).open();
+    (document.getElementById("inner") as HeadlessAlertDialog).open();
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("stays open when a nested select closes", () => {
+    // hp-select is not registered here: this is the event it emits when it closes.
+    document.getElementById("select")!.dispatchEvent(hpEvent("close"));
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it.each(["inner-cancel", "inner-action"])(
+    "stays open when a nested alert dialog closes from %s",
+    (id) => {
+      document.getElementById(id)!.click();
+      expect(state("inner-content")).toBe("closed");
+      expect(state("outer-content")).toBe("open");
+    },
+  );
+
+  it("stays open when a nested alert dialog closes with close()", () => {
+    (document.getElementById("inner") as HeadlessAlertDialog).close();
+    expect(state("inner-content")).toBe("closed");
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it.each(["outer-cancel", "outer-action"])(
+    "closes from its own %s and leaves a nested alert dialog as it was",
+    (id) => {
+      document.getElementById(id)!.click();
+      expect(state("outer-content")).toBe("closed");
+      expect(state("inner-content")).toBe("open");
+    },
+  );
+
+  it.each(["close", "cancel", "action"])(
+    "closes when hp-%s is dispatched on the alert dialog itself",
+    (name) => {
+      document.getElementById("outer")!.dispatchEvent(hpEvent(name));
+      expect(state("outer-content")).toBe("closed");
+    },
+  );
+
+  it("closes from a cancel button in the shadow root of a wrapper", () => {
+    const wrapper = document.createElement("div");
+    const cancel = document.createElement("hp-alert-dialog-cancel");
+    wrapper.attachShadow({ mode: "open" }).appendChild(cancel);
+    document.getElementById("outer-content")!.appendChild(wrapper);
+
+    cancel.click();
+    expect(state("outer-content")).toBe("closed");
+  });
+
+  it("stays open when a cancel button in a shadow root closes the nested alert dialog around it", () => {
+    const wrapper = document.createElement("div");
+    const cancel = document.createElement("hp-alert-dialog-cancel");
+    wrapper.attachShadow({ mode: "open" }).appendChild(cancel);
+    document.getElementById("inner-content")!.appendChild(wrapper);
+
+    cancel.click();
+    expect(state("inner-content")).toBe("closed");
+    expect(state("outer-content")).toBe("open");
+  });
+});
+
+describe("HpAlertDialog scroll lock", () => {
+  const alertDialog = (id: string) => document.getElementById(id) as HeadlessAlertDialog;
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <hp-alert-dialog id="outer">
+        <hp-alert-dialog-content>
+          <hp-alert-dialog id="inner">
+            <hp-alert-dialog-content></hp-alert-dialog-content>
+          </hp-alert-dialog>
+        </hp-alert-dialog-content>
+      </hp-alert-dialog>
+    `;
+    alertDialog("outer").open();
+    alertDialog("inner").open();
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+    document.body.style.overflow = "";
+  });
+
+  it("keeps the page locked until the last open alert dialog closes", () => {
+    alertDialog("inner").close();
+    expect(document.body.style.overflow).toBe("hidden");
+    alertDialog("outer").close();
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("unlocks the page when an alert dialog closes with a nested one still open", () => {
+    alertDialog("outer").close();
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("unlocks the page when the last alert dialog closes after another was removed while open", () => {
+    alertDialog("inner").remove();
+    alertDialog("outer").close();
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("keeps the page locked while a dialog is open", () => {
+    // hp-dialog is not registered here: this is its content while it is open.
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<hp-dialog-content data-state="open"></hp-dialog-content>`,
+    );
+    alertDialog("inner").close();
+    alertDialog("outer").close();
+    expect(document.body.style.overflow).toBe("hidden");
+  });
+});
+
 describe("HpAlertDialog ARIA labelling", () => {
   it("vincula aria-labelledby al title y aria-describedby al description", () => {
     document.body.innerHTML = `

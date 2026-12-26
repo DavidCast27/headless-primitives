@@ -363,8 +363,11 @@ export class NavigationMenu extends HeadlessElement {
       this._clearTimers();
       this.toggle(itemValue);
     } else if (e.key === "Escape") {
-      e.preventDefault();
       this._clearTimers();
+      // With no panel open the key is not used: leave it to whatever contains the
+      // menu, such as a dialog.
+      if (!this._value) return;
+      e.preventDefault();
       this.close();
       trigger.focus();
     } else if (e.key === "ArrowRight") {

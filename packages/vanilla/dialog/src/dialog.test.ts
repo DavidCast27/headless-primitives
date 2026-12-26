@@ -112,6 +112,163 @@ describe("HpDialogClose", () => {
   });
 });
 
+describe("HpDialog close requests", () => {
+  // The event that HeadlessElement.emit("close") dispatches.
+  const closeEvent = () =>
+    new CustomEvent("hp-close", { bubbles: true, composed: true, cancelable: true });
+
+  // A real key press bubbles and can be cancelled.
+  const escapeKey = () =>
+    new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+
+  const state = (id: string) => document.getElementById(id)!.getAttribute("data-state");
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <hp-dialog id="outer">
+        <hp-dialog-trigger>Open</hp-dialog-trigger>
+        <hp-dialog-backdrop></hp-dialog-backdrop>
+        <hp-dialog-content id="outer-content">
+          <hp-select id="select"></hp-select>
+          <hp-dialog id="inner">
+            <hp-dialog-trigger>Open inner</hp-dialog-trigger>
+            <hp-dialog-backdrop></hp-dialog-backdrop>
+            <hp-dialog-content id="inner-content">
+              <hp-dialog-close id="inner-close">Close inner</hp-dialog-close>
+            </hp-dialog-content>
+          </hp-dialog>
+          <hp-dialog-close id="outer-close">Close</hp-dialog-close>
+        </hp-dialog-content>
+      </hp-dialog>
+    `;
+    (document.getElementById("outer") as HeadlessDialog).open();
+    (document.getElementById("inner") as HeadlessDialog).open();
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("stays open when a nested select closes", () => {
+    // hp-select is not registered here: this is the event it emits when it closes.
+    document.getElementById("select")!.dispatchEvent(closeEvent());
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it("stays open when a nested dialog closes from its close button", () => {
+    document.getElementById("inner-close")!.click();
+    expect(state("inner-content")).toBe("closed");
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it("stays open when a nested dialog closes with close()", () => {
+    (document.getElementById("inner") as HeadlessDialog).close();
+    expect(state("inner-content")).toBe("closed");
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it("closes from its own close button and leaves a nested dialog as it was", () => {
+    document.getElementById("outer-close")!.click();
+    expect(state("outer-content")).toBe("closed");
+    expect(state("inner-content")).toBe("open");
+  });
+
+  it("closes when hp-close is dispatched on the dialog itself", () => {
+    document.getElementById("outer")!.dispatchEvent(closeEvent());
+    expect(state("outer-content")).toBe("closed");
+  });
+
+  it("closes from a close button in the shadow root of a wrapper", () => {
+    const wrapper = document.createElement("div");
+    const close = document.createElement("hp-dialog-close");
+    wrapper.attachShadow({ mode: "open" }).appendChild(close);
+    document.getElementById("outer-content")!.appendChild(wrapper);
+
+    close.click();
+    expect(state("outer-content")).toBe("closed");
+  });
+
+  it("stays open when a close button in a shadow root closes the nested dialog around it", () => {
+    const wrapper = document.createElement("div");
+    const close = document.createElement("hp-dialog-close");
+    wrapper.attachShadow({ mode: "open" }).appendChild(close);
+    document.getElementById("inner-content")!.appendChild(wrapper);
+
+    close.click();
+    expect(state("inner-content")).toBe("closed");
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it("stays open when a nested select uses Escape to close", () => {
+    // An open hp-select cancels the Escape that closes it.
+    const select = document.getElementById("select")!;
+    select.addEventListener("keydown", (event) => event.preventDefault());
+    select.dispatchEvent(escapeKey());
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it("stays open when Escape closes a nested dialog", () => {
+    document.getElementById("inner-close")!.dispatchEvent(escapeKey());
+    expect(state("inner-content")).toBe("closed");
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it("closes on an Escape that no nested component used", () => {
+    document.getElementById("select")!.dispatchEvent(escapeKey());
+    expect(state("outer-content")).toBe("closed");
+  });
+});
+
+describe("HpDialog scroll lock", () => {
+  const dialog = (id: string) => document.getElementById(id) as HeadlessDialog;
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <hp-dialog id="outer">
+        <hp-dialog-content>
+          <hp-dialog id="inner"><hp-dialog-content></hp-dialog-content></hp-dialog>
+        </hp-dialog-content>
+      </hp-dialog>
+    `;
+    dialog("outer").open();
+    dialog("inner").open();
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+    document.body.style.overflow = "";
+  });
+
+  it("keeps the page locked until the last open dialog closes", () => {
+    dialog("inner").close();
+    expect(document.body.style.overflow).toBe("hidden");
+    dialog("outer").close();
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("unlocks the page when a dialog closes with a nested one still open", () => {
+    dialog("outer").close();
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("unlocks the page when the last dialog closes after another was removed while open", () => {
+    dialog("inner").remove();
+    dialog("outer").close();
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("keeps the page locked while an alert dialog is open", () => {
+    // hp-alert-dialog is not registered here: this is its content while it is open.
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<hp-alert-dialog-content data-state="open"></hp-alert-dialog-content>`,
+    );
+    dialog("inner").close();
+    dialog("outer").close();
+    expect(document.body.style.overflow).toBe("hidden");
+  });
+});
+
 describe("HpDialog ARIA labelling", () => {
   it("dialog content has aria-labelledby pointing to title id and aria-describedby to description id", () => {
     document.body.innerHTML = `
