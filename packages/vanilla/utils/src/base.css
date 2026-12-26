@@ -126,6 +126,166 @@ hp-aspect-ratio {
   display: block;
 }
 
+/* --- hidden --- */
+/* Most components get a `display` from this file or from the consumer, and any of them would
+   override the `[hidden] { display: none }` of the browser. This rule gives `hidden` back its
+   meaning on every hp-* element. It is `!important` because it has to win over a normal
+   `display` declaration with any selector, and it only matches while the attribute is present.
+   `hidden="until-found"` is left to the browser.
+   Every element of the library has to be listed: a test in `utils` fails when one is missing. */
+:where(
+    hp-accordion,
+    hp-accordion-content,
+    hp-accordion-item,
+    hp-accordion-trigger,
+    hp-alert-dialog,
+    hp-alert-dialog-action,
+    hp-alert-dialog-backdrop,
+    hp-alert-dialog-cancel,
+    hp-alert-dialog-content,
+    hp-alert-dialog-description,
+    hp-alert-dialog-title,
+    hp-alert-dialog-trigger,
+    hp-aspect-ratio,
+    hp-avatar,
+    hp-avatar-fallback,
+    hp-avatar-image,
+    hp-badge,
+    hp-breadcrumb,
+    hp-breadcrumb-ellipsis,
+    hp-breadcrumb-item,
+    hp-breadcrumb-link,
+    hp-breadcrumb-list,
+    hp-breadcrumb-page,
+    hp-breadcrumb-separator,
+    hp-button,
+    hp-callout,
+    hp-callout-dismiss,
+    hp-callout-title,
+    hp-carousel,
+    hp-carousel-content,
+    hp-carousel-dot,
+    hp-carousel-item,
+    hp-carousel-next,
+    hp-carousel-previous,
+    hp-checkbox,
+    hp-collapsible,
+    hp-collapsible-content,
+    hp-collapsible-trigger,
+    hp-color-area,
+    hp-color-input,
+    hp-color-picker,
+    hp-color-slider,
+    hp-color-swatch,
+    hp-combobox,
+    hp-combobox-content,
+    hp-combobox-input,
+    hp-combobox-option,
+    hp-context-menu,
+    hp-context-menu-content,
+    hp-context-menu-item,
+    hp-context-menu-label,
+    hp-context-menu-separator,
+    hp-context-menu-trigger,
+    hp-dialog,
+    hp-dialog-backdrop,
+    hp-dialog-close,
+    hp-dialog-content,
+    hp-dialog-description,
+    hp-dialog-title,
+    hp-dialog-trigger,
+    hp-drawer,
+    hp-drawer-backdrop,
+    hp-drawer-close,
+    hp-drawer-content,
+    hp-drawer-description,
+    hp-drawer-title,
+    hp-drawer-trigger,
+    hp-dropdown-menu,
+    hp-dropdown-menu-content,
+    hp-dropdown-menu-item,
+    hp-dropdown-menu-label,
+    hp-dropdown-menu-separator,
+    hp-dropdown-menu-trigger,
+    hp-field,
+    hp-field-control,
+    hp-field-description,
+    hp-field-error,
+    hp-field-label,
+    hp-fieldset,
+    hp-fieldset-legend,
+    hp-label,
+    hp-meter,
+    hp-meter-fill,
+    hp-meter-track,
+    hp-navigation-menu,
+    hp-navigation-menu-content,
+    hp-navigation-menu-indicator,
+    hp-navigation-menu-item,
+    hp-navigation-menu-link,
+    hp-navigation-menu-list,
+    hp-navigation-menu-trigger,
+    hp-pin-input,
+    hp-popover,
+    hp-popover-content,
+    hp-popover-description,
+    hp-popover-title,
+    hp-popover-trigger,
+    hp-progress,
+    hp-radio,
+    hp-radio-group,
+    hp-resizable,
+    hp-resizable-handle,
+    hp-resizable-panel,
+    hp-scroll-area,
+    hp-scroll-area-content,
+    hp-scroll-area-corner,
+    hp-scroll-area-scrollbar,
+    hp-scroll-area-thumb,
+    hp-scroll-area-viewport,
+    hp-select,
+    hp-select-content,
+    hp-select-item,
+    hp-select-trigger,
+    hp-select-value,
+    hp-separator,
+    hp-skeleton,
+    hp-slider,
+    hp-stepper,
+    hp-stepper-finish,
+    hp-stepper-item,
+    hp-stepper-list,
+    hp-stepper-next,
+    hp-stepper-panel,
+    hp-stepper-prev,
+    hp-switch,
+    hp-tab,
+    hp-tab-list,
+    hp-tab-panel,
+    hp-tabs,
+    hp-tag,
+    hp-tag-content,
+    hp-tag-dismiss,
+    hp-tag-group,
+    hp-toast,
+    hp-toast-close,
+    hp-toast-container,
+    hp-toast-description,
+    hp-toast-title,
+    hp-toggle,
+    hp-toggle-group,
+    hp-toolbar,
+    hp-tooltip,
+    hp-tooltip-content,
+    hp-tooltip-trigger,
+    hp-tree,
+    hp-tree-group,
+    hp-tree-item,
+    hp-visually-hidden
+  )[hidden]:not([hidden="until-found" i]) {
+  display: none !important;
+}
+
 /* --- Aspect Ratio --- */
 /* Media fills the box, unless it has `hidden`. The specificity must beat resets such as
    `img { height: auto }` and lose to a class, so only the `hidden` check is in :where(). */
@@ -1229,14 +1389,6 @@ hp-color-swatch {
   vertical-align: middle;
 }
 
-hp-color-picker[hidden],
-hp-color-area[hidden],
-hp-color-slider[hidden],
-hp-color-swatch[hidden],
-hp-color-input[hidden] {
-  display: none;
-}
-
 hp-color-area,
 [data-hp-color-slider-track] {
   position: relative;
@@ -1431,11 +1583,6 @@ hp-resizable-handle[data-disabled] {
 hp-resizable[data-dragging] {
   user-select: none;
 }
-hp-resizable[hidden],
-hp-resizable-panel[hidden],
-hp-resizable-handle[hidden] {
-  display: none;
-}
 
 /* --- Pin Input --- */
 hp-pin-input {
@@ -1520,10 +1667,6 @@ hp-tag-dismiss[aria-disabled="true"] {
   pointer-events: none;
 }
 
-hp-tag-group[hidden],
-hp-tag[hidden],
-hp-tag-content[hidden],
-hp-tag-dismiss[hidden],
 hp-tag-dismiss[data-state="closed"] {
   display: none;
 }

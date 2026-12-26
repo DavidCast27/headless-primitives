@@ -267,7 +267,7 @@ Los selectores usan **especificidad mínima** (selector de elemento único). Cua
 }
 ```
 
-No se usa `!important` en ninguna regla (excepto `.hp-visually-hidden` en `base.css` por razones de accesibilidad).
+No se usa `!important` en ninguna regla (excepto `.hp-visually-hidden` en `base.css` por razones de accesibilidad). `base.css` también lo usa en la regla del atributo `hidden`: un elemento `hp-*` con `hidden` recibe `display: none !important`, porque esa regla tiene que ganar al `display` del componente y al de tu CSS.
 
 ---
 

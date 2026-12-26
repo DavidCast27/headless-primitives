@@ -268,6 +268,26 @@ La reducción visual de opacidad para los estados deshabilitados proviene de `@s
 
 ---
 
+### El atributo `hidden`
+
+`base.css` da un `display` explícito a la mayoría de los componentes, y esa declaración tendría prioridad sobre el `[hidden] { display: none }` del navegador. Una regla compartida lo corrige para todos los elementos `hp-*`:
+
+```css
+:where(hp-accordion, hp-button, hp-slider /* … todos los elementos */)[hidden]:not(
+    [hidden="until-found" i]
+  ) {
+  display: none !important;
+}
+```
+
+- Funciona antes de que el componente se registre y sin JavaScript.
+- Usa `!important` para ganar también a cualquier `display` sin `!important` de tu propio CSS: con cualquier selector, dentro de un `@layer` o en línea. Si tu declaración también usa `!important`, gana la tuya cuando su selector iguala o supera la especificidad `(0,2,0)` de esta regla (con la misma especificidad gana la que aparece después), cuando está dentro de un `@layer` o cuando es un estilo en línea.
+- Solo se aplica mientras el atributo está presente: al quitarlo, el elemento recupera su `display`.
+- `hidden="until-found"` queda en manos del navegador: la regla no lo toca. Donde está soportado, el navegador aplica `content-visibility: hidden`, que oculta el contenido y conserva la caja del elemento. No tiene efecto en los elementos con `display: inline`, como `hp-label` o `hp-select-value`. En un navegador sin soporte, el elemento sigue visible si `base.css` o tu CSS le dan un `display`.
+- No afecta a los elementos que no son `hp-*`.
+
+---
+
 ## Animaciones en `base.css`
 
 Todas las definiciones de `@keyframes` viven en `base.css` porque son reglas de movimiento estructural, independientes del color o el tema. Los archivos de componentes de `@styles` activan estas animaciones mediante declaraciones `animation:`.
