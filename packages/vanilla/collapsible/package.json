@@ -1,6 +1,6 @@
 {
   "name": "@headless-primitives/collapsible",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Headless collapsible primitive",
   "files": [
     "dist"

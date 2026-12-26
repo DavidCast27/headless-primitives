@@ -1,6 +1,6 @@
 {
   "name": "@headless-primitives/dialog",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Headless dialog primitive for modal overlays",
   "keywords": [
     "a11y",

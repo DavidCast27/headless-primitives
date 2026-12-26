@@ -1,6 +1,6 @@
 {
   "name": "@headless-primitives/badge",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Headless primitive para etiquetas de estado, contadores o texto corto",
   "files": [
     "dist"

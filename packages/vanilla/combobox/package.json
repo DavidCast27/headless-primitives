@@ -1,6 +1,6 @@
 {
   "name": "@headless-primitives/combobox",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Headless primitive para combobox accesible",
   "files": [
     "dist"

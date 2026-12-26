@@ -1,6 +1,6 @@
 {
   "name": "@headless-primitives/stepper",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Headless stepper / step-wizard primitive",
   "files": [
     "dist"

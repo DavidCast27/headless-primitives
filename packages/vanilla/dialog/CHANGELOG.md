@@ -1,5 +1,115 @@
 # @headless-primitives/dialog
 
+## 1.2.1
+
+### Patch Changes
+
+- e7718bf: Mark the package as having side effects, so that bundlers keep a bare import such as `import "@headless-primitives/<component>"`, which registers the custom element.
+
+  Server-side rendering: because the import is now kept, it also runs in server bundles, where the bundled browser build of Lit throws `ReferenceError: HTMLElement is not defined`. Load the components only on the client, for example with a dynamic `import()` that the server build skips.
+
+- 1a73da7: `hp-dialog` and `hp-alert-dialog` stay open when a component nested in their content closes, such as an `hp-select` or another dialog. Its `hp-close` event bubbled up and closed them too.
+
+  They now close only on a request from their own close, cancel or action button, or on an `hp-close`, `hp-cancel` or `hp-action` event dispatched on the dialog element itself. Three cases that closed them before no longer do: an `hp-close` event that page code dispatches from an element inside the dialog (dispatch it on the dialog element, or call `close()`), a button inside a closed shadow root, and an `hp-dialog-close` placed directly in an `hp-alert-dialog`.
+
+  `hp-dialog` also ignores an `Escape` key press that a nested component used and cancelled. `Escape` closes an open `hp-select` or a nested dialog first, and the dialog on the next press. A component that handles `Escape` on `document`, such as `hp-popover`, is the exception: one press still closes it together with the dialog.
+
+  Closing an `hp-dialog` or `hp-alert-dialog` keeps the page locked against scrolling while another one is still open. Closing a nested one unlocked it while the outer one was still open. An `hp-drawer` is not part of this: closing one inside an open dialog still unlocks the page.
+
+- be6ca2f: A trigger that is disabled on its own no longer opens or toggles its component. Before, `hp-dialog`, `hp-alert-dialog`, `hp-drawer`, `hp-popover`, `hp-select`, `hp-dropdown-menu` and `hp-collapsible` still opened from a click on their disabled trigger, and from Enter or Space on a native button inside it: the root listened for the click and checked, at most, its own `disabled`.
+
+  While a trigger has `disabled`, as an attribute or as a property:
+  - A click on it or on an element inside it, Enter, Space, and the arrow keys of the select and dropdown menu triggers do nothing. The trigger does not cancel or stop these events, so a `<label>`, a form or a listener of the page still gets them.
+  - `hp-tooltip` is not shown when the pointer enters its trigger or the trigger gets focus. Before, a disabled trigger still showed its tooltip. `hp-navigation-menu` does not open from a hover that started before its trigger was disabled.
+  - `hp-popover-trigger` and `hp-tooltip-trigger` have `aria-disabled="true"`. They had no `aria-disabled` before. `hp-select-trigger` and `hp-dropdown-menu-trigger` write it themselves, so they have it before their root is ready and `hp-toolbar` no longer takes them as items.
+  - `hp-select-trigger`, `hp-dropdown-menu-trigger`, `hp-popover-trigger`, `hp-tooltip-trigger` and `hp-navigation-menu-trigger` with `disabled` and `tabindex` in the markup leave the tab sequence, and get that `tabindex` back when they are enabled. Before, they kept it and stayed focusable.
+
+  `hp-collapsible-trigger` keeps its own `disabled`. Before, `hp-collapsible` wrote its own state over it, so a trigger disabled on its own was enabled again the next time the collapsible updated. Now the trigger is disabled while it or its collapsible is, and enabling one of them leaves the other as it was. With `disabled` on both the collapsible and its trigger, enabling only the collapsible used to enable the trigger, and now it does not: if you set `disabled` on both, enable both.
+
+  `hp-collapsible` applies its `disabled` to each of its triggers, and no longer to the trigger of a collapsible nested in its content. Before, it reached only the first trigger inside it, so it could enable the trigger of a disabled nested collapsible.
+
+  What stays as before:
+  - The public methods and the `open` property still open a component whose trigger is disabled. Only the root's own `disabled` limits them, as before.
+  - A component that is open stays open when its trigger is disabled. It can still be closed in every other way.
+
+- 802af16: `FocusTrap` no longer stops on elements with a negative `tabindex`. Before, `Tab` and `Shift+Tab` in a dialog, alert dialog or drawer stopped on every native control with `tabindex="-1"`, so a group with a roving tabindex, such as `hp-color-area`, took several stops instead of one.
+  - The trap reads the tab stops on every `Tab`, so it follows a tab stop that moves while it is open. From a control with `tabindex="-1"` that was clicked or focused from code, `Tab` continues from its place in the document.
+  - `Tab` skips elements that cannot take focus, such as hidden, inert or disabled ones. Before, it stayed on the element before them, so the controls after a closed nested dialog could not be reached.
+  - Only the innermost open dialog handles `Tab`. Before, `Tab` could get stuck in a dialog nested in another one, and two dialogs open side by side overflowed the call stack.
+  - The trap works inside a shadow root. Before, `Tab` stayed on the first control of a dialog placed in one, and closing it did not return the focus to its trigger.
+
+  What this changes for existing code:
+  - An active trap sets `data-hp-focus-trap` on its container. The attribute is internal: do not rely on it in styles or scripts.
+  - A trap leaves the focus alone while it is inside another element with `aria-modal="true"` that is not around its container.
+  - A container whose only controls have a negative `tabindex` still gets the focus on the first of them, but `Tab` no longer moves between them.
+
+- 3d562f2: Fix properties set from JavaScript, which is how React 19 and Vue pass them. In 39 elements, `value`, `checked`, `disabled` and other properties were hidden by class fields, so assigning them updated and reflected nothing. The most visible case was `hp-tabs`, which selected no tab in React 19 or Vue.
+
+  Properties and attributes changed after the element is on the page now take effect too:
+  - `value`, `disabled`, `required` and `orientation` in `hp-radio-group`;
+  - `disabled`, `name` and `placeholder` in `hp-select`, and `disabled` and `placeholder` in `hp-combobox`;
+  - `disabled` in `hp-accordion`, `hp-dropdown-menu` and the items of every menu and list;
+  - `selected` in a single-select `hp-tree`, and `src` and `alt` in `hp-avatar-image`.
+
+  Default values are not written as attributes, so existing markup renders the same. What can change for existing code:
+  - `<hp-checkbox disabled>` no longer toggles on click or `Space`, and its `disabled` and `required` properties match the attributes.
+  - `<hp-combobox-input disabled>` now disables the input.
+  - `hp-radio-group`, `hp-toggle-group` and `hp-accordion` enable their items again when they stop being disabled. An item that you disabled, by property or attribute and at any time, stays disabled. Meanwhile, `item.disabled` is `true` if the item or its group is disabled, and setting it to `false` takes effect when the group is enabled. The exception is a grouped `hp-toggle` with a `disabled` attribute that you wrote: remove the attribute, because the property does not. With `hp-toggle-group`, all this needs the `@headless-primitives/toggle` of this release: an older one installed separately forgets that it was disabled while its group was.
+  - A disabled `hp-accordion` now also disables the items of the accordions nested in it.
+  - `hp-toggle-group` keeps a `value` assigned before it is connected.
+  - The triggers of select, dropdown menu, popover, tooltip and navigation menu enter and leave the tab sequence when `disabled` changes. These and the triggers of dialog, alert dialog, drawer, collapsible and accordion get back the `tabindex` they had, instead of always `0`. In `hp-toolbar` they come back with `-1`, because the toolbar chooses the tab stop.
+  - The triggers of select and dropdown menu have `aria-disabled="true"` when they are disabled on their own, so `hp-toolbar` skips them.
+  - With nothing checked, the tab stop of `hp-radio-group` is the first enabled radio instead of the first one.
+  - `aria-required` in `hp-toggle-group` follows `required`.
+  - Selecting another item right after a `hp-tree` is connected no longer leaves two items selected.
+  - In the properties fixed here, removing a reflected attribute restores the default value instead of `null`, and assigning `null` or `undefined` to a text property clears it instead of showing that word.
+
+- e7718bf: Publish the TypeScript declarations that `types` points to. They were missing from the package. The declarations are for ES modules; CommonJS consumers keep getting `any`.
+- f049030: Keep the `tabindex` that the page sets on `hp-dialog-trigger`, `hp-alert-dialog-trigger`, `hp-drawer-trigger`, `hp-collapsible-trigger` and `hp-accordion-trigger`. Before, each of them replaced it with `0` every time it was connected. For example, `tabindex="-1"` on a trigger that wraps a native button did not remove the second tab stop. A trigger without `tabindex` still gets `tabindex="0"`.
+
+  Inside `hp-toolbar`:
+  - One of these five triggers that is moved within the toolbar keeps the `tabindex` that the toolbar wrote, so the move no longer adds a second tab stop. A trigger that is removed and inserted again later still adds one until an item gets focus, as before.
+  - A trigger that leaves a toolbar gets back the `tabindex` it would have outside: the one of the page, or `0` if there was none. This now also holds for a trigger that was enabled inside the toolbar. `hp-navigation-menu-trigger`, and the select, dropdown menu, popover and tooltip triggers when they had `role="button"` or `role="combobox"`, kept the `-1` that they got there.
+
+  With `hp-toolbar`, all this needs the `@headless-primitives/toolbar` of this release: with an older one, a trigger that leaves the toolbar can keep `-1`.
+
+  What stays as before:
+  - A trigger taken out of an `hp-toolbar` that is itself no longer in the document, and a copy made with `cloneNode`, keep the `-1`, as every other toolbar item does.
+  - A trigger gets `0` in place of the `tabindex` of the page when it leaves as the tab stop of the toolbar, and when it leaves while it is disabled. So does one of the five triggers above that has `disabled`, `role` and `tabindex` in the markup, when it is defined before `hp-toolbar` or inserted into a toolbar that is already there.
+  - A trigger whose `tabindex` was removed gets `0` the next time it is connected.
+
+  `@headless-primitives/utils` adds the internal `takeTabindexOutsideToolbar()`, which `hp-toolbar` uses to read that value. The other trigger packages change only because they bundle `syncTriggerTabindex()`.
+
+- Updated dependencies [5b12248]
+- Updated dependencies [e7718bf]
+- Updated dependencies [e7718bf]
+- Updated dependencies [a0d4812]
+- Updated dependencies [802af16]
+- Updated dependencies [1499857]
+- Updated dependencies [344f350]
+- Updated dependencies [a6026ba]
+- Updated dependencies [333b572]
+- Updated dependencies [8b50838]
+- Updated dependencies [3d562f2]
+- Updated dependencies [596589b]
+- Updated dependencies [333b572]
+- Updated dependencies [f049030]
+- Updated dependencies [e7718bf]
+- Updated dependencies [3a3d739]
+- Updated dependencies [a0d4812]
+- Updated dependencies [ea36d9c]
+- Updated dependencies [e7718bf]
+- Updated dependencies [cbc17cd]
+- Updated dependencies [e7ffa34]
+- Updated dependencies [73c44ac]
+- Updated dependencies [cbc17cd]
+- Updated dependencies [f739636]
+- Updated dependencies [ca1a256]
+- Updated dependencies [33bc28f]
+- Updated dependencies [f1f3390]
+- Updated dependencies [20ec77a]
+  - @headless-primitives/utils@1.2.0
+
 ## 1.2.0
 
 ### Minor Changes
