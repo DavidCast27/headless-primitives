@@ -129,7 +129,8 @@ Esto significa que no necesitas gestionar la visibilidad de los paneles de pesta
 }
 
 /* El JS del componente calcula top y left; el ancho no depende de la posición */
-hp-popover-content {
+hp-popover-content,
+hp-hover-card-content {
   box-sizing: border-box;
   width: max-content;
   max-width: calc(100vw - 16px);
@@ -298,6 +299,7 @@ Todas las definiciones de `@keyframes` viven en `base.css` porque son reglas de 
 | `hp-dialog-in` / `hp-dialog-out`         | `hp-dialog-content`                                      |
 | `hp-overlay-in` / `hp-overlay-out`       | `hp-popover-content` (lado: abajo)                       |
 | `hp-overlay-in-up` / `hp-overlay-out-up` | `hp-popover-content` (lado: arriba)                      |
+| `hp-hover-card-in` / `hp-hover-card-out` | `hp-hover-card-content` (ambos lados)                    |
 | `hp-floating-in` / `hp-floating-out`     | Paneles de select, combobox y menús (con `@styles`)      |
 | `hp-tooltip-in` / `hp-tooltip-out`       | `hp-tooltip-content`                                     |
 | `hp-toast-in` / `hp-toast-out`           | `hp-toast`                                               |

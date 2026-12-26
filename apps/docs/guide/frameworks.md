@@ -692,7 +692,7 @@ En HTML, un atributo booleano existe o no existe: `checked="false"` cuenta como 
 
 ### Controlar apertura de overlays
 
-Los overlays se abren y cierran con métodos, no con un atributo `open`. Cada uno emite un evento al cambiar:
+Estos overlays se abren y cierran con métodos, no con un atributo `open`. Cada uno emite un evento al cambiar:
 
 | Elemento          | Métodos                         | Eventos               |
 | ----------------- | ------------------------------- | --------------------- |
@@ -700,6 +700,8 @@ Los overlays se abren y cierran con métodos, no con un atributo `open`. Cada un
 | `hp-alert-dialog` | `open()`, `close()`             | `hp-open`, `hp-close` |
 | `hp-popover`      | `open()`, `close()`, `toggle()` | `hp-open`, `hp-close` |
 | `hp-drawer`       | `show()`, `hide()`, `toggle()`  | `hp-show`, `hp-hide`  |
+
+`hp-hover-card` es distinto: se controla con la propiedad o el atributo `open` y emite `hp-open-change` solo cuando lo abre o lo cierra el usuario.
 
 ```ts
 import type { HeadlessDialog } from "@headless-primitives/dialog";

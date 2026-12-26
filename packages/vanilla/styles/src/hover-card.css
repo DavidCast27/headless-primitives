@@ -1,0 +1,38 @@
+/**
+ * @headless-primitives/styles — hp-hover-card
+ *
+ * Look of the panel. Position, visibility and the open and close animations, which respect
+ * prefers-reduced-motion, come from base.css.
+ */
+
+/* Only a trigger without a focusable element gets the focus itself */
+hp-hover-card-trigger:focus-visible {
+  outline: var(--hp-focus-outline-width) solid var(--hp-focus-outline-color);
+  outline-offset: 2px;
+  border-radius: var(--hp-radius-sm);
+}
+
+hp-hover-card-content {
+  min-width: 240px;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: var(--hp-space-4);
+  background-color: var(--hp-surface);
+  border: 1px solid var(--hp-border);
+  border-radius: var(--hp-radius-md);
+  box-shadow: var(--hp-shadow-lg);
+  color: var(--hp-text);
+  font-size: var(--hp-font-size-sm);
+  font-weight: var(--hp-font-weight-normal);
+  line-height: 1.5;
+  text-align: start;
+  white-space: normal;
+}
+
+/* The bridge to the trigger starts inside the border: move it past the 1px one */
+hp-hover-card-content[data-side="bottom"]::before {
+  margin-bottom: 1px;
+}
+
+hp-hover-card-content[data-side="top"]::before {
+  margin-top: 1px;
+}

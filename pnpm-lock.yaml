@@ -107,6 +107,9 @@ importers:
       '@headless-primitives/fieldset':
         specifier: workspace:*
         version: link:../../packages/vanilla/fieldset
+      '@headless-primitives/hover-card':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/hover-card
       '@headless-primitives/label':
         specifier: workspace:*
         version: link:../../packages/vanilla/label
@@ -252,6 +255,9 @@ importers:
       '@headless-primitives/fieldset':
         specifier: workspace:*
         version: link:../../packages/vanilla/fieldset
+      '@headless-primitives/hover-card':
+        specifier: workspace:*
+        version: link:../../packages/vanilla/hover-card
       '@headless-primitives/label':
         specifier: workspace:*
         version: link:../../packages/vanilla/label
@@ -643,6 +649,15 @@ importers:
       fast-check:
         specifier: ^3.23.2
         version: 3.23.2
+
+  packages/vanilla/hover-card:
+    dependencies:
+      '@headless-primitives/utils':
+        specifier: workspace:*
+        version: link:../utils
+      lit:
+        specifier: ^3.3.2
+        version: 3.3.2
 
   packages/vanilla/label:
     dependencies:
