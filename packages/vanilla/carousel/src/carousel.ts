@@ -43,7 +43,7 @@ export class HpCarousel extends HeadlessElement {
     return this._label;
   }
   set label(val: string) {
-    this._label = val;
+    this._label = val ?? "Carousel";
     this._sync();
   }
 

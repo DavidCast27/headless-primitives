@@ -133,6 +133,41 @@ describe("HeadlessScrollArea", () => {
     expect(vScrollbar.getAttribute("aria-orientation")).toBe("horizontal");
   });
 
+  // React assigns null or undefined to clear a property.
+  describe("orientation without a value", () => {
+    it.each([null, undefined, ""])("restores vertical on the root when it is %j", async (empty) => {
+      const { root } = createScrollArea("horizontal");
+      await raf();
+      expect(root.getAttribute("data-orientation")).toBe("horizontal");
+      Object.assign(root, { orientation: empty });
+      expect(root.orientation).toBe("vertical");
+      expect(root.getAttribute("data-orientation")).toBe("vertical");
+    });
+
+    it.each([null, undefined, ""])(
+      "restores vertical on a scrollbar when it is %j",
+      async (empty) => {
+        const { hScrollbar } = createScrollArea();
+        await raf();
+        expect(hScrollbar.getAttribute("aria-orientation")).toBe("horizontal");
+        Object.assign(hScrollbar, { orientation: empty });
+        expect(hScrollbar.orientation).toBe("vertical");
+        expect(hScrollbar.getAttribute("data-orientation")).toBe("vertical");
+        expect(hScrollbar.getAttribute("aria-orientation")).toBe("vertical");
+      },
+    );
+
+    it("restores vertical when the orientation attribute is removed", async () => {
+      const { root, hScrollbar } = createScrollArea("horizontal");
+      await raf();
+      root.removeAttribute("orientation");
+      hScrollbar.removeAttribute("orientation");
+      expect(root.getAttribute("data-orientation")).toBe("vertical");
+      expect(hScrollbar.getAttribute("data-orientation")).toBe("vertical");
+      expect(hScrollbar.getAttribute("aria-orientation")).toBe("vertical");
+    });
+  });
+
   it("disconnecting during drag aborts document listeners (no leak)", async () => {
     const { root, vScrollbar, vThumb, viewport } = createScrollArea();
     await raf();

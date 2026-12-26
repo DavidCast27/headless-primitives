@@ -52,6 +52,34 @@ describe("HpCarousel", () => {
   });
 });
 
+// React assigns null or undefined to clear a property.
+describe("hp-carousel label without a value", () => {
+  function mountCarousel(): HpCarousel {
+    document.body.innerHTML = `<hp-carousel label="Gallery"></hp-carousel>`;
+    return document.querySelector("hp-carousel") as HpCarousel;
+  }
+
+  test.each([null, undefined])("restores the default label when label is %s", (empty) => {
+    const carousel = mountCarousel();
+    Object.assign(carousel, { label: empty });
+    expect(carousel.label).toBe("Carousel");
+    expect(carousel.getAttribute("aria-label")).toBe("Carousel");
+  });
+
+  test("restores the default label when the label attribute is removed", () => {
+    const carousel = mountCarousel();
+    carousel.removeAttribute("label");
+    expect(carousel.label).toBe("Carousel");
+    expect(carousel.getAttribute("aria-label")).toBe("Carousel");
+  });
+
+  test("keeps an empty string as the label", () => {
+    const carousel = mountCarousel();
+    carousel.label = "";
+    expect(carousel.getAttribute("aria-label")).toBe("");
+  });
+});
+
 /**
  * Bug Condition: item discovery and data-state
  *

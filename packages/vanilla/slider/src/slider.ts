@@ -31,7 +31,7 @@ export class HeadlessSlider extends HeadlessElement {
     return this._value;
   }
   set value(v: number) {
-    this._value = this._clamp(Number(v));
+    this._value = this._clamp(Number(v ?? 0));
     this._sync();
   }
 
@@ -40,7 +40,7 @@ export class HeadlessSlider extends HeadlessElement {
     return this._min;
   }
   set min(v: number) {
-    this._min = Number(v);
+    this._min = Number(v ?? 0);
     this._value = this._clamp(this._value);
     this._sync();
   }
@@ -50,7 +50,7 @@ export class HeadlessSlider extends HeadlessElement {
     return this._max;
   }
   set max(v: number) {
-    this._max = Number(v);
+    this._max = Number(v ?? 100);
     this._value = this._clamp(this._value);
     this._sync();
   }
@@ -60,7 +60,7 @@ export class HeadlessSlider extends HeadlessElement {
     return this._step;
   }
   set step(v: number) {
-    this._step = Math.max(0.001, Number(v));
+    this._step = Math.max(0.001, Number(v ?? 1));
     this._sync();
   }
 
@@ -87,7 +87,7 @@ export class HeadlessSlider extends HeadlessElement {
     return this._label;
   }
   set label(v: string) {
-    this._label = v;
+    this._label = v ?? "";
     this._updateHeader();
   }
 
@@ -105,8 +105,9 @@ export class HeadlessSlider extends HeadlessElement {
     return this._valueSuffix;
   }
   set valueSuffix(v: string) {
-    this._valueSuffix = v;
+    this._valueSuffix = v ?? "";
     this._updateHeader();
+    this._sync(); // aria-valuetext carries the suffix too
   }
 
   /** Current fill percentage (0–100) */

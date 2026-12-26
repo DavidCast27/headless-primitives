@@ -65,7 +65,7 @@ export class HeadlessToolbar extends HeadlessElement {
     return this._orientation;
   }
   set orientation(v: ToolbarOrientation) {
-    this._orientation = v;
+    this._orientation = v || "horizontal";
     this._sync();
   }
 

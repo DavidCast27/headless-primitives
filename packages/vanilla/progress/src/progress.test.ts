@@ -51,4 +51,49 @@ describe("hp-progress", () => {
     expect(progress.hasAttribute("aria-valuenow")).toBe(false);
     expect(progress.style.getPropertyValue("--hp-progress-percentage")).toBe("");
   });
+
+  // React assigns null or undefined to clear a property.
+  describe("without a value", () => {
+    beforeEach(() => {
+      progress.min = 10;
+      progress.max = 90;
+      progress.value = 50;
+    });
+
+    it("is indeterminate when value is undefined", () => {
+      expect(progress.getAttribute("data-state")).toBe("determinate");
+      Object.assign(progress, { value: undefined });
+      expect(progress.value).toBeNull();
+      expect(progress.hasAttribute("aria-valuenow")).toBe(false);
+      expect(progress.getAttribute("data-state")).toBe("indeterminate");
+      expect(progress.style.getPropertyValue("--hp-progress-percentage")).toBe("");
+    });
+
+    it.each([null, undefined])("restores the default min when min is %s", (empty) => {
+      Object.assign(progress, { min: empty });
+      expect(progress.min).toBe(0);
+      expect(progress.getAttribute("aria-valuemin")).toBe("0");
+      expect(progress.style.getPropertyValue("--hp-progress-percentage")).toBe(
+        `${(50 / 90) * 100}%`,
+      );
+    });
+
+    it.each([null, undefined])("restores the default max when max is %s", (empty) => {
+      Object.assign(progress, { max: empty });
+      expect(progress.max).toBe(100);
+      expect(progress.getAttribute("aria-valuemax")).toBe("100");
+      expect(progress.style.getPropertyValue("--hp-progress-percentage")).toBe(
+        `${(40 / 90) * 100}%`,
+      );
+    });
+
+    it("restores the defaults when the min and max attributes are removed", () => {
+      progress.setAttribute("min", "20");
+      progress.setAttribute("max", "80");
+      progress.removeAttribute("min");
+      progress.removeAttribute("max");
+      expect(progress.getAttribute("aria-valuemin")).toBe("0");
+      expect(progress.getAttribute("aria-valuemax")).toBe("100");
+    });
+  });
 });

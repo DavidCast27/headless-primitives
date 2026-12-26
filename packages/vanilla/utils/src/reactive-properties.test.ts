@@ -20,24 +20,6 @@ function declaredProperties(ctor: ReactiveElementClass) {
   return [...(ctor.elementProperties?.keys() ?? [])];
 }
 
-// Accessors that already wrote null, undefined or NaN before the class fields were fixed.
-const writesEmpty = new Set([
-  "hp-breadcrumb.label",
-  "hp-carousel.label",
-  "hp-progress.value",
-  "hp-progress.min",
-  "hp-progress.max",
-  "hp-scroll-area.orientation",
-  "hp-scroll-area-scrollbar.orientation",
-  "hp-slider.value",
-  "hp-slider.min",
-  "hp-slider.max",
-  "hp-slider.step",
-  "hp-slider.valueSuffix",
-  "hp-stepper.orientation",
-  "hp-toolbar.orientation",
-]);
-
 describe("reactive properties of every registered element", () => {
   it("loads all the packages", () => {
     const registered = elements.map(([tag]) => tag);
@@ -69,11 +51,10 @@ describe("reactive properties of every registered element", () => {
     expect(missing).toEqual([]);
   });
 
-  // React and Vue assign null or undefined to clear a property.
+  // React assigns null or undefined to clear a property.
   it.each(elements)("%s does not write null or undefined as text", async (tag, ctor) => {
     for (const empty of [null, undefined]) {
       for (const name of declaredProperties(ctor)) {
-        if (writesEmpty.has(`${tag}.${String(name)}`)) continue;
         const before = document.createElement(tag);
         Object.assign(before, { [name]: empty });
         const after = document.createElement(tag);
