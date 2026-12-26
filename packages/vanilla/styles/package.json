@@ -23,6 +23,7 @@
     "./tabs.css": "./src/tabs.css",
     "./tooltip.css": "./src/tooltip.css",
     "./popover.css": "./src/popover.css",
+    "./hover-card.css": "./src/hover-card.css",
     "./dialog.css": "./src/dialog.css",
     "./toast.css": "./src/toast.css",
     "./select.css": "./src/select.css",

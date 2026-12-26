@@ -129,7 +129,8 @@ Esto significa que no necesitas gestionar la visibilidad de los paneles de pesta
 }
 
 /* El JS del componente calcula top y left; el ancho no depende de la posición */
-hp-popover-content {
+hp-popover-content,
+hp-hover-card-content {
   box-sizing: border-box;
   width: max-content;
   max-width: calc(100vw - 16px);
@@ -268,6 +269,26 @@ La reducción visual de opacidad para los estados deshabilitados proviene de `@s
 
 ---
 
+### El atributo `hidden`
+
+`base.css` da un `display` explícito a la mayoría de los componentes, y esa declaración tendría prioridad sobre el `[hidden] { display: none }` del navegador. Una regla compartida lo corrige para todos los elementos `hp-*`:
+
+```css
+:where(hp-accordion, hp-button, hp-slider /* … todos los elementos */)[hidden]:not(
+    [hidden="until-found" i]
+  ) {
+  display: none !important;
+}
+```
+
+- Funciona antes de que el componente se registre y sin JavaScript.
+- Usa `!important` para ganar también a cualquier `display` sin `!important` de tu propio CSS: con cualquier selector, dentro de un `@layer` o en línea. Si tu declaración también usa `!important`, gana la tuya cuando su selector iguala o supera la especificidad `(0,2,0)` de esta regla (con la misma especificidad gana la que aparece después), cuando está dentro de un `@layer` o cuando es un estilo en línea.
+- Solo se aplica mientras el atributo está presente: al quitarlo, el elemento recupera su `display`.
+- `hidden="until-found"` queda en manos del navegador: la regla no lo toca. Donde está soportado, el navegador aplica `content-visibility: hidden`, que oculta el contenido y conserva la caja del elemento. No tiene efecto en los elementos con `display: inline`, como `hp-label` o `hp-select-value`. En un navegador sin soporte, el elemento sigue visible si `base.css` o tu CSS le dan un `display`.
+- No afecta a los elementos que no son `hp-*`.
+
+---
+
 ## Animaciones en `base.css`
 
 Todas las definiciones de `@keyframes` viven en `base.css` porque son reglas de movimiento estructural, independientes del color o el tema. Los archivos de componentes de `@styles` activan estas animaciones mediante declaraciones `animation:`.
@@ -278,6 +299,7 @@ Todas las definiciones de `@keyframes` viven en `base.css` porque son reglas de 
 | `hp-dialog-in` / `hp-dialog-out`         | `hp-dialog-content`                                      |
 | `hp-overlay-in` / `hp-overlay-out`       | `hp-popover-content` (lado: abajo)                       |
 | `hp-overlay-in-up` / `hp-overlay-out-up` | `hp-popover-content` (lado: arriba)                      |
+| `hp-hover-card-in` / `hp-hover-card-out` | `hp-hover-card-content` (ambos lados)                    |
 | `hp-floating-in` / `hp-floating-out`     | Paneles de select, combobox y menús (con `@styles`)      |
 | `hp-tooltip-in` / `hp-tooltip-out`       | `hp-tooltip-content`                                     |
 | `hp-toast-in` / `hp-toast-out`           | `hp-toast`                                               |

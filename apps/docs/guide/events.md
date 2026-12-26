@@ -55,6 +55,7 @@ Todos los eventos de Headless Primitives son **Custom Events nativos del navegad
 | `hp-menubar-checkbox-item` | `hp-select`       | `{ value: string, label: string \| null, item: HTMLElement }`                        | Se activa, después de `hp-change` |
 | `hp-menubar-radio-group`   | `hp-change`       | `{ value: string }`                                                                  | Cambia la opción seleccionada     |
 | `hp-menubar-radio-item`    | `hp-select`       | `{ value: string, label: string \| null, item: HTMLElement }`                        | Se activa un ítem                 |
+| `hp-hover-card`            | `hp-open-change`  | `{ open: boolean }`                                                                  | El usuario la abre o cierra       |
 
 ---
 
@@ -286,6 +287,19 @@ closeBtn.addEventListener("click", () => {
   closeBtn
     .closest("hp-drawer")
     .dispatchEvent(new CustomEvent("hp-hide", { bubbles: true, composed: true }));
+});
+```
+
+### `hp-hover-card`
+
+Emite `hp-open-change` cuando el usuario abre o cierra la tarjeta, no al asignar `open`. El evento burbujea, así que ignora los de tarjetas anidadas:
+
+```js
+const card = document.querySelector("hp-hover-card");
+
+card.addEventListener("hp-open-change", (e) => {
+  if (e.target !== card) return;
+  console.log(e.detail.open);
 });
 ```
 

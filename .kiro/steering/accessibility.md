@@ -31,7 +31,7 @@ La accesibilidad es la prioridad número uno. Todos los componentes deben cumpli
 ## CSS de accesibilidad
 
 - Elementos disabled deben tener `pointer-events: none` en CSS
-- `.hp-visually-hidden` en `base.css` para contenido solo para lectores de pantalla (usa `!important` — es la única excepción permitida)
+- `.hp-visually-hidden` en `base.css` para contenido solo para lectores de pantalla (usa `!important`; la otra excepción permitida es la regla compartida `[hidden]` de `base.css`, que debe ganar a cualquier `display` para que el atributo `hidden` oculte el elemento)
 - `:focus-visible` siempre con `--hp-focus-outline-color` y `--hp-focus-outline-width`
 
 ## Atributos ARIA por patrón
@@ -47,6 +47,15 @@ role="button", aria-haspopup, aria-expanded, aria-controls, aria-disabled
 ```
 role="dialog" (o "alertdialog"), aria-modal="true", aria-hidden cuando cerrado
 ```
+
+### Hover Card
+
+```
+sin role ni aria-modal; contenido cerrado: aria-hidden="true" + inert
+trigger: tabindex="0" solo si no contiene nada enfocable
+```
+
+Abre con puntero o foco visible (no con touch). `Escape` cierra o cancela la apertura y devuelve el foco al trigger.
 
 ### Navigation Menu
 

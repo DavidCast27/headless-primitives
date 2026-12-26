@@ -21,6 +21,20 @@ import {
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
+const OPEN_DIALOG_CONTENT =
+  'hp-dialog-content[data-state="open"], hp-alert-dialog-content[data-state="open"]';
+const CLOSED_DIALOG_CONTENT =
+  'hp-dialog-content[data-state="closed"], hp-alert-dialog-content[data-state="closed"]';
+
+// hp-dialog and hp-alert-dialog are bundled apart, so they share no state: the
+// DOM tells which ones are open. One inside a closed dialog is not counted: it
+// is not visible, so it must not keep the page locked.
+function isAnyDialogOpen() {
+  return Array.from(document.querySelectorAll(OPEN_DIALOG_CONTENT)).some(
+    (content) => !content.closest(CLOSED_DIALOG_CONTENT),
+  );
+}
+
 @customElement("hp-alert-dialog")
 export class HeadlessAlertDialog extends HeadlessElement {
   private _isOpen = false;
@@ -32,9 +46,9 @@ export class HeadlessAlertDialog extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "alert-dialog");
-    this.addEventListener("hp-close", this._close);
-    this.addEventListener("hp-cancel", this._close);
-    this.addEventListener("hp-action", this._close);
+    this.addEventListener("hp-close", this._handleCloseRequest);
+    this.addEventListener("hp-cancel", this._handleCloseRequest);
+    this.addEventListener("hp-action", this._handleCloseRequest);
     this._setup();
     requestAnimationFrame(() => this._setup());
   }
@@ -78,9 +92,9 @@ export class HeadlessAlertDialog extends HeadlessElement {
     this._setupDone = false;
     this._content?.removeEventListener("keydown", this._handleKeyDown);
     this._trigger?.removeEventListener("click", this._open);
-    this.removeEventListener("hp-close", this._close);
-    this.removeEventListener("hp-cancel", this._close);
-    this.removeEventListener("hp-action", this._close);
+    this.removeEventListener("hp-close", this._handleCloseRequest);
+    this.removeEventListener("hp-cancel", this._handleCloseRequest);
+    this.removeEventListener("hp-action", this._handleCloseRequest);
   }
 
   private get _trigger() {
@@ -103,7 +117,9 @@ export class HeadlessAlertDialog extends HeadlessElement {
     if (this._registeredCancel === el) this._registeredCancel = null;
   }
 
-  private _open = () => {
+  // Also the click listener of the trigger: a disabled one does not open.
+  private _open = (event?: Event) => {
+    if ((event?.currentTarget as HeadlessAlertDialogTrigger | undefined)?.disabled) return;
     if (this._isOpen) return;
     this._setup();
     this._isOpen = true;
@@ -142,9 +158,6 @@ export class HeadlessAlertDialog extends HeadlessElement {
     if (!this._isOpen) return;
     this._isOpen = false;
 
-    document.body.style.overflow = "";
-    window.scrollTo(0, this._previousScrollPosition);
-
     const content = this._content;
     const backdrop = this._backdrop;
     const trigger = this._trigger;
@@ -159,8 +172,25 @@ export class HeadlessAlertDialog extends HeadlessElement {
       trigger.removeAttribute("aria-controls");
     }
 
+    // The page stays locked while another dialog or alert dialog is open.
+    if (!isAnyDialogOpen()) document.body.style.overflow = "";
+    window.scrollTo(0, this._previousScrollPosition);
+
     this._focusTrap?.deactivate();
     this.emit("close");
+  };
+
+  // hp-close, hp-cancel and hp-action bubble, so they also arrive from components
+  // nested in the content (a select, another alert dialog). Only this alert dialog
+  // and its own cancel and action buttons ask it to close. A button belongs to the
+  // first alert dialog on the event path, which also crosses shadow roots and slots.
+  private _handleCloseRequest = (event: Event) => {
+    const path = event.composedPath() as Element[];
+    const part = path[0].localName;
+    const isButton = part === "hp-alert-dialog-cancel" || part === "hp-alert-dialog-action";
+    if (path[0] !== this && !isButton) return;
+    if (path.find((node) => node.localName === "hp-alert-dialog") !== this) return;
+    this._close();
   };
 
   /** Public API */
@@ -187,7 +217,7 @@ export class HeadlessAlertDialogTrigger extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "alert-dialog-trigger");
     if (!this.hasAttribute("role")) this.setAttribute("role", "button");
-    if (!this.disabled) this.setAttribute("tabindex", "0");
+    if (!this.disabled && !this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
     this.addEventListener("keydown", this._handleKeyDown);
   }
 
@@ -209,6 +239,7 @@ export class HeadlessAlertDialogTrigger extends HeadlessElement {
   }
 
   private _handleKeyDown = (e: KeyboardEvent) => {
+    if (this.disabled) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       this.click();

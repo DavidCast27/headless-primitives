@@ -117,6 +117,10 @@ set value(v: string) {
 
 `hp-tag-group` no quita nodos: emite `hp-remove` y el consumidor actualiza el DOM, para que los frameworks conserven sus nodos. El grupo recuerda el tag enfocado y su posición **antes** de la eliminación, porque el navegador manda el foco a `body` antes de que corra el `MutationObserver`. Chrome además dispara `focusout` al quitar o mover el nodo enfocado; happy-dom no.
 
+## Overlays por hover o foco
+
+`hp-hover-card` delega en el root los eventos de sus partes (`pointerover`/`pointerout`, `focusin`/`focusout` con `relatedTarget`), así las partes que llegan tarde no necesitan cableado. Solo el foco `:focus-visible` abre o mantiene abierta la tarjeta, y el puntero `touch` no cuenta. Un nodo quitado bajo el puntero no emite `pointerout`: mientras está abierta se escucha `pointerover` en `document`. Para reaccionar a un clic externo sin pisar a la página, escucha en captura y actúa en un `setTimeout`. Si una animación depende del lado, cambia una variable CSS y no el nombre, para que no se repita. Mientras haya un overlay abierto en el contenido la tarjeta no se cierra (si no, quedaría invisible dentro de ella); un `MutationObserver` avisa cuando se cierra, o cuando se quita el elemento enfocado, que Firefox y WebKit no notifican con `focusout`. Si en un `focusout` el elemento sigue siendo `document.activeElement`, lo que perdió el foco fue la ventana. Solo los cambios del usuario emiten `hp-open-change`. `positionOverlay` acepta cualquier `OverlayAnchor`, por ejemplo una línea de un enlace partido.
+
 ## Tests — convenciones
 
 ```typescript

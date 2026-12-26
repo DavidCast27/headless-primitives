@@ -114,14 +114,15 @@ export class NavigationMenuTrigger extends HeadlessElement {
     if (!this.hasAttribute("tabindex") && !this.disabled) {
       this.setAttribute("tabindex", "0");
     }
+    // With `disabled` set before `tabindex`, the attribute callback ran too early
+    if (this.disabled) syncTriggerTabindex(this, true);
     this._sync();
     requestAnimationFrame(() => this._sync());
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
     super.attributeChangedCallback(name, old, next);
-    // Before the first connection, connectedCallback() sets the initial tabindex.
-    if (name !== "disabled" || !this.renderRoot || (old === null) === (next === null)) return;
+    if (name !== "disabled" || (old === null) === (next === null)) return;
     syncTriggerTabindex(this, next !== null);
   }
 
@@ -363,8 +364,11 @@ export class NavigationMenu extends HeadlessElement {
       this._clearTimers();
       this.toggle(itemValue);
     } else if (e.key === "Escape") {
-      e.preventDefault();
       this._clearTimers();
+      // With no panel open the key is not used: leave it to whatever contains the
+      // menu, such as a dialog.
+      if (!this._value) return;
+      e.preventDefault();
       this.close();
       trigger.focus();
     } else if (e.key === "ArrowRight") {
@@ -392,7 +396,10 @@ export class NavigationMenu extends HeadlessElement {
       if (this._value && this._value !== itemValue) {
         this.open(itemValue);
       } else {
-        this._openTimer = window.setTimeout(() => this.open(itemValue), this._delay);
+        this._openTimer = window.setTimeout(() => {
+          // It may have been disabled during the delay
+          if (!(trigger as NavigationMenuTrigger).disabled) this.open(itemValue);
+        }, this._delay);
       }
       return;
     }

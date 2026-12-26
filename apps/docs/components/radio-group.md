@@ -145,16 +145,16 @@ bun add @headless-primitives/radio-group
 
 ### `hp-radio-group`
 
-Contenedor raíz con roving tabindex.
+Contenedor raíz con roving tabindex. Un grupo anidado en otro conserva su propio valor, su parada de `Tab` y su navegación con flechas: el grupo externo solo gestiona sus propios radios.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo                           | Por Defecto  | Descripción                      |
-| -------------------- | ------------------------------ | ------------ | -------------------------------- |
-| `value`              | `string`                       | `""`         | Valor de la opción seleccionada. |
-| `disabled`           | `boolean`                      | `false`      | Deshabilita todo el grupo.       |
-| `required`           | `boolean`                      | `false`      | Marca el grupo como requerido.   |
-| `orientation`        | `"horizontal"` \| `"vertical"` | `"vertical"` | Orientación del grupo.           |
+| Atributo / Propiedad | Tipo                           | Por Defecto  | Descripción                                                       |
+| -------------------- | ------------------------------ | ------------ | ----------------------------------------------------------------- |
+| `value`              | `string`                       | `""`         | Valor de la opción seleccionada.                                  |
+| `disabled`           | `boolean`                      | `false`      | Deshabilita todo el grupo, también los radios de grupos anidados. |
+| `required`           | `boolean`                      | `false`      | Marca el grupo como requerido.                                    |
+| `orientation`        | `"horizontal"` \| `"vertical"` | `"vertical"` | Orientación del grupo.                                            |
 
 #### Eventos
 

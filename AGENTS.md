@@ -238,6 +238,12 @@ hp-tab-panel[data-state="unselected"] {
 }
 ```
 
+### El atributo `hidden` en el elemento del consumidor
+
+Lo anterior se refiere a la visibilidad que gestiona el componente. El consumidor sí puede poner `hidden` en cualquier elemento `hp-*`, y `base.css` lo respeta con una sola regla compartida, `:where(...)[hidden]`, que enumera todos los elementos de la librería.
+
+**Al crear un componente, añade cada una de sus etiquetas a esa lista.** El test `packages/vanilla/utils/src/hidden.test.ts` falla si un elemento registrado no está en ella. No escribas una regla `[hidden]` propia por componente.
+
 ### Demos en Markdown de VitePress
 
 - Sin líneas en blanco entre elementos custom dentro de `<div class="hp-demo-card">`.

@@ -102,6 +102,7 @@ export default defineConfig({
           { text: "Dropdown Menu", link: "/components/dropdown-menu" },
           { text: "Field", link: "/components/field" },
           { text: "Fieldset", link: "/components/fieldset" },
+          { text: "Hover Card", link: "/components/hover-card" },
           { text: "Label", link: "/components/label" },
           { text: "Menubar", link: "/components/menubar" },
           { text: "Meter", link: "/components/meter" },

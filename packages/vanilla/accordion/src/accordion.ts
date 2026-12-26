@@ -217,7 +217,7 @@ export class HeadlessAccordionTrigger extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "accordion-trigger");
     if (!this.hasAttribute("role")) this.setAttribute("role", "button");
-    if (!this.disabled) this.setAttribute("tabindex", "0");
+    if (!this.disabled && !this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
     this.addEventListener("click", this._handleClick, { signal: this.signal });
     this.addEventListener("keydown", this._handleKeyDown, { signal: this.signal });
   }

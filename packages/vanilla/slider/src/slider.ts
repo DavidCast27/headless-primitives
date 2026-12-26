@@ -22,6 +22,7 @@ export class HeadlessSlider extends HeadlessElement {
   private _labelEl: HTMLSpanElement | null = null;
   private _output: HTMLOutputElement | null = null;
   private _dragging = false;
+  private _dragPointerId: number | null = null;
 
   // ── Public API ──────────────────────────────────────────────────────────────
 
@@ -30,7 +31,7 @@ export class HeadlessSlider extends HeadlessElement {
     return this._value;
   }
   set value(v: number) {
-    this._value = this._clamp(Number(v));
+    this._value = this._clamp(Number(v ?? 0));
     this._sync();
   }
 
@@ -39,7 +40,7 @@ export class HeadlessSlider extends HeadlessElement {
     return this._min;
   }
   set min(v: number) {
-    this._min = Number(v);
+    this._min = Number(v ?? 0);
     this._value = this._clamp(this._value);
     this._sync();
   }
@@ -49,7 +50,7 @@ export class HeadlessSlider extends HeadlessElement {
     return this._max;
   }
   set max(v: number) {
-    this._max = Number(v);
+    this._max = Number(v ?? 100);
     this._value = this._clamp(this._value);
     this._sync();
   }
@@ -59,7 +60,7 @@ export class HeadlessSlider extends HeadlessElement {
     return this._step;
   }
   set step(v: number) {
-    this._step = Math.max(0.001, Number(v));
+    this._step = Math.max(0.001, Number(v ?? 1));
     this._sync();
   }
 
@@ -86,7 +87,7 @@ export class HeadlessSlider extends HeadlessElement {
     return this._label;
   }
   set label(v: string) {
-    this._label = v;
+    this._label = v ?? "";
     this._updateHeader();
   }
 
@@ -104,8 +105,9 @@ export class HeadlessSlider extends HeadlessElement {
     return this._valueSuffix;
   }
   set valueSuffix(v: string) {
-    this._valueSuffix = v;
+    this._valueSuffix = v ?? "";
     this._updateHeader();
+    this._sync(); // aria-valuetext carries the suffix too
   }
 
   /** Current fill percentage (0–100) */
@@ -299,12 +301,15 @@ export class HeadlessSlider extends HeadlessElement {
       this.emit("input", { value: this._value });
     }
 
-    // Escuchar en document: recibe todos los eventos del puntero
-    // sin importar sobre qué elemento se mueva el cursor.
+    // The thumb captures the pointer, so its events keep coming wherever it goes, and they
+    // bubble to the document.
     this._dragging = true;
+    this._dragPointerId = e.pointerId;
     document.addEventListener("pointermove", this._onPointermove);
     document.addEventListener("pointerup", this._onPointerup);
     document.addEventListener("pointercancel", this._onPointerup);
+    this._thumb?.addEventListener("lostpointercapture", this._onLostPointerCapture);
+    this._capturePointer(e.pointerId);
     this._thumb?.focus();
   };
 
@@ -324,11 +329,29 @@ export class HeadlessSlider extends HeadlessElement {
     this.emit("change", { value: this._value });
   };
 
+  // Only for a pointer that was taken away: after a release or a cancel the drag has already
+  // ended, and this listener is gone.
+  private _onLostPointerCapture = (e: PointerEvent) => {
+    if (e.pointerId !== this._dragPointerId) return;
+    this._onPointerup();
+  };
+
+  /** Keeps the events coming while the pointer is over an iframe, which would receive them. */
+  private _capturePointer(pointerId: number) {
+    try {
+      this._thumb?.setPointerCapture(pointerId);
+    } catch {
+      // It rejects a pointer that is not active, such as the one of a synthetic event.
+    }
+  }
+
   private _releaseDrag() {
     this._dragging = false;
+    this._dragPointerId = null;
     document.removeEventListener("pointermove", this._onPointermove);
     document.removeEventListener("pointerup", this._onPointerup);
     document.removeEventListener("pointercancel", this._onPointerup);
+    this._thumb?.removeEventListener("lostpointercapture", this._onLostPointerCapture);
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────

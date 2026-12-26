@@ -25,6 +25,8 @@ export class HeadlessPopover extends HeadlessElement {
   private _trigger: HTMLElement | null = null;
   private _content: HTMLElement | null = null;
   private _isOpen = false;
+  /** Element inside the trigger that had focus when the popover opened. */
+  private _opener: HTMLElement | null = null;
   private _scrollParents: EventTarget[] = [];
   private _openController: AbortController | null = null;
 
@@ -82,6 +84,7 @@ export class HeadlessPopover extends HeadlessElement {
   }
 
   private _handleTriggerClick = (event: Event) => {
+    if ((event.currentTarget as HeadlessPopoverTrigger).disabled) return;
     event.stopPropagation();
     this._toggle();
   };
@@ -97,6 +100,8 @@ export class HeadlessPopover extends HeadlessElement {
   private _open() {
     if (this._isOpen) return;
     this._isOpen = true;
+    const active = this._activeElement();
+    this._opener = active && this._trigger?.contains(active) ? active : null;
 
     if (this._content) {
       this._content.setAttribute("data-state", "open");
@@ -153,7 +158,32 @@ export class HeadlessPopover extends HeadlessElement {
     }
 
     this._removeGlobalListeners();
+    this._returnFocus();
     this.emit("close");
+  }
+
+  private _activeElement(): HTMLElement | null {
+    // Inside a shadow root, document.activeElement is the host
+    return (this.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement | null;
+  }
+
+  /**
+   * Focus inside the content would be lost when it is hidden: send it back to the trigger.
+   * Focus anywhere else stays where it is, for example on the element clicked outside.
+   */
+  private _returnFocus() {
+    const opener = this._opener;
+    this._opener = null;
+    const active = this._activeElement();
+    if (!active || !this._trigger || !this._content?.contains(active)) return;
+    // Scroll also closes the popover, and focus must not scroll the page back
+    const options = { preventScroll: true };
+    if (opener && this._trigger.contains(opener)) {
+      opener.focus(options);
+      // It may be disabled or hidden by now, or a shadow host that does not take focus
+      if (this._activeElement() === opener) return;
+    }
+    this._trigger.focus(options);
   }
 
   private _removeGlobalListeners() {
@@ -208,13 +238,19 @@ export class HeadlessPopoverTrigger extends HeadlessElement {
     if (!this.hasAttribute("tabindex") && !this.disabled) {
       this.setAttribute("tabindex", "0");
     }
+    // With `disabled` set before `tabindex`, the attribute callback ran too early
+    if (this.disabled) syncTriggerTabindex(this, true);
     this.addEventListener("keydown", this._handleKeyDown);
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
     super.attributeChangedCallback(name, old, next);
-    // Before the first connection, connectedCallback() sets the initial tabindex.
-    if (name !== "disabled" || !this.renderRoot || (old === null) === (next === null)) return;
+    if (name !== "disabled" || (old === null) === (next === null)) return;
+    if (next !== null) {
+      this.setAttribute("aria-disabled", "true");
+    } else {
+      this.removeAttribute("aria-disabled");
+    }
     syncTriggerTabindex(this, next !== null);
   }
 
@@ -224,6 +260,7 @@ export class HeadlessPopoverTrigger extends HeadlessElement {
   }
 
   private _handleKeyDown = (e: KeyboardEvent) => {
+    if (this.disabled) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       this.click();

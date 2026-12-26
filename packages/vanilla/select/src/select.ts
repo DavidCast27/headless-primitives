@@ -22,6 +22,11 @@ export class HeadlessSelect extends HeadlessElement {
   private _activeIndex: number = -1;
   private _scrollParents: EventTarget[] = [];
   private _openController: AbortController | null = null;
+  // Never disconnected: an item removed while the select is out of the document
+  // must lose its click listener too.
+  private _itemObserver = new MutationObserver((records) => this._onMutations(records));
+  private _boundItems = new Set<HeadlessSelectItem>();
+  private _listHighlightReported = false;
 
   private _disabled = false;
   private _name = "";
@@ -82,6 +87,7 @@ export class HeadlessSelect extends HeadlessElement {
     this._bind();
     this._sync();
     requestAnimationFrame(() => this._sync());
+    this._itemObserver.observe(this, { childList: true, subtree: true });
   }
 
   disconnectedCallback() {
@@ -113,9 +119,24 @@ export class HeadlessSelect extends HeadlessElement {
     if (this._content) {
       this._content.addEventListener("keydown", this._onListboxKeyDown);
     }
-    for (const item of this._items) {
-      item.addEventListener("click", this._onItemClick as EventListener);
-    }
+    this._bindItems();
+  }
+
+  // One click listener on each item of this select, none on the items that left it
+  // or that belong to a nested hp-select.
+  private _bindItems() {
+    const own = new Set(this._items.filter((item) => item.closest("hp-select") === this));
+    for (const item of own) item.addEventListener("click", this._onItemClick);
+    const left = [...this._boundItems].filter((item) => !own.has(item));
+    this._boundItems = own;
+    if (left.length === 0) return;
+    // In a later task. When a click listener of the page removes the item, this
+    // runs before the click reaches the listener of the select, which must still run.
+    setTimeout(() => {
+      for (const item of left) {
+        if (!this._boundItems.has(item)) item.removeEventListener("click", this._onItemClick);
+      }
+    });
   }
 
   private _setupRoving() {
@@ -144,13 +165,13 @@ export class HeadlessSelect extends HeadlessElement {
   }
 
   private _onTriggerClick = (e: Event) => {
-    if (this.disabled) return;
+    if (this.disabled || (e.currentTarget as HeadlessSelectTrigger).disabled) return;
     e.stopPropagation();
     this.toggle();
   };
 
   private _onTriggerKeyDown = (e: KeyboardEvent) => {
-    if (this.disabled) return;
+    if (this.disabled || (e.currentTarget as HeadlessSelectTrigger).disabled) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       this.openSelect();
@@ -168,6 +189,7 @@ export class HeadlessSelect extends HeadlessElement {
 
   private _onListboxKeyDown = (e: KeyboardEvent) => {
     if (!this.open) return;
+    this._flushItemChanges();
     const activeItem = this._items[this._activeIndex];
     switch (e.key) {
       case "ArrowDown":
@@ -202,11 +224,76 @@ export class HeadlessSelect extends HeadlessElement {
     }
   };
 
-  private _onItemClick = (e: MouseEvent) => {
+  private _onItemClick = (e: Event) => {
     const item = e.currentTarget as HeadlessSelectItem;
-    if (item.disabled) return;
+    // A click inside a nested hp-select belongs to that select. The path is used
+    // because a listener that ran before this one may have detached the target.
+    const root = e
+      .composedPath()
+      .find((node) => node instanceof Element && node.localName === "hp-select");
+    if (root !== this || item.disabled) return;
     this._selectItem(item);
   };
+
+  private _onMutations(records: MutationRecord[]) {
+    const hasItem = (node: Node) =>
+      node instanceof Element &&
+      (node.matches("hp-select-item") || node.querySelector("hp-select-item") !== null);
+    const changed = records.some(
+      (record) =>
+        Array.from(record.addedNodes).some(hasItem) ||
+        Array.from(record.removedNodes).some(hasItem),
+    );
+    if (changed) this._syncItems();
+  }
+
+  // The observer reports after the current task. select() and the keyboard may run
+  // before that, right after a render, and ask for the pending changes here.
+  private _flushItemChanges() {
+    const records = this._itemObserver.takeRecords();
+    if (records.length) this._onMutations(records);
+  }
+
+  // Items that arrive or leave after connection, for example a list rendered from
+  // a request: they get what _sync() gives the items that were there from the start.
+  private _syncItems() {
+    const previous = this._items[this._activeIndex] ?? null;
+    const previousIndex = this._activeIndex;
+    this._setupRefs();
+    this._bindItems();
+    for (const item of this._items) {
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-disabled", String(item.disabled));
+    }
+    this._syncSelection();
+
+    // The highlight stays on its item, whatever its new position.
+    this._activeIndex = previous ? this._items.indexOf(previous) : -1;
+    if (previous && this._activeIndex === -1) {
+      this._trigger?.removeAttribute("aria-activedescendant");
+    }
+    if (!this._open) return;
+    this._setupRoving();
+    if (this._activeIndex !== -1) return;
+
+    // The highlighted item left, or there was none. When the list was rendered
+    // again, the item with the same value takes over, the one in the same place
+    // first. Otherwise the highlight goes where it is when the list opens.
+    const same = (item?: HeadlessSelectItem) =>
+      !!previous && !!item && !item.disabled && item.value === previous.value;
+    const sameIndex = same(this._items[previousIndex])
+      ? previousIndex
+      : this._items.findIndex(same);
+    if (sameIndex >= 0) {
+      this._setActiveIndex(sameIndex, true);
+      return;
+    }
+    const selected = this._currentItem();
+    const startIndex = selected
+      ? this._items.indexOf(selected)
+      : this._items.findIndex((i) => !i.disabled);
+    if (startIndex >= 0) this._setActiveIndex(startIndex, true);
+  }
 
   private _selectItem(item: HeadlessSelectItem) {
     const newValue = item.value;
@@ -216,15 +303,16 @@ export class HeadlessSelect extends HeadlessElement {
     }
     this._value = newValue;
     this._syncSelection();
-    this._emitChange();
+    // With the item: a click listener of the page may have removed it by now.
+    this._emitChange(item);
     this.close();
   }
 
-  private _emitChange() {
+  private _emitChange(item = this._currentItem()) {
     const detail: SelectChangeDetail = {
       value: this._value,
-      label: this._currentLabel(),
-      item: this._currentItem(),
+      label: item ? item.textContent?.trim() || null : null,
+      item,
     };
     this.emit("change", detail);
   }
@@ -266,7 +354,7 @@ export class HeadlessSelect extends HeadlessElement {
     this._setActiveIndex(this._items.indexOf(target));
   }
 
-  private _setActiveIndex(index: number) {
+  private _setActiveIndex(index: number, fromList = false) {
     if (!this._trigger || !this._content) return;
     if (index < 0 || index >= this._items.length) return;
     this._activeIndex = index;
@@ -276,6 +364,16 @@ export class HeadlessSelect extends HeadlessElement {
       this._trigger.setAttribute("aria-activedescendant", active.id);
       // Scroll into view
       active.scrollIntoView({ block: "nearest" });
+      // A change of the list reports the new highlight at most once per task, which
+      // is over when a timer has run: a handler that renders the list again in
+      // response must not block the page.
+      if (fromList) {
+        if (this._listHighlightReported) return;
+        this._listHighlightReported = true;
+        setTimeout(() => {
+          this._listHighlightReported = false;
+        });
+      }
       this._emitHighlight();
     }
   }
@@ -411,6 +509,7 @@ export class HeadlessSelect extends HeadlessElement {
   }
 
   select(value: string) {
+    this._flushItemChanges();
     const item = this._items.find((i) => i.value === value);
     if (item && !item.disabled) this._selectItem(item);
   }
@@ -446,12 +545,19 @@ export class HeadlessSelectTrigger extends HeadlessElement {
     if (!this.hasAttribute("tabindex") && !this.disabled) {
       this.setAttribute("tabindex", "0");
     }
+    // With `disabled` set before `tabindex`, the attribute callback ran too early
+    if (this.disabled) syncTriggerTabindex(this, true);
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
     super.attributeChangedCallback(name, old, next);
-    // Before the first connection, connectedCallback() sets the initial tabindex.
-    if (name !== "disabled" || !this.renderRoot || (old === null) === (next === null)) return;
+    if (name !== "disabled" || (old === null) === (next === null)) return;
+    // The root writes it again, with its own state, if there is one
+    if (next !== null) {
+      this.setAttribute("aria-disabled", "true");
+    } else {
+      this.removeAttribute("aria-disabled");
+    }
     syncTriggerTabindex(this, next !== null);
     this.closest<HeadlessSelect>("hp-select")?.["_syncDisabled"]?.();
   }

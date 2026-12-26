@@ -43,7 +43,7 @@ export class HpCarousel extends HeadlessElement {
     return this._label;
   }
   set label(val: string) {
-    this._label = val;
+    this._label = val ?? "Carousel";
     this._sync();
   }
 
@@ -245,12 +245,30 @@ export class HpCarouselNext extends HeadlessElement {
   }
 }
 
+/** Holds the label written by the dot, so that a label from the author can be told apart. */
+const AUTO_LABEL_ATTR = "data-hp-auto-label";
+
 /**
  * hp-carousel-dot
  */
 @customElement("hp-carousel-dot")
 export class HpCarouselDot extends HeadlessElement {
-  @property({ type: Number, reflect: true, useDefault: true }) index = 0;
+  private _index = 0;
+
+  static get observedAttributes() {
+    return [...super.observedAttributes, "aria-label"];
+  }
+
+  @property({ type: Number, reflect: true, useDefault: true })
+  get index(): number {
+    return this._index;
+  }
+  set index(val: number) {
+    // Vue and React assign the text of a static attribute as a property. Null and undefined stay
+    // as they are, so that clearing the property removes the attribute.
+    this._index = val === null || val === undefined ? val : Number(val);
+    this._sync();
+  }
 
   connectedCallback() {
     super.connectedCallback();
@@ -258,7 +276,7 @@ export class HpCarouselDot extends HeadlessElement {
     this.setAttribute("data-state", "inactive");
     this.role = "button";
     this.tabIndex = 0;
-    this.setAttribute("aria-label", `Go to slide ${(this.index ?? 0) + 1}`);
+    this._sync();
     this.addEventListener("click", () => {
       (this.closest("hp-carousel") as HpCarousel)?.goTo(this.index);
     });
@@ -268,6 +286,31 @@ export class HpCarouselDot extends HeadlessElement {
         (this.closest("hp-carousel") as HpCarousel)?.goTo(this.index);
       }
     });
+  }
+
+  attributeChangedCallback(name: string, old: string | null, value: string | null) {
+    super.attributeChangedCallback(name, old, value);
+    // The author may write or remove their label at any time.
+    if (name === "aria-label") this._sync();
+  }
+
+  /**
+   * Keeps the label in step with `index`, unless the author wrote one. The marker is an attribute
+   * so that it also works in cloned markup. An author label identical to the last generated text
+   * cannot be told apart: it counts as generated and keeps being updated.
+   */
+  private _sync() {
+    if (!this.isConnected) return;
+    const current = this.getAttribute("aria-label");
+    if (current !== null && current !== this.getAttribute(AUTO_LABEL_ATTR)) {
+      this.removeAttribute(AUTO_LABEL_ATTR);
+      return;
+    }
+    // An empty or non-numeric index names the first slide, like the default.
+    const label = `Go to slide ${(Number.isFinite(this._index) ? this._index : 0) + 1}`;
+    // The marker goes first: writing the label runs this method again.
+    this.setAttribute(AUTO_LABEL_ATTR, label);
+    if (current !== label) this.setAttribute("aria-label", label);
   }
 
   render() {

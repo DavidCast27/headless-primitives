@@ -275,6 +275,27 @@ describe("NavigationMenu keyboard navigation", () => {
     expect(nav.value).toBe("");
   });
 
+  it("Escape on a trigger is cancelled only when it closes a panel", () => {
+    const trigger = nav.querySelector("hp-navigation-menu-trigger") as NavigationMenuTrigger;
+    // A real key press bubbles and can be cancelled.
+    const press = () => {
+      const event = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      });
+      trigger.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    // Nothing is open: the key is left to whatever contains the menu, such as a dialog.
+    expect(press()).toBe(false);
+
+    nav.open("products");
+    expect(press()).toBe(true);
+    expect(nav.value).toBe("");
+  });
+
   it("Enter on trigger opens content", () => {
     const items = nav.querySelectorAll("hp-navigation-menu-item");
     const firstTrigger = items[0].querySelector(

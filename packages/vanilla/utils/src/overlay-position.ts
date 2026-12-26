@@ -40,8 +40,15 @@ export function startPositionLoop(compute: () => void, signal: AbortSignal): voi
   signal.addEventListener("abort", () => cancelAnimationFrame(rafId), { once: true });
 }
 
+/** What `positionOverlay` reads from an anchor. Every element is one. */
+export interface OverlayAnchor {
+  getBoundingClientRect(): DOMRect;
+  /** Empty while the anchor is not rendered. */
+  getClientRects(): ArrayLike<DOMRect>;
+}
+
 export interface OverlayPositionOptions {
-  anchor: HTMLElement;
+  anchor: OverlayAnchor;
   /** Must be `position: fixed` or `absolute`. */
   content: HTMLElement;
   /** Which horizontal edges of `anchor` and `content` line up. */

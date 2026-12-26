@@ -88,6 +88,633 @@ describe("HpSelect", () => {
   });
 });
 
+describe("items added or removed after connection", () => {
+  let select: any;
+  let content: HTMLElement;
+  let changes: any[];
+
+  // The observer that reports new items runs after the current task. A real click
+  // cannot come before it, so the tests wait for it before they click.
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+  const key = (name: string) =>
+    content.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+  const activeId = () =>
+    select.querySelector("hp-select-trigger").getAttribute("aria-activedescendant");
+
+  function createItem(value: string, label = value.toUpperCase()) {
+    const item = document.createElement("hp-select-item") as any;
+    item.setAttribute("value", value);
+    item.textContent = label;
+    return item;
+  }
+
+  const TWO_ITEMS = `<hp-select-item value="a">A</hp-select-item><hp-select-item value="c">C</hp-select-item>`;
+
+  // Not in the document yet, so that a test can prepare it before it connects.
+  function build(attrs = "", items = `<hp-select-item value="a">A</hp-select-item>`) {
+    const el = document.createElement("hp-select") as any;
+    el.innerHTML = `
+      <hp-select-trigger><hp-select-value></hp-select-value></hp-select-trigger>
+      <hp-select-content>${items}</hp-select-content>`;
+    for (const attr of attrs.split(" ").filter(Boolean)) {
+      const [name, value = ""] = attr.split("=");
+      el.setAttribute(name, value);
+    }
+    select = el;
+    content = el.querySelector("hp-select-content");
+    changes = [];
+    // hp-change bubbles: keep only the ones of this select.
+    el.addEventListener("hp-change", (e: CustomEvent) => {
+      if (e.target === el) changes.push(e.detail);
+    });
+  }
+
+  async function attach() {
+    document.body.replaceChildren(select);
+    // Past the frame in which the select reads its children again.
+    await settle();
+  }
+
+  async function mount(...args: Parameters<typeof build>) {
+    build(...args);
+    await attach();
+  }
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("selects a late item on click", async () => {
+    await mount();
+    const late = createItem("b");
+    content.append(late);
+    await settle();
+    select.open = true;
+    late.click();
+    expect(select.value).toBe("b");
+    expect(changes).toEqual([{ value: "b", label: "B", item: late }]);
+    expect(select.open).toBe(false);
+    expect(select.querySelector("hp-select-value").textContent).toBe("B");
+  });
+
+  it("selects an item that arrives while the list is open, by click", async () => {
+    await mount();
+    select.open = true;
+    const late = createItem("b");
+    content.append(late);
+    await settle();
+    late.click();
+    expect(select.value).toBe("b");
+    expect(changes).toEqual([{ value: "b", label: "B", item: late }]);
+    expect(late.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("selects a late item with a click on one of its children", async () => {
+    await mount();
+    const late = createItem("b");
+    late.innerHTML = "<span>B</span>";
+    content.append(late);
+    await settle();
+    late.querySelector("span").click();
+    expect(select.value).toBe("b");
+  });
+
+  it("does not select a late item that is disabled", async () => {
+    await mount();
+    const late = createItem("b");
+    late.setAttribute("disabled", "");
+    content.append(late);
+    late.click();
+    expect(select.value).toBeNull();
+    expect(changes).toEqual([]);
+  });
+
+  it("reaches an item that arrives while the list is open with the keyboard", async () => {
+    await mount();
+    select.open = true;
+    const late = createItem("b");
+    content.append(late);
+    key("End");
+    expect(activeId()).toBe(late.id);
+    key("Enter");
+    expect(select.value).toBe("b");
+    expect(changes).toEqual([{ value: "b", label: "B", item: late }]);
+  });
+
+  it("gives a late item the same attributes as the first ones", async () => {
+    await mount();
+    select.open = true;
+    const late = createItem("b");
+    const lateDisabled = createItem("c");
+    lateDisabled.setAttribute("disabled", "");
+    content.append(late, lateDisabled);
+    await settle();
+    const first = content.querySelector("hp-select-item")!;
+    for (const name of ["role", "aria-selected", "aria-disabled", "data-hp-component"]) {
+      expect(late.getAttribute(name)).toBe(first.getAttribute(name));
+    }
+    expect(late.id).not.toBe("");
+    expect(late.getAttribute("tabindex")).toBe("-1");
+    expect(lateDisabled.getAttribute("aria-disabled")).toBe("true");
+    late.disabled = true;
+    expect(late.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("shows the label of the selected item when that item arrives late", async () => {
+    await mount("value=b placeholder=Pick");
+    expect(select.querySelector("hp-select-value").textContent).toBe("Pick");
+    const late = createItem("b", "Banana");
+    content.append(late);
+    await settle();
+    expect(select.querySelector("hp-select-value").textContent).toBe("Banana");
+    expect(late.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("selects a late item with select() right after it is added", async () => {
+    await mount();
+    const late = createItem("b");
+    content.append(late);
+    select.select("b");
+    expect(select.value).toBe("b");
+    expect(changes).toEqual([{ value: "b", label: "B", item: late }]);
+  });
+
+  it("highlights the first item that arrives in an open, empty list", async () => {
+    await mount("", "");
+    select.open = true;
+    const disabled = createItem("a");
+    disabled.setAttribute("disabled", "");
+    const late = createItem("b");
+    content.append(disabled, late, createItem("c"));
+    await settle();
+    expect(activeId()).toBe(late.id);
+    // The one tab stop of the list, as when it opens with its items in place.
+    expect(late.getAttribute("tabindex")).toBe("0");
+    expect(content.querySelectorAll('[tabindex="0"]').length).toBe(1);
+  });
+
+  it("keeps the highlight on its item when another one is added before it", async () => {
+    await mount(
+      "",
+      `<hp-select-item value="a">A</hp-select-item><hp-select-item value="c">C</hp-select-item>`,
+    );
+    select.open = true;
+    key("End");
+    const last = content.querySelector('[value="c"]')!;
+    expect(activeId()).toBe(last.id);
+    content.prepend(createItem("b"));
+    await settle();
+    expect(activeId()).toBe(last.id);
+    key("Enter");
+    expect(select.value).toBe("c");
+  });
+
+  it("ignores a removed item", async () => {
+    await mount(
+      "",
+      `<hp-select-item value="a">A</hp-select-item><hp-select-item value="c">C</hp-select-item>`,
+    );
+    const removed = content.querySelector('[value="c"]') as HTMLElement;
+    removed.remove();
+    removed.click();
+    expect(select.value).toBeNull();
+    expect(changes).toEqual([]);
+
+    select.open = true;
+    key("End");
+    expect(activeId()).toBe(content.querySelector('[value="a"]')!.id);
+    select.select("c");
+    expect(select.value).toBeNull();
+  });
+
+  it("moves the highlight when the highlighted item is removed", async () => {
+    await mount(
+      "",
+      `<hp-select-item value="a">A</hp-select-item><hp-select-item value="c">C</hp-select-item>`,
+    );
+    select.open = true;
+    key("End");
+    content.querySelector('[value="c"]')!.remove();
+    await settle();
+    expect(activeId()).toBe(content.querySelector('[value="a"]')!.id);
+
+    content.querySelector('[value="a"]')!.remove();
+    await settle();
+    expect(activeId()).toBeNull();
+  });
+
+  it("falls back to the placeholder when the selected item is removed", async () => {
+    await mount("value=a placeholder=Pick");
+    expect(select.querySelector("hp-select-value").textContent).toBe("A");
+    content.querySelector("hp-select-item")!.remove();
+    await settle();
+    expect(select.querySelector("hp-select-value").textContent).toBe("Pick");
+    expect(select.value).toBe("a");
+  });
+
+  it("leaves the click on an item of a nested select to that select", async () => {
+    await mount();
+    const outerItem = content.querySelector("hp-select-item")!;
+    const inner = document.createElement("hp-select") as any;
+    inner.innerHTML = `
+      <hp-select-trigger></hp-select-trigger>
+      <hp-select-content><hp-select-item value="x">X</hp-select-item></hp-select-content>`;
+    outerItem.append(inner);
+    const innerChanges: any[] = [];
+    inner.addEventListener("hp-change", (e: CustomEvent) => {
+      if (e.target === inner) innerChanges.push(e.detail.value);
+    });
+
+    (inner.querySelector("hp-select-item") as HTMLElement).click();
+    expect(innerChanges).toEqual(["x"]);
+    expect(inner.value).toBe("x");
+    expect(select.value).toBeNull();
+    expect(changes).toEqual([]);
+
+    // Not on one of its items, but still inside the nested select.
+    (inner.querySelector("hp-select-content") as HTMLElement).click();
+    expect(select.value).toBeNull();
+  });
+
+  it("keeps working after the select is moved in the document", async () => {
+    await mount();
+    const wrapper = document.createElement("div");
+    document.body.append(wrapper);
+    wrapper.append(select);
+    const late = createItem("b");
+    content.append(late);
+    await settle();
+    expect(late.getAttribute("role")).toBe("option");
+    late.click();
+    expect(changes.map((detail) => detail.value)).toEqual(["b"]);
+  });
+  // Listeners that the page adds for the same click, before or after the select
+  // adds its own.
+  describe.each(["before", "after"])("with a listener of the page added %s", (when) => {
+    // A browser fixes the path of an event when it is dispatched. happy-dom builds
+    // it when it is asked for, which is too late once a listener detached the target.
+    function click(target: HTMLElement) {
+      const event = new MouseEvent("click", { bubbles: true, composed: true });
+      const path: EventTarget[] = [];
+      for (let node: Node | null = target; node; node = node.parentNode) path.push(node);
+      event.composedPath = () => path;
+      target.dispatchEvent(event);
+    }
+
+    async function mountWith(listen: (item: HTMLElement) => void) {
+      build("", TWO_ITEMS);
+      const item = content.querySelector('[value="c"]') as HTMLElement;
+      if (when === "before") listen(item);
+      await attach();
+      if (when === "after") listen(item);
+      return item;
+    }
+
+    it("selects when a listener on the item stops the click", async () => {
+      const item = await mountWith((el) => {
+        el.addEventListener("click", (e) => e.stopPropagation());
+      });
+      click(item);
+      expect(changes).toEqual([{ value: "c", label: "C", item }]);
+    });
+
+    it("selects when a listener on the content stops the click", async () => {
+      const item = await mountWith(() => {
+        content.addEventListener("click", (e) => e.stopPropagation());
+      });
+      click(item);
+      expect(changes).toEqual([{ value: "c", label: "C", item }]);
+    });
+
+    it("selects when a listener on the item replaces the child that was clicked", async () => {
+      const item = await mountWith((el) => {
+        el.innerHTML = "<b>off</b> C";
+        el.addEventListener("click", () => {
+          el.innerHTML = "<b>on</b> C";
+        });
+      });
+      click(item.querySelector("b") as HTMLElement);
+      expect(changes.map((detail) => detail.value)).toEqual(["c"]);
+    });
+
+    it("selects when a listener on the item removes it", async () => {
+      const item = await mountWith((el) => {
+        el.addEventListener("click", () => {
+          el.remove();
+          // A browser delivers the mutation records between two listeners of a
+          // click. happy-dom waits for a frame; a key press makes the select ask.
+          key("Shift");
+        });
+      });
+      select.open = true;
+      click(item);
+      expect(changes).toEqual([{ value: "c", label: "C", item }]);
+    });
+  });
+
+  it("does not select when a button inside the item stops the click", async () => {
+    await mount("", TWO_ITEMS);
+    const item = content.querySelector('[value="c"]')!;
+    item.innerHTML = "<button>Delete</button> C";
+    const button = item.querySelector("button")!;
+    button.addEventListener("click", (e) => e.stopPropagation());
+    button.click();
+    expect(changes).toEqual([]);
+  });
+
+  describe("click listeners on the items", () => {
+    // Counts like the DOM does: the same function added twice is one listener.
+    function track(el: any) {
+      const listeners = new Set<unknown>();
+      const { addEventListener, removeEventListener } = el;
+      el.addEventListener = function (type: string, listener: unknown, ...rest: unknown[]) {
+        if (type === "click") listeners.add(listener);
+        return addEventListener.call(this, type, listener, ...rest);
+      };
+      el.removeEventListener = function (type: string, listener: unknown, ...rest: unknown[]) {
+        if (type === "click") listeners.delete(listener);
+        return removeEventListener.call(this, type, listener, ...rest);
+      };
+      return listeners;
+    }
+
+    it("is one on each item, however often the list changes", async () => {
+      build("", TWO_ITEMS);
+      const first = track(content.querySelector('[value="a"]'));
+      await attach();
+      expect(first.size).toBe(1);
+
+      const lateItem = createItem("b");
+      const late = track(lateItem);
+      content.append(lateItem);
+      await settle();
+      expect(late.size).toBe(1);
+
+      content.prepend(lateItem);
+      await settle();
+      content.append(createItem("d"));
+      select.open = true;
+      await settle();
+      content.querySelector('[value="d"]')!.remove();
+      select.open = false;
+      await settle();
+      expect(first.size).toBe(1);
+      expect(late.size).toBe(1);
+    });
+
+    it("is still one after the select leaves the document and comes back", async () => {
+      build("", TWO_ITEMS);
+      const first = track(content.querySelector('[value="a"]'));
+      await attach();
+      select.remove();
+      await settle();
+      const wrapper = document.createElement("div");
+      wrapper.append(select);
+      document.body.append(wrapper);
+      await settle();
+      const lateItem = createItem("b");
+      const late = track(lateItem);
+      content.append(lateItem);
+      await settle();
+      expect(first.size).toBe(1);
+      expect(late.size).toBe(1);
+    });
+
+    it("is one on an item that moves to another select, which then owns it", async () => {
+      build("", TWO_ITEMS);
+      const moved = content.querySelector('[value="c"]') as HTMLElement;
+      const listeners = track(moved);
+      await attach();
+      const other = document.createElement("hp-select") as any;
+      other.innerHTML = `<hp-select-trigger></hp-select-trigger><hp-select-content></hp-select-content>`;
+      document.body.append(other);
+      await settle();
+
+      // In a browser the append alone tells the first select that the item left;
+      // happy-dom only reports a removal that is explicit.
+      moved.remove();
+      other.querySelector("hp-select-content").append(moved);
+      await settle();
+      expect(listeners.size).toBe(1);
+      moved.click();
+      expect(other.value).toBe("c");
+      expect(changes).toEqual([]);
+    });
+
+    it("is none on an item that was removed", async () => {
+      build("", TWO_ITEMS);
+      const first = content.querySelector('[value="a"]') as HTMLElement;
+      const last = content.querySelector('[value="c"]') as HTMLElement;
+      const firstListeners = track(first);
+      const lastListeners = track(last);
+      await attach();
+      first.remove();
+      await settle();
+      expect(firstListeners.size).toBe(0);
+
+      // Also while the select itself is out of the document.
+      select.remove();
+      last.remove();
+      await settle();
+      expect(lastListeners.size).toBe(0);
+    });
+
+    it("stays on an item until the click that removed it is over", async () => {
+      build("", TWO_ITEMS);
+      const item = content.querySelector('[value="c"]') as HTMLElement;
+      const listeners = track(item);
+      const duringClick: number[] = [];
+      // Added before the select connects, so it runs before the listener of the select.
+      item.addEventListener("click", () => {
+        item.remove();
+        // A browser delivers the mutation records between two listeners of a
+        // click, and skips a listener that was removed meanwhile.
+        key("Shift");
+        duringClick.push(listeners.size);
+      });
+      await attach();
+      select.open = true;
+      item.click();
+      // Its own listener and the one of the select.
+      expect(duringClick).toEqual([2]);
+      await settle();
+      expect(listeners.size).toBe(1);
+    });
+
+    it("is one on the items of a nested select", async () => {
+      await mount("", TWO_ITEMS);
+      const inner = document.createElement("hp-select") as any;
+      inner.innerHTML = `<hp-select-trigger></hp-select-trigger><hp-select-content></hp-select-content>`;
+      const innerItem = createItem("x");
+      const listeners = track(innerItem);
+      inner.querySelector("hp-select-content").append(innerItem);
+      content.querySelector("hp-select-item")!.append(inner);
+      await settle();
+      expect(listeners.size).toBe(1);
+      inner.querySelector("hp-select-content").append(createItem("y"));
+      await settle();
+      expect(listeners.size).toBe(1);
+    });
+  });
+
+  describe("highlight when the list changes", () => {
+    let highlights: any[];
+
+    function watch() {
+      highlights = [];
+      select.addEventListener("hp-highlight", (e: CustomEvent) => {
+        if (e.target === select) highlights.push(e.detail);
+      });
+    }
+    const values = () => highlights.map((detail) => detail.value);
+    const open = () => {
+      select.open = true;
+    };
+
+    // In a browser the records of a change reach the component in a microtask of
+    // the task that made it. happy-dom delivers them in a later task, so the tests
+    // that depend on the task hand them over themselves: a key press reads them.
+    const deliver = () => key("Shift");
+
+    describe.each([
+      ["in the handler", (render: () => void) => render()],
+      ["in a microtask", (render: () => void) => queueMicrotask(render)],
+    ])("with a hp-highlight handler that renders the list again %s", (_when, schedule) => {
+      it("does not loop", async () => {
+        await mount("", TWO_ITEMS);
+        let calls = 0;
+        select.addEventListener("hp-highlight", () => {
+          // The cap makes a regression fail here instead of hanging the run.
+          if (++calls > 50) return;
+          schedule(() => {
+            content.innerHTML = TWO_ITEMS;
+            queueMicrotask(deliver);
+          });
+        });
+        open();
+        for (let i = 0; i < 10; i++) await settle();
+        expect(calls).toBe(2);
+        expect(activeId()).toBe(content.querySelector('[value="a"]')!.id);
+      });
+
+      it("does not loop either with other items every time", async () => {
+        await mount("", TWO_ITEMS);
+        let calls = 0;
+        select.addEventListener("hp-highlight", () => {
+          if (++calls > 50) return;
+          schedule(() => {
+            content.replaceChildren(createItem(`x${calls}`), createItem(`y${calls}`));
+            queueMicrotask(deliver);
+          });
+        });
+        open();
+        for (let i = 0; i < 10; i++) await settle();
+        expect(calls).toBe(2);
+        expect(activeId()).toBe(content.querySelector("hp-select-item")!.id);
+      });
+    });
+
+    it("reports each round when the handler renders other items in a later task", async () => {
+      await mount("", TWO_ITEMS);
+      select.open = true;
+      watch();
+      let rounds = 0;
+      select.addEventListener("hp-highlight", () => {
+        // The loop is the handler's own, one round per task. The cap ends it.
+        if (rounds === 5) return;
+        setTimeout(() => {
+          rounds++;
+          content.replaceChildren(createItem(`x${rounds}`), createItem(`y${rounds}`));
+          queueMicrotask(deliver);
+        });
+      });
+      key("End");
+      for (let i = 0; i < 10; i++) await settle();
+      expect(values()).toEqual(["c", "x1", "x2", "x3", "x4", "x5"]);
+      expect(activeId()).toBe(content.querySelector('[value="x5"]')!.id);
+    });
+
+    it("stays on the item with the same value when the list is rendered again", async () => {
+      await mount("", TWO_ITEMS);
+      select.open = true;
+      key("End");
+      watch();
+      content.innerHTML = `<hp-select-item value="x">X</hp-select-item>${TWO_ITEMS}`;
+      await settle();
+      const item = content.querySelector('[value="c"]')!;
+      expect(activeId()).toBe(item.id);
+      expect(highlights).toEqual([{ value: "c", label: "C", item }]);
+      key("Enter");
+      expect(changes.map((detail) => detail.value)).toEqual(["c"]);
+    });
+
+    it("reports every change of the list made in a task of its own", async () => {
+      await mount("", TWO_ITEMS);
+      select.open = true;
+      watch();
+      const expected: string[] = [];
+      for (const value of ["p", "r", "t"]) {
+        content.replaceChildren(createItem(value), createItem(`${value}2`));
+        await settle();
+        const item = content.querySelector(`[value="${value}"]`)!;
+        expected.push(value);
+        expect(values()).toEqual(expected);
+        expect(highlights.at(-1).item).toBe(item);
+        expect(activeId()).toBe(item.id);
+      }
+      key("Enter");
+      expect(changes.map((detail) => detail.value)).toEqual(["t"]);
+    });
+
+    it("reports the new item when the list is rendered again with the same values", async () => {
+      await mount("", TWO_ITEMS);
+      select.open = true;
+      watch();
+      for (const count of [1, 2]) {
+        content.innerHTML = TWO_ITEMS;
+        await settle();
+        const item = content.querySelector('[value="a"]')!;
+        expect(highlights.length).toBe(count);
+        expect(highlights.at(-1)).toEqual({ value: "a", label: "A", item });
+        expect(activeId()).toBe(item.id);
+      }
+    });
+
+    it("reports only the first of two changes made in one task", async () => {
+      await mount("", TWO_ITEMS);
+      select.open = true;
+      watch();
+      content.replaceChildren(createItem("p"));
+      deliver();
+      content.replaceChildren(createItem("r"));
+      deliver();
+      expect(values()).toEqual(["p"]);
+      expect(activeId()).toBe(content.querySelector('[value="r"]')!.id);
+
+      await settle();
+      content.replaceChildren(createItem("t"));
+      await settle();
+      expect(values()).toEqual(["p", "t"]);
+    });
+
+    it("reports it again the next time the list is open", async () => {
+      await mount("", "");
+      select.open = true;
+      watch();
+      content.innerHTML = TWO_ITEMS;
+      await settle();
+      expect(values()).toEqual(["a"]);
+
+      select.open = false;
+      content.replaceChildren();
+      select.open = true;
+      content.innerHTML = TWO_ITEMS;
+      await settle();
+      expect(values()).toEqual(["a", "a"]);
+    });
+  });
+});
+
 describe("properties changed after connection", () => {
   it("updates the trigger, the form input, the placeholder and the items", async () => {
     document.body.innerHTML = `
