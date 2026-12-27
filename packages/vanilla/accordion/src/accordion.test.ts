@@ -182,6 +182,102 @@ describe("Accordion", () => {
     });
   });
 
+  describe("arrow keys, Home and End", () => {
+    const item = (id: string, content = "", attrs = "") =>
+      `<hp-accordion-item ${attrs}>
+        <hp-accordion-trigger id="${id}"></hp-accordion-trigger>
+        <hp-accordion-content>${content}</hp-accordion-content>
+      </hp-accordion-item>`;
+    const accordion = (...items: string[]) => `<hp-accordion>${items.join("")}</hp-accordion>`;
+
+    /** Focuses the trigger, presses the key on it and returns the id of the focused element. */
+    function press(id: string, key: string) {
+      const trigger = document.getElementById(id) as HTMLElement;
+      trigger.focus();
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      trigger.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      return document.activeElement?.id;
+    }
+
+    /** The trigger that each of the four keys leads to from `id`. */
+    const reached = (id: string) =>
+      ["ArrowDown", "ArrowUp", "Home", "End"].map((key) => press(id, key));
+
+    it("moves through the triggers and wraps around", () => {
+      document.body.innerHTML = accordion(item("a"), item("b"), item("c"));
+
+      expect(reached("a")).toEqual(["b", "c", "a", "c"]);
+      expect(reached("b")).toEqual(["c", "a", "a", "c"]);
+      expect(reached("c")).toEqual(["a", "b", "a", "c"]);
+    });
+
+    // Without styles a closed item hides nothing here: the hidden case is checked in a browser.
+    it.each(["open", ""])("skips the triggers of an accordion nested in an item (%s)", (attrs) => {
+      const inner = accordion(item("i1"), item("i2"));
+      document.body.innerHTML = accordion(item("o1", inner, attrs), item("o2"), item("o3"));
+
+      expect(reached("o1")).toEqual(["o2", "o3", "o1", "o3"]);
+      expect(reached("o2")).toEqual(["o3", "o1", "o1", "o3"]);
+      expect(reached("o3")).toEqual(["o1", "o2", "o1", "o3"]);
+    });
+
+    it("reaches its own first and last trigger when a nested one comes first or last", () => {
+      const first = accordion(item("f1"), item("f2"));
+      const last = accordion(item("l1"), item("l2"));
+      // The content of the first item comes before its trigger.
+      document.body.innerHTML = accordion(
+        `<hp-accordion-item open>
+          <hp-accordion-content>${first}</hp-accordion-content>
+          <hp-accordion-trigger id="o1"></hp-accordion-trigger>
+        </hp-accordion-item>`,
+        item("o2"),
+        item("o3", last, "open"),
+      );
+
+      expect(reached("o1")).toEqual(["o2", "o3", "o1", "o3"]);
+      expect(reached("o2")).toEqual(["o3", "o1", "o1", "o3"]);
+      expect(reached("o3")).toEqual(["o1", "o2", "o1", "o3"]);
+    });
+
+    it("stays in the nested accordion", () => {
+      const inner = accordion(item("i1"), item("i2"), item("i3"));
+      document.body.innerHTML = accordion(item("o1", inner, "open"), item("o2"));
+
+      expect(reached("i1")).toEqual(["i2", "i3", "i1", "i3"]);
+      expect(reached("i2")).toEqual(["i3", "i1", "i1", "i3"]);
+      expect(reached("i3")).toEqual(["i1", "i2", "i1", "i3"]);
+    });
+
+    it("keeps each of three levels to its own triggers", () => {
+      const deep = accordion(item("d1"), item("d2"));
+      const middle = accordion(item("m1", deep, "open"), item("m2"));
+      document.body.innerHTML = accordion(item("o1", middle, "open"), item("o2"));
+
+      expect(reached("o1")).toEqual(["o2", "o2", "o1", "o2"]);
+      expect(reached("o2")).toEqual(["o1", "o1", "o1", "o2"]);
+      expect(reached("m1")).toEqual(["m2", "m2", "m1", "m2"]);
+      expect(reached("m2")).toEqual(["m1", "m1", "m1", "m2"]);
+      expect(reached("d1")).toEqual(["d2", "d2", "d1", "d2"]);
+      expect(reached("d2")).toEqual(["d1", "d1", "d1", "d2"]);
+    });
+
+    it("skips the triggers of an accordion in a collapsible nested in an item", () => {
+      // hp-collapsible is not registered here: only its place in the tree matters.
+      const inner = accordion(item("i1"), item("i2"));
+      const collapsible = `<hp-collapsible open>
+        <hp-collapsible-trigger></hp-collapsible-trigger>
+        <hp-collapsible-content>${inner}</hp-collapsible-content>
+      </hp-collapsible>`;
+      document.body.innerHTML = accordion(item("o1", collapsible, "open"), item("o2"));
+
+      expect(reached("o1")).toEqual(["o2", "o2", "o1", "o2"]);
+      expect(reached("o2")).toEqual(["o1", "o1", "o1", "o2"]);
+      expect(reached("i1")).toEqual(["i2", "i2", "i1", "i2"]);
+      expect(reached("i2")).toEqual(["i1", "i1", "i1", "i2"]);
+    });
+  });
+
   describe("HeadlessAccordionContent", () => {
     it("should have proper region role", () => {
       const content = document.createElement("hp-accordion-content") as any;

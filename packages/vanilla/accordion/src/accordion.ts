@@ -61,9 +61,10 @@ export class HeadlessAccordion extends HeadlessElement {
   }
 
   handleArrowNavigation(event: KeyboardEvent, current: HeadlessAccordionTrigger) {
+    // The query also returns the triggers of nested accordions, which have their own keys.
     const triggers = Array.from(
-      this.querySelectorAll("hp-accordion-trigger"),
-    ) as HeadlessAccordionTrigger[];
+      this.querySelectorAll<HeadlessAccordionTrigger>("hp-accordion-trigger"),
+    ).filter((trigger) => trigger.closest("hp-accordion") === this);
     const idx = triggers.indexOf(current);
     let next = idx;
     switch (event.key) {
