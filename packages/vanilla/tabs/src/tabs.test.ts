@@ -107,6 +107,131 @@ describe("Tab Components", () => {
     expect(tabs[0].getAttribute("aria-selected")).toBe("true");
   });
 
+  describe("keyboard navigation with tabs that cannot be focused", () => {
+    beforeEach(() => {
+      // Not implemented by happy-dom
+      Object.assign(HTMLElement.prototype, {
+        checkVisibility(this: HTMLElement, options?: CheckVisibilityOptions) {
+          if (this.closest("[hidden]") || this.style.display === "none") return false;
+          return !(options?.checkVisibilityCSS && this.style.visibility === "hidden");
+        },
+      });
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility");
+    });
+
+    /** Mounts tabs a, b and c, each with the given attributes, and focuses the selected one. */
+    function mount(selected: string, attrs: { a?: string; b?: string; c?: string }) {
+      const root = document.createElement("hp-tabs") as Tabs;
+      root.setAttribute("value", selected);
+      root.innerHTML = `
+        <hp-tab-list>
+          <hp-tab value="a" ${attrs.a ?? ""}>A</hp-tab>
+          <hp-tab value="b" ${attrs.b ?? ""}>B</hp-tab>
+          <hp-tab value="c" ${attrs.c ?? ""}>C</hp-tab>
+        </hp-tab-list>
+        <hp-tab-panel value="a">Panel A</hp-tab-panel>
+        <hp-tab-panel value="b">Panel B</hp-tab-panel>
+        <hp-tab-panel value="c">Panel C</hp-tab-panel>
+      `;
+      document.body.appendChild(root);
+      const changes: string[] = [];
+      root.addEventListener("hp-change", (e) => changes.push((e as CustomEvent).detail.value));
+      const tab = (value: string) => root.querySelector<HTMLElement>(`hp-tab[value="${value}"]`)!;
+      tab(selected).focus();
+      const press = (key: string) =>
+        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      return { root, changes, tab, press };
+    }
+
+    /** The selected tab, the focused tab and the only tab stop are the same tab. */
+    function expectActive(root: Tabs, value: string) {
+      const tab = root.querySelector<HTMLElement>(`hp-tab[value="${value}"]`)!;
+      const panel = root.querySelector<HTMLElement>(`hp-tab-panel[value="${value}"]`)!;
+      expect(root.value).toBe(value);
+      expect(document.activeElement).toBe(tab);
+      expect(tab.getAttribute("aria-selected")).toBe("true");
+      expect(panel.getAttribute("data-state")).toBe("selected");
+      expect(Array.from(root.querySelectorAll('hp-tab[tabindex="0"]'))).toEqual([tab]);
+    }
+
+    it.each([
+      ["the hidden attribute", "hidden"],
+      ["display: none", 'style="display: none"'],
+      ["visibility: hidden", 'style="visibility: hidden"'],
+    ])("ArrowRight skips a tab hidden with %s", (_name, attr) => {
+      const { root, changes, press } = mount("a", { b: attr });
+      press("ArrowRight");
+      expectActive(root, "c");
+      expect(changes).toEqual(["c"]);
+    });
+
+    it("ArrowLeft skips a hidden tab", () => {
+      const { root, changes, press } = mount("c", { b: "hidden" });
+      press("ArrowLeft");
+      expectActive(root, "a");
+      expect(changes).toEqual(["a"]);
+    });
+
+    it("ArrowLeft wraps to the last visible tab", () => {
+      const { root, changes, press } = mount("a", { c: "hidden" });
+      press("ArrowLeft");
+      expectActive(root, "b");
+      expect(changes).toEqual(["b"]);
+    });
+
+    it("ArrowRight wraps to the first visible tab", () => {
+      const { root, changes, press } = mount("c", { a: "hidden" });
+      press("ArrowRight");
+      expectActive(root, "b");
+      expect(changes).toEqual(["b"]);
+    });
+
+    it("End selects the last visible tab", () => {
+      const { root, changes, press } = mount("a", { c: "hidden" });
+      press("End");
+      expectActive(root, "b");
+      expect(changes).toEqual(["b"]);
+    });
+
+    it("Home selects the first visible tab", () => {
+      const { root, changes, press } = mount("c", { a: "hidden" });
+      press("Home");
+      expectActive(root, "b");
+      expect(changes).toEqual(["b"]);
+    });
+
+    it("keeps the selection when every other tab is hidden", () => {
+      const { root, changes, press } = mount("a", { b: "hidden", c: "hidden" });
+      for (const key of ["ArrowRight", "ArrowLeft", "Home", "End"]) press(key);
+      expectActive(root, "a");
+      expect(changes).toEqual([]);
+    });
+
+    it("selects a tab again once it is shown", () => {
+      const { root, changes, tab, press } = mount("a", { b: "hidden" });
+      tab("b").removeAttribute("hidden");
+      press("ArrowRight");
+      expectActive(root, "b");
+      expect(changes).toEqual(["b"]);
+    });
+
+    it("still skips a disabled tab", () => {
+      const { root, changes, press } = mount("a", { b: "disabled" });
+      press("ArrowRight");
+      expectActive(root, "c");
+      expect(changes).toEqual(["c"]);
+    });
+
+    it("skips hidden and disabled tabs together", () => {
+      const { root, changes, press } = mount("a", { b: "disabled", c: "hidden" });
+      press("End");
+      expectActive(root, "a");
+      expect(changes).toEqual([]);
+    });
+  });
+
   it("should dispatch hp-change event", async () => {
     const root = createTabs("tab1");
     await waitForUpdate(root);
