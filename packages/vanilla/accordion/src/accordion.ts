@@ -127,6 +127,8 @@ export class HeadlessAccordionItem extends HeadlessElement {
   private _inheritedDisabled = false;
   private _triggerId = "";
   private _contentId = "";
+  // The trigger that got the generated id.
+  private _idTrigger?: HTMLElement;
 
   connectedCallback() {
     super.connectedCallback();
@@ -182,12 +184,29 @@ export class HeadlessAccordionItem extends HeadlessElement {
     }
   };
 
-  private _sync() {
-    const trigger = this.querySelector("hp-accordion-trigger");
-    const content = this.querySelector("hp-accordion-content");
+  // The parts in an item nested in this one belong to that one, wherever they come in
+  // document order.
+  private _own(selector: string) {
+    return Array.from(this.querySelectorAll<HTMLElement>(selector)).filter(
+      (part) => part.closest("hp-accordion-item") === this,
+    );
+  }
 
-    if (trigger) {
-      if (!trigger.id) trigger.id = this._triggerId;
+  private _sync() {
+    const triggers = this._own("hp-accordion-trigger");
+    const content: HTMLElement | undefined = this._own("hp-accordion-content")[0];
+
+    // The first trigger labels the content. The generated id goes to that one only: it is
+    // taken back from the trigger that had it, which may belong to another item by now.
+    const labelTrigger: HTMLElement | undefined = triggers[0];
+    if (labelTrigger && !labelTrigger.id) {
+      const last = this._idTrigger;
+      if (last !== labelTrigger && last?.id === this._triggerId) last.removeAttribute("id");
+      labelTrigger.id = this._triggerId;
+      this._idTrigger = labelTrigger;
+    }
+
+    for (const trigger of triggers) {
       trigger.setAttribute("aria-expanded", String(this.open));
       trigger.setAttribute("aria-controls", this._contentId);
     }
@@ -201,7 +220,7 @@ export class HeadlessAccordionItem extends HeadlessElement {
     if (content) {
       if (!content.id) content.id = this._contentId;
       if (!content.hasAttribute("role")) content.setAttribute("role", "region");
-      if (trigger?.id) content.setAttribute("aria-labelledby", trigger.id);
+      if (labelTrigger?.id) content.setAttribute("aria-labelledby", labelTrigger.id);
       content.setAttribute("data-hp-panel", "");
       content.setAttribute("data-state", this.open ? "open" : "closed");
     }
