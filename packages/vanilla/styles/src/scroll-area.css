@@ -33,7 +33,10 @@ hp-scroll-area-content {
   min-width: 100%;
 }
 
-/* Scrollbar track */
+/*
+ * Scrollbar track. The component sizes and moves the thumb over the padding box of the
+ * scrollbar, so the padding is only on its sides: at the ends it would push the thumb out.
+ */
 hp-scroll-area-scrollbar {
   display: flex;
   position: absolute;
@@ -52,7 +55,7 @@ hp-scroll-area-scrollbar[data-orientation="vertical"] {
   bottom: 0;
   width: var(--hp-scroll-area-scrollbar-size, 8px);
   flex-direction: column;
-  padding: 2px;
+  padding: 0 2px;
 }
 
 hp-scroll-area-scrollbar[data-orientation="horizontal"] {
@@ -61,7 +64,7 @@ hp-scroll-area-scrollbar[data-orientation="horizontal"] {
   bottom: 0;
   height: var(--hp-scroll-area-scrollbar-size, 8px);
   flex-direction: row;
-  padding: 2px;
+  padding: 2px 0;
 }
 
 /* Ocultar scrollbar cuando no hay overflow */
@@ -86,17 +89,15 @@ hp-scroll-area-scrollbar:focus-visible {
   outline-offset: 2px;
 }
 
-/* Thumb */
+/* Thumb. Its length is the inline size that the component writes: the flex layout must keep it. */
 hp-scroll-area-thumb {
   display: block;
   position: relative;
-  flex: 1;
+  flex: none;
   background-color: var(--hp-border-strong, color-mix(in srgb, currentColor 35%, transparent));
   border-radius: var(--hp-radius-full, 9999px);
   cursor: grab;
   transition: background-color var(--hp-transition, 150ms ease);
-  min-height: 20px;
-  min-width: 20px;
 }
 
 hp-scroll-area-thumb:hover {

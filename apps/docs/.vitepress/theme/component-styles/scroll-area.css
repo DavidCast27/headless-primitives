@@ -55,12 +55,11 @@
   width: 8px;
   display: flex;
   flex-direction: column;
-  padding: 2px;
+  padding: 0 2px;
 }
 
 .demo-sa-thumb {
-  flex: 1;
+  flex: none;
   background: var(--vp-c-divider, var(--hp-border));
   border-radius: 9999px;
-  min-height: 20px;
 }

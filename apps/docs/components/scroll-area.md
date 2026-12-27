@@ -143,7 +143,6 @@ hp-scroll-area-corner {
 
 .scrollbar {
   position: absolute;
-  padding: 2px;
   display: flex;
   opacity: 0;
   transition: opacity 0.2s;
@@ -158,6 +157,7 @@ hp-scroll-area-corner {
   bottom: 0;
   width: 8px;
   flex-direction: column;
+  padding: 0 2px;
 }
 
 .scrollbar[orientation="horizontal"] {
@@ -166,14 +166,13 @@ hp-scroll-area-corner {
   bottom: 0;
   height: 8px;
   flex-direction: row;
+  padding: 2px 0;
 }
 
 .thumb {
-  flex: 1;
+  flex: none;
   background: #94a3b8;
   border-radius: 9999px;
-  min-height: 20px;
-  min-width: 20px;
   cursor: grab;
 }
 .thumb:hover {
@@ -207,11 +206,11 @@ hp-scroll-area-corner {
     </hp-scroll-area-content>
   </hp-scroll-area-viewport>
   <hp-scroll-area-scrollbar
-    class="absolute top-0 right-0 bottom-0 w-2 flex flex-col p-0.5 opacity-0 transition-opacity group-hover:opacity-100"
+    class="absolute top-0 right-0 bottom-0 w-2 flex flex-col px-0.5 opacity-0 transition-opacity group-hover:opacity-100"
     orientation="vertical"
   >
     <hp-scroll-area-thumb
-      class="flex-1 bg-slate-400 hover:bg-slate-500 rounded-full min-h-5 cursor-grab"
+      class="flex-none bg-slate-400 hover:bg-slate-500 rounded-full cursor-grab"
     ></hp-scroll-area-thumb>
   </hp-scroll-area-scrollbar>
 </hp-scroll-area>
