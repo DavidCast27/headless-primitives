@@ -1,4 +1,5 @@
-import { expect, test, describe, beforeEach } from "vitest";
+import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
+import { html, render } from "lit";
 import "./index.js";
 import type { HpCarousel, HpCarouselDot } from "./carousel.js";
 
@@ -322,6 +323,272 @@ describe("hp-carousel-dot label", () => {
   });
 });
 
+describe("hp-carousel slide index", () => {
+  let carousel: HpCarousel;
+  let changes: unknown[];
+
+  const states = () =>
+    Array.from(carousel.querySelectorAll("hp-carousel-item"), (item) => [
+      item.getAttribute("data-state"),
+      item.getAttribute("aria-hidden"),
+    ]);
+  const pressed = () =>
+    Array.from(carousel.querySelectorAll("hp-carousel-dot"), (dot) =>
+      dot.getAttribute("aria-pressed"),
+    );
+  const onlyActive = (active: number) =>
+    [0, 1, 2].map((index) => (index === active ? ["active", "false"] : ["inactive", "true"]));
+  const onlyPressed = (active: number) =>
+    [0, 1, 2].map((index) => (index === active ? "true" : "false"));
+
+  /** Mounts three slides and waits for the first one to be marked as active. */
+  async function mountCarousel(attributes = ""): Promise<void> {
+    document.body.innerHTML = `
+      <hp-carousel ${attributes}>
+        <hp-carousel-content>
+          <hp-carousel-item>A</hp-carousel-item>
+          <hp-carousel-item>B</hp-carousel-item>
+          <hp-carousel-item>C</hp-carousel-item>
+        </hp-carousel-content>
+        <hp-carousel-dot index="0"></hp-carousel-dot>
+        <hp-carousel-dot index="1"></hp-carousel-dot>
+        <hp-carousel-dot index="2"></hp-carousel-dot>
+      </hp-carousel>
+    `;
+    carousel = document.querySelector("hp-carousel") as HpCarousel;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    changes = [];
+    carousel.addEventListener("hp-change", (event) => {
+      changes.push((event as CustomEvent).detail.activeIndex);
+    });
+  }
+
+  const setters: [string, (value: unknown) => void][] = [
+    ["goTo()", (value) => carousel.goTo(value as number)],
+    ["activeIndex", (value) => Object.assign(carousel, { activeIndex: value })],
+  ];
+
+  // `Number()` reads null, true and "" as 0 or 1: none of them is a slide index.
+  const notAnIndex = [null, undefined, true, false, NaN, Infinity, 1.5, 7, 3, -1];
+  const notAnIndexAsText = ["", " ", "abc", "1.5", "7", "-1", "1px"];
+  const rejected: [string, unknown][] = [
+    ...notAnIndex.map((value): [string, unknown] => [String(value), value]),
+    ...notAnIndexAsText.map((value): [string, unknown] => [JSON.stringify(value), value]),
+  ];
+
+  describe.each(setters)("%s", (_name, set) => {
+    test.each(rejected)("ignores %s", async (_text, value) => {
+      await mountCarousel();
+      set(value);
+      expect(carousel.activeIndex).toBe(0);
+      expect(states()).toEqual(onlyActive(0));
+      expect(pressed()).toEqual(onlyPressed(0));
+      expect(changes).toEqual([]);
+
+      carousel.next();
+      expect(carousel.activeIndex).toBe(1);
+      expect(states()).toEqual(onlyActive(1));
+      expect(changes).toEqual([1]);
+    });
+
+    test("ignores a value that is not a slide index when another slide is active", async () => {
+      await mountCarousel();
+      set(2);
+      changes.length = 0;
+      for (const [, value] of rejected) set(value);
+      expect(carousel.activeIndex).toBe(2);
+      expect(states()).toEqual(onlyActive(2));
+      expect(pressed()).toEqual(onlyPressed(2));
+      expect(changes).toEqual([]);
+    });
+
+    // `dataset` and the value of an input are strings.
+    test("reads a numeric string as a number", async () => {
+      await mountCarousel();
+      set("1");
+      expect(carousel.activeIndex).toBe(1);
+      expect(states()).toEqual(onlyActive(1));
+      expect(pressed()).toEqual(onlyPressed(1));
+      expect(changes).toEqual([1]);
+
+      carousel.next();
+      expect(carousel.activeIndex).toBe(2);
+      expect(states()).toEqual(onlyActive(2));
+      expect(changes).toEqual([1, 2]);
+    });
+
+    test("does not emit hp-change when the index does not change", async () => {
+      await mountCarousel();
+      set(0);
+      set("0");
+      expect(changes).toEqual([]);
+      set(2);
+      set(2);
+      set("2");
+      expect(changes).toEqual([2]);
+      expect(states()).toEqual(onlyActive(2));
+    });
+  });
+
+  // Frameworks assign the property before they add the slides, so the range cannot be checked
+  // when the value is assigned.
+  describe("activeIndex assigned before the slides exist", () => {
+    // Fake timers keep the order of a browser, where a task runs before the next frame.
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** The carousel looks for its slides two frames after it connects, and again two later. */
+    const frames = () => vi.advanceTimersByTime(100);
+
+    function createCarousel(): void {
+      document.body.innerHTML = "";
+      carousel = document.createElement("hp-carousel") as HpCarousel;
+      changes = [];
+      carousel.addEventListener("hp-change", (event) => {
+        changes.push((event as CustomEvent).detail.activeIndex);
+      });
+    }
+
+    function appendSlides(): void {
+      carousel.innerHTML = `
+        <hp-carousel-content>
+          <hp-carousel-item>A</hp-carousel-item>
+          <hp-carousel-item>B</hp-carousel-item>
+          <hp-carousel-item>C</hp-carousel-item>
+        </hp-carousel-content>
+        <hp-carousel-dot index="0"></hp-carousel-dot>
+        <hp-carousel-dot index="1"></hp-carousel-dot>
+        <hp-carousel-dot index="2"></hp-carousel-dot>
+      `;
+    }
+
+    const orders: [string, (value: unknown) => void][] = [
+      [
+        "the slides are appended before the carousel connects",
+        (value) => {
+          Object.assign(carousel, { activeIndex: value });
+          appendSlides();
+          document.body.append(carousel);
+        },
+      ],
+      [
+        "the slides are appended after the carousel connects",
+        (value) => {
+          document.body.append(carousel);
+          Object.assign(carousel, { activeIndex: value });
+          appendSlides();
+        },
+      ],
+      [
+        "the slides are appended one task after the carousel connects",
+        (value) => {
+          document.body.append(carousel);
+          Object.assign(carousel, { activeIndex: value });
+          setTimeout(appendSlides, 0);
+          vi.advanceTimersByTime(0);
+        },
+      ],
+    ];
+
+    describe.each(orders)("when %s", (_name, mount) => {
+      test.each([2, "2"])("shows the slide of %j", (value) => {
+        createCarousel();
+        mount(value);
+        expect(carousel.activeIndex).toBe(2);
+        expect(changes).toEqual([2]);
+
+        frames();
+        expect(carousel.activeIndex).toBe(2);
+        expect(states()).toEqual(onlyActive(2));
+        expect(pressed()).toEqual(onlyPressed(2));
+        expect(changes).toEqual([2]);
+
+        carousel.previous();
+        expect(states()).toEqual(onlyActive(1));
+        expect(changes).toEqual([2, 1]);
+      });
+
+      test("goes back to the first slide when the index names none of the slides", () => {
+        createCarousel();
+        mount(7);
+        expect(carousel.activeIndex).toBe(7);
+        expect(changes).toEqual([7]);
+
+        frames();
+        expect(carousel.activeIndex).toBe(0);
+        expect(states()).toEqual(onlyActive(0));
+        expect(pressed()).toEqual(onlyPressed(0));
+        expect(changes).toEqual([7, 0]);
+      });
+
+      test.each([null, undefined, true, NaN, 1.5, -1, "", "abc", "1.5", "-1"])(
+        "ignores %j, which cannot be an index",
+        (value) => {
+          createCarousel();
+          mount(value);
+          expect(carousel.activeIndex).toBe(0);
+
+          frames();
+          expect(carousel.activeIndex).toBe(0);
+          expect(states()).toEqual(onlyActive(0));
+          expect(changes).toEqual([]);
+        },
+      );
+    });
+
+    test("shows the slide of a property bound in a lit template", () => {
+      const slides = ["A", "B", "C"];
+      document.body.innerHTML = "";
+      render(
+        html`<hp-carousel .activeIndex=${2}>
+          <hp-carousel-content>
+            ${slides.map((slide) => html`<hp-carousel-item>${slide}</hp-carousel-item>`)}
+          </hp-carousel-content>
+        </hp-carousel>`,
+        document.body,
+      );
+      carousel = document.querySelector("hp-carousel") as HpCarousel;
+      frames();
+      expect(carousel.activeIndex).toBe(2);
+      expect(states()).toEqual(onlyActive(2));
+    });
+
+    test("goTo() does nothing while there are no slides", () => {
+      createCarousel();
+      document.body.append(carousel);
+      carousel.goTo(2);
+      carousel.goTo("2" as unknown as number);
+      expect(carousel.activeIndex).toBe(0);
+      appendSlides();
+      frames();
+      expect(carousel.activeIndex).toBe(0);
+      expect(states()).toEqual(onlyActive(0));
+      expect(changes).toEqual([]);
+    });
+  });
+
+  test("next() and previous() with loop emit nothing when there is one slide or none", async () => {
+    await mountCarousel("loop");
+    carousel.querySelectorAll("hp-carousel-item:not(:first-child)").forEach((item) => {
+      item.remove();
+    });
+    carousel.next();
+    carousel.previous();
+    expect(carousel.activeIndex).toBe(0);
+    expect(changes).toEqual([]);
+
+    carousel.querySelector("hp-carousel-item")?.remove();
+    carousel.next();
+    carousel.previous();
+    expect(carousel.activeIndex).toBe(0);
+    expect(changes).toEqual([]);
+  });
+});
+
 /**
  * Preservation: navigation behavior
  *
@@ -429,7 +696,8 @@ describe("Preservation: navigation behavior", () => {
         c.activeIndex = i;
       }
 
-      expect(received).toEqual(Array.from({ length: n }, (_, i) => i));
+      // Index 0 is already active, so assigning it is not a change.
+      expect(received).toEqual(Array.from({ length: n - 1 }, (_, i) => i + 1));
     }
   });
 
