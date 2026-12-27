@@ -221,6 +221,7 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
   private _isDragging = false;
   private _dragStartPos = 0;
   private _dragStartScroll = 0;
+  private _endThumbDrag: (() => void) | null = null;
 
   connectedCallback() {
     super.connectedCallback();
@@ -238,6 +239,7 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
     super.disconnectedCallback();
     this.removeEventListener("mousedown", this._handleTrackClick);
     this.removeEventListener("keydown", this._handleKeyDown);
+    this._endThumbDrag?.();
   }
 
   private _sync() {
@@ -338,14 +340,23 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
     }
   };
 
-  startThumbDrag(startPos: number, startScroll: number) {
+  /**
+   * Follows the pointer until it is released, cancelled, or its capture is lost. Without a
+   * `pointerId` it follows any pointer and captures none.
+   */
+  startThumbDrag(startPos: number, startScroll: number, pointerId?: number) {
+    // A second pointer does not take over a drag.
+    if (this._isDragging) return;
     this._isDragging = true;
     this._dragStartPos = startPos;
     this._dragStartScroll = startScroll;
     this.setAttribute("data-dragging", "");
 
-    const onMove = (e: MouseEvent) => {
-      if (!this._isDragging) return;
+    const thumb = this.querySelector<HeadlessScrollAreaThumb>("hp-scroll-area-thumb");
+    const isDragPointer = (e: PointerEvent) => pointerId === undefined || e.pointerId === pointerId;
+
+    const onMove = (e: PointerEvent) => {
+      if (!isDragPointer(e)) return;
       const viewport = this._getViewport();
       if (!viewport) return;
 
@@ -371,13 +382,41 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
       }
     };
 
-    const onUp = () => {
-      this._isDragging = false;
-      this.removeAttribute("data-dragging");
+    const onEnd = (e: PointerEvent) => {
+      if (isDragPointer(e)) this._endThumbDrag?.();
     };
 
-    document.addEventListener("mousemove", onMove, { signal: this.signal });
-    document.addEventListener("mouseup", onUp, { signal: this.signal, once: true });
+    // The thumb loses the capture when it is taken away, and the document reports the one of a
+    // thumb that was removed. A touch on a child of the thumb is first captured by that child,
+    // which loses it to the thumb: that loss bubbles here and is not the end of the drag.
+    const onCaptureLost = (e: PointerEvent) => {
+      if (e.target === e.currentTarget) onEnd(e);
+    };
+
+    this._endThumbDrag = () => {
+      this._endThumbDrag = null;
+      this._isDragging = false;
+      this.removeAttribute("data-dragging");
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onEnd);
+      document.removeEventListener("pointercancel", onEnd);
+      document.removeEventListener("lostpointercapture", onCaptureLost);
+      thumb?.removeEventListener("lostpointercapture", onCaptureLost);
+    };
+
+    // The thumb captures the pointer, so its events keep coming while it is over an iframe,
+    // which would receive them, and they bubble to the document.
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onEnd);
+    document.addEventListener("pointercancel", onEnd);
+    document.addEventListener("lostpointercapture", onCaptureLost);
+    thumb?.addEventListener("lostpointercapture", onCaptureLost);
+    if (pointerId === undefined) return;
+    try {
+      thumb?.setPointerCapture(pointerId);
+    } catch {
+      // It rejects a pointer that is not active, such as the one of a synthetic event.
+    }
   }
 }
 
@@ -392,17 +431,16 @@ export class HeadlessScrollAreaThumb extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "scroll-area-thumb");
-    this.addEventListener("mousedown", this._handleMouseDown);
+    this.addEventListener("pointerdown", this._handlePointerDown);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this.removeEventListener("mousedown", this._handleMouseDown);
+    this.removeEventListener("pointerdown", this._handlePointerDown);
   }
 
-  private _handleMouseDown = (e: MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
+  private _handlePointerDown = (e: PointerEvent) => {
+    e.preventDefault(); // the press does not focus the scrollbar, and no mouse events follow it
 
     const scrollbar = this.closest<HeadlessScrollAreaScrollbar>("hp-scroll-area-scrollbar");
     if (!scrollbar) return;
@@ -416,7 +454,7 @@ export class HeadlessScrollAreaThumb extends HeadlessElement {
     const startScroll =
       scrollbar.orientation === "vertical" ? viewport.scrollTop : viewport.scrollLeft;
 
-    scrollbar.startThumbDrag(startPos, startScroll);
+    scrollbar.startThumbDrag(startPos, startScroll, e.pointerId);
   };
 }
 
