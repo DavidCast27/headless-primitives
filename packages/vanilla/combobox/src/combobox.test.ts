@@ -90,6 +90,98 @@ describe("HpCombobox", () => {
     expect(input.value).toBe("Banana");
   });
 
+  describe("in a shadow root", () => {
+    let shadow: ShadowRoot;
+    let content: HTMLElement;
+    let input: HTMLInputElement;
+    let text: HTMLElement;
+    let sibling: HTMLButtonElement;
+    let inPage: HTMLButtonElement;
+    let restore: () => void;
+
+    // A browser retargets an event that crosses a shadow root: a listener on the document
+    // sees the host as `target`, and the clicked element only in composedPath(). happy-dom
+    // leaves `target` alone, so the tests retarget it.
+    function retarget(type: string) {
+      const listener = (event: Event) => {
+        const target = event.target as Node;
+        if (!shadow.contains(target)) return;
+        Object.defineProperty(event, "target", {
+          get: () => (shadow.contains(event.currentTarget as Node) ? target : shadow.host),
+        });
+      };
+      document.addEventListener(type, listener, { capture: true });
+      return () => document.removeEventListener(type, listener, { capture: true });
+    }
+
+    beforeEach(() => {
+      const host = document.createElement("div");
+      shadow = host.attachShadow({ mode: "open" });
+      content = root.querySelector("hp-combobox-content")!;
+      input = root.querySelector("input")!;
+      text = document.createElement("p");
+      content.prepend(text);
+      sibling = document.createElement("button");
+      inPage = document.createElement("button");
+      shadow.append(root, sibling);
+      document.body.append(host, inPage);
+      restore = retarget("click");
+      root.openCombobox();
+    });
+
+    afterEach(() => {
+      restore();
+      shadow.host.remove();
+      inPage.remove();
+    });
+
+    it("stays open on a click inside the content", () => {
+      text.click();
+      expect(content.getAttribute("data-state")).toBe("open");
+    });
+
+    it("stays open on a click on the input", () => {
+      input.click();
+      expect(content.getAttribute("data-state")).toBe("open");
+    });
+
+    it("selects the option that is clicked", () => {
+      (root.querySelector('[value="banana"]') as HTMLElement).click();
+      expect(root.value).toBe("banana");
+      expect(content.getAttribute("data-state")).toBe("closed");
+    });
+
+    it("closes on a click outside it in the same shadow root", () => {
+      sibling.click();
+      expect(content.getAttribute("data-state")).toBe("closed");
+    });
+
+    it("closes on a click in the page", () => {
+      inPage.click();
+      expect(content.getAttribute("data-state")).toBe("closed");
+    });
+  });
+
+  it("stays open on a click on an element in the content that its click handler removes", () => {
+    // A browser fixes the path of an event when it is dispatched. happy-dom builds
+    // it when it is asked for, which is too late once a listener detached the target.
+    function click(target: HTMLElement) {
+      const event = new MouseEvent("click", { bubbles: true, composed: true });
+      const path: EventTarget[] = [];
+      for (let node: Node | null = target; node; node = node.parentNode) path.push(node);
+      event.composedPath = () => path;
+      target.dispatchEvent(event);
+    }
+    const content = root.querySelector("hp-combobox-content")!;
+    const button = document.createElement("button");
+    button.addEventListener("click", () => button.remove());
+    content.prepend(button);
+    root.openCombobox();
+    click(button);
+    expect(button.isConnected).toBe(false);
+    expect(content.getAttribute("data-state")).toBe("open");
+  });
+
   it("clear() deja el valor en null", () => {
     (root as any).select("apple");
     expect(root.value).toBe("apple");

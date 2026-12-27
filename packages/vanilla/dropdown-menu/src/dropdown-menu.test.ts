@@ -867,6 +867,113 @@ describe("disabled assigned as a property after connection", () => {
   });
 });
 
+describe("hp-dropdown-menu in a shadow root", () => {
+  let shadow: ShadowRoot;
+  let menu: HeadlessDropdownMenu;
+  let content: HTMLElement;
+  let text: HTMLElement;
+  let sibling: HTMLButtonElement;
+  let inPage: HTMLButtonElement;
+  let restore: () => void;
+
+  // A browser retargets an event that crosses a shadow root: a listener on the document
+  // sees the host as `target`, and the clicked element only in composedPath(). happy-dom
+  // leaves `target` alone, so the tests retarget it.
+  function retarget(type: string) {
+    const listener = (event: Event) => {
+      const target = event.target as Node;
+      if (!shadow.contains(target)) return;
+      Object.defineProperty(event, "target", {
+        get: () => (shadow.contains(event.currentTarget as Node) ? target : shadow.host),
+      });
+    };
+    document.addEventListener(type, listener, { capture: true });
+    return () => document.removeEventListener(type, listener, { capture: true });
+  }
+
+  beforeEach(() => {
+    const host = document.createElement("div");
+    shadow = host.attachShadow({ mode: "open" });
+    menu = document.createElement("hp-dropdown-menu") as HeadlessDropdownMenu;
+    menu.innerHTML = `
+      <hp-dropdown-menu-trigger>Actions</hp-dropdown-menu-trigger>
+      <hp-dropdown-menu-content>
+        <hp-dropdown-menu-label>File</hp-dropdown-menu-label>
+        <hp-dropdown-menu-item value="copy">Copy</hp-dropdown-menu-item>
+      </hp-dropdown-menu-content>`;
+    content = menu.querySelector("hp-dropdown-menu-content")!;
+    text = menu.querySelector("hp-dropdown-menu-label")!;
+    sibling = document.createElement("button");
+    inPage = document.createElement("button");
+    shadow.append(menu, sibling);
+    document.body.replaceChildren(host, inPage);
+    restore = retarget("click");
+    menu.openMenu();
+  });
+
+  afterEach(() => {
+    restore();
+    document.body.replaceChildren();
+  });
+
+  it("stays open on a click inside the content", () => {
+    text.click();
+    expect(content.getAttribute("data-state")).toBe("open");
+  });
+
+  it("activates the item that is clicked", () => {
+    const selected: unknown[] = [];
+    menu.addEventListener("hp-select", (e) => selected.push((e as CustomEvent).detail.value));
+    (menu.querySelector('[value="copy"]') as HTMLElement).click();
+    expect(selected).toEqual(["copy"]);
+    expect(content.getAttribute("data-state")).toBe("closed");
+  });
+
+  it("closes on a click outside it in the same shadow root", () => {
+    sibling.click();
+    expect(content.getAttribute("data-state")).toBe("closed");
+  });
+
+  it("closes on a click in the page", () => {
+    inPage.click();
+    expect(content.getAttribute("data-state")).toBe("closed");
+  });
+});
+
+describe("hp-dropdown-menu with an element in the content that its click handler removes", () => {
+  // A browser fixes the path of an event when it is dispatched. happy-dom builds
+  // it when it is asked for, which is too late once a listener detached the target.
+  function click(target: HTMLElement) {
+    const event = new MouseEvent("click", { bubbles: true, composed: true });
+    const path: EventTarget[] = [];
+    for (let node: Node | null = target; node; node = node.parentNode) path.push(node);
+    event.composedPath = () => path;
+    target.dispatchEvent(event);
+  }
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("stays open on a click on that element", () => {
+    const menu = document.createElement("hp-dropdown-menu") as HeadlessDropdownMenu;
+    menu.innerHTML = `
+      <hp-dropdown-menu-trigger>Actions</hp-dropdown-menu-trigger>
+      <hp-dropdown-menu-content>
+        <button>Dismiss the hint</button>
+        <hp-dropdown-menu-item value="copy">Copy</hp-dropdown-menu-item>
+      </hp-dropdown-menu-content>`;
+    const content = menu.querySelector("hp-dropdown-menu-content")!;
+    const button = menu.querySelector("button")!;
+    button.addEventListener("click", () => button.remove());
+    document.body.replaceChildren(menu);
+    menu.openMenu();
+    click(button);
+    expect(button.isConnected).toBe(false);
+    expect(content.getAttribute("data-state")).toBe("open");
+  });
+});
+
 describe("hp-dropdown-menu-trigger disabled", () => {
   it("leaves the tab sequence while disabled", async () => {
     const root = document.createElement("hp-dropdown-menu");

@@ -385,8 +385,8 @@ export class HeadlessContextMenu extends HeadlessElement {
 
   private _onClickOutside = (e: MouseEvent) => {
     if (!this._open) return;
-    const target = e.target as Node;
-    if (!this.contains(target)) this.close();
+    // The path, not `target`: in a shadow root the target seen from the document is the host
+    if (!e.composedPath().includes(this)) this.close();
   };
 
   private _onGlobalKeydown = (e: KeyboardEvent) => {

@@ -194,12 +194,13 @@ export class HeadlessPopover extends HeadlessElement {
 
   private _handleClickOutside = (event: Event) => {
     if (!this._isOpen) return;
-    const target = event.target as Node;
+    // The path, not `target`: in a shadow root the target seen from the document is the host
+    const path = event.composedPath();
     if (
       this._trigger &&
       this._content &&
-      !this._trigger.contains(target) &&
-      !this._content.contains(target)
+      !path.includes(this._trigger) &&
+      !path.includes(this._content)
     ) {
       this._close();
     }
