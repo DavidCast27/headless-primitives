@@ -12,6 +12,62 @@ function isInDisabledAccordion(item: Element): boolean {
   return false;
 }
 
+// The container that takes each event that a part emits for it (the hp-trigger-click of a
+// trigger for its item, the hp-item-open of an item for its accordion) and the target it
+// was found from. `slotted` is set when no container is around the part: it only reaches
+// them through a slot.
+const eventOwners = new WeakMap<
+  Event,
+  { target: EventTarget; owner: EventTarget | null; slotted: boolean }
+>();
+
+// The nearest element that matches around the node, also from inside the shadow root of a wrapper.
+function findAround(node: Node, selector: string): Element | null {
+  for (let el: Node | undefined = node; el; el = (el.getRootNode() as ShadowRoot).host) {
+    const found = (el as Element).closest?.(selector);
+    if (found) return found;
+  }
+  return null;
+}
+
+// These events bubble, so they also arrive from what is nested in the content. A part
+// belongs to the nearest container around it in the light DOM; one that has none, to the
+// nearest container that it reaches through a slot.
+//
+// `shared` is for an event that a part of another component emits too: `own` and `foreign`
+// are the tags of the two parts, `other` the tag of the container of the foreign one.
+//
+// Runs in the capture phase, before a listener can replace or move the part, so that every
+// container on the path agrees on the owner whenever it handles the event. The first one to
+// get here decides. Two kinds of container change the answer: one in a closed shadow root,
+// which sees a target that the outer ones cannot, and one that a slotted part reaches after
+// another, because it is nearer to it.
+function resolveOwner(
+  event: Event,
+  container: Element,
+  shared?: { own: string; foreign: string; other: string },
+) {
+  const target = event.composedPath()[0];
+  const known = eventOwners.get(event);
+  if (known?.target === target) {
+    if (known.slotted) known.owner = container;
+    return;
+  }
+  const tag = (target as Element).localName;
+  // The foreign part emits it for its own container, never for this one.
+  if (shared && tag === shared.foreign) {
+    eventOwners.set(event, { target, owner: null, slotted: false });
+    return;
+  }
+  // A target that is neither part is the host of a closed shadow root with the part in it,
+  // or an event dispatched from code. Its kind cannot be read, so it goes to the nearest
+  // container of either component around it, whichever comes first.
+  const kinds = shared && tag !== shared.own ? `, ${shared.other}` : "";
+  const around = findAround(target as Node, container.localName + kinds);
+  const owner = !around ? container : around.localName === container.localName ? around : null;
+  eventOwners.set(event, { target, owner, slotted: !around });
+}
+
 @customElement("hp-accordion")
 export class HeadlessAccordion extends HeadlessElement {
   @property({ type: Boolean, reflect: true, attribute: "single-panel" }) singlePanel = false;
@@ -30,6 +86,10 @@ export class HeadlessAccordion extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "accordion");
+    this.addEventListener("hp-item-open", (event) => resolveOwner(event, this), {
+      capture: true,
+      signal: this.signal,
+    });
     this.addEventListener("hp-item-open", this._handleItemOpen as EventListener, {
       signal: this.signal,
     });
@@ -39,8 +99,11 @@ export class HeadlessAccordion extends HeadlessElement {
 
   private _handleItemOpen = (event: CustomEvent) => {
     if (!this.singlePanel) return;
+    if (eventOwners.get(event)?.owner !== this) return;
     const openedItem = event.target as HeadlessAccordionItem;
     this._getItems().forEach((item) => {
+      // _getItems() also returns the items of nested accordions, which keep their state.
+      if (item.closest("hp-accordion") !== this) return;
       if (item !== openedItem && item.open) {
         item.open = false;
         if (typeof item.syncState === "function") item.syncState();
@@ -137,6 +200,16 @@ export class HeadlessAccordionItem extends HeadlessElement {
     if (!this._value) this._value = this.hpId;
     this._triggerId = `hp-accordion-trigger-${this.value}`;
     this._contentId = `hp-accordion-content-${this.value}`;
+    // The trigger of a collapsible emits the same event, which is for its collapsible.
+    const shared = {
+      own: "hp-accordion-trigger",
+      foreign: "hp-collapsible-trigger",
+      other: "hp-collapsible",
+    };
+    this.addEventListener("hp-trigger-click", (event) => resolveOwner(event, this, shared), {
+      capture: true,
+      signal: this.signal,
+    });
     this.addEventListener("hp-trigger-click", this._handleTriggerClick as EventListener, {
       signal: this.signal,
     });
@@ -167,7 +240,8 @@ export class HeadlessAccordionItem extends HeadlessElement {
     this._sync();
   }
 
-  private _handleTriggerClick = () => {
+  private _handleTriggerClick = (event: Event) => {
+    if (eventOwners.get(event)?.owner !== this) return;
     if (this.disabled) return;
     const accordion = this.closest("hp-accordion") as HeadlessAccordion | null;
     if (accordion?.hasAttribute("disabled")) return;

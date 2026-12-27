@@ -383,6 +383,289 @@ describe("Accordion", () => {
   });
 });
 
+describe("hp-accordion-item with a component nested in its content", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  const raf = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const get = (id: string) => document.getElementById(id) as any;
+  const trigger = (id: string) => `<hp-accordion-trigger id="${id}"></hp-accordion-trigger>`;
+  const item = (id: string, attrs = "", content = "", head = trigger(`${id}-trigger`)) =>
+    `<hp-accordion-item id="${id}" ${attrs}>${head}
+      <hp-accordion-content id="${id}-content">${content}</hp-accordion-content>
+    </hp-accordion-item>`;
+  /** An outer accordion whose first item is open and holds `content`. */
+  const outer = (content: string, attrs = "") =>
+    `<hp-accordion id="outer" ${attrs}>${item("o1", "open", content)}${item("o2")}</hp-accordion>`;
+  const inner = (items: string, attrs = "") =>
+    `<hp-accordion id="inner" ${attrs}>${items}</hp-accordion>`;
+  const open = (...ids: string[]) => ids.filter((id) => get(id).open);
+
+  /** Records the id of the element that each hp-open, hp-close and hp-change comes from. */
+  function emitted() {
+    const seen: string[] = [];
+    for (const type of ["hp-open", "hp-close", "hp-change"]) {
+      // The first node of the path: outside a shadow root, the target is the host.
+      const record = (e: Event) => seen.push(`${type} ${(e.composedPath()[0] as Element).id}`);
+      document.body.addEventListener(type, record);
+    }
+    return seen;
+  }
+
+  const press = (el: HTMLElement, key: string) =>
+    el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+
+  // happy-dom leaves a slot, and the shadow tree around it, off the path of an event. This
+  // puts them where a browser has them: after the node that is assigned to the slot.
+  function routeThroughSlot(type: string, assigned: Element, slot: Element) {
+    const through: EventTarget[] = [];
+    for (let node: Node | null = slot; node; node = node.parentNode) through.push(node);
+    const route = (event: Event) => {
+      const path = event.composedPath();
+      const at = path.indexOf(assigned) + 1;
+      event.composedPath = () => [...path.slice(0, at), ...through, ...path.slice(at)];
+    };
+    document.addEventListener(type, route, { capture: true, once: true });
+  }
+
+  // happy-dom shows a closed shadow root on the path of an event. This hides it from the
+  // listeners outside the root, as a browser does: for them the path starts at the host.
+  function hideShadowTree(type: string, host: Element) {
+    const hide = (event: Event) => {
+      const path = event.composedPath();
+      event.composedPath = () => path.slice(path.indexOf(host));
+    };
+    document.addEventListener(type, hide, { capture: true, once: true });
+  }
+
+  it.each(["click", "Enter", " "])("toggles only the nested item (%s)", async (how) => {
+    document.body.innerHTML = outer(inner(item("n1") + item("n2")));
+    await raf();
+    const seen = emitted();
+    const use = (id: string) => (how === "click" ? get(id).click() : press(get(id), how));
+
+    use("n1-trigger");
+    expect(open("o1", "o2", "n1", "n2")).toEqual(["o1", "n1"]);
+    expect(get("o1-content").getAttribute("data-state")).toBe("open");
+    expect(get("n1-content").getAttribute("data-state")).toBe("open");
+    expect(seen).toEqual(["hp-change n1", "hp-open n1"]);
+
+    use("n1-trigger");
+    expect(open("o1", "o2", "n1", "n2")).toEqual(["o1"]);
+    expect(seen.slice(2)).toEqual(["hp-change n1", "hp-close n1"]);
+  });
+
+  it("toggles only the outer item from its own trigger", async () => {
+    document.body.innerHTML = outer(inner(item("n1", "open") + item("n2")));
+    await raf();
+    const seen = emitted();
+    get("o1-trigger").click();
+    expect(open("o1", "o2", "n1", "n2")).toEqual(["n1"]);
+    expect(seen).toEqual(["hp-change o1", "hp-close o1"]);
+  });
+
+  it("toggles only the nested item when no accordion is around the items", async () => {
+    document.body.innerHTML = item("o1", "open", item("n1"));
+    await raf();
+    get("n1-trigger").click();
+    expect(open("o1", "n1")).toEqual(["o1", "n1"]);
+  });
+
+  it("stays as it was when the trigger of a nested collapsible is used", async () => {
+    // hp-collapsible is not registered here: this is the event that its trigger emits.
+    document.body.innerHTML = outer(
+      `<hp-collapsible><hp-collapsible-trigger id="nested"></hp-collapsible-trigger></hp-collapsible>`,
+    );
+    await raf();
+    const seen = emitted();
+    get("nested").dispatchEvent(
+      new CustomEvent("hp-trigger-click", { bubbles: true, composed: true }),
+    );
+    expect(open("o1", "o2")).toEqual(["o1"]);
+    expect(seen).toEqual([]);
+  });
+
+  it("stays as it was when the nested trigger is in the shadow root of a wrapper", async () => {
+    document.body.innerHTML = outer(inner(item("n1", "", "", `<div id="host"></div>`)));
+    const root = get("host").attachShadow({ mode: "open" });
+    root.innerHTML = trigger("shadow-trigger");
+    await raf();
+    const seen = emitted();
+    (root.querySelector("hp-accordion-trigger") as HTMLElement).click();
+    expect(open("o1", "o2", "n1")).toEqual(["o1", "n1"]);
+    expect(seen).toEqual(["hp-change n1", "hp-open n1"]);
+  });
+
+  it("stays as it was when a listener replaces the nested trigger", async () => {
+    document.body.innerHTML = outer(inner(item("n1")));
+    await raf();
+    // Like a framework that renders the parts again when the state changes
+    get("n1").addEventListener("hp-change", () => {
+      get("n1").innerHTML = trigger("n1-trigger");
+    });
+    const seen = emitted();
+    get("n1-trigger").click();
+    expect(open("o1", "o2", "n1")).toEqual(["o1", "n1"]);
+    expect(seen).toEqual(["hp-change n1", "hp-open n1"]);
+  });
+
+  it("stays as it was when a listener renders the nested accordion again", async () => {
+    document.body.innerHTML = outer(inner(item("n1") + item("n2", "open")));
+    await raf();
+    get("inner").addEventListener("hp-change", () => {
+      get("inner").innerHTML = item("n1", "open") + item("n2", "open");
+    });
+    const seen = emitted();
+    get("n1-trigger").click();
+    expect(open("o1", "o2", "n1", "n2")).toEqual(["o1", "n1", "n2"]);
+    expect(seen).toEqual(["hp-change n1"]);
+  });
+
+  it("toggles from a second trigger of its own inside a nested collapsible", async () => {
+    // hp-collapsible is not registered here: it is only an element around the trigger.
+    document.body.innerHTML = outer(
+      `<hp-collapsible><div>${trigger("second-trigger")}</div></hp-collapsible>`,
+    );
+    await raf();
+    const seen = emitted();
+    get("second-trigger").click();
+    expect(open("o1", "o2")).toEqual([]);
+    expect(seen).toEqual(["hp-change o1", "hp-close o1"]);
+  });
+
+  it("toggles the nested item when a listener moves its trigger to the outer one", async () => {
+    document.body.innerHTML = outer(inner(item("n1")));
+    await raf();
+    // On the trigger: it runs before the event reaches either item.
+    get("n1-trigger").addEventListener("hp-trigger-click", () => {
+      get("o1").prepend(get("n1-trigger"));
+    });
+    const seen = emitted();
+    get("n1-trigger").click();
+    expect(open("o1", "o2", "n1")).toEqual(["o1", "n1"]);
+    expect(seen).toEqual(["hp-change n1", "hp-open n1"]);
+  });
+
+  it("toggles from its own trigger when a wrapper slots it into a collapsible", async () => {
+    document.body.innerHTML = item("o1", "", "", `<div id="host">${trigger("o1-trigger")}</div>`);
+    const root = get("host").attachShadow({ mode: "open" });
+    root.innerHTML = `<hp-collapsible open><hp-collapsible-content><slot></slot></hp-collapsible-content></hp-collapsible>`;
+    await raf();
+    routeThroughSlot("hp-trigger-click", get("o1-trigger"), root.querySelector("slot")!);
+    get("o1-trigger").click();
+    expect(get("o1").open).toBe(true);
+  });
+
+  it("stays as it was when a nested collapsible has its trigger in a closed shadow root", async () => {
+    // hp-collapsible is not registered here: this is the event that its trigger emits.
+    document.body.innerHTML = outer(`<hp-collapsible><div id="host"></div></hp-collapsible>`);
+    const root = get("host").attachShadow({ mode: "closed" });
+    root.innerHTML = "<hp-collapsible-trigger></hp-collapsible-trigger>";
+    await raf();
+    hideShadowTree("hp-trigger-click", get("host"));
+    const seen = emitted();
+    root.firstElementChild.dispatchEvent(
+      new CustomEvent("hp-trigger-click", { bubbles: true, composed: true }),
+    );
+    expect(open("o1", "o2")).toEqual(["o1"]);
+    expect(seen).toEqual([]);
+  });
+
+  it("toggles only the nested item from a trigger in a closed shadow root", async () => {
+    document.body.innerHTML = outer(inner(item("n1", "", "", `<div id="host"></div>`)));
+    const root = get("host").attachShadow({ mode: "closed" });
+    root.innerHTML = trigger("shadow-trigger");
+    await raf();
+    hideShadowTree("hp-trigger-click", get("host"));
+    (root.firstElementChild as HTMLElement).click();
+    expect(open("o1", "o2", "n1")).toEqual(["o1", "n1"]);
+  });
+
+  describe("in a single-panel accordion", () => {
+    it("keeps the items of a nested accordion out of its single panel", async () => {
+      document.body.innerHTML = outer(inner(item("n1") + item("n2", "open")), "single-panel");
+      await raf();
+      const seen = emitted();
+      get("n1-trigger").click();
+      expect(open("o1", "o2", "n1", "n2")).toEqual(["o1", "n1", "n2"]);
+      expect(seen).toEqual(["hp-change n1", "hp-open n1"]);
+    });
+
+    it("closes no nested item when another of its items opens", async () => {
+      document.body.innerHTML = outer(inner(item("n1", "open")), "single-panel");
+      await raf();
+      get("o2-trigger").click();
+      expect(open("o1", "o2", "n1")).toEqual(["o2", "n1"]);
+    });
+
+    it("leaves the single panel to a nested accordion that has it", async () => {
+      document.body.innerHTML = outer(inner(item("n1", "open") + item("n2"), "single-panel"));
+      await raf();
+      get("o2-trigger").click();
+      get("n2-trigger").click();
+      expect(open("o1", "o2", "n1", "n2")).toEqual(["o1", "o2", "n2"]);
+    });
+
+    it("closes its other items when a wrapper slots them into another accordion", async () => {
+      document.body.innerHTML = `<hp-accordion id="outer" single-panel>
+        <div id="host">${item("a", "open")}${item("b")}</div>
+      </hp-accordion>`;
+      const root = get("host").attachShadow({ mode: "open" });
+      root.innerHTML = "<hp-accordion><slot></slot></hp-accordion>";
+      await raf();
+      routeThroughSlot("hp-item-open", get("b"), root.querySelector("slot")!);
+      get("b-trigger").click();
+      expect(open("a", "b")).toEqual(["b"]);
+    });
+
+    it("keeps a nested accordion in the shadow root of a wrapper out of it", async () => {
+      document.body.innerHTML = outer(`<div id="host"></div>`, "single-panel");
+      const root = get("host").attachShadow({ mode: "open" });
+      root.innerHTML = inner(item("n1"));
+      await raf();
+      const seen = emitted();
+      (root.querySelector("hp-accordion-trigger") as HTMLElement).click();
+      expect((root.querySelector("hp-accordion-item") as any).open).toBe(true);
+      expect(open("o1", "o2")).toEqual(["o1"]);
+      expect(seen).toEqual(["hp-change n1", "hp-open n1"]);
+    });
+  });
+});
+
+describe("hp-accordion that is not nested", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  const raf = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const get = (id: string) => document.getElementById(id) as any;
+
+  it("still closes the other items of a single panel that are wrapped in other elements", async () => {
+    const item = (id: string, attrs = "") =>
+      `<div><hp-accordion-item id="${id}" ${attrs}>
+        <x-wrapper><hp-accordion-trigger id="${id}-trigger"></hp-accordion-trigger></x-wrapper>
+      </hp-accordion-item></div>`;
+    document.body.innerHTML = `<hp-accordion single-panel>${item("a", "open")}${item("b")}</hp-accordion>`;
+    await raf();
+    get("b-trigger").click();
+    expect([get("a").open, get("b").open]).toEqual([false, true]);
+  });
+
+  it("still toggles from a trigger in the shadow root of a wrapper", async () => {
+    document.body.innerHTML = `
+      <hp-accordion single-panel>
+        <hp-accordion-item id="a" open></hp-accordion-item>
+        <hp-accordion-item id="b"><div id="host"></div></hp-accordion-item>
+      </hp-accordion>`;
+    const root = get("host").attachShadow({ mode: "open" });
+    root.innerHTML = "<hp-accordion-trigger></hp-accordion-trigger>";
+    await raf();
+    (root.querySelector("hp-accordion-trigger") as HTMLElement).click();
+    expect([get("a").open, get("b").open]).toEqual([false, true]);
+  });
+});
+
 describe("properties changed after connection", () => {
   it("disables the items and enables again only those it disabled", async () => {
     document.body.innerHTML = `

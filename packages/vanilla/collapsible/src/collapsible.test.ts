@@ -351,6 +351,261 @@ describe("disabled of hp-collapsible and of its trigger", () => {
   });
 });
 
+describe("hp-collapsible with a component nested in its content", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  const get = (id: string) => document.getElementById(id) as any;
+  const part = (kind: string, id: string) =>
+    `<hp-collapsible-${kind} id="${id}"></hp-collapsible-${kind}>`;
+  const nested = (innerParts = part("trigger", "inner-trigger")) => `
+    <hp-collapsible id="outer" open>
+      ${part("trigger", "outer-trigger")}
+      <hp-collapsible-content id="outer-content">
+        <hp-collapsible id="inner">${innerParts}${part("content", "inner-content")}</hp-collapsible>
+      </hp-collapsible-content>
+    </hp-collapsible>`;
+  const open = () => [get("outer").open, get("inner").open];
+
+  /** Records the id of the element that each hp-open, hp-close and hp-change comes from. */
+  function emitted() {
+    const seen: string[] = [];
+    for (const type of ["hp-open", "hp-close", "hp-change"]) {
+      document.body.addEventListener(type, (e) => seen.push(`${type} ${(e.target as Element).id}`));
+    }
+    return seen;
+  }
+
+  const press = (el: HTMLElement, key: string) =>
+    el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+
+  // happy-dom leaves a slot, and the shadow tree around it, off the path of an event. This
+  // puts them where a browser has them: after the node that is assigned to the slot.
+  function routeThroughSlot(type: string, assigned: Element, slot: Element) {
+    const through: EventTarget[] = [];
+    for (let node: Node | null = slot; node; node = node.parentNode) through.push(node);
+    const route = (event: Event) => {
+      const path = event.composedPath();
+      const at = path.indexOf(assigned) + 1;
+      event.composedPath = () => [...path.slice(0, at), ...through, ...path.slice(at)];
+    };
+    document.addEventListener(type, route, { capture: true, once: true });
+  }
+
+  // happy-dom shows a closed shadow root on the path of an event. This hides it from the
+  // listeners outside the root, as a browser does: for them the path starts at the host.
+  function hideShadowTree(type: string, host: Element) {
+    const hide = (event: Event) => {
+      const path = event.composedPath();
+      event.composedPath = () => path.slice(path.indexOf(host));
+    };
+    document.addEventListener(type, hide, { capture: true, once: true });
+  }
+
+  it.each(["click", "Enter", " "])("toggles only the nested collapsible (%s)", async (how) => {
+    document.body.innerHTML = nested();
+    await raf();
+    const seen = emitted();
+    const use = (id: string) => (how === "click" ? get(id).click() : press(get(id), how));
+
+    use("inner-trigger");
+    expect(open()).toEqual([true, true]);
+    expect(get("outer-content").getAttribute("data-state")).toBe("open");
+    expect(get("inner-content").getAttribute("data-state")).toBe("open");
+    expect(seen).toEqual(["hp-open inner", "hp-change inner"]);
+
+    use("inner-trigger");
+    expect(open()).toEqual([true, false]);
+    expect(seen.slice(2)).toEqual(["hp-close inner", "hp-change inner"]);
+  });
+
+  it("toggles only the outer collapsible from its own trigger", async () => {
+    document.body.innerHTML = nested();
+    await raf();
+    const seen = emitted();
+    get("outer-trigger").click();
+    expect(open()).toEqual([false, false]);
+    expect(seen).toEqual(["hp-close outer", "hp-change outer"]);
+  });
+
+  it("stays as it was when the trigger of a nested accordion item is used", async () => {
+    // hp-accordion is not registered here: this is the event that its trigger emits.
+    document.body.innerHTML = `
+      <hp-collapsible id="outer" open>
+        ${part("trigger", "outer-trigger")}
+        <hp-collapsible-content><hp-accordion><hp-accordion-item>
+          <hp-accordion-trigger id="item-trigger"></hp-accordion-trigger>
+        </hp-accordion-item></hp-accordion></hp-collapsible-content>
+      </hp-collapsible>`;
+    await raf();
+    const seen = emitted();
+    get("item-trigger").dispatchEvent(
+      new CustomEvent("hp-trigger-click", { bubbles: true, composed: true }),
+    );
+    expect(get("outer").open).toBe(true);
+    expect(seen).toEqual([]);
+  });
+
+  it("stays as it was when the nested trigger is in the shadow root of a wrapper", async () => {
+    document.body.innerHTML = nested(`<div id="host"></div>`);
+    const root = get("host").attachShadow({ mode: "open" });
+    root.innerHTML = part("trigger", "shadow-trigger");
+    await raf();
+    const seen = emitted();
+    (root.querySelector("hp-collapsible-trigger") as HTMLElement).click();
+    expect(open()).toEqual([true, true]);
+    expect(seen).toEqual(["hp-open inner", "hp-change inner"]);
+  });
+
+  it("stays as it was when the nested collapsible is in the shadow root of a wrapper", async () => {
+    document.body.innerHTML = `
+      <hp-collapsible id="outer" open>
+        ${part("trigger", "outer-trigger")}
+        <hp-collapsible-content><div id="host"></div></hp-collapsible-content>
+      </hp-collapsible>`;
+    const root = get("host").attachShadow({ mode: "open" });
+    root.innerHTML = `<hp-collapsible>${part("trigger", "t")}${part("content", "c")}</hp-collapsible>`;
+    await raf();
+    (root.querySelector("hp-collapsible-trigger") as HTMLElement).click();
+    expect((root.querySelector("hp-collapsible") as any).open).toBe(true);
+    expect(get("outer").open).toBe(true);
+  });
+
+  it("stays as it was when a listener replaces the nested trigger", async () => {
+    document.body.innerHTML = nested();
+    await raf();
+    // Like a framework that renders the parts again when the state changes
+    get("inner").addEventListener("hp-change", () => {
+      get("inner").innerHTML = part("trigger", "inner-trigger") + part("content", "inner-content");
+    });
+    const seen = emitted();
+    get("inner-trigger").click();
+    expect(open()).toEqual([true, true]);
+    expect(seen).toEqual(["hp-open inner", "hp-change inner"]);
+  });
+
+  it("stays as it was when a listener removes the nested collapsible", async () => {
+    document.body.innerHTML = nested();
+    await raf();
+    const inner = get("inner");
+    inner.addEventListener("hp-change", () => inner.remove());
+    const seen = emitted();
+    get("inner-trigger").click();
+    expect(inner.open).toBe(true);
+    expect(get("outer").open).toBe(true);
+    expect(seen).toEqual(["hp-open inner", "hp-change inner"]);
+  });
+
+  it("toggles from a second trigger of its own inside a nested accordion item", async () => {
+    // hp-accordion is not registered here: its item is only an element around the trigger.
+    document.body.innerHTML = `
+      <hp-collapsible id="outer" open>
+        ${part("trigger", "outer-trigger")}
+        <hp-collapsible-content><hp-accordion><hp-accordion-item id="item">
+          <hp-accordion-content>${part("trigger", "second-trigger")}</hp-accordion-content>
+        </hp-accordion-item></hp-accordion></hp-collapsible-content>
+      </hp-collapsible>`;
+    await raf();
+    const seen = emitted();
+    get("second-trigger").click();
+    expect(get("outer").open).toBe(false);
+    expect(seen).toEqual(["hp-close outer", "hp-change outer"]);
+  });
+
+  it("toggles the nested collapsible when a listener moves its trigger to the outer one", async () => {
+    document.body.innerHTML = nested();
+    await raf();
+    // On the trigger: it runs before the event reaches either collapsible.
+    get("inner-trigger").addEventListener("hp-trigger-click", () => {
+      get("outer").prepend(get("inner-trigger"));
+    });
+    const seen = emitted();
+    get("inner-trigger").click();
+    expect(open()).toEqual([true, true]);
+    expect(seen).toEqual(["hp-open inner", "hp-change inner"]);
+  });
+
+  it("toggles from its own trigger when a wrapper slots it into another collapsible", async () => {
+    document.body.innerHTML = `
+      <hp-collapsible id="outer">
+        <div id="host">${part("trigger", "outer-trigger")}</div>
+        ${part("content", "outer-content")}
+      </hp-collapsible>`;
+    const root = get("host").attachShadow({ mode: "open" });
+    root.innerHTML = `<hp-collapsible open><hp-collapsible-content><slot></slot></hp-collapsible-content></hp-collapsible>`;
+    await raf();
+    routeThroughSlot("hp-trigger-click", get("outer-trigger"), root.querySelector("slot")!);
+    get("outer-trigger").click();
+    expect(get("outer").open).toBe(true);
+  });
+
+  it("stays as it was when a nested accordion item has its trigger in a closed shadow root", async () => {
+    // hp-accordion is not registered here: this is the event that its trigger emits.
+    document.body.innerHTML = `
+      <hp-collapsible id="outer" open>
+        ${part("trigger", "outer-trigger")}
+        <hp-collapsible-content><hp-accordion><hp-accordion-item>
+          <div id="host"></div>
+        </hp-accordion-item></hp-accordion></hp-collapsible-content>
+      </hp-collapsible>`;
+    const root = get("host").attachShadow({ mode: "closed" });
+    root.innerHTML = "<hp-accordion-trigger></hp-accordion-trigger>";
+    await raf();
+    hideShadowTree("hp-trigger-click", get("host"));
+    const seen = emitted();
+    root.firstElementChild.dispatchEvent(
+      new CustomEvent("hp-trigger-click", { bubbles: true, composed: true }),
+    );
+    expect(get("outer").open).toBe(true);
+    expect(seen).toEqual([]);
+  });
+
+  it("toggles only the nested collapsible from a trigger in a closed shadow root", async () => {
+    document.body.innerHTML = nested(`<div id="host"></div>`);
+    const root = get("host").attachShadow({ mode: "closed" });
+    root.innerHTML = part("trigger", "shadow-trigger");
+    await raf();
+    hideShadowTree("hp-trigger-click", get("host"));
+    (root.firstElementChild as HTMLElement).click();
+    expect(open()).toEqual([true, true]);
+  });
+});
+
+describe("hp-collapsible that is not nested", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("still toggles from a trigger wrapped in other elements", async () => {
+    document.body.innerHTML = `
+      <hp-collapsible id="single">
+        <div><x-wrapper><hp-collapsible-trigger></hp-collapsible-trigger></x-wrapper></div>
+        <hp-collapsible-content></hp-collapsible-content>
+      </hp-collapsible>`;
+    await raf();
+    (document.querySelector("hp-collapsible-trigger") as HTMLElement).click();
+    expect((document.getElementById("single") as any).open).toBe(true);
+  });
+
+  it("still toggles from a trigger in the shadow root of a wrapper", async () => {
+    document.body.innerHTML = `
+      <hp-collapsible id="single">
+        <div id="host"></div>
+        <hp-collapsible-content></hp-collapsible-content>
+      </hp-collapsible>`;
+    const root = document.getElementById("host")!.attachShadow({ mode: "open" });
+    root.innerHTML = "<hp-collapsible-trigger></hp-collapsible-trigger>";
+    await raf();
+    const single = document.getElementById("single") as any;
+    const seen: string[] = [];
+    single.addEventListener("hp-change", (e: Event) => seen.push((e.target as Element).id));
+    (root.querySelector("hp-collapsible-trigger") as HTMLElement).click();
+    expect(single.open).toBe(true);
+    expect(seen).toEqual(["single"]);
+  });
+});
+
 describe("HeadlessCollapsibleContent", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
