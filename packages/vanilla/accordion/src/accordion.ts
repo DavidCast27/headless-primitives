@@ -190,13 +190,12 @@ export class HeadlessAccordionItem extends HeadlessElement {
       if (!trigger.id) trigger.id = this._triggerId;
       trigger.setAttribute("aria-expanded", String(this.open));
       trigger.setAttribute("aria-controls", this._contentId);
-      if (this.disabled) {
-        trigger.setAttribute("disabled", "");
-        trigger.setAttribute("aria-disabled", "true");
-      } else {
-        trigger.removeAttribute("disabled");
-        trigger.removeAttribute("aria-disabled");
-      }
+    }
+
+    // Added to the own `disabled` of each trigger, which stays as the consumer set it.
+    // Every trigger inherited it when it connected; the ones of a nested item are not ours.
+    for (const own of this.querySelectorAll<HeadlessAccordionTrigger>("hp-accordion-trigger")) {
+      if (own.closest("hp-accordion-item") === this) own.setInheritedDisabled?.(this.disabled);
     }
 
     if (content) {
@@ -211,10 +210,36 @@ export class HeadlessAccordionItem extends HeadlessElement {
 
 @customElement("hp-accordion-trigger")
 export class HeadlessAccordionTrigger extends HeadlessElement {
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  private _disabled = false;
+  private _inheritedDisabled = false;
+  private _writingDisabled = false;
+  // The state that `aria-disabled` and `tabindex` were last written for.
+  private _syncedDisabled = false;
+
+  // Not reflected by Lit, which would write the attribute a microtask later: see _syncDisabled().
+  @property({ type: Boolean })
+  get disabled(): boolean {
+    return this._disabled || this._inheritedDisabled;
+  }
+  // Only the state of the trigger: what the item adds goes through setInheritedDisabled().
+  set disabled(val: boolean) {
+    this._disabled = Boolean(val);
+    if (this.isConnected) this._syncDisabled();
+  }
+
+  setInheritedDisabled(val: boolean) {
+    this._inheritedDisabled = val;
+    if (this.isConnected) this._syncDisabled();
+  }
 
   connectedCallback() {
     super.connectedCallback();
+    // Before the item is upgraded there is only its attribute
+    const item = this.closest<HeadlessAccordionItem>("hp-accordion-item");
+    this._inheritedDisabled = Boolean(item && (item.disabled ?? item.hasAttribute("disabled")));
+    // Nothing has written what changed while it was not connected. With `disabled` set
+    // before `tabindex`, the attribute callback ran too early: write it again.
+    this._syncDisabled(this.disabled);
     this.setAttribute("data-hp-component", "accordion-trigger");
     if (!this.hasAttribute("role")) this.setAttribute("role", "button");
     if (!this.disabled && !this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
@@ -223,19 +248,33 @@ export class HeadlessAccordionTrigger extends HeadlessElement {
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    // Written by _syncDisabled(): it is not the state of the trigger itself.
+    if (name === "disabled" && this._writingDisabled) return;
     super.attributeChangedCallback(name, old, next);
-    if (name === "disabled") {
-      if (this.disabled || next !== null) {
-        this.setAttribute("aria-disabled", "true");
-      } else {
-        this.removeAttribute("aria-disabled");
-      }
-      syncTriggerTabindex(this, this.disabled || next !== null);
+    if (name === "disabled") this._syncDisabled(true);
+  }
+
+  // Writes the attribute too, so that it never trails the property. The ARIA state and the
+  // tab stop are written when the state differs from the last one written, or with `force`.
+  private _syncDisabled(force = false) {
+    const disabled = this.disabled;
+    if (this.hasAttribute("disabled") !== disabled) {
+      this._writingDisabled = true;
+      this.toggleAttribute("disabled", disabled);
+      this._writingDisabled = false;
     }
+    if (!force && disabled === this._syncedDisabled) return;
+    this._syncedDisabled = disabled;
+    if (disabled) {
+      this.setAttribute("aria-disabled", "true");
+    } else {
+      this.removeAttribute("aria-disabled");
+    }
+    syncTriggerTabindex(this, disabled);
   }
 
   private _handleClick = () => {
-    if (this.disabled || this.hasAttribute("disabled")) return;
+    if (this.disabled) return;
     this.emit("trigger-click");
   };
 

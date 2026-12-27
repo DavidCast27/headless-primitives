@@ -290,9 +290,9 @@ Botón que controla la visibilidad del contenido del panel.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                  |
-| -------------------- | --------- | ----------- | -------------------------------------------- |
-| `disabled`           | `boolean` | heredado    | Heredado del contenedor `hp-accordion-item`. |
+| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                                                                           |
+| -------------------- | --------- | ----------- | ----------------------------------------------------------------------------------------------------- |
+| `disabled`           | `boolean` | `false`     | Deshabilita el trigger. Se suma al `disabled` del contenedor `hp-accordion-item` y de `hp-accordion`. |
 
 #### Atributos ARIA gestionados automáticamente
 
