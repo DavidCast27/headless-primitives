@@ -755,6 +755,23 @@ describe("hp-menubar", () => {
       expect(document.activeElement).toBe(trigger("File"));
     });
 
+    it("moves focus from the trigger of the menu it closes to the one it opens", () => {
+      const menubar = mount();
+      trigger("File").click();
+      expect(document.activeElement).toBe(trigger("File"));
+      menubar.value = "edit";
+      expect(document.activeElement).toBe(trigger("Edit"));
+      menubar.value = "";
+      expect(document.activeElement).toBe(trigger("Edit"));
+    });
+
+    it("leaves focus on a trigger whose menu was not open", () => {
+      const menubar = mount();
+      trigger("File").focus();
+      menubar.value = "edit";
+      expect(document.activeElement).toBe(trigger("File"));
+    });
+
     it("is generated for a menu without one", () => {
       const menubar = mount(
         (FILE + EDIT).replace(/hp-menubar-menu value="\w+"/g, "hp-menubar-menu"),
@@ -971,6 +988,229 @@ describe("hp-menubar", () => {
       ]);
       expect(moves).toEqual([]);
     });
+
+    it.each([true, false])("follows a menu that a handler opened (prevented: %s)", (prevented) => {
+      const menubar = mount(SHARE + EDIT);
+      enterItem("new");
+      menubar.addEventListener("hp-select", (event) => {
+        if (prevented) event.preventDefault();
+        menubar.value = "edit";
+      });
+      press("Enter");
+      expect(openMenus()).toEqual(["Edit"]);
+      expect(document.activeElement).toBe(trigger("Edit"));
+    });
+
+    describe("when a handler replaces the trigger", () => {
+      function replaceTriggerOnSelect(prevented: boolean) {
+        bar().addEventListener("hp-select", (event) => {
+          if (prevented) event.preventDefault();
+          trigger("File").replaceWith(create("<hp-menubar-trigger>Archive</hp-menubar-trigger>"));
+        });
+      }
+
+      it.each(["new", "wrap", "email"])("returns to %s when hp-select is prevented", (value) => {
+        mount(SHARE);
+        const element = enterItem(value);
+        replaceTriggerOnSelect(true);
+        const changes = record("hp-value-change");
+        press("Enter");
+        expect(document.activeElement).toBe(element);
+        expect(openMenus()).toEqual(["Archive"]);
+        expect(changes).toEqual([]);
+        press("Escape");
+        if (value === "email") press("Escape");
+        expect(document.activeElement).toBe(trigger("Archive"));
+      });
+
+      it("closes the menu and focuses the new trigger", () => {
+        mount(SHARE);
+        enterItem("new");
+        replaceTriggerOnSelect(false);
+        const changes = record("hp-value-change");
+        press("Enter");
+        expect(openMenus()).toEqual([]);
+        expect(document.activeElement).toBe(trigger("Archive"));
+        expect(changes).toEqual([{ value: "" }]);
+      });
+
+      it("stays where the handler moved it", () => {
+        mount(SHARE);
+        const outside = document.createElement("button");
+        document.body.append(outside);
+        enterItem("new");
+        replaceTriggerOnSelect(true);
+        bar().addEventListener("hp-select", () => outside.focus());
+        press("Enter");
+        expect(document.activeElement).toBe(outside);
+      });
+
+      // In a shadow root, `activeElement` is null both when focus is lost and when it is outside.
+      it("stays where the handler moved it outside the shadow root of the menubar", () => {
+        const outside = document.createElement("button");
+        const host = document.createElement("div");
+        document.body.append(outside, host);
+        const root = host.attachShadow({ mode: "open" });
+        root.innerHTML = `<hp-menubar>${FILE}</hp-menubar>`;
+        const pressInRoot = (key: string) =>
+          root.activeElement!.dispatchEvent(
+            new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+          );
+        root.querySelector("hp-menubar")!.addEventListener("hp-select", (event) => {
+          event.preventDefault();
+          root
+            .querySelector("hp-menubar-trigger")!
+            .replaceWith(create("<hp-menubar-trigger>Archive</hp-menubar-trigger>"));
+          outside.focus();
+        });
+        root.querySelector<HTMLElement>("hp-menubar-trigger")!.focus();
+        pressInRoot("ArrowDown");
+        expect(root.activeElement).toBe(root.querySelector('hp-menubar-item[value="new"]'));
+        pressInRoot("Enter");
+        expect(document.activeElement).toBe(outside);
+      });
+    });
+  });
+
+  // A dialog returns focus to where it was when it opened. Space leaves it on the item, which is
+  // hidden once focus moves into the dialog and the menu closes.
+  describe("focus that returns to an item of a closed menu", () => {
+    const VIEW_MENU = menu(
+      "view",
+      "View",
+      `<hp-menubar-checkbox-item value="wrap">Wrap</hp-menubar-checkbox-item>
+       <hp-menubar-radio-group>
+         <hp-menubar-radio-item value="dark">Dark</hp-menubar-radio-item>
+       </hp-menubar-radio-group>
+       ${sub("More", item("deep", "Deep"))}`,
+    );
+
+    const okOf = (dialog: HTMLDialogElement) => dialog.querySelector("button")!;
+
+    /** Changes the item with Space and moves focus into a dialog, which closes the menu. */
+    function openDialogFrom(value: string): { element: HTMLElement; dialog: HTMLDialogElement } {
+      mount(FILE + VIEW_MENU);
+      const dialog = create<HTMLDialogElement>("<dialog><button>OK</button></dialog>");
+      document.body.append(dialog);
+      trigger("View").focus();
+      press("ArrowDown");
+      const element = byValue<HTMLElement>(value);
+      element.focus();
+      press(" ");
+      expect(openMenus()).toEqual(["View"]);
+      expect(document.activeElement).toBe(element);
+      dialog.show();
+      okOf(dialog).focus();
+      expect(openMenus()).toEqual([]);
+      return { element, dialog };
+    }
+
+    it.each(["wrap", "dark"])("goes to the trigger when code focuses %s", (value) => {
+      const { element } = openDialogFrom(value);
+      const changes = record("hp-value-change");
+      element.focus();
+      expect(document.activeElement).toBe(trigger("View"));
+      expect(openMenus()).toEqual([]);
+      expect(changes).toEqual([]);
+    });
+
+    it("goes to the top-level trigger from an item of a submenu", () => {
+      mount(FILE + VIEW_MENU);
+      trigger("View").focus();
+      press("ArrowUp");
+      press("ArrowRight");
+      expect(focused()).toBe("Deep");
+      bar().value = "";
+      itemOf("deep").focus();
+      expect(document.activeElement).toBe(trigger("View"));
+    });
+
+    it("still focuses an item of an open menu", () => {
+      const menubar = mount(FILE + VIEW_MENU);
+      menubar.value = "view";
+      byValue<HTMLElement>("wrap").focus();
+      expect(document.activeElement).toBe(byValue("wrap"));
+    });
+
+    // The browser returns focus by itself, without calling `focus()`, and a hidden item cannot
+    // take it. Chromium then leaves focus in the closed dialog until the event is over.
+    describe("when a native dialog closes", () => {
+      it.each(["wrap", "dark"])("goes to the trigger from the closed dialog (%s)", (value) => {
+        const { dialog } = openDialogFrom(value);
+        dialog.close();
+        expect(document.activeElement).toBe(trigger("View"));
+        expect(openMenus()).toEqual([]);
+      });
+
+      it("goes to the trigger when the close already left focus nowhere", () => {
+        const { dialog } = openDialogFrom("wrap");
+        dialog.open = false;
+        okOf(dialog).blur();
+        dialog.dispatchEvent(new Event("close"));
+        expect(document.activeElement).toBe(trigger("View"));
+      });
+
+      it("does not scroll to the trigger", () => {
+        const { dialog } = openDialogFrom("wrap");
+        const focus = vi.spyOn(trigger("View"), "focus");
+        dialog.close();
+        expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+      });
+
+      // A click on an empty part of the page.
+      it("leaves focus nowhere after the user took it out of the open dialog", () => {
+        const { dialog } = openDialogFrom("wrap");
+        okOf(dialog).blur();
+        dialog.close();
+        expect(document.activeElement).toBe(document.body);
+      });
+
+      it("goes to the trigger when focus left the open dialog and came back", () => {
+        const { dialog } = openDialogFrom("wrap");
+        okOf(dialog).blur();
+        okOf(dialog).focus();
+        dialog.close();
+        expect(document.activeElement).toBe(trigger("View"));
+      });
+
+      it("leaves focus on another element that took it", () => {
+        const { dialog } = openDialogFrom("wrap");
+        const outside = document.createElement("button");
+        document.body.append(outside);
+        outside.focus();
+        dialog.close();
+        expect(document.activeElement).toBe(outside);
+      });
+
+      it("leaves focus in a dialog that opened again, until the close that follows", () => {
+        const { dialog } = openDialogFrom("wrap");
+        // The event of a `close()` arrives after a `show()` in the same task.
+        dialog.dispatchEvent(new Event("close"));
+        expect(document.activeElement).toBe(okOf(dialog));
+        dialog.close();
+        expect(document.activeElement).toBe(trigger("View"));
+      });
+
+      it("moves focus only once", () => {
+        const { dialog } = openDialogFrom("wrap");
+        dialog.close();
+        trigger("View").blur();
+        dialog.show();
+        dialog.close();
+        expect(document.activeElement).toBe(document.body);
+      });
+
+      it("ignores a dialog that the menubar is in", () => {
+        document.body.innerHTML = `<dialog open><hp-menubar>${VIEW_MENU}</hp-menubar><button>OK</button></dialog>`;
+        const dialog = document.querySelector("dialog")!;
+        trigger("View").focus();
+        press("ArrowDown");
+        okOf(dialog).focus();
+        expect(openMenus()).toEqual([]);
+        dialog.close();
+        expect(document.activeElement).toBe(okOf(dialog));
+      });
+    });
   });
 
   describe("removing the focused item", () => {
@@ -1059,6 +1299,33 @@ describe("hp-menubar", () => {
       settle();
       expect(openMenus()).toEqual(["File"]);
       expect(document.activeElement).toBe(document.body);
+    });
+
+    describe("while the document does not have focus", () => {
+      beforeEach(() => {
+        mount(NESTED);
+        trigger("File").focus();
+        press("ArrowDown");
+        vi.spyOn(document, "hasFocus").mockReturnValue(false);
+      });
+
+      // `focus()` would take focus from the page around the frame, where the user is working.
+      it("leaves focus alone in a frame", () => {
+        vi.stubGlobal("parent", {});
+        cleanups.push(() => vi.unstubAllGlobals());
+        expect(window.parent).not.toBe(window);
+        itemOf("new").remove();
+        settle();
+        expect(document.activeElement).toBe(document.body);
+        expect(openMenus()).toEqual(["File"]);
+      });
+
+      it("still moves focus to the panel in a page of its own, as in an inactive window", () => {
+        expect(window.parent).toBe(window);
+        itemOf("new").remove();
+        settle();
+        expect(document.activeElement).toBe(panel("File"));
+      });
     });
   });
 
