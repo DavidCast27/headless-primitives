@@ -20,6 +20,7 @@ export class HeadlessSelect extends HeadlessElement {
   private _valueDisplay: HeadlessSelectValue | null = null;
   private _items: HeadlessSelectItem[] = [];
   private _activeIndex: number = -1;
+  private _highlighted: HeadlessSelectItem | null = null;
   private _scrollParents: EventTarget[] = [];
   private _openController: AbortController | null = null;
   // Never disconnected: an item removed while the select is out of the document
@@ -271,6 +272,7 @@ export class HeadlessSelect extends HeadlessElement {
     this._activeIndex = previous ? this._items.indexOf(previous) : -1;
     if (previous && this._activeIndex === -1) {
       this._trigger?.removeAttribute("aria-activedescendant");
+      this._markHighlighted(null);
     }
     if (!this._open) return;
     this._setupRoving();
@@ -354,6 +356,15 @@ export class HeadlessSelect extends HeadlessElement {
     this._setActiveIndex(this._items.indexOf(target));
   }
 
+  // data-highlighted is on the item that aria-activedescendant names while the list
+  // is open, and on no item while it is closed. Focus is not on the item, so this is
+  // what the page styles.
+  private _markHighlighted(item: HeadlessSelectItem | null) {
+    if (item !== this._highlighted) this._highlighted?.removeAttribute("data-highlighted");
+    item?.setAttribute("data-highlighted", "");
+    this._highlighted = item;
+  }
+
   private _setActiveIndex(index: number, fromList = false) {
     if (!this._trigger || !this._content) return;
     if (index < 0 || index >= this._items.length) return;
@@ -362,6 +373,7 @@ export class HeadlessSelect extends HeadlessElement {
     if (active) {
       if (!active.id) active.id = `hp-select-item-${active.hpId}`;
       this._trigger.setAttribute("aria-activedescendant", active.id);
+      this._markHighlighted(this._open ? active : null);
       // Scroll into view
       active.scrollIntoView({ block: "nearest" });
       // A change of the list reports the new highlight at most once per task, which
@@ -420,6 +432,7 @@ export class HeadlessSelect extends HeadlessElement {
       item.setAttribute("aria-selected", String(item.value === this._value));
       item.setAttribute("aria-disabled", String(item.disabled));
     }
+    if (!this._open) this._markHighlighted(null);
 
     // value display text
     if (this._valueDisplay) {

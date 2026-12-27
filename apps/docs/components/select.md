@@ -249,6 +249,7 @@ Opción individual.
 - `role="option"` — Siempre presente.
 - `aria-selected` — `"true"` | `"false"`.
 - `aria-disabled` — Sincronizado con `disabled`.
+- `data-highlighted` — Presente en el item activo, el que indica `aria-activedescendant` en el trigger, mientras la lista está abierta. El foco no pasa a los items: usa `hp-select-item[data-highlighted]` para estilizar el item que `Enter` selecciona. `base.css` le dibuja el anillo de foco.
 
 ## Accesibilidad
 

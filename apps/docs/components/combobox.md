@@ -227,6 +227,7 @@ Opción individual dentro del listbox.
 - `aria-selected` — Sincronizado con el estado de selección.
 - `aria-disabled` — Refleja el estado deshabilitado.
 - `data-state` — `"visible"` | `"hidden"` basado en el filtrado.
+- `data-highlighted` — Presente en la opción destacada, la que indica `aria-activedescendant` en el `<input>`, mientras la lista está abierta. El foco se queda en el campo: usa `hp-combobox-option[data-highlighted]` para estilizar la opción que `Enter` selecciona. `base.css` le dibuja el anillo de foco.
 
 ## Accesibilidad
 

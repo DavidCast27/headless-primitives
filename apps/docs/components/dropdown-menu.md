@@ -225,6 +225,7 @@ Item de acción.
 
 - `role="menuitem"` — Siempre presente.
 - `aria-disabled` — Sincronizado con `disabled`.
+- `data-highlighted` — Presente en el item activo, el que indica `aria-activedescendant` en el trigger, mientras el menú está abierto. El foco no pasa a los items: usa `hp-dropdown-menu-item[data-highlighted]` para estilizar el item que `Enter` activa. `base.css` le da un fondo y el anillo de foco.
 
 ### `hp-dropdown-menu-separator`
 

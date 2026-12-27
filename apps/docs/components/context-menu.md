@@ -235,6 +235,7 @@ Opción individual dentro del menú.
 
 - `role="menuitem"` — Identifica el elemento como un ítem de menú.
 - `aria-disabled` — Sincronizado con la propiedad `disabled`.
+- `data-highlighted` — Presente en el ítem activo, el que indica `aria-activedescendant` en `hp-context-menu-content`, mientras el menú está abierto. El foco no pasa a los ítems: usa `hp-context-menu-item[data-highlighted]` para estilizar el ítem que `Enter` activa. `base.css` le da un fondo y el anillo de foco.
 
 ### `hp-context-menu-separator`
 

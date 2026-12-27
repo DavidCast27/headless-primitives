@@ -98,6 +98,146 @@ describe("HpCombobox", () => {
   });
 });
 
+describe("data-highlighted", () => {
+  let combobox: any;
+  let input: HTMLInputElement;
+
+  const key = (name: string) =>
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+  const type = (text: string) => {
+    input.value = text;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  // Focus opens the list, and keeps close() from opening it again.
+  const open = () => input.focus();
+  const option = (value: string) => combobox.querySelector(`[value="${value}"]`) as HTMLElement;
+  const highlighted = () => Array.from(combobox.querySelectorAll("[data-highlighted]"));
+  // Only the option that aria-activedescendant names has it.
+  const expectHighlight = (value: string) => {
+    expect(highlighted()).toEqual([option(value)]);
+    expect(input.getAttribute("aria-activedescendant")).toBe(option(value).id);
+  };
+
+  beforeEach(() => {
+    combobox = document.createElement("hp-combobox");
+    combobox.innerHTML = `
+      <hp-combobox-input></hp-combobox-input>
+      <hp-combobox-content>
+        <hp-combobox-option value="apple">Apple</hp-combobox-option>
+        <hp-combobox-option value="banana">Banana</hp-combobox-option>
+        <hp-combobox-option value="cherry">Cherry</hp-combobox-option>
+      </hp-combobox-content>`;
+    document.body.appendChild(combobox);
+    input = combobox.querySelector("input");
+  });
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("is on no option before the list opens", () => {
+    expect(highlighted()).toEqual([]);
+  });
+
+  it("is on the option that is highlighted when the list opens", () => {
+    open();
+    expect(combobox.open).toBe(true);
+    expectHighlight("apple");
+  });
+
+  it("follows the arrow keys, Home and End", () => {
+    open();
+    key("ArrowDown");
+    expectHighlight("banana");
+    key("End");
+    expectHighlight("cherry");
+    key("ArrowUp");
+    expectHighlight("banana");
+    key("Home");
+    expectHighlight("apple");
+  });
+
+  it("is on the option by the time hp-highlight is reported", () => {
+    const seen: boolean[] = [];
+    combobox.addEventListener("hp-highlight", (e: CustomEvent) => {
+      seen.push(e.detail.item.hasAttribute("data-highlighted") && highlighted().length === 1);
+    });
+    open();
+    key("ArrowDown");
+    expect(seen).toEqual([true, true]);
+  });
+
+  it("goes to the option that takes the place when the text filters the list", () => {
+    open();
+    key("ArrowDown");
+    expectHighlight("banana");
+    type("rr");
+    expectHighlight("cherry");
+    type("");
+    expectHighlight("apple");
+  });
+
+  it("is on no option when the text matches none", () => {
+    open();
+    type("zzz");
+    expect(highlighted()).toEqual([]);
+    expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+  });
+
+  it("keeps aria-selected on the selected option when the highlight is on another one", () => {
+    open();
+    key("ArrowDown");
+    key("Enter");
+    expect(combobox.value).toBe("banana");
+    // The text of the selection filters the list: show every option again.
+    type("");
+    key("End");
+    expectHighlight("cherry");
+    expect(option("banana").getAttribute("aria-selected")).toBe("true");
+    expect(option("cherry").getAttribute("aria-selected")).toBe("false");
+  });
+
+  it.each([
+    ["Escape", () => key("Escape")],
+    ["a selection with Enter", () => key("Enter")],
+    ["a click on an option", () => option("cherry").click()],
+    ["a click outside", () => document.body.click()],
+    ["close()", () => combobox.close()],
+    ["open set to false", () => (combobox.open = false)],
+  ])("is removed when the list closes with %s", (_how, close) => {
+    open();
+    key("ArrowDown");
+    expectHighlight("banana");
+    close();
+    expect(combobox.open).toBe(false);
+    expect(highlighted()).toEqual([]);
+  });
+
+  it("is not set by Home or End while the list is closed", () => {
+    key("End");
+    expect(combobox.open).toBe(false);
+    expect(highlighted()).toEqual([]);
+  });
+
+  it("is back on one option when the list opens again", () => {
+    open();
+    key("ArrowDown");
+    key("Escape");
+    key("ArrowDown");
+    expect(combobox.open).toBe(true);
+    expectHighlight("banana");
+  });
+
+  it("leaves an option that was removed the next time the list is read", () => {
+    open();
+    const removed = option("apple");
+    removed.remove();
+    type("");
+    expect(removed.hasAttribute("data-highlighted")).toBe(false);
+    expectHighlight("banana");
+  });
+});
+
 describe("properties changed after connection", () => {
   it("updates the native input and the options", async () => {
     document.body.innerHTML = `
