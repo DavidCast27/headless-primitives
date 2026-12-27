@@ -29,6 +29,8 @@ export class HeadlessContextMenu extends HeadlessElement {
   private _boundContent: HeadlessContextMenuContent | null = null;
   private _listHighlightReported = false;
   private _previousFocus: HTMLElement | null = null;
+  private _focusBeforePress: WeakRef<HTMLElement> | null = null;
+  private _pressController: AbortController | null = null;
   private _scrollParents: EventTarget[] = [];
 
   @property({ type: Boolean, reflect: true }) disabled = false;
@@ -50,10 +52,12 @@ export class HeadlessContextMenu extends HeadlessElement {
     this._sync();
     requestAnimationFrame(() => this._sync());
     this._itemObserver.observe(this, { childList: true, subtree: true });
+    this.addEventListener("pointerdown", this._onPointerDown, true);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._endPress();
     this._removeGlobalListeners();
     if (HeadlessContextMenu._currentOpen === this) {
       HeadlessContextMenu._currentOpen = null;
@@ -143,14 +147,54 @@ export class HeadlessContextMenu extends HeadlessElement {
     this._content.style.top = `${top}px`;
   }
 
+  // The browser moves focus on the press, before it fires `contextmenu`: to the
+  // focusable element under the pointer, or to the page when there is none.
+  private _onPointerDown = (e: PointerEvent) => {
+    this._endPress();
+    const focused = this._open ? null : this._focusToReturnTo();
+    if (!focused) return;
+    this._focusBeforePress = new WeakRef(focused);
+    // The record is for the first `contextmenu` after this press, however late it comes:
+    // some platforms fire it after the release. What the user or the page does next ends
+    // it, also when that event does not get here. A `click` says that the press was not
+    // one that opens a context menu; a listener of it can open the menu from code.
+    const pressed = new WeakSet(e.composedPath());
+    let fired = false;
+    this._pressController = new AbortController();
+    const { signal } = this._pressController;
+    const end = (next: Event) => {
+      if (signal.aborted) return;
+      // The press itself moves focus only to an element around the pointer
+      if (next.type === "focusin" && pressed.has(next.composedPath()[0])) return;
+      // A modifier key held down since before the press
+      if (next.type === "keydown" && (next as KeyboardEvent).repeat) return;
+      if (next.type === "contextmenu" && !fired) {
+        fired = true;
+        return;
+      }
+      this._endPress();
+    };
+    for (const type of ["contextmenu", "click", "pointerdown", "keydown", "focusin"]) {
+      window.addEventListener(type, end, { capture: true, signal });
+    }
+  };
+
+  private _endPress() {
+    this._pressController?.abort();
+    this._pressController = null;
+    this._focusBeforePress = null;
+  }
+
   private _onContextMenu = (e: MouseEvent) => {
+    const focusBeforePress = this._focusBeforePress?.deref();
+    this._endPress();
     if (this.disabled) return;
     e.preventDefault();
     e.stopPropagation();
     this._cursorX = e.clientX;
     this._cursorY = e.clientY;
     // While the menu is open, focus is on the content and not where it goes back to
-    if (!this._open) this._previousFocus = this._activeElement();
+    if (!this._open) this._previousFocus = focusBeforePress ?? this._focusToReturnTo();
 
     // Close any other open context menu
     if (HeadlessContextMenu._currentOpen && HeadlessContextMenu._currentOpen !== this) {
@@ -300,6 +344,9 @@ export class HeadlessContextMenu extends HeadlessElement {
       label: item.textContent?.trim() || null,
       item: item,
     };
+    // Before the event: a listener that moves focus keeps it, and a dialog opened there
+    // gives focus back to an element that is still visible.
+    this._restoreFocus();
     this.emit("select", detail);
     this.close();
   }
@@ -435,8 +482,9 @@ export class HeadlessContextMenu extends HeadlessElement {
       }
       this._removeGlobalListeners();
       if (this._prevOpen) {
-        this.emit("close");
         this._restoreFocus();
+        this._previousFocus = null;
+        this.emit("close");
       }
     }
     this._prevOpen = this._open;
@@ -450,17 +498,29 @@ export class HeadlessContextMenu extends HeadlessElement {
     this._content.focus({ preventScroll: true });
   }
 
-  // Focus goes back to where it was before the menu opened.
+  // Focus goes back to where it was before the menu opened, unless the user or the
+  // page has already moved it out of the menu.
   private _restoreFocus() {
+    const active = this._activeElement();
+    const inMenu = !!active && !!this._content?.contains(active);
+    if (active && active !== document.body && !inMenu) return;
     const previous = this._previousFocus;
-    this._previousFocus = null;
     // With the body as the active element, nothing had focus
     if (previous && previous !== document.body && typeof previous.focus === "function") {
-      previous.focus();
+      previous.focus({ preventScroll: true });
     }
     // Nothing took focus back: it does not stay in a closed menu
+    if (inMenu && this._activeElement() === active) active.blur();
+  }
+
+  // The focused element, or null when it is the page. Focus in another open menu, which
+  // closes when this one opens, stands for the element that menu would give it back to.
+  private _focusToReturnTo(): HTMLElement | null {
     const active = this._activeElement();
-    if (active && this._content?.contains(active)) active.blur();
+    const other = HeadlessContextMenu._currentOpen;
+    const element =
+      other && other !== this && other._content?.contains(active) ? other._previousFocus : active;
+    return element === document.body ? null : element;
   }
 
   // The focused element as the menu sees it. In a shadow root, document.activeElement
