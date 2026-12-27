@@ -458,6 +458,190 @@ describe("HpAlertDialog scroll lock", () => {
   });
 });
 
+// A query from the document does not find an alert dialog in a shadow root, and a closed root
+// cannot be searched at all: the page stays locked because the open one holds the lock.
+describe.each(["open", "closed"] as const)(
+  "HpAlertDialog scroll lock in %s shadow roots",
+  (mode) => {
+    const bodyStyle = () => document.body.getAttribute("style");
+    const single = `<hp-alert-dialog><hp-alert-dialog-content></hp-alert-dialog-content></hp-alert-dialog>`;
+    // The first alert dialog of the markup, in a new shadow root. A closed root gives no way to it
+    // from the document.
+    const inShadowRoot = (html = single, parent: Element = document.body) => {
+      const host = parent.appendChild(document.createElement("div"));
+      const root = host.attachShadow({ mode });
+      root.innerHTML = html;
+      return root.firstElementChild as HeadlessAlertDialog;
+    };
+    const inLightDom = () => {
+      document.body.insertAdjacentHTML("beforeend", single);
+      return document.body.lastElementChild as HeadlessAlertDialog;
+    };
+
+    beforeEach(() => {
+      document.body.style.overflow = "clip";
+    });
+
+    afterEach(() => {
+      document.body.innerHTML = "";
+      document.body.removeAttribute("style");
+    });
+
+    const nested = `
+    <hp-alert-dialog>
+      <hp-alert-dialog-content>
+        <hp-alert-dialog><hp-alert-dialog-content></hp-alert-dialog-content></hp-alert-dialog>
+      </hp-alert-dialog-content>
+    </hp-alert-dialog>
+  `;
+
+    it("keeps the page locked when a nested alert dialog closes, until the outer one closes", () => {
+      const outer = inShadowRoot(nested);
+      const inner = outer.querySelector<HeadlessAlertDialog>("hp-alert-dialog")!;
+      outer.open();
+      inner.open();
+      expect(bodyStyle()).toBe("overflow: hidden;");
+      inner.close();
+      expect(bodyStyle()).toBe("overflow: hidden;");
+      outer.close();
+      expect(bodyStyle()).toBe("overflow: clip;");
+    });
+
+    it("unlocks the page when the outer alert dialog closes while the nested one is open", () => {
+      const outer = inShadowRoot(nested);
+      outer.open();
+      outer.querySelector<HeadlessAlertDialog>("hp-alert-dialog")!.open();
+      outer.close();
+      expect(bodyStyle()).toBe("overflow: clip;");
+    });
+
+    it.each([
+      ["first", [0, 1]],
+      ["last", [1, 0]],
+    ])(
+      "keeps the page locked when the alert dialog opened %s closes, with two shadow roots",
+      (_, order) => {
+        const alertDialogs = [inShadowRoot(), inShadowRoot()];
+        for (const each of alertDialogs) each.open();
+        alertDialogs[order[0]].close();
+        expect(bodyStyle()).toBe("overflow: hidden;");
+        alertDialogs[order[1]].close();
+        expect(bodyStyle()).toBe("overflow: clip;");
+      },
+    );
+
+    it.each([
+      ["the light DOM", [0, 1]],
+      ["the shadow root", [1, 0]],
+    ])("keeps the page locked when the alert dialog in %s closes first", (_, order) => {
+      const alertDialogs = [inLightDom(), inShadowRoot()];
+      for (const each of alertDialogs) each.open();
+      alertDialogs[order[0]].close();
+      expect(bodyStyle()).toBe("overflow: hidden;");
+      alertDialogs[order[1]].close();
+      expect(bodyStyle()).toBe("overflow: clip;");
+    });
+
+    it("keeps the page locked until the last of three closes", () => {
+      const alertDialogs = [inShadowRoot(), inLightDom(), inShadowRoot()];
+      for (const each of alertDialogs) each.open();
+      alertDialogs[2].close();
+      alertDialogs[1].close();
+      expect(bodyStyle()).toBe("overflow: hidden;");
+      alertDialogs[0].close();
+      expect(bodyStyle()).toBe("overflow: clip;");
+    });
+
+    it("keeps the page locked when another one closes twice, or closes before it opens", () => {
+      const [stays, other] = [inShadowRoot(), inShadowRoot()];
+      stays.open();
+      other.close();
+      expect(bodyStyle()).toBe("overflow: hidden;");
+      other.open();
+      other.close();
+      other.close();
+      expect(bodyStyle()).toBe("overflow: hidden;");
+      stays.close();
+      expect(bodyStyle()).toBe("overflow: clip;");
+    });
+    // The wrapper pattern: each alert dialog is in the shadow root of a wrapper element, and the
+    // inner wrapper is slotted into the content of the outer alert dialog. The slotted one cannot
+    // find out that the content around it closed, so the one that closes lets it go.
+    const slotted = () => {
+      const outer = inShadowRoot(
+        `<hp-alert-dialog><hp-alert-dialog-content><slot></slot></hp-alert-dialog-content></hp-alert-dialog>`,
+      );
+      return [outer, inShadowRoot(single, (outer.getRootNode() as ShadowRoot).host)];
+    };
+
+    it("unlocks the page when the outer alert dialog closes with a slotted one still open", () => {
+      const [outer, inner] = slotted();
+      outer.open();
+      inner.open();
+      outer.close();
+      expect(bodyStyle()).toBe("overflow: clip;");
+      inner.close();
+      expect(bodyStyle()).toBe("overflow: clip;");
+    });
+
+    it("locks and unlocks the page when the outer alert dialog opens and closes again with the slotted one still open", () => {
+      const [outer, inner] = slotted();
+      outer.open();
+      inner.open();
+      outer.close();
+      outer.open();
+      expect(bodyStyle()).toBe("overflow: hidden;");
+      outer.close();
+      expect(bodyStyle()).toBe("overflow: clip;");
+    });
+
+    it("keeps the page locked when the slotted alert dialog closes, also after the outer one opened again", () => {
+      const [outer, inner] = slotted();
+      outer.open();
+      inner.open();
+      inner.close();
+      expect(bodyStyle()).toBe("overflow: hidden;");
+
+      inner.open();
+      outer.close();
+      outer.open();
+      inner.close();
+      expect(bodyStyle()).toBe("overflow: hidden;");
+      outer.close();
+      expect(bodyStyle()).toBe("overflow: clip;");
+    });
+
+    // A wrapper that renders its alert dialog only while it is open takes it out of its shadow root
+    // with the slotted one still open. happy-dom has no checkVisibility(), so the test answers
+    // for the browser: what was in the slot is no longer rendered.
+    it("unlocks the page when the outer alert dialog is removed and the slotted one is no longer rendered", () => {
+      const [outer, inner] = slotted();
+      outer.open();
+      inner.open();
+      inner.checkVisibility = () => false;
+      outer.remove();
+      expect(bodyStyle()).toBe("overflow: clip;");
+    });
+
+    it("unlocks the page when the host of the open alert dialog is removed", () => {
+      const removed = inShadowRoot();
+      removed.open();
+      (removed.getRootNode() as ShadowRoot).host.remove();
+      expect(bodyStyle()).toBe("overflow: clip;");
+    });
+
+    it("keeps the page locked when the host of another open alert dialog is removed", () => {
+      const [stays, removed] = [inShadowRoot(), inShadowRoot()];
+      stays.open();
+      removed.open();
+      (removed.getRootNode() as ShadowRoot).host.remove();
+      expect(bodyStyle()).toBe("overflow: hidden;");
+      stays.close();
+      expect(bodyStyle()).toBe("overflow: clip;");
+    });
+  },
+);
+
 describe("HpAlertDialog removed or moved while open", () => {
   const alertDialog = () => document.getElementById("alertDialog") as HeadlessAlertDialog;
   const content = () => document.getElementById("content")!;

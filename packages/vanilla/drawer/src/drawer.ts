@@ -79,7 +79,7 @@ export class HeadlessDrawer extends HeadlessElement {
     // Inserted again while open (a move): disconnectedCallback released the focus trap
     // and the scroll lock.
     if (this._isOpen) {
-      lockPageScroll();
+      lockPageScroll(this);
       this._focusTrap?.activate();
     }
     requestAnimationFrame(() => this._setup());
@@ -92,7 +92,7 @@ export class HeadlessDrawer extends HeadlessElement {
     // connectedCallback takes them again when it was only moved.
     if (this._isOpen) {
       this._focusTrap?.deactivate();
-      if (!isAnyOverlayOpen()) unlockPageScroll();
+      unlockPageScroll(this, isAnyOverlayOpen());
     }
     this._setupDone = false;
     this.removeEventListener("click", this._markPath, true);
@@ -189,7 +189,7 @@ export class HeadlessDrawer extends HeadlessElement {
     this._isOpen = true;
 
     this._previousScrollPosition = window.scrollY;
-    lockPageScroll();
+    lockPageScroll(this);
 
     const content = this._content;
     const backdrop = this._backdrop;
@@ -234,8 +234,10 @@ export class HeadlessDrawer extends HeadlessElement {
       trigger.removeAttribute("aria-controls");
     }
 
-    // The page stays locked while another dialog, alert dialog or drawer is open.
-    if (!isAnyOverlayOpen()) unlockPageScroll();
+    // The page stays locked while another overlay holds the lock, in a shadow root too.
+    // The DOM is asked as well: an open dialog, alert dialog or drawer of an older copy of
+    // its package is not a holder.
+    unlockPageScroll(this, isAnyOverlayOpen());
     window.scrollTo(0, this._previousScrollPosition);
 
     this._focusTrap?.deactivate();

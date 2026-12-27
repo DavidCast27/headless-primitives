@@ -369,6 +369,201 @@ describe("HpDrawer scroll lock and the overflow of body", () => {
   });
 });
 
+// A query from the document does not find a drawer in a shadow root, and a closed root
+// cannot be searched at all: the page stays locked because the open one holds the lock.
+describe.each(["open", "closed"] as const)("HpDrawer scroll lock in %s shadow roots", (mode) => {
+  const bodyStyle = () => document.body.getAttribute("style");
+  const single = `<hp-drawer><hp-drawer-content></hp-drawer-content></hp-drawer>`;
+  // The first drawer of the markup, in a new shadow root. A closed root gives no way to it
+  // from the document.
+  const inShadowRoot = (html = single, parent: Element = document.body) => {
+    const host = parent.appendChild(document.createElement("div"));
+    const root = host.attachShadow({ mode });
+    root.innerHTML = html;
+    return root.firstElementChild as HeadlessDrawer;
+  };
+  const inLightDom = () => {
+    document.body.insertAdjacentHTML("beforeend", single);
+    return document.body.lastElementChild as HeadlessDrawer;
+  };
+
+  beforeEach(() => {
+    document.body.style.overflow = "clip";
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+    document.body.removeAttribute("style");
+  });
+
+  const nested = `
+    <hp-drawer>
+      <hp-drawer-content>
+        <hp-drawer><hp-drawer-content></hp-drawer-content></hp-drawer>
+      </hp-drawer-content>
+    </hp-drawer>
+  `;
+
+  it("keeps the page locked when a nested drawer closes, until the outer one closes", () => {
+    const outer = inShadowRoot(nested);
+    const inner = outer.querySelector<HeadlessDrawer>("hp-drawer")!;
+    outer.show();
+    inner.show();
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    inner.hide();
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    outer.hide();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it("unlocks the page when the outer drawer closes while the nested one is open", () => {
+    const outer = inShadowRoot(nested);
+    outer.show();
+    outer.querySelector<HeadlessDrawer>("hp-drawer")!.show();
+    outer.hide();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it.each([
+    ["first", [0, 1]],
+    ["last", [1, 0]],
+  ])(
+    "keeps the page locked when the drawer opened %s closes, with two shadow roots",
+    (_, order) => {
+      const drawers = [inShadowRoot(), inShadowRoot()];
+      for (const each of drawers) each.show();
+      drawers[order[0]].hide();
+      expect(bodyStyle()).toBe("overflow: hidden;");
+      drawers[order[1]].hide();
+      expect(bodyStyle()).toBe("overflow: clip;");
+    },
+  );
+
+  it.each([
+    ["the light DOM", [0, 1]],
+    ["the shadow root", [1, 0]],
+  ])("keeps the page locked when the drawer in %s closes first", (_, order) => {
+    const drawers = [inLightDom(), inShadowRoot()];
+    for (const each of drawers) each.show();
+    drawers[order[0]].hide();
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    drawers[order[1]].hide();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it("keeps the page locked until the last of three closes", () => {
+    const drawers = [inShadowRoot(), inLightDom(), inShadowRoot()];
+    for (const each of drawers) each.show();
+    drawers[2].hide();
+    drawers[1].hide();
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    drawers[0].hide();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it("keeps the page locked when another one closes twice, or closes before it opens", () => {
+    const [stays, other] = [inShadowRoot(), inShadowRoot()];
+    stays.show();
+    other.hide();
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    other.show();
+    other.hide();
+    other.hide();
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    stays.hide();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+  // The wrapper pattern: each drawer is in the shadow root of a wrapper element, and the
+  // inner wrapper is slotted into the content of the outer drawer. The slotted one cannot
+  // find out that the content around it closed, so the one that closes lets it go.
+  const slotted = () => {
+    const outer = inShadowRoot(
+      `<hp-drawer><hp-drawer-content><slot></slot></hp-drawer-content></hp-drawer>`,
+    );
+    return [outer, inShadowRoot(single, (outer.getRootNode() as ShadowRoot).host)];
+  };
+
+  it("unlocks the page when the outer drawer closes with a slotted one still open", () => {
+    const [outer, inner] = slotted();
+    outer.show();
+    inner.show();
+    outer.hide();
+    expect(bodyStyle()).toBe("overflow: clip;");
+    inner.hide();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it("unlocks the page when Escape closes the outer drawer with a slotted one still open", () => {
+    const [outer, inner] = slotted();
+    outer.show();
+    inner.show();
+    outer
+      .querySelector("hp-drawer-content")!
+      .dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    expect(outer.querySelector("hp-drawer-content")!.getAttribute("data-state")).toBe("closed");
+    expect(inner.querySelector("hp-drawer-content")!.getAttribute("data-state")).toBe("open");
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it("locks and unlocks the page when the outer drawer opens and closes again with the slotted one still open", () => {
+    const [outer, inner] = slotted();
+    outer.show();
+    inner.show();
+    outer.hide();
+    outer.show();
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    outer.hide();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it("keeps the page locked when the slotted drawer closes, also after the outer one opened again", () => {
+    const [outer, inner] = slotted();
+    outer.show();
+    inner.show();
+    inner.hide();
+    expect(bodyStyle()).toBe("overflow: hidden;");
+
+    inner.show();
+    outer.hide();
+    outer.show();
+    inner.hide();
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    outer.hide();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  // A wrapper that renders its drawer only while it is open takes it out of its shadow root
+  // with the slotted one still open. happy-dom has no checkVisibility(), so the test answers
+  // for the browser: what was in the slot is no longer rendered.
+  it("unlocks the page when the outer drawer is removed and the slotted one is no longer rendered", () => {
+    const [outer, inner] = slotted();
+    outer.show();
+    inner.show();
+    inner.checkVisibility = () => false;
+    outer.remove();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it("unlocks the page when the host of the open drawer is removed", () => {
+    const removed = inShadowRoot();
+    removed.show();
+    (removed.getRootNode() as ShadowRoot).host.remove();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it("keeps the page locked when the host of another open drawer is removed", () => {
+    const [stays, removed] = [inShadowRoot(), inShadowRoot()];
+    stays.show();
+    removed.show();
+    (removed.getRootNode() as ShadowRoot).host.remove();
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    stays.hide();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+});
+
 describe("HpDrawerClose", () => {
   it("closes the drawer when hp-drawer-close is clicked", () => {
     const drawer = document.createElement("hp-drawer") as HeadlessDrawer;
