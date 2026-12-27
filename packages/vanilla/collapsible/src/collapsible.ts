@@ -1,6 +1,22 @@
 import { HeadlessElement, customElement, syncTriggerTabindex } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
+// The collapsible that takes each hp-trigger-click and the target it was found from.
+// `slotted` is set when no collapsible is around the trigger: it only reaches them through a slot.
+const clickOwners = new WeakMap<
+  Event,
+  { target: EventTarget; owner: EventTarget | null; slotted: boolean }
+>();
+
+// The nearest element that matches around the node, also from inside the shadow root of a wrapper.
+function findAround(node: Node, selector: string): Element | null {
+  for (let el: Node | undefined = node; el; el = (el.getRootNode() as ShadowRoot).host) {
+    const found = (el as Element).closest?.(selector);
+    if (found) return found;
+  }
+  return null;
+}
+
 @customElement("hp-collapsible")
 export class HeadlessCollapsible extends HeadlessElement {
   @property({ type: Boolean, reflect: true })
@@ -34,6 +50,7 @@ export class HeadlessCollapsible extends HeadlessElement {
     this.setAttribute("data-hp-component", "collapsible");
     this._triggerId = `hp-collapsible-trigger-${this.hpId}`;
     this._contentId = `hp-collapsible-content-${this.hpId}`;
+    this.addEventListener("hp-trigger-click", this._resolveClickOwner, true);
     this.addEventListener("hp-trigger-click", this._handleTriggerClick as EventListener);
     this.addEventListener("slotchange", () => this._sync());
     this._sync();
@@ -42,6 +59,7 @@ export class HeadlessCollapsible extends HeadlessElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this.removeEventListener("hp-trigger-click", this._resolveClickOwner, true);
     this.removeEventListener("hp-trigger-click", this._handleTriggerClick as EventListener);
   }
 
@@ -55,7 +73,39 @@ export class HeadlessCollapsible extends HeadlessElement {
     }
   }
 
-  private _handleTriggerClick = () => {
+  // hp-trigger-click bubbles, so it also arrives from the triggers of what is nested in the
+  // content. A trigger belongs to the nearest collapsible around it in the light DOM; one
+  // that has none, to the nearest collapsible that it reaches through a slot.
+  //
+  // Runs in the capture phase, before a listener can replace or move the trigger, so that
+  // every collapsible on the path agrees on the owner whenever it handles the event. The
+  // first one to get here decides. Two kinds of collapsible change the answer: one in a
+  // closed shadow root, which sees a target that the outer ones cannot, and one that a
+  // slotted trigger reaches after another, because it is nearer to it.
+  private _resolveClickOwner = (event: Event) => {
+    const target = event.composedPath()[0];
+    const known = clickOwners.get(event);
+    if (known?.target === target) {
+      if (known.slotted) known.owner = this;
+      return;
+    }
+    // The trigger of an accordion emits the same event, which is for its item.
+    const tag = (target as Element).localName;
+    if (tag === "hp-accordion-trigger") {
+      clickOwners.set(event, { target, owner: null, slotted: false });
+      return;
+    }
+    // A target that is no trigger is the host of a closed shadow root with the trigger in
+    // it, or an event dispatched from code. Its kind cannot be read, so it goes to the
+    // nearest collapsible or accordion item around it, whichever comes first.
+    const kinds = tag === "hp-collapsible-trigger" ? "" : ", hp-accordion-item";
+    const around = findAround(target as Node, `hp-collapsible${kinds}`);
+    const owner = !around ? this : around.localName === "hp-collapsible" ? around : null;
+    clickOwners.set(event, { target, owner, slotted: !around });
+  };
+
+  private _handleTriggerClick = (event: Event) => {
+    if (clickOwners.get(event)?.owner !== this) return;
     if (this._disabled) return;
     const newOpen = !this._open;
     this.open = newOpen;
