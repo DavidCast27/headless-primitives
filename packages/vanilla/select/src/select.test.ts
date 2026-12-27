@@ -921,6 +921,149 @@ describe("items added or removed after connection", () => {
     });
   });
 
+  describe("data-highlighted", () => {
+    const THREE_ITEMS = `<hp-select-item value="a">A</hp-select-item><hp-select-item value="b">B</hp-select-item><hp-select-item value="c">C</hp-select-item>`;
+    const trigger = () => select.querySelector("hp-select-trigger") as HTMLElement;
+    const item = (value: string) => content.querySelector(`[value="${value}"]`) as HTMLElement;
+    const highlighted = () => Array.from(select.querySelectorAll("[data-highlighted]"));
+    // Only the item that aria-activedescendant names has it.
+    const expectHighlight = (value: string) => {
+      expect(highlighted()).toEqual([item(value)]);
+      expect(activeId()).toBe(item(value).id);
+    };
+
+    it("is on no item before the list opens", async () => {
+      await mount("", THREE_ITEMS);
+      expect(highlighted()).toEqual([]);
+    });
+
+    it("is on the item that is highlighted when the list opens", async () => {
+      await mount("", THREE_ITEMS);
+      trigger().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      expectHighlight("a");
+    });
+
+    it("starts on the selected item, which keeps aria-selected", async () => {
+      await mount("value=b", THREE_ITEMS);
+      select.open = true;
+      expectHighlight("b");
+      key("ArrowDown");
+      expectHighlight("c");
+      expect(item("b").getAttribute("aria-selected")).toBe("true");
+      expect(item("c").getAttribute("aria-selected")).toBe("false");
+    });
+
+    it("starts on the last item when ArrowUp opens the list", async () => {
+      await mount("", THREE_ITEMS);
+      trigger().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+      expectHighlight("c");
+    });
+
+    it("follows the arrow keys, Home and End", async () => {
+      await mount("", THREE_ITEMS);
+      select.open = true;
+      key("ArrowDown");
+      expectHighlight("b");
+      key("End");
+      expectHighlight("c");
+      key("ArrowUp");
+      expectHighlight("b");
+      key("Home");
+      expectHighlight("a");
+    });
+
+    it("skips a disabled item with the highlight", async () => {
+      await mount(
+        "",
+        `<hp-select-item value="a">A</hp-select-item><hp-select-item value="b" disabled>B</hp-select-item><hp-select-item value="c">C</hp-select-item>`,
+      );
+      select.open = true;
+      key("ArrowDown");
+      expectHighlight("c");
+    });
+
+    it("is on the item by the time hp-highlight is reported", async () => {
+      await mount("", THREE_ITEMS);
+      const seen: boolean[] = [];
+      select.addEventListener("hp-highlight", (e: CustomEvent) => {
+        seen.push(e.detail.item.hasAttribute("data-highlighted") && highlighted().length === 1);
+      });
+      select.open = true;
+      key("ArrowDown");
+      expect(seen).toEqual([true, true]);
+    });
+
+    it.each([
+      ["Escape", () => key("Escape")],
+      ["a selection with Enter", () => key("Enter")],
+      ["a click on an item", () => item("c").click()],
+      ["close()", () => select.close()],
+      ["open set to false", () => (select.open = false)],
+    ])("is removed when the list closes with %s", async (_how, close) => {
+      await mount("", THREE_ITEMS);
+      select.open = true;
+      key("ArrowDown");
+      expectHighlight("b");
+      close();
+      expect(select.open).toBe(false);
+      expect(highlighted()).toEqual([]);
+    });
+
+    it("is back on the first item when the list opens again", async () => {
+      await mount("", THREE_ITEMS);
+      select.open = true;
+      key("End");
+      select.open = false;
+      select.open = true;
+      expectHighlight("a");
+    });
+
+    it("leaves an item that is removed and goes to the one that takes over", async () => {
+      await mount("", THREE_ITEMS);
+      select.open = true;
+      key("End");
+      const removed = item("c");
+      removed.remove();
+      await settle();
+      expect(removed.hasAttribute("data-highlighted")).toBe(false);
+      expectHighlight("a");
+    });
+
+    it("is on no item when the last one is removed", async () => {
+      await mount();
+      select.open = true;
+      expectHighlight("a");
+      const removed = item("a");
+      removed.remove();
+      await settle();
+      expect(removed.hasAttribute("data-highlighted")).toBe(false);
+      expect(highlighted()).toEqual([]);
+      expect(activeId()).toBeNull();
+    });
+
+    it("stays on its item when another one is added before it", async () => {
+      await mount("", THREE_ITEMS);
+      select.open = true;
+      key("End");
+      content.prepend(createItem("z"));
+      await settle();
+      expectHighlight("c");
+    });
+
+    it("is not left on an item that is removed while the list is closed", async () => {
+      await mount("", THREE_ITEMS);
+      select.open = true;
+      key("End");
+      expectHighlight("c");
+      select.open = false;
+      const removed = item("c");
+      removed.remove();
+      await settle();
+      expect(removed.hasAttribute("data-highlighted")).toBe(false);
+      expect(highlighted()).toEqual([]);
+    });
+  });
+
   describe("highlight when the list changes", () => {
     let highlights: any[];
 

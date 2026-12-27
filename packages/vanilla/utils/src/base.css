@@ -947,6 +947,13 @@ hp-select-item[aria-selected="true"]:hover {
   background-color: var(--hp-bg-muted, color-mix(in srgb, currentColor 20%, transparent));
 }
 
+/* The item that Enter selects. Focus stays on the trigger, so the ring is drawn here:
+   a background would not tell it from the selected or the hovered item. */
+hp-select-item[data-highlighted] {
+  outline: var(--hp-focus-outline-width) solid var(--hp-focus-outline-color);
+  outline-offset: -2px;
+}
+
 hp-select-item[aria-disabled="true"],
 hp-select-item[disabled] {
   opacity: var(--hp-opacity-disabled);
@@ -1149,6 +1156,13 @@ hp-combobox-option[aria-selected="true"] {
 
 hp-combobox-option[aria-selected="true"]:hover {
   background-color: var(--hp-bg-muted, color-mix(in srgb, currentColor 20%, transparent));
+}
+
+/* The option that Enter selects. Focus stays on the input, so the ring is drawn here:
+   a background would not tell it from the selected or the hovered option. */
+hp-combobox-option[data-highlighted] {
+  outline: var(--hp-focus-outline-width) solid var(--hp-focus-outline-color);
+  outline-offset: -2px;
 }
 
 hp-combobox-option[aria-disabled="true"],
@@ -1875,8 +1889,12 @@ hp-dropdown-menu-item:hover:not([aria-disabled="true"]):not([disabled]) {
   background-color: var(--hp-bg-muted, color-mix(in srgb, currentColor 8%, transparent));
 }
 
+/* The item that Enter activates. Focus is not on it, so the ring is drawn here: the
+   background alone is too close to the hovered item and to the panel. */
 hp-dropdown-menu-item[data-highlighted] {
   background-color: var(--hp-bg-subtle, color-mix(in srgb, currentColor 14%, transparent));
+  outline: var(--hp-focus-outline-width) solid var(--hp-focus-outline-color);
+  outline-offset: -2px;
 }
 
 hp-dropdown-menu-item[aria-disabled="true"],
@@ -2041,8 +2059,12 @@ hp-context-menu-item:hover:not([aria-disabled="true"]):not([disabled]) {
   background-color: var(--hp-bg-muted, color-mix(in srgb, currentColor 8%, transparent));
 }
 
+/* The item that Enter activates. Focus is not on it, so the ring is drawn here: the
+   background alone is too close to the hovered item and to the panel. */
 hp-context-menu-item[data-highlighted] {
   background-color: var(--hp-bg-subtle, color-mix(in srgb, currentColor 14%, transparent));
+  outline: var(--hp-focus-outline-width) solid var(--hp-focus-outline-color);
+  outline-offset: -2px;
 }
 
 hp-context-menu-item[aria-disabled="true"],

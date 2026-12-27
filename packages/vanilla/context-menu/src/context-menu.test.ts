@@ -1033,6 +1033,150 @@ describe("items added or removed after connection", () => {
     });
   });
 
+  describe("data-highlighted", () => {
+    const THREE_ITEMS = `<hp-context-menu-item value="a">A</hp-context-menu-item><hp-context-menu-item value="b">B</hp-context-menu-item><hp-context-menu-item value="c">C</hp-context-menu-item>`;
+    const trigger = () => menu.querySelector("hp-context-menu-trigger") as HTMLElement;
+    const item = (value: string) => content.querySelector(`[value="${value}"]`) as HTMLElement;
+    const highlighted = () => Array.from(menu.querySelectorAll("[data-highlighted]"));
+    // Only the item that aria-activedescendant names has it.
+    const expectHighlight = (value: string) => {
+      expect(highlighted()).toEqual([item(value)]);
+      expect(activeId()).toBe(item(value).id);
+    };
+    const open = () => {
+      trigger().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    };
+
+    it("is on no item before the menu opens", async () => {
+      await mount(THREE_ITEMS);
+      expect(highlighted()).toEqual([]);
+    });
+
+    it("is on the item that is highlighted when the menu opens", async () => {
+      await mount(THREE_ITEMS);
+      open();
+      expectHighlight("a");
+    });
+
+    it("is on the item that is highlighted when Shift+F10 opens the menu", async () => {
+      await mount(THREE_ITEMS);
+      trigger().dispatchEvent(
+        new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true }),
+      );
+      expectHighlight("a");
+    });
+
+    it("starts on the last item with openMenu('last')", async () => {
+      await mount(THREE_ITEMS);
+      menu.openMenu("last");
+      expectHighlight("c");
+    });
+
+    it("follows the arrow keys, Home and End", async () => {
+      await mount(THREE_ITEMS);
+      open();
+      key("ArrowDown");
+      expectHighlight("b");
+      key("End");
+      expectHighlight("c");
+      key("ArrowUp");
+      expectHighlight("b");
+      key("Home");
+      expectHighlight("a");
+    });
+
+    it("skips a disabled item with the highlight", async () => {
+      await mount(
+        `<hp-context-menu-item value="a">A</hp-context-menu-item><hp-context-menu-item value="b" disabled>B</hp-context-menu-item><hp-context-menu-item value="c">C</hp-context-menu-item>`,
+      );
+      open();
+      key("ArrowDown");
+      expectHighlight("c");
+    });
+
+    it("is on the item by the time hp-highlight is reported", async () => {
+      await mount(THREE_ITEMS);
+      const seen: boolean[] = [];
+      menu.addEventListener("hp-highlight", (e: CustomEvent) => {
+        seen.push(e.detail.item.hasAttribute("data-highlighted") && highlighted().length === 1);
+      });
+      menu.open = true;
+      key("ArrowDown");
+      expect(seen).toEqual([true, true]);
+    });
+
+    it.each([
+      ["Escape", () => key("Escape")],
+      ["Tab", () => key("Tab")],
+      ["an activation with Enter", () => key("Enter")],
+      ["a click on an item", () => item("c").click()],
+      ["close()", () => menu.close()],
+      ["open set to false", () => (menu.open = false)],
+    ])("is removed when the menu closes with %s", async (_how, close) => {
+      await mount(THREE_ITEMS);
+      open();
+      key("ArrowDown");
+      expectHighlight("b");
+      close();
+      expect(menu.open).toBe(false);
+      expect(highlighted()).toEqual([]);
+    });
+
+    it("is back on the first item when the menu opens again", async () => {
+      await mount(THREE_ITEMS);
+      open();
+      key("End");
+      menu.open = false;
+      open();
+      expectHighlight("a");
+    });
+
+    it("leaves an item that is removed and goes to the one that takes over", async () => {
+      await mount(THREE_ITEMS);
+      open();
+      key("End");
+      const removed = item("c");
+      removed.remove();
+      await settle();
+      expect(removed.hasAttribute("data-highlighted")).toBe(false);
+      expectHighlight("a");
+    });
+
+    it("is on no item when the last one is removed", async () => {
+      await mount();
+      open();
+      expectHighlight("a");
+      const removed = item("a");
+      removed.remove();
+      await settle();
+      expect(removed.hasAttribute("data-highlighted")).toBe(false);
+      expect(highlighted()).toEqual([]);
+      expect(activeId()).toBeNull();
+    });
+
+    it("stays on its item when another one is added before it", async () => {
+      await mount(THREE_ITEMS);
+      open();
+      key("End");
+      content.prepend(createItem("z"));
+      await settle();
+      expectHighlight("c");
+    });
+
+    it("is not left on an item that is removed while the menu is closed", async () => {
+      await mount(THREE_ITEMS);
+      open();
+      key("End");
+      expectHighlight("c");
+      menu.open = false;
+      const removed = item("c");
+      removed.remove();
+      await settle();
+      expect(removed.hasAttribute("data-highlighted")).toBe(false);
+      expect(highlighted()).toEqual([]);
+    });
+  });
+
   describe("highlight when the list changes", () => {
     let highlights: any[];
 

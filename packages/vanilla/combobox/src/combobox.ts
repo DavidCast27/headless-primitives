@@ -89,6 +89,7 @@ export class HeadlessCombobox extends HeadlessElement {
   private _value: string | null = null;
   private _inputValue = "";
   private _highlightedIndex = -1;
+  private _highlighted: HeadlessComboboxOption | null = null;
   private _rafId: number | null = null;
   private _scrollParents: EventTarget[] = [];
   private _isInputBound = false;
@@ -300,6 +301,17 @@ export class HeadlessCombobox extends HeadlessElement {
         this._setActiveIndex(0);
       }
     }
+    this._syncHighlighted();
+  }
+
+  // data-highlighted is on the option that aria-activedescendant names while the list
+  // is open, and on no option while it is closed. Focus stays in the input, so this is
+  // what the page styles.
+  private _syncHighlighted() {
+    const active = this._open ? (this._filteredOptions[this._highlightedIndex] ?? null) : null;
+    if (active !== this._highlighted) this._highlighted?.removeAttribute("data-highlighted");
+    active?.setAttribute("data-highlighted", "");
+    this._highlighted = active;
   }
 
   private _setActiveIndex(index: number) {
@@ -308,6 +320,7 @@ export class HeadlessCombobox extends HeadlessElement {
       if (this._inputElement) {
         this._inputElement.removeAttribute("aria-activedescendant");
       }
+      this._syncHighlighted();
       return;
     }
 
@@ -322,6 +335,7 @@ export class HeadlessCombobox extends HeadlessElement {
     if (this._inputElement) {
       this._inputElement.setAttribute("aria-activedescendant", active.id);
     }
+    this._syncHighlighted();
 
     active.scrollIntoView({ block: "nearest" });
     this._emitHighlight();
