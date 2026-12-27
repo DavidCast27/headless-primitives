@@ -33,12 +33,12 @@ hp-tooltip-content {
 
 /* Animaciones — reutiliza @keyframes hp-tooltip-in / hp-tooltip-out de base.css (Req 11.5) */
 hp-tooltip-content[data-state="open"] {
-  animation: hp-tooltip-in var(--hp-transition-fast)
-    var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+  animation: hp-tooltip-in var(--hp-duration-fast) var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1))
+    both;
 }
 
 hp-tooltip-content[data-state="closed"] {
-  animation: hp-tooltip-out var(--hp-transition-fast) ease both;
+  animation: hp-tooltip-out var(--hp-duration-fast) var(--hp-ease) both;
 }
 
 /* Flecha apuntando al trigger (Req 11.4) */

@@ -6,7 +6,7 @@
  *
  * Overridable timing tokens:
  *   --hp-stepper-transition         (default: var(--hp-transition-slow))
- *   --hp-stepper-indicator-pop      (default: var(--hp-transition-slow))
+ *   --hp-stepper-indicator-pop      (default: var(--hp-duration-slow) ease-out)
  *   --hp-stepper-connector-transition (default: var(--hp-transition-slow))
  *   --hp-stepper-panel-transition   (default: var(--hp-transition-slow))
  */
@@ -63,7 +63,7 @@ hp-stepper-item::before {
     background var(--hp-stepper-transition, var(--hp-transition-slow)),
     border-color var(--hp-stepper-transition, var(--hp-transition-slow)),
     color var(--hp-stepper-transition, var(--hp-transition-slow)),
-    scale var(--hp-stepper-indicator-pop, var(--hp-transition-slow)) ease-out;
+    scale var(--hp-stepper-indicator-pop, var(--hp-duration-slow) ease-out);
   /* data-index is 0-based; add 1 via CSS counter instead */
   /* Overridden in each state below */
   counter-increment: hp-step;

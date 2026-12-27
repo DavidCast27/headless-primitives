@@ -43,7 +43,7 @@ hp-progress-indicator {
   height: 100%;
   background-color: var(--hp-accent);
   border-radius: var(--hp-radius-full);
-  transition: width var(--hp-transition-slow) ease;
+  transition: width var(--hp-transition-slow);
 }
 
 /* ============================================================

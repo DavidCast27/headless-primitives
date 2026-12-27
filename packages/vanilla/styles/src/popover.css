@@ -56,23 +56,22 @@ hp-popover-content {
 /* bottom (default): entra desde arriba hacia abajo */
 hp-popover-content[data-state="open"][data-side="bottom"],
 hp-popover-content[data-state="open"]:not([data-side]) {
-  animation: hp-overlay-in var(--hp-transition) var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1))
-    both;
+  animation: hp-overlay-in var(--hp-duration) var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
 }
 
 /* top (flipped): entra desde abajo hacia arriba */
 hp-popover-content[data-state="open"][data-side="top"] {
-  animation: hp-overlay-in-up var(--hp-transition) var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1))
+  animation: hp-overlay-in-up var(--hp-duration) var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1))
     both;
 }
 
 hp-popover-content[data-state="closed"][data-side="bottom"],
 hp-popover-content[data-state="closed"]:not([data-side]) {
-  animation: hp-overlay-out var(--hp-transition-fast) ease both;
+  animation: hp-overlay-out var(--hp-duration-fast) var(--hp-ease) both;
 }
 
 hp-popover-content[data-state="closed"][data-side="top"] {
-  animation: hp-overlay-out-up var(--hp-transition-fast) ease both;
+  animation: hp-overlay-out-up var(--hp-duration-fast) var(--hp-ease) both;
 }
 
 @keyframes hp-overlay-in-up {

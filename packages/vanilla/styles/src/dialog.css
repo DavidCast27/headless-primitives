@@ -16,11 +16,11 @@ hp-dialog-backdrop {
 
 /* Animaciones — reutiliza @keyframes hp-backdrop-in/out y hp-dialog-in/out de base.css */
 hp-dialog-backdrop[data-state="open"] {
-  animation: hp-backdrop-in var(--hp-transition-slow) ease both;
+  animation: hp-backdrop-in var(--hp-duration-slow) var(--hp-ease) both;
 }
 
 hp-dialog-backdrop[data-state="closed"] {
-  animation: hp-backdrop-out var(--hp-transition) ease both;
+  animation: hp-backdrop-out var(--hp-duration) var(--hp-ease) both;
 }
 
 /* Content — apariencia visual del panel (Req 13.2)
@@ -40,12 +40,12 @@ hp-dialog-content {
 
 /* Animaciones — reutiliza @keyframes hp-dialog-in/out de base.css (Req 13.4) */
 hp-dialog-content[data-state="open"] {
-  animation: hp-dialog-in var(--hp-transition-slow)
-    var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+  animation: hp-dialog-in var(--hp-duration-slow) var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1))
+    both;
 }
 
 hp-dialog-content[data-state="closed"] {
-  animation: hp-dialog-out var(--hp-transition) ease both;
+  animation: hp-dialog-out var(--hp-duration) var(--hp-ease) both;
 }
 
 /* Título (Req 13.5) */
