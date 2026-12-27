@@ -214,11 +214,11 @@ describe("HpAlertDialog close requests", () => {
   });
 
   it.each(["outer-cancel", "outer-action"])(
-    "closes from its own %s and leaves a nested alert dialog as it was",
+    "closes from its own %s, and the nested alert dialog with it",
     (id) => {
       document.getElementById(id)!.click();
       expect(state("outer-content")).toBe("closed");
-      expect(state("inner-content")).toBe("open");
+      expect(state("inner-content")).toBe("closed");
     },
   );
 
@@ -249,6 +249,35 @@ describe("HpAlertDialog close requests", () => {
     cancel.click();
     expect(state("inner-content")).toBe("closed");
     expect(state("outer-content")).toBe("open");
+  });
+
+  it("closes the alert dialog open inside it first when it closes with close()", () => {
+    const closed: string[] = [];
+    const outer = document.getElementById("outer") as HeadlessAlertDialog;
+    outer.addEventListener("hp-close", (event) => closed.push((event.target as Element).id));
+
+    outer.close();
+    expect(closed).toEqual(["inner", "outer"]);
+    expect(state("inner-content")).toBe("closed");
+    expect(document.querySelector("[data-hp-focus-trap]")).toBeNull();
+  });
+
+  it("closes a dialog and hides a drawer open inside it when it closes", () => {
+    // hp-dialog and hp-drawer are not registered here: this is one of them, open in the
+    // content of the outer alert dialog, with the method that closes it.
+    const calls: string[] = [];
+    for (const [tag, method] of [
+      ["hp-dialog", "close"],
+      ["hp-drawer", "hide"],
+    ]) {
+      const overlay = document.createElement(tag);
+      overlay.innerHTML = `<${tag}-content data-state="open"></${tag}-content>`;
+      Object.assign(overlay, { [method]: () => calls.push(`${tag}.${method}`) });
+      document.getElementById("outer-content")!.appendChild(overlay);
+    }
+
+    (document.getElementById("outer") as HeadlessAlertDialog).close();
+    expect(calls).toEqual(["hp-drawer.hide", "hp-dialog.close"]);
   });
 });
 
@@ -347,11 +376,9 @@ describe("HpAlertDialog scroll lock and the overflow of body", () => {
     },
   );
 
-  it("releases the lock when an alert dialog left open inside a closed one is moved and then closed", () => {
+  it("releases the lock when an alert dialog open inside a closed one is moved out and then closed", () => {
     const moved = alertDialog("inner");
-    alertDialog("outer").open();
     moved.open();
-    alertDialog("outer").close();
     // In two steps: happy-dom runs no callbacks when a connected element is appended.
     moved.remove();
     document.body.appendChild(moved);
@@ -397,7 +424,7 @@ describe("HpAlertDialog scroll lock", () => {
     expect(document.body.style.overflow).toBe("");
   });
 
-  it("unlocks the page when an alert dialog closes with a nested one still open", () => {
+  it("unlocks the page when an alert dialog closes and the nested one closes with it", () => {
     alertDialog("outer").close();
     expect(document.body.style.overflow).toBe("");
   });
@@ -568,6 +595,46 @@ describe("HpAlertDialog ARIA labelling", () => {
         }),
       );
     });
+  });
+});
+
+describe("HpAlertDialog parts with an alert dialog nested in its content", () => {
+  const state = (id: string) => document.getElementById(id)!.getAttribute("data-state");
+
+  // Each backdrop and trigger comes after the content, so the ones of the nested alert
+  // dialog are the first in the markup.
+  beforeEach(() => {
+    const markup = (id: string, inside = "") => `
+      <hp-alert-dialog id="${id}">
+        <hp-alert-dialog-content id="${id}-content">${inside}</hp-alert-dialog-content>
+        <hp-alert-dialog-backdrop id="${id}-backdrop"></hp-alert-dialog-backdrop>
+        <hp-alert-dialog-trigger id="${id}-trigger">Open</hp-alert-dialog-trigger>
+      </hp-alert-dialog>`;
+    document.body.innerHTML = markup("outer", markup("inner"));
+    // The alert dialogs find their parts when they connect and again in the next frame,
+    // which is the one that counts here: their children are not there yet when they connect.
+    return new Promise(requestAnimationFrame);
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("opens its own content and backdrop from its own trigger", () => {
+    document.getElementById("outer-trigger")!.click();
+    expect(state("outer-content")).toBe("open");
+    expect(state("outer-backdrop")).toBe("open");
+    expect(document.getElementById("outer-trigger")!.getAttribute("aria-expanded")).toBe("true");
+    expect(state("inner-content")).toBe("closed");
+    expect(state("inner-backdrop")).toBe("closed");
+  });
+
+  it("leaves the trigger of the nested alert dialog to the nested alert dialog", () => {
+    (document.getElementById("outer") as HeadlessAlertDialog).open();
+    document.getElementById("inner-trigger")!.click();
+    expect(state("inner-content")).toBe("open");
+    expect(state("inner-backdrop")).toBe("open");
+    expect(state("outer-content")).toBe("open");
   });
 });
 

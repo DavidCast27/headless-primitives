@@ -9,6 +9,9 @@
 import {
   FocusTrap,
   HeadlessElement,
+  closeOverlaysIn,
+  dismissOverlayOnTopIn,
+  ownPart,
   customElement,
   lockPageScroll,
   syncTriggerTabindex,
@@ -82,7 +85,7 @@ export class HeadlessDrawer extends HeadlessElement {
     this.removeEventListener("click", this._markPath, true);
     this.removeEventListener("keydown", this._markPath, true);
     this._content?.removeEventListener("keydown", this._handleKeyDown);
-    this._backdrop?.removeEventListener("click", this._hide);
+    this._backdrop?.removeEventListener("click", this._handleBackdropClick);
     this._trigger?.removeEventListener("click", this._show);
     this.removeEventListener("hp-hide", this._hide);
   }
@@ -111,7 +114,7 @@ export class HeadlessDrawer extends HeadlessElement {
       backdrop.setAttribute("data-hp-backdrop", "");
       backdrop.setAttribute("data-hp-drawer-backdrop", "");
       backdrop.setAttribute("data-state", "closed");
-      backdrop.addEventListener("click", this._hide);
+      backdrop.addEventListener("click", this._handleBackdropClick);
     }
 
     if (trigger && !trigger.hasAttribute("data-hp-setup")) {
@@ -128,15 +131,15 @@ export class HeadlessDrawer extends HeadlessElement {
   }
 
   private get _trigger() {
-    return this.querySelector<HTMLElement>("hp-drawer-trigger");
+    return ownPart(this, "hp-drawer-trigger");
   }
 
   private get _content() {
-    return this.querySelector<HTMLElement>("hp-drawer-content");
+    return ownPart(this, "hp-drawer-content");
   }
 
   private get _backdrop() {
-    return this.querySelector<HTMLElement>("hp-drawer-backdrop");
+    return ownPart(this, "hp-drawer-backdrop");
   }
 
   // Also the click listener of the trigger: a disabled one does not open.
@@ -170,6 +173,8 @@ export class HeadlessDrawer extends HeadlessElement {
   private _hide = () => {
     if (!this._isOpen) return;
     this._isOpen = false;
+    // No dialog, alert dialog or drawer stays open inside a hidden one.
+    closeOverlaysIn(this._content);
 
     unlockPageScroll();
     window.scrollTo(0, this._previousScrollPosition);
@@ -219,6 +224,12 @@ export class HeadlessDrawer extends HeadlessElement {
   get isOpen() {
     return this._isOpen;
   }
+
+  // A click outside the content. With a dialog, an alert dialog or a drawer open inside
+  // this one, the click is for the one on top: its backdrop is only as big as this content.
+  private _handleBackdropClick = () => {
+    if (!dismissOverlayOnTopIn(this._content)) this._hide();
+  };
 
   private _handleKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") {

@@ -413,6 +413,120 @@ describe("HpDrawerTrigger disabled", () => {
   });
 });
 
+describe("HpDrawer with a drawer nested in its content", () => {
+  const drawer = (id: string) => document.getElementById(id) as HeadlessDrawer;
+  const state = (id: string) => document.getElementById(id)!.getAttribute("data-state");
+
+  // Each backdrop and trigger comes after the content, so the ones of the nested drawer
+  // are the first in the markup.
+  beforeEach(() => {
+    const markup = (id: string, inside = "") => `
+      <hp-drawer id="${id}">
+        <hp-drawer-content id="${id}-content">${inside}</hp-drawer-content>
+        <hp-drawer-backdrop id="${id}-backdrop"></hp-drawer-backdrop>
+        <hp-drawer-trigger id="${id}-trigger">Open</hp-drawer-trigger>
+      </hp-drawer>`;
+    document.body.innerHTML = markup("outer", markup("inner"));
+    // The drawers find their parts when they connect and again in the next frame, which
+    // is the one that counts here: their children are not there yet when they connect.
+    return new Promise(requestAnimationFrame);
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  // hp-dialog and hp-alert-dialog are not registered here: this is one of them, open in
+  // the content of the outer drawer, with the method that closes it.
+  function openInOuter(tag: string) {
+    const calls: string[] = [];
+    const overlay = document.createElement(tag);
+    overlay.innerHTML = `<${tag}-content data-state="open"></${tag}-content>`;
+    Object.assign(overlay, { close: () => calls.push("close") });
+    document.getElementById("outer-content")!.appendChild(overlay);
+    return calls;
+  }
+
+  it("opens its own content and backdrop from its own trigger", () => {
+    document.getElementById("outer-trigger")!.click();
+    expect(state("outer-content")).toBe("open");
+    expect(state("outer-backdrop")).toBe("open");
+    expect(document.getElementById("outer-trigger")!.getAttribute("aria-expanded")).toBe("true");
+    expect(state("inner-content")).toBe("closed");
+    expect(state("inner-backdrop")).toBe("closed");
+  });
+
+  it("leaves the trigger of the nested drawer to the nested drawer", () => {
+    drawer("outer").show();
+    document.getElementById("inner-trigger")!.click();
+    expect(state("inner-content")).toBe("open");
+    expect(state("inner-backdrop")).toBe("open");
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it("hides from its own backdrop", () => {
+    drawer("outer").show();
+    document.getElementById("outer-backdrop")!.click();
+    expect(state("outer-content")).toBe("closed");
+    expect(state("outer-backdrop")).toBe("closed");
+  });
+
+  // The backdrop of a nested overlay is only as big as the content around it, so a click
+  // outside both contents lands on the backdrop of the outer drawer.
+  it("closes a dialog open inside it on a click on its backdrop, and stays open", () => {
+    drawer("outer").show();
+    const calls = openInOuter("hp-dialog");
+    document.getElementById("outer-backdrop")!.click();
+    expect(calls).toEqual(["close"]);
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it("closes nothing on a click on its backdrop while an alert dialog is open inside it", () => {
+    drawer("outer").show();
+    const calls = openInOuter("hp-alert-dialog");
+    document.getElementById("outer-backdrop")!.click();
+    expect(calls).toEqual([]);
+    expect(state("outer-content")).toBe("open");
+  });
+
+  // Nothing is said about the outer drawer here: the hp-hide of the nested one hides it
+  // as well (#166).
+  it("hides the drawer open inside it on a click on its backdrop", () => {
+    drawer("outer").show();
+    drawer("inner").show();
+    document.getElementById("outer-backdrop")!.click();
+    expect(state("inner-content")).toBe("closed");
+    expect(document.getElementById("inner-content")!.hasAttribute("data-hp-focus-trap")).toBe(
+      false,
+    );
+  });
+
+  it("hides the drawer open inside it first when it hides, and emits one hp-hide each", () => {
+    drawer("outer").show();
+    drawer("inner").show();
+    const hidden: string[] = [];
+    drawer("outer").addEventListener("hp-hide", (event) =>
+      hidden.push((event.target as Element).id),
+    );
+
+    drawer("outer").hide();
+    expect(hidden).toEqual(["inner", "outer"]);
+    expect(state("inner-content")).toBe("closed");
+    expect(state("outer-content")).toBe("closed");
+    expect(document.querySelector("[data-hp-focus-trap]")).toBeNull();
+  });
+
+  it("closes a dialog and an alert dialog open inside it when it hides", () => {
+    drawer("outer").show();
+    const dialog = openInOuter("hp-dialog");
+    const alertDialog = openInOuter("hp-alert-dialog");
+
+    drawer("outer").hide();
+    expect(dialog).toEqual(["close"]);
+    expect(alertDialog).toEqual(["close"]);
+  });
+});
+
 describe("HpDrawerContent", () => {
   it("auto-assigns an id if none is provided", () => {
     const content = document.createElement("hp-drawer-content") as HeadlessDrawerContent;

@@ -16,6 +16,8 @@
 import {
   FocusTrap,
   HeadlessElement,
+  closeOverlaysIn,
+  ownPart,
   customElement,
   lockPageScroll,
   syncTriggerTabindex,
@@ -127,15 +129,15 @@ export class HeadlessAlertDialog extends HeadlessElement {
   }
 
   private get _trigger() {
-    return this.querySelector<HTMLElement>("hp-alert-dialog-trigger");
+    return ownPart(this, "hp-alert-dialog-trigger");
   }
 
   private get _content() {
-    return this.querySelector<HTMLElement>("hp-alert-dialog-content");
+    return ownPart(this, "hp-alert-dialog-content");
   }
 
   private get _backdrop() {
-    return this.querySelector<HTMLElement>("hp-alert-dialog-backdrop");
+    return ownPart(this, "hp-alert-dialog-backdrop");
   }
 
   /** Called by <hp-alert-dialog-cancel> in its connectedCallback */
@@ -190,6 +192,9 @@ export class HeadlessAlertDialog extends HeadlessElement {
     const content = this._content;
     const backdrop = this._backdrop;
     const trigger = this._trigger;
+
+    // No dialog, alert dialog or drawer stays open inside a closed one.
+    closeOverlaysIn(content);
 
     if (content) {
       content.setAttribute("data-state", "closed");

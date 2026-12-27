@@ -360,10 +360,10 @@ describe("HpDialog close requests", () => {
     expect(state("outer-content")).toBe("open");
   });
 
-  it("closes from its own close button and leaves a nested dialog as it was", () => {
+  it("closes from its own close button, and the nested dialog with it", () => {
     document.getElementById("outer-close")!.click();
     expect(state("outer-content")).toBe("closed");
-    expect(state("inner-content")).toBe("open");
+    expect(state("inner-content")).toBe("closed");
   });
 
   it("closes when hp-close is dispatched on the dialog itself", () => {
@@ -426,6 +426,69 @@ describe("HpDialog close requests", () => {
   it("closes on an Escape that no nested component used", () => {
     document.getElementById("select")!.dispatchEvent(escapeKey());
     expect(state("outer-content")).toBe("closed");
+  });
+
+  // The backdrop of a nested dialog is only as big as the content around it, so a click
+  // outside both contents lands on the backdrop of the outer dialog.
+  const outerBackdrop = () => document.querySelector<HTMLElement>("#outer > hp-dialog-backdrop")!;
+
+  // hp-alert-dialog and hp-drawer are not registered here: this is one of them, open in
+  // the content of the outer dialog, with the method that closes it.
+  function openInOuter(tag: string, method: string) {
+    const calls: string[] = [];
+    const overlay = document.createElement(tag);
+    overlay.innerHTML = `<${tag}-content data-state="open"></${tag}-content>`;
+    Object.assign(overlay, { [method]: () => calls.push(method) });
+    document.getElementById("outer-content")!.appendChild(overlay);
+    return calls;
+  }
+
+  it("closes only the nested dialog on a click on its backdrop while that one is open", () => {
+    outerBackdrop().click();
+    expect(state("inner-content")).toBe("closed");
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it("closes on a click on its backdrop once the nested dialog is closed", () => {
+    outerBackdrop().click();
+    outerBackdrop().click();
+    expect(state("outer-content")).toBe("closed");
+  });
+
+  it("hides a drawer open inside it on a click on its backdrop, and stays open", () => {
+    const calls = openInOuter("hp-drawer", "hide");
+    outerBackdrop().click();
+    expect(calls).toEqual(["hide"]);
+    expect(state("inner-content")).toBe("open");
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it("closes nothing on a click on its backdrop while an alert dialog is open inside it", () => {
+    const calls = openInOuter("hp-alert-dialog", "close");
+    outerBackdrop().click();
+    expect(calls).toEqual([]);
+    expect(state("inner-content")).toBe("open");
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it("closes the dialog open inside it first when it closes with close()", () => {
+    const closed: string[] = [];
+    const outer = document.getElementById("outer") as HeadlessDialog;
+    outer.addEventListener("hp-close", (event) => closed.push((event.target as Element).id));
+
+    outer.close();
+    expect(closed).toEqual(["inner", "outer"]);
+    expect(state("inner-content")).toBe("closed");
+    expect(document.querySelector("[data-hp-focus-trap]")).toBeNull();
+  });
+
+  it("closes an alert dialog and hides a drawer open inside it when it closes", () => {
+    const alertDialog = openInOuter("hp-alert-dialog", "close");
+    const drawer = openInOuter("hp-drawer", "hide");
+
+    (document.getElementById("outer") as HeadlessDialog).close();
+    expect(alertDialog).toEqual(["close"]);
+    expect(drawer).toEqual(["hide"]);
   });
 });
 
@@ -524,11 +587,9 @@ describe("HpDialog scroll lock and the overflow of body", () => {
     },
   );
 
-  it("releases the lock when a dialog left open inside a closed one is moved and then closed", () => {
+  it("releases the lock when a dialog open inside a closed one is moved out and then closed", () => {
     const moved = dialog("inner");
-    dialog("outer").open();
     moved.open();
-    dialog("outer").close();
     // In two steps: happy-dom runs no callbacks when a connected element is appended.
     moved.remove();
     document.body.appendChild(moved);
@@ -572,7 +633,7 @@ describe("HpDialog scroll lock", () => {
     expect(document.body.style.overflow).toBe("");
   });
 
-  it("unlocks the page when a dialog closes with a nested one still open", () => {
+  it("unlocks the page when a dialog closes and the nested one closes with it", () => {
     dialog("outer").close();
     expect(document.body.style.overflow).toBe("");
   });
@@ -738,6 +799,62 @@ describe("HpDialog ARIA labelling", () => {
         }),
       );
     });
+  });
+});
+
+describe("HpDialog parts with a dialog nested in its content", () => {
+  const dialog = (id: string) => document.getElementById(id) as HeadlessDialog;
+  const state = (id: string) => document.getElementById(id)!.getAttribute("data-state");
+
+  // Each backdrop and trigger comes after the content, so the ones of the nested dialog
+  // are the first in the markup.
+  beforeEach(() => {
+    const markup = (id: string, inside = "") => `
+      <hp-dialog id="${id}">
+        <hp-dialog-content id="${id}-content">${inside}</hp-dialog-content>
+        <hp-dialog-backdrop id="${id}-backdrop"></hp-dialog-backdrop>
+        <hp-dialog-trigger id="${id}-trigger">Open</hp-dialog-trigger>
+      </hp-dialog>`;
+    document.body.innerHTML = markup("outer", markup("inner"));
+    // The dialogs find their parts when they connect and again in the next frame, which
+    // is the one that counts here: their children are not there yet when they connect.
+    return new Promise(requestAnimationFrame);
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("opens its own content and backdrop from its own trigger", () => {
+    document.getElementById("outer-trigger")!.click();
+    expect(state("outer-content")).toBe("open");
+    expect(state("outer-backdrop")).toBe("open");
+    expect(document.getElementById("outer-trigger")!.getAttribute("aria-expanded")).toBe("true");
+    expect(state("inner-content")).toBe("closed");
+    expect(state("inner-backdrop")).toBe("closed");
+  });
+
+  it("leaves the trigger of the nested dialog to the nested dialog", () => {
+    dialog("outer").open();
+    document.getElementById("inner-trigger")!.click();
+    expect(state("inner-content")).toBe("open");
+    expect(state("inner-backdrop")).toBe("open");
+    expect(state("outer-content")).toBe("open");
+  });
+
+  it("closes from its own backdrop", () => {
+    dialog("outer").open();
+    document.getElementById("outer-backdrop")!.click();
+    expect(state("outer-content")).toBe("closed");
+    expect(state("outer-backdrop")).toBe("closed");
+  });
+
+  it("closes only the nested dialog from the backdrop of the nested dialog", () => {
+    dialog("outer").open();
+    dialog("inner").open();
+    document.getElementById("inner-backdrop")!.click();
+    expect(state("inner-content")).toBe("closed");
+    expect(state("outer-content")).toBe("open");
   });
 });
 
