@@ -47,14 +47,32 @@ export class HpCarousel extends HeadlessElement {
     this._sync();
   }
 
+  // Declared for Lit so that a value assigned before the element is defined goes through the
+  // setter once it is.
+  @property({ attribute: false })
   get activeIndex(): number {
     return this._activeIndex;
   }
   set activeIndex(val: number) {
-    this._activeIndex = val;
+    const index = this._toSlideIndex(val);
+    if (index === null) return;
+    // Frameworks assign the property before the slides exist: an index is kept until there are
+    // slides to check it against. See `_updateItems()`.
+    const count = this._items.length;
+    if (count > 0 && index >= count) return;
+    const changed = index !== this._activeIndex;
+    this._activeIndex = index;
     this._updateItems();
     this._sync();
-    this.emit("change", { activeIndex: val });
+    if (changed) this.emit("change", { activeIndex: index });
+  }
+
+  /** Returns `value` as the index of a slide, or null when it cannot be one. */
+  private _toSlideIndex(value: unknown): number | null {
+    // `dataset` and the value of an input are strings. A blank string is not a number:
+    // `Number("")` is 0.
+    const index = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+    return typeof index === "number" && Number.isInteger(index) && index >= 0 ? index : null;
   }
 
   connectedCallback() {
@@ -101,6 +119,11 @@ export class HpCarousel extends HeadlessElement {
   }
 
   private _updateItems() {
+    // An index assigned while there were no slides was not checked against them. If it names
+    // none of the slides that arrived, the carousel goes back to the first one.
+    const outOfRange = this._items.length > 0 && this._activeIndex >= this._items.length;
+    if (outOfRange) this._activeIndex = 0;
+
     this._items?.forEach((item, index) => {
       if (index === this.activeIndex) {
         item.setAttribute("data-state", "active");
@@ -115,6 +138,8 @@ export class HpCarousel extends HeadlessElement {
       dot.setAttribute("data-state", index === this.activeIndex ? "active" : "inactive");
       dot.setAttribute("aria-pressed", index === this.activeIndex ? "true" : "false");
     });
+
+    if (outOfRange) this.emit("change", { activeIndex: 0 });
   }
 
   next() {
@@ -136,9 +161,7 @@ export class HpCarousel extends HeadlessElement {
   }
 
   goTo(index: number) {
-    if (index >= 0 && index < this._items.length) {
-      this.activeIndex = index;
-    }
+    if (this._items.length > 0) this.activeIndex = index;
   }
 
   start() {
