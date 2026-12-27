@@ -47,8 +47,11 @@ export class HeadlessTooltip extends HeadlessElement {
     const opts = { signal: this.signal };
     trigger.addEventListener("mouseenter", this._handleMouseEnter, opts);
     trigger.addEventListener("mouseleave", this._handleMouseLeave, opts);
-    trigger.addEventListener("focus", this._handleFocus, opts);
-    trigger.addEventListener("blur", this._handleBlur, opts);
+    // focus and blur do not bubble. Taken on capture, the trigger also sees them for the
+    // elements inside it, such as a wrapped button.
+    const focusOpts = { ...opts, capture: true };
+    trigger.addEventListener("focus", this._handleFocus, focusOpts);
+    trigger.addEventListener("blur", this._handleBlur, focusOpts);
   }
 
   private get _content() {
@@ -70,6 +73,12 @@ export class HeadlessTooltip extends HeadlessElement {
     return Boolean((this._triggerEl as HeadlessTooltipTrigger | null)?.disabled);
   }
 
+  /** Focus that moves between the trigger and the elements inside it neither shows nor hides. */
+  private _staysInTrigger(event: FocusEvent) {
+    const other = event.relatedTarget;
+    return other instanceof Node && Boolean(this._triggerEl?.contains(other));
+  }
+
   private _handleMouseEnter = () => {
     if (this._isTriggerDisabled) return;
     this._clearTimeouts();
@@ -84,13 +93,15 @@ export class HeadlessTooltip extends HeadlessElement {
     this._hideTimeout = window.setTimeout(() => this._hide(), this.hideDelay);
   };
 
-  private _handleFocus = () => {
+  private _handleFocus = (event: FocusEvent) => {
+    if (this._staysInTrigger(event)) return;
     if (this._isTriggerDisabled) return;
     this._clearTimeouts();
     this._show();
   };
 
-  private _handleBlur = () => {
+  private _handleBlur = (event: FocusEvent) => {
+    if (this._staysInTrigger(event)) return;
     this._clearTimeouts();
     this._hideTimeout = window.setTimeout(() => this._hide(), this.hideDelay);
   };
