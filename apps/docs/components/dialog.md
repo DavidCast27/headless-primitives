@@ -238,7 +238,9 @@ Título semántico del dialog.
 
 ### `hp-dialog-close`
 
-Botón de cierre que emite `hp-close` al activarse.
+Botón que cierra el dialog al activarse, con click, `Enter` o `Space`.
+
+No emite eventos propios: `hp-close` lo emite `hp-dialog`, una sola vez por cierre. Para reaccionar al cierre escucha `hp-close` en `hp-dialog`; para reaccionar solo a la activación del botón, escucha su `click` y su `keydown` (`Enter` y `Space` no generan un `click`). En versiones anteriores el botón también emitía un `hp-close` que subía hasta el dialog, por lo que un listener en `hp-dialog` se ejecutaba dos veces.
 
 #### Atributos ARIA gestionados automáticamente
 

@@ -112,6 +112,174 @@ describe("HpDialogClose", () => {
   });
 });
 
+describe("HpDialog close events", () => {
+  let dialog: HeadlessDialog;
+  let content: HTMLElement;
+  let close: HTMLElement;
+  let onDialog: Event[];
+  let onClose: Event[];
+  let onDocument: Event[];
+
+  const record = (list: Event[]) => (event: Event) => list.push(event);
+  const recordOnDocument = (event: Event) => onDocument.push(event);
+
+  // A real key press bubbles and can be cancelled.
+  const press = (key: string, target: HTMLElement = close) =>
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+
+  const state = () => content.getAttribute("data-state");
+
+  // One hp-close, from the dialog, for its listeners and for the ones up the tree.
+  const expectOneClose = () => {
+    expect(state()).toBe("closed");
+    expect(onDialog.map((event) => event.target)).toEqual([dialog]);
+    expect(onDocument.map((event) => event.target)).toEqual([dialog]);
+  };
+
+  const expectOpen = () => {
+    expect(state()).toBe("open");
+    expect(onDialog).toEqual([]);
+    expect(onDocument).toEqual([]);
+  };
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <hp-dialog id="dialog">
+        <hp-dialog-trigger>Open</hp-dialog-trigger>
+        <hp-dialog-backdrop id="backdrop"></hp-dialog-backdrop>
+        <hp-dialog-content id="content">
+          <hp-dialog-close id="close"><span id="icon">x</span></hp-dialog-close>
+        </hp-dialog-content>
+      </hp-dialog>
+    `;
+    dialog = document.getElementById("dialog") as HeadlessDialog;
+    content = document.getElementById("content")!;
+    close = document.getElementById("close")!;
+    onDialog = [];
+    onClose = [];
+    onDocument = [];
+    dialog.addEventListener("hp-close", record(onDialog));
+    close.addEventListener("hp-close", record(onClose));
+    document.addEventListener("hp-close", recordOnDocument);
+    dialog.open();
+  });
+
+  afterEach(() => {
+    document.removeEventListener("hp-close", recordOnDocument);
+    document.body.innerHTML = "";
+  });
+
+  it("emits hp-close once when the close button is clicked", () => {
+    close.click();
+    expectOneClose();
+  });
+
+  it("emits hp-close once when the click is on a child of the close button", () => {
+    document.getElementById("icon")!.click();
+    expectOneClose();
+  });
+
+  it.each(["Enter", " "])("emits hp-close once when %j is pressed on the close button", (key) => {
+    press(key);
+    expectOneClose();
+  });
+
+  it("emits hp-close once when Escape is pressed", () => {
+    press("Escape");
+    expectOneClose();
+  });
+
+  it("emits hp-close once when the backdrop is clicked", () => {
+    document.getElementById("backdrop")!.click();
+    expectOneClose();
+  });
+
+  it("emits hp-close once when close() is called", () => {
+    dialog.close();
+    expectOneClose();
+  });
+
+  it("emits no hp-close from the close button", () => {
+    close.click();
+    press("Enter");
+    expect(onClose).toEqual([]);
+  });
+
+  it("stays open on a click or a key press in the content that is not on the close button", () => {
+    content.click();
+    press("Enter", content);
+    expectOpen();
+  });
+
+  it("closes from a close button in a closed shadow root", () => {
+    const wrapper = document.createElement("div");
+    const inner = document.createElement("hp-dialog-close");
+    wrapper.attachShadow({ mode: "closed" }).appendChild(inner);
+    content.appendChild(wrapper);
+
+    inner.click();
+    expectOneClose();
+  });
+
+  // Only the listener of the close button closes: the dialog does not react to the
+  // click on its own. So a click stopped before that listener runs does not close, and
+  // one stopped after it does. happy-dom 14 delivers a click to its target even when an
+  // ancestor stops it in the capture phase, so that case is checked in a browser.
+  describe("when the click is stopped", () => {
+    const stop = (event: Event) => event.stopPropagation();
+
+    it("stays open when a listener of the close button stops the ones after it", () => {
+      // Listeners run in the order they were added: this one goes first.
+      const button = document.createElement("hp-dialog-close");
+      button.addEventListener("click", (event) => event.stopImmediatePropagation());
+      content.appendChild(button);
+
+      button.click();
+      expectOpen();
+    });
+
+    it("closes when the close button stops it from bubbling", () => {
+      close.addEventListener("click", stop);
+      close.click();
+      expectOneClose();
+    });
+
+    it("closes when the content stops it from bubbling", () => {
+      content.addEventListener("click", stop);
+      close.click();
+      expectOneClose();
+    });
+
+    it.each(["Enter", " "])("closes on %j: the keys do not go through a click", (key) => {
+      const clicks: Event[] = [];
+      close.addEventListener("click", record(clicks));
+      content.addEventListener("click", stop, true);
+
+      press(key);
+      expectOneClose();
+      expect(clicks).toEqual([]);
+    });
+  });
+
+  describe("when an hp-close listener opens the dialog again", () => {
+    beforeEach(() => {
+      dialog.addEventListener("hp-close", () => dialog.open());
+    });
+
+    it("closes once on a click on the close button", () => {
+      close.click();
+      expect(onDialog).toHaveLength(1);
+      expect(state()).toBe("open");
+    });
+
+    it("closes once on Enter on the close button", () => {
+      press("Enter");
+      expect(onDialog).toHaveLength(1);
+      expect(state()).toBe("open");
+    });
+  });
+});
+
 describe("HpDialog close requests", () => {
   // The event that HeadlessElement.emit("close") dispatches.
   const closeEvent = () =>
@@ -161,6 +329,16 @@ describe("HpDialog close requests", () => {
     expect(state("outer-content")).toBe("open");
   });
 
+  it("gets one hp-close, from the nested dialog, when the nested close button is clicked", () => {
+    const targets: (EventTarget | null)[] = [];
+    document
+      .getElementById("outer")!
+      .addEventListener("hp-close", (event) => targets.push(event.target));
+
+    document.getElementById("inner-close")!.click();
+    expect(targets).toEqual([document.getElementById("inner")]);
+  });
+
   it("stays open when a nested dialog closes with close()", () => {
     (document.getElementById("inner") as HeadlessDialog).close();
     expect(state("inner-content")).toBe("closed");
@@ -186,6 +364,23 @@ describe("HpDialog close requests", () => {
 
     close.click();
     expect(state("outer-content")).toBe("closed");
+  });
+
+  it("emits hp-close once when a close button in the shadow root of a wrapper is clicked", () => {
+    const outer = document.getElementById("outer")!;
+    const targets: Element[] = [];
+    outer.addEventListener("hp-close", (event) => targets.push(event.target as Element));
+    const wrapper = document.createElement("div");
+    const close = document.createElement("hp-dialog-close");
+    wrapper.attachShadow({ mode: "open" }).appendChild(close);
+    document.getElementById("outer-content")!.appendChild(wrapper);
+
+    close.click();
+    // Only dialogs emit hp-close, each one once. Whether the nested dialog closes with
+    // the outer one, and so emits too, is not the point here.
+    expect(targets.filter((target) => target === outer)).toHaveLength(1);
+    expect(targets.filter((target) => target.localName !== "hp-dialog")).toEqual([]);
+    expect(new Set(targets).size).toBe(targets.length);
   });
 
   it("stays open when a close button in a shadow root closes the nested dialog around it", () => {

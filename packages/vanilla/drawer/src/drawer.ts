@@ -39,6 +39,8 @@ export class HeadlessDrawer extends HeadlessElement {
 
   connectedCallback() {
     super.connectedCallback();
+    this.addEventListener("click", this._markPath, true);
+    this.addEventListener("keydown", this._markPath, true);
     this.setAttribute("data-hp-component", "drawer");
     this.addEventListener("hp-hide", this._hide);
     this._setup();
@@ -48,6 +50,8 @@ export class HeadlessDrawer extends HeadlessElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._setupDone = false;
+    this.removeEventListener("click", this._markPath, true);
+    this.removeEventListener("keydown", this._markPath, true);
     this._content?.removeEventListener("keydown", this._handleKeyDown);
     this._backdrop?.removeEventListener("click", this._hide);
     this._trigger?.removeEventListener("click", this._show);
@@ -156,6 +160,13 @@ export class HeadlessDrawer extends HeadlessElement {
 
     this._focusTrap?.deactivate();
     this.emit("hide");
+  };
+
+  // A close button emits no event of its own: an hp-hide from it would reach the
+  // listeners of the drawer next to the one that the drawer emits. It calls hide() on
+  // the drawer that marked the click or the key press that it handles.
+  private _markPath = (event: Event) => {
+    drawerOnPath.set(event, this);
   };
 
   /** Public API */
@@ -273,6 +284,12 @@ export class HeadlessDrawerDescription extends HeadlessElement {
   }
 }
 
+// The drawer that a close button hides: the closest one that its click or key press
+// went through on the way down. Every drawer on the path writes itself here in the
+// capture phase, so the last one to write is the closest to the button, also across
+// shadow roots and slots, open or closed.
+const drawerOnPath = new WeakMap<Event, HeadlessDrawer>();
+
 @customElement("hp-drawer-close")
 export class HeadlessDrawerClose extends HeadlessElement {
   connectedCallback() {
@@ -290,14 +307,14 @@ export class HeadlessDrawerClose extends HeadlessElement {
     this.removeEventListener("keydown", this._onKeyDown);
   }
 
-  private _onClick = () => {
-    this.emit("hide");
+  private _onClick = (event: Event) => {
+    drawerOnPath.get(event)?.hide();
   };
 
   private _onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      this._onClick();
+      this._onClick(e);
     }
   };
 }
