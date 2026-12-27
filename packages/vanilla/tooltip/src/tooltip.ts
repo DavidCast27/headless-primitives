@@ -36,6 +36,7 @@ export class HeadlessTooltip extends HeadlessElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._clearTimeouts();
+    document.removeEventListener("keydown", this._handleDocumentKeyDown, true);
     this._triggerEl = null;
   }
 
@@ -94,9 +95,32 @@ export class HeadlessTooltip extends HeadlessElement {
     this._hideTimeout = window.setTimeout(() => this._hide(), this.hideDelay);
   };
 
+  /** Whether the trigger is on screen. Without `checkVisibility`, it is taken to be. */
+  private get _isTriggerRendered() {
+    return this._triggerEl?.checkVisibility?.({ checkVisibilityCSS: true }) ?? true;
+  }
+
+  /**
+   * Escape closes the tooltip from wherever focus is: a tooltip shown by hover has none.
+   * Taken on capture and consumed, so that the same key press does not also close a
+   * dialog, drawer or popover around the trigger.
+   */
+  private _handleDocumentKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.isComposing) return;
+    // A container can hide the trigger while the tooltip is still open: the hide is
+    // pending, or no mouseleave came. Nothing is on screen to dismiss, so the key is not used.
+    if (this._isTriggerRendered) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    this._clearTimeouts();
+    this._hide();
+  };
+
   private _show() {
     if (this._isVisible) return;
     this._isVisible = true;
+    document.addEventListener("keydown", this._handleDocumentKeyDown, true);
     const content = this._content;
     if (content) {
       content.setAttribute("data-state", "open");
@@ -111,6 +135,7 @@ export class HeadlessTooltip extends HeadlessElement {
   private _hide() {
     if (!this._isVisible) return;
     this._isVisible = false;
+    document.removeEventListener("keydown", this._handleDocumentKeyDown, true);
     const content = this._content;
     if (content) {
       content.setAttribute("data-state", "closed");

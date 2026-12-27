@@ -217,6 +217,11 @@ Adhiere al [patrón WAI-ARIA APG para Tooltip](https://www.w3.org/WAI/ARIA/apg/p
 | ------------- | ------------------------------------------------------- |
 | `Tab` (focus) | Muestra el tooltip inmediatamente al recibir foco.      |
 | `Tab` (blur)  | Oculta el tooltip al perder el foco (con `hide-delay`). |
+| `Escape`      | Oculta el tooltip de inmediato. El foco no se mueve.    |
+
+`Escape` oculta el tooltip tanto si se mostró por hover como por focus, esté donde esté el foco. Mientras el tooltip está visible, la tecla se consume: dentro de un `hp-dialog`, un `hp-drawer` o un `hp-popover`, la primera pulsación oculta solo el tooltip y la siguiente cierra el contenedor.
+
+Ocurre lo mismo cuando el tooltip envuelve el trigger de un `hp-dropdown-menu`, un `hp-popover` o un `hp-select`. Si el tooltip sigue visible con el menú abierto, porque el puntero no se ha movido después del clic, la primera pulsación oculta el tooltip y el menú sigue abierto; la segunda cierra el menú.
 
 ## Ejemplos
 
