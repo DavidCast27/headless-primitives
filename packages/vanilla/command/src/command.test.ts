@@ -1401,6 +1401,35 @@ describe("hp-command", () => {
       expect(highlights).toEqual(["Open File", "Close", "", "New File"]);
     });
 
+    it("keeps the box of a group whose items wait with `hidden=until-found`", async () => {
+      const { root, items, press, type } = mount(palette("", GROUPS));
+      await flush();
+      const [files, view] = root.querySelectorAll<HTMLElement>("hp-command-group");
+      // `data-hidden` is `display: none`, and find in page cannot reveal what is inside it.
+      const hidden = () => [files, view].map((group) => group.hasAttribute("data-hidden"));
+      files.setAttribute("hidden", "until-found");
+      items[2].setAttribute("hidden", "until-found");
+      await flush();
+      expect(hidden()).toEqual([false, false]);
+      // Nothing is shown until the browser reveals it, so the keyboard has nowhere to go.
+      expect(root.value).toBe("");
+      press("ArrowDown");
+      expect(root.value).toBe("");
+
+      type("close");
+      expect(hidden()).toEqual([true, false]);
+      type("");
+      items[2].hidden = true;
+      await flush();
+      expect(hidden()).toEqual([false, true]);
+
+      // The browser removes the attribute of the element that it reveals.
+      files.removeAttribute("hidden");
+      await flush();
+      expect(hidden()).toEqual([false, true]);
+      expect(root.value).toBe("New File");
+    });
+
     it("does not mistake a hidden container of the palette for hidden items", () => {
       const { root } = mount(`<div hidden>${palette("hidden")}</div>`);
       expect(root.value).toBe("New File");
@@ -1712,6 +1741,28 @@ describe("base.css", () => {
     expect(displays()).toEqual(["flex", "none", "flex", "flex"]);
     group.hidden = true;
     expect(displays()).toEqual(["flex", "none", "flex", "none"]);
+    style.remove();
+  });
+
+  it("leaves `hidden=until-found` to the browser, which reveals it from find in page", async () => {
+    const style = document.createElement("style");
+    style.textContent = `${baseCss}
+      #menu hp-command-item, #menu hp-command-group { display: flex; }`;
+    document.head.append(style);
+    const { items, type } = mount(`<div id="menu">${palette("", GROUPS)}</div>`);
+    const group = items[0].parentElement!;
+    const displays = () => [...items, group].map((element) => getComputedStyle(element).display);
+    items[1].setAttribute("hidden", "until-found");
+    items[2].setAttribute("hidden", "until-found");
+    group.setAttribute("hidden", "until-found");
+    await flush();
+    expect(displays()).toEqual(["flex", "flex", "flex", "flex"]);
+    // The filter still takes away what does not match.
+    type("close");
+    expect(displays()).toEqual(["none", "none", "flex", "none"]);
+    type("");
+    items[1].hidden = true;
+    expect(displays()).toEqual(["flex", "none", "flex", "flex"]);
     style.remove();
   });
 });

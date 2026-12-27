@@ -1520,7 +1520,7 @@ hp-command {
   display: none !important;
 }
 
-[data-hp-component^="command-"][hidden] {
+[data-hp-component^="command-"][hidden]:not([hidden="until-found" i]) {
   display: none !important;
 }
 

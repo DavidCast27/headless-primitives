@@ -44,6 +44,21 @@ describe("base.css hidden rule", () => {
     ]);
   });
 
+  // With `display: none`, find in page cannot reveal an element that has `hidden="until-found"`.
+  it("leaves `hidden=until-found` to the browser in every rule that hides with `hidden`", () => {
+    const hiding = rules
+      .filter(({ declarations }) => declarations.some((d) => d.startsWith("display: none")))
+      .map(({ selector }) => selector)
+      .filter((selector) => selector.includes("[hidden]"));
+
+    expect(hiding.length).toBeGreaterThan(0);
+    expect(
+      hiding.filter((selector) =>
+        /\[hidden\](?!:not\(\[hidden="until-found" i\]\))/.test(selector),
+      ),
+    ).toEqual([]);
+  });
+
   it("lists every registered element, and nothing else", () => {
     // One element per kind of package, so that an empty list cannot pass.
     expect(registered).toEqual(expect.arrayContaining(["hp-tab", "hp-switch", "hp-select"]));
