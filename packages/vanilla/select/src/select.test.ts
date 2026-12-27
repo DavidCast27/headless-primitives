@@ -1079,6 +1079,175 @@ describe("items added or removed after connection", () => {
   });
 });
 
+describe("trigger and content that connect after the root", () => {
+  let select: any;
+  let trigger: any;
+  let content: any;
+  let opens: number;
+
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+  function createItem(value: string) {
+    const item = document.createElement("hp-select-item");
+    item.setAttribute("value", value);
+    item.textContent = value.toUpperCase();
+    return item;
+  }
+
+  // The order of the parser when the definitions are loaded before the markup:
+  // the root connects with no children, then each element connects before its own children.
+  function mountRootFirst() {
+    select = document.createElement("hp-select");
+    trigger = document.createElement("hp-select-trigger");
+    content = document.createElement("hp-select-content");
+    opens = 0;
+    select.addEventListener("hp-open", () => opens++);
+    document.body.replaceChildren(select);
+    select.append(trigger);
+    select.append(content);
+    content.append(createItem("a"));
+    content.append(createItem("b"));
+  }
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("writes the roles and the state as the parts connect", () => {
+    mountRootFirst();
+    expect(trigger.getAttribute("role")).toBe("combobox");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(trigger.getAttribute("aria-controls")).toBe(content.id);
+    expect(content.getAttribute("role")).toBe("listbox");
+    expect(content.getAttribute("data-state")).toBe("closed");
+    expect(content.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("opens on a click on the trigger", () => {
+    mountRootFirst();
+    trigger.click();
+    expect(select.open).toBe(true);
+    expect(content.getAttribute("data-state")).toBe("open");
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("opens with Enter on the trigger", () => {
+    mountRootFirst();
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(select.open).toBe(true);
+  });
+
+  it("handles the keys of the content", () => {
+    mountRootFirst();
+    select.open = true;
+    content.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    const last = content.querySelector("hp-select-item[value=b]");
+    expect(trigger.getAttribute("aria-activedescendant")).toBe(last.id);
+  });
+
+  it("toggles once per click after a later frame and after the root connects again", async () => {
+    mountRootFirst();
+    await nextFrame();
+    select.remove();
+    document.body.append(select);
+    trigger.click();
+    expect(select.open).toBe(true);
+    expect(opens).toBe(1);
+    trigger.click();
+    expect(select.open).toBe(false);
+  });
+
+  it("follows a trigger that replaces the first one", () => {
+    mountRootFirst();
+    const next = document.createElement("hp-select-trigger");
+    trigger.replaceWith(next);
+    expect(next.getAttribute("role")).toBe("combobox");
+    next.click();
+    expect(select.open).toBe(true);
+    trigger.click();
+    expect(select.open).toBe(true);
+  });
+
+  it("handles the keys of a content that replaces the first one", () => {
+    mountRootFirst();
+    const next = document.createElement("hp-select-content");
+    content.replaceWith(next);
+    next.append(createItem("c"), createItem("d"));
+    trigger.click();
+    next.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    const last = next.querySelector("hp-select-item[value=d]")!;
+    expect(trigger.getAttribute("aria-activedescendant")).toBe(last.id);
+  });
+
+  describe("parts that move to another root", () => {
+    let other: any;
+
+    const mountOther = () => {
+      other = document.createElement("hp-select");
+      document.body.append(other);
+    };
+
+    // A browser disconnects and connects an element that moves; happy-dom reports nothing.
+    const move = (part: HTMLElement) => {
+      part.remove();
+      other.append(part);
+    };
+
+    it("releases a trigger that moves to another root", () => {
+      mountRootFirst();
+      mountOther();
+      move(trigger);
+      trigger.click();
+      expect(other.open).toBe(true);
+      expect(select.open).toBe(false);
+      expect(opens).toBe(0);
+    });
+
+    it("releases a trigger that leaves a root that is out of the document", () => {
+      mountRootFirst();
+      mountOther();
+      select.remove();
+      other.append(trigger);
+      trigger.click();
+      expect(other.open).toBe(true);
+      expect(opens).toBe(0);
+    });
+
+    // Read from the calls: happy-dom keeps a listener whose signal was aborted, so an
+    // Escape on the document cannot tell whether the root registered its listeners again.
+    it("registers nothing on the page for an open root that is out of the document", () => {
+      mountRootFirst();
+      mountOther();
+      select.open = true;
+      select.remove();
+      const added: string[] = [];
+      (document as any).addEventListener = (type: string, ...rest: unknown[]) => {
+        added.push(type);
+        (Document.prototype.addEventListener as any).call(document, type, ...rest);
+      };
+      try {
+        other.append(trigger);
+      } finally {
+        delete (document as any).addEventListener;
+      }
+      expect(added).toEqual([]);
+      expect(select.open).toBe(true);
+    });
+
+    // Not bubbling: Escape on the document closes every open one.
+    it("releases a content that moves to another root", () => {
+      mountRootFirst();
+      mountOther();
+      select.open = true;
+      move(content);
+      other.open = true;
+      content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      expect(other.open).toBe(false);
+      expect(select.open).toBe(true);
+    });
+  });
+});
+
 describe("properties changed after connection", () => {
   it("updates the trigger, the form input, the placeholder and the items", async () => {
     document.body.innerHTML = `

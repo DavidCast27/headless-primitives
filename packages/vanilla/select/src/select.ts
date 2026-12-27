@@ -26,6 +26,8 @@ export class HeadlessSelect extends HeadlessElement {
   // must lose its click listener too.
   private _itemObserver = new MutationObserver((records) => this._onMutations(records));
   private _boundItems = new Set<HeadlessSelectItem>();
+  private _boundTrigger: HeadlessSelectTrigger | null = null;
+  private _boundContent: HeadlessSelectContent | null = null;
   private _listHighlightReported = false;
 
   private _disabled = false;
@@ -112,14 +114,42 @@ export class HeadlessSelect extends HeadlessElement {
   }
 
   private _bind() {
-    if (this._trigger) {
-      this._trigger.addEventListener("click", this._onTriggerClick);
-      this._trigger.addEventListener("keydown", this._onTriggerKeyDown);
-    }
-    if (this._content) {
-      this._content.addEventListener("keydown", this._onListboxKeyDown);
-    }
+    this._bindParts();
     this._bindItems();
+  }
+
+  // The listeners are on the trigger and the content of the moment, once: either
+  // may arrive after the root, or be replaced.
+  private _bindParts() {
+    if (this._trigger !== this._boundTrigger) {
+      this._boundTrigger?.removeEventListener("click", this._onTriggerClick);
+      this._boundTrigger?.removeEventListener("keydown", this._onTriggerKeyDown);
+      this._trigger?.addEventListener("click", this._onTriggerClick);
+      this._trigger?.addEventListener("keydown", this._onTriggerKeyDown);
+      this._boundTrigger = this._trigger;
+    }
+    if (this._content !== this._boundContent) {
+      this._boundContent?.removeEventListener("keydown", this._onListboxKeyDown);
+      this._content?.addEventListener("keydown", this._onListboxKeyDown);
+      this._boundContent = this._content;
+    }
+  }
+
+  // Called by the trigger and the content when they connect. When the definitions
+  // are loaded before the markup, the root connects before its children exist.
+  private _syncParts() {
+    const trigger = this.querySelector("hp-select-trigger");
+    const content = this.querySelector("hp-select-content");
+    const arrived =
+      (trigger && trigger !== this._boundTrigger) || (content && content !== this._boundContent);
+    if (arrived && this.isConnected) {
+      this._sync();
+      return;
+    }
+    // A part that left, or a root that is out of the document: only the listeners
+    // change. _sync() would run the opening of an open root again.
+    this._setupRefs();
+    this._bindParts();
   }
 
   // One click listener on each item of this select, none on the items that left it
@@ -414,6 +444,7 @@ export class HeadlessSelect extends HeadlessElement {
   private _sync() {
     // sync structure refs on every cycle (SSR/hydration safety)
     this._setupRefs();
+    this._bindParts();
 
     // form integration
     if (this._hiddenInput) {
@@ -563,6 +594,9 @@ export class HeadlessSelect extends HeadlessElement {
 
 @customElement("hp-select-trigger")
 export class HeadlessSelectTrigger extends HeadlessElement {
+  // The root it reported to. A trigger or a content that leaves it is released there.
+  private _root: HeadlessSelect | null = null;
+
   @property({ type: Boolean, reflect: true }) disabled = false;
 
   connectedCallback() {
@@ -573,6 +607,15 @@ export class HeadlessSelectTrigger extends HeadlessElement {
     }
     // With `disabled` set before `tabindex`, the attribute callback ran too early
     if (this.disabled) syncTriggerTabindex(this, true);
+    const root = this.closest<HeadlessSelect>("hp-select");
+    if (root !== this._root) this._root?.["_syncParts"]?.();
+    this._root = root;
+    root?.["_syncParts"]?.();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._root?.["_syncParts"]?.();
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -599,11 +642,23 @@ export class HeadlessSelectValue extends HeadlessElement {
 
 @customElement("hp-select-content")
 export class HeadlessSelectContent extends HeadlessElement {
+  // The root it reported to. A trigger or a content that leaves it is released there.
+  private _root: HeadlessSelect | null = null;
+
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "select-content");
     if (!this.id) this.id = `hp-select-content-${this.hpId}`;
     // absolute positioned floating content via base.css
+    const root = this.closest<HeadlessSelect>("hp-select");
+    if (root !== this._root) this._root?.["_syncParts"]?.();
+    this._root = root;
+    root?.["_syncParts"]?.();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._root?.["_syncParts"]?.();
   }
 }
 

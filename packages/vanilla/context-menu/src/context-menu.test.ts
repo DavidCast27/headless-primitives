@@ -1193,6 +1193,184 @@ describe("items added or removed after connection", () => {
   });
 });
 
+describe("trigger and content that connect after the root", () => {
+  let menu: any;
+  let trigger: any;
+  let content: any;
+  let opens: number;
+
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const rightClick = (target: Element) =>
+    target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+
+  function createItem(value: string) {
+    const item = document.createElement("hp-context-menu-item");
+    item.setAttribute("value", value);
+    item.textContent = value.toUpperCase();
+    return item;
+  }
+
+  // The order of the parser when the definitions are loaded before the markup:
+  // the root connects with no children, then each element connects before its own children.
+  function mountRootFirst() {
+    menu = document.createElement("hp-context-menu");
+    trigger = document.createElement("hp-context-menu-trigger");
+    content = document.createElement("hp-context-menu-content");
+    opens = 0;
+    menu.addEventListener("hp-open", () => opens++);
+    document.body.replaceChildren(menu);
+    menu.append(trigger);
+    menu.append(content);
+    content.append(createItem("a"));
+    content.append(createItem("b"));
+  }
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("writes the roles and the state as the parts connect", () => {
+    mountRootFirst();
+    expect(trigger.getAttribute("data-state")).toBe("closed");
+    expect(content.getAttribute("role")).toBe("menu");
+    expect(content.getAttribute("data-state")).toBe("closed");
+    expect(content.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("opens on a right-click on the trigger", () => {
+    mountRootFirst();
+    rightClick(trigger);
+    expect(menu.open).toBe(true);
+    expect(content.getAttribute("data-state")).toBe("open");
+  });
+
+  it("opens with Shift+F10 on the trigger", () => {
+    mountRootFirst();
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true }),
+    );
+    expect(menu.open).toBe(true);
+  });
+
+  it("handles the keys of the content", () => {
+    mountRootFirst();
+    menu.open = true;
+    content.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    expect(menu.open).toBe(false);
+  });
+
+  it("opens once per right-click after a later frame and after the root connects again", async () => {
+    mountRootFirst();
+    await nextFrame();
+    menu.remove();
+    document.body.append(menu);
+    rightClick(trigger);
+    expect(menu.open).toBe(true);
+    expect(opens).toBe(1);
+  });
+
+  it("follows a trigger that replaces the first one", () => {
+    mountRootFirst();
+    const next = document.createElement("hp-context-menu-trigger");
+    trigger.replaceWith(next);
+    expect(next.getAttribute("data-state")).toBe("closed");
+    rightClick(trigger);
+    expect(menu.open).toBe(false);
+    rightClick(next);
+    expect(menu.open).toBe(true);
+  });
+
+  it("handles the keys of a content that replaces the first one", () => {
+    mountRootFirst();
+    const next = document.createElement("hp-context-menu-content");
+    content.replaceWith(next);
+    next.append(createItem("c"));
+    rightClick(trigger);
+    content.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    expect(menu.open).toBe(true);
+    next.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    expect(menu.open).toBe(false);
+  });
+
+  it("reports no highlight when the trigger of an open menu is removed", () => {
+    mountRootFirst();
+    menu.open = true;
+    let highlights = 0;
+    menu.addEventListener("hp-highlight", () => highlights++);
+    trigger.remove();
+    expect(highlights).toBe(0);
+    expect(menu.open).toBe(true);
+  });
+
+  describe("parts that move to another root", () => {
+    let other: any;
+
+    const mountOther = () => {
+      other = document.createElement("hp-context-menu");
+      document.body.append(other);
+    };
+
+    // A browser disconnects and connects an element that moves; happy-dom reports nothing.
+    const move = (part: HTMLElement) => {
+      part.remove();
+      other.append(part);
+    };
+
+    it("releases a trigger that moves to another root", () => {
+      mountRootFirst();
+      mountOther();
+      move(trigger);
+      rightClick(trigger);
+      expect(other.open).toBe(true);
+      expect(menu.open).toBe(false);
+      expect(opens).toBe(0);
+    });
+
+    it("releases a trigger that leaves a root that is out of the document", () => {
+      mountRootFirst();
+      mountOther();
+      menu.remove();
+      other.append(trigger);
+      rightClick(trigger);
+      expect(other.open).toBe(true);
+      expect(opens).toBe(0);
+    });
+
+    // Read from the calls: happy-dom keeps a listener whose signal was aborted, so an
+    // Escape on the document cannot tell whether the root registered its listeners again.
+    it("registers nothing on the page for an open root that is out of the document", () => {
+      mountRootFirst();
+      mountOther();
+      menu.open = true;
+      menu.remove();
+      const added: string[] = [];
+      (document as any).addEventListener = (type: string, ...rest: unknown[]) => {
+        added.push(type);
+        (Document.prototype.addEventListener as any).call(document, type, ...rest);
+      };
+      try {
+        other.append(trigger);
+      } finally {
+        delete (document as any).addEventListener;
+      }
+      expect(added).toEqual([]);
+      expect(menu.open).toBe(true);
+    });
+
+    // Not bubbling: Escape on the document closes every open one.
+    it("releases a content that moves to another root", () => {
+      mountRootFirst();
+      mountOther();
+      menu.open = true;
+      move(content);
+      other.open = true;
+      content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      expect(other.open).toBe(false);
+      expect(menu.open).toBe(true);
+    });
+  });
+});
+
 describe("disabled assigned as a property after connection", () => {
   it("updates aria-disabled", async () => {
     document.body.innerHTML = `
