@@ -256,11 +256,13 @@ Adhiere al [patrón WAI-ARIA APG para Select-only Combobox](https://www.w3.org/W
 
 ### Navegación por teclado
 
-| Tecla             | Acción                                                            |
-| ----------------- | ----------------------------------------------------------------- |
-| `Enter` / `Space` | Abre el select (trigger) o selecciona el item activo (content).   |
-| `ArrowDown`       | Abre y mueve al primer item (trigger) o siguiente item (content). |
-| `ArrowUp`         | Abre y mueve al último item (trigger) o anterior item (content).  |
-| `Home`            | Mueve al primer item habilitado.                                  |
-| `End`             | Mueve al último item habilitado.                                  |
-| `Escape`          | Cierra el popup y devuelve foco al trigger.                       |
+Al abrir, el foco permanece en el trigger y `aria-activedescendant` indica el item activo: las teclas de la lista funcionan desde el trigger. Los items deshabilitados se omiten.
+
+| Tecla             | Lista cerrada                 | Lista abierta                         |
+| ----------------- | ----------------------------- | ------------------------------------- |
+| `Enter` / `Space` | Abre el select.               | Selecciona el item activo y cierra.   |
+| `ArrowDown`       | Abre y activa el primer item. | Activa el siguiente item.             |
+| `ArrowUp`         | Abre y activa el último item. | Activa el item anterior.              |
+| `Home`            | —                             | Activa el primer item habilitado.     |
+| `End`             | —                             | Activa el último item habilitado.     |
+| `Escape`          | —                             | Cierra y devuelve el foco al trigger. |

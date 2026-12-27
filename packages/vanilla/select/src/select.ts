@@ -172,6 +172,18 @@ export class HeadlessSelect extends HeadlessElement {
 
   private _onTriggerKeyDown = (e: KeyboardEvent) => {
     if (this.disabled || (e.currentTarget as HeadlessSelectTrigger).disabled) return;
+    // Enter or Space held down acts once: the press that opened the list must not
+    // select as well, and the press that selected must not open the list again.
+    if (e.repeat && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      return;
+    }
+    // Opening leaves focus here, with aria-activedescendant on the highlighted
+    // option: while the list is open, its keys are pressed on the trigger.
+    if (this.open) {
+      this._onListboxKeyDown(e);
+      return;
+    }
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       this.openSelect();
@@ -181,9 +193,6 @@ export class HeadlessSelect extends HeadlessElement {
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       this.openSelect("last");
-    } else if (e.key === "Escape" && this.open) {
-      e.preventDefault();
-      this.close();
     }
   };
 

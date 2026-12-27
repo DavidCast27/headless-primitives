@@ -88,6 +88,205 @@ describe("HpSelect", () => {
   });
 });
 
+// Opening leaves focus on the trigger, so that is where the keys are pressed.
+describe("keyboard with focus on the trigger", () => {
+  let select: any;
+  let trigger: HTMLElement;
+  let changes: any[];
+
+  // Like a real key press: on the element that has focus.
+  const press = (name: string, repeat = false) => {
+    const event = new KeyboardEvent("keydown", {
+      key: name,
+      repeat,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.activeElement!.dispatchEvent(event);
+    return event;
+  };
+  const activeId = () => trigger.getAttribute("aria-activedescendant");
+  const state = () => select.querySelector("hp-select-content").getAttribute("data-state");
+
+  function mount(items: string, value?: string) {
+    select = document.createElement("hp-select");
+    select.innerHTML = `
+      <hp-select-trigger><hp-select-value></hp-select-value></hp-select-trigger>
+      <hp-select-content>${items}</hp-select-content>`;
+    if (value !== undefined) select.setAttribute("value", value);
+    document.body.replaceChildren(select);
+    trigger = select.querySelector("hp-select-trigger");
+    changes = [];
+    select.addEventListener("hp-change", (e: CustomEvent) => changes.push(e.detail));
+    trigger.focus();
+  }
+
+  const THREE_ITEMS = `
+    <hp-select-item id="i1" value="x">X</hp-select-item>
+    <hp-select-item id="i2" value="y">Y</hp-select-item>
+    <hp-select-item id="i3" value="z">Z</hp-select-item>`;
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("moves the highlight one option at a time with ArrowDown and ArrowUp", () => {
+    mount(THREE_ITEMS);
+
+    press("ArrowDown");
+    expect(state()).toBe("open");
+    expect(document.activeElement).toBe(trigger);
+    expect(activeId()).toBe("i1");
+
+    press("ArrowDown");
+    expect(activeId()).toBe("i2");
+    press("ArrowDown");
+    expect(activeId()).toBe("i3");
+    press("ArrowUp");
+    expect(activeId()).toBe("i2");
+    press("ArrowUp");
+    expect(activeId()).toBe("i1");
+    expect(state()).toBe("open");
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("moves up from the last option after ArrowUp opened the list", () => {
+    mount(THREE_ITEMS);
+
+    press("ArrowUp");
+    expect(activeId()).toBe("i3");
+    press("ArrowUp");
+    expect(activeId()).toBe("i2");
+  });
+
+  it("goes to the first and the last option with Home and End", () => {
+    mount(THREE_ITEMS);
+    press("Enter");
+    expect(activeId()).toBe("i1");
+
+    expect(press("End").defaultPrevented).toBe(true);
+    expect(activeId()).toBe("i3");
+    expect(press("Home").defaultPrevented).toBe(true);
+    expect(activeId()).toBe("i1");
+  });
+
+  it.each([
+    ["Enter", "Enter"],
+    ["Space", " "],
+  ])("selects the highlighted option with %s, closes and emits hp-change once", (_, name) => {
+    mount(THREE_ITEMS);
+    press("ArrowDown");
+    press("ArrowDown");
+    expect(activeId()).toBe("i2");
+
+    expect(press(name).defaultPrevented).toBe(true);
+    expect(select.value).toBe("y");
+    expect(state()).toBe("closed");
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toMatchObject({ value: "y", label: "Y" });
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("starts from the selected option when the list opens", () => {
+    mount(THREE_ITEMS, "y");
+    press("Enter");
+    expect(activeId()).toBe("i2");
+
+    press("ArrowDown");
+    expect(activeId()).toBe("i3");
+    press("Enter");
+    expect(select.value).toBe("z");
+    expect(changes).toHaveLength(1);
+  });
+
+  it("skips the disabled options", () => {
+    mount(`
+      <hp-select-item id="i1" value="x" disabled>X</hp-select-item>
+      <hp-select-item id="i2" value="y">Y</hp-select-item>
+      <hp-select-item id="i3" value="z" disabled>Z</hp-select-item>
+      <hp-select-item id="i4" value="w">W</hp-select-item>
+      <hp-select-item id="i5" value="v" disabled>V</hp-select-item>`);
+
+    press("ArrowDown");
+    expect(activeId()).toBe("i2");
+    press("ArrowDown");
+    expect(activeId()).toBe("i4");
+    press("ArrowUp");
+    expect(activeId()).toBe("i2");
+    press("End");
+    expect(activeId()).toBe("i4");
+    press("Home");
+    expect(activeId()).toBe("i2");
+
+    press("Enter");
+    expect(select.value).toBe("y");
+    expect(changes).toHaveLength(1);
+  });
+
+  it("closes with Escape and selects nothing", () => {
+    mount(THREE_ITEMS);
+    press("ArrowDown");
+    press("ArrowDown");
+
+    // hp-dialog reads it to close one layer at a time.
+    expect(press("Escape").defaultPrevented).toBe(true);
+    expect(state()).toBe("closed");
+    expect(select.value).toBeNull();
+    expect(changes).toHaveLength(0);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it.each([
+    ["Enter", "Enter"],
+    ["Space", " "],
+  ])("does not select while %s is held down after it opened the list", (_, name) => {
+    mount(THREE_ITEMS);
+    press(name);
+    expect(state()).toBe("open");
+
+    expect(press(name, true).defaultPrevented).toBe(true);
+    press(name, true);
+    expect(state()).toBe("open");
+    expect(activeId()).toBe("i1");
+    expect(select.value).toBeNull();
+    expect(changes).toHaveLength(0);
+
+    // The next press of its own selects, and does not open the list again
+    // while it is held down.
+    press(name);
+    expect(press(name, true).defaultPrevented).toBe(true);
+    press(name, true);
+    expect(state()).toBe("closed");
+    expect(select.value).toBe("x");
+    expect(changes).toHaveLength(1);
+  });
+
+  it("keeps moving the highlight while an arrow key is held down", () => {
+    mount(THREE_ITEMS);
+    press("ArrowDown");
+    expect(activeId()).toBe("i1");
+
+    press("ArrowDown", true);
+    expect(activeId()).toBe("i2");
+    press("ArrowDown", true);
+    expect(activeId()).toBe("i3");
+    press("ArrowUp", true);
+    expect(activeId()).toBe("i2");
+  });
+
+  it("ignores the keys while the trigger is disabled", () => {
+    mount(THREE_ITEMS);
+    press("ArrowDown");
+    trigger.setAttribute("disabled", "");
+
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(activeId()).toBe("i1");
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(select.value).toBeNull();
+    expect(changes).toHaveLength(0);
+  });
+});
+
 describe("items added or removed after connection", () => {
   let select: any;
   let content: HTMLElement;
