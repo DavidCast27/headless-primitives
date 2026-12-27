@@ -24,6 +24,22 @@ function syncDisabled(toggle: HeadlessToggle) {
   }
 }
 
+// The group that takes each press and the target it was found from. `slotted`
+// is set when no group is around the toggle: it only reaches groups through a slot.
+const pressOwners = new WeakMap<
+  Event,
+  { target: EventTarget; owner: EventTarget; slotted: boolean }
+>();
+
+// The nearest group around the toggle, also from inside the shadow root of a wrapper.
+function findGroupAround(toggle: Element): Element | null {
+  for (let el: Element | undefined = toggle; el; el = (el.getRootNode() as ShadowRoot).host) {
+    const group = el.closest("hp-toggle-group");
+    if (group) return group;
+  }
+  return null;
+}
+
 const isShown = (el: Element) =>
   !el.closest("[inert]") && (el.checkVisibility?.({ checkVisibilityCSS: true }) ?? true);
 
@@ -76,6 +92,10 @@ export class HeadlessToggleGroup extends HeadlessElement {
     // Without the attribute, keep a value assigned as a property before connecting.
     if (valueAttr !== null) this._value = valueAttr.split(",").filter((v) => v.trim());
 
+    this.addEventListener("hp-toggle-press", this._resolvePressOwner, {
+      capture: true,
+      signal: this.signal,
+    });
     this.addEventListener("hp-toggle-press", this._handleTogglePress as EventListener, {
       signal: this.signal,
     });
@@ -207,11 +227,25 @@ export class HeadlessToggleGroup extends HeadlessElement {
     if (event.key === "Tab") this._syncTabStop();
   };
 
+  // Runs in the capture phase, before a listener can replace or move the toggle,
+  // so that every group on the path agrees on the owner whenever it handles the
+  // press. The first group to get here decides. Two kinds of group change the answer:
+  // one in a closed shadow root, which sees a target that the outer ones cannot, and
+  // one that a slotted toggle reaches after another, because it is nearer to it.
+  private _resolvePressOwner = (event: Event) => {
+    const target = event.composedPath()[0];
+    const known = pressOwners.get(event);
+    if (known?.target === target) {
+      if (known.slotted) known.owner = this;
+      return;
+    }
+    const group = findGroupAround(target as Element);
+    pressOwners.set(event, { target, owner: group ?? this, slotted: !group });
+  };
+
   private _handleTogglePress = (event: CustomEvent) => {
-    // The press of a toggle in a nested group bubbles up to here. A toggle in the
-    // shadow root of a wrapper finds no group, but its press is for this one.
-    const owner = (event.composedPath()[0] as Element).closest("hp-toggle-group");
-    if (owner && owner !== this) return;
+    // The press of a toggle in a nested group bubbles up to here.
+    if (pressOwners.get(event)?.owner !== this) return;
     this._remember(event.target);
     this._togglePressByValue(event.detail.value);
   };
