@@ -8,6 +8,9 @@
 import {
   FocusTrap,
   HeadlessElement,
+  closeOverlaysIn,
+  dismissOverlayOnTopIn,
+  ownPart,
   customElement,
   lockPageScroll,
   syncTriggerTabindex,
@@ -95,7 +98,7 @@ export class HeadlessDialog extends HeadlessElement {
     if (backdrop && !backdrop.hasAttribute("data-hp-backdrop")) {
       backdrop.setAttribute("data-hp-backdrop", "");
       backdrop.setAttribute("data-state", "closed");
-      backdrop.addEventListener("click", this._close);
+      backdrop.addEventListener("click", this._handleBackdropClick);
     }
 
     if (trigger && !trigger.hasAttribute("data-hp-setup")) {
@@ -115,7 +118,7 @@ export class HeadlessDialog extends HeadlessElement {
     }
     this._setupDone = false;
     this._content?.removeEventListener("keydown", this._handleKeyDown);
-    this._backdrop?.removeEventListener("click", this._close);
+    this._backdrop?.removeEventListener("click", this._handleBackdropClick);
     this._trigger?.removeEventListener("click", this._open);
     this.removeEventListener("hp-close", this._handleCloseRequest);
     this.removeEventListener("click", this._markPath, true);
@@ -123,15 +126,15 @@ export class HeadlessDialog extends HeadlessElement {
   }
 
   private get _trigger() {
-    return this.querySelector<HTMLElement>("hp-dialog-trigger");
+    return ownPart(this, "hp-dialog-trigger");
   }
 
   private get _content() {
-    return this.querySelector<HTMLElement>("hp-dialog-content");
+    return ownPart(this, "hp-dialog-content");
   }
 
   private get _backdrop() {
-    return this.querySelector<HTMLElement>("hp-dialog-backdrop");
+    return ownPart(this, "hp-dialog-backdrop");
   }
 
   // Also the click listener of the trigger: a disabled one does not open.
@@ -173,6 +176,9 @@ export class HeadlessDialog extends HeadlessElement {
     const backdrop = this._backdrop;
     const trigger = this._trigger;
 
+    // No dialog, alert dialog or drawer stays open inside a closed one.
+    closeOverlaysIn(content);
+
     if (content) {
       content.setAttribute("data-state", "closed");
       content.setAttribute("aria-hidden", "true");
@@ -212,6 +218,12 @@ export class HeadlessDialog extends HeadlessElement {
   close() {
     this._close();
   }
+
+  // A click outside the content. With a dialog, an alert dialog or a drawer open inside
+  // this one, the click is for the one on top: its backdrop is only as big as this content.
+  private _handleBackdropClick = () => {
+    if (!dismissOverlayOnTopIn(this._content)) this._close();
+  };
 
   private _handleKeyDown = (event: KeyboardEvent) => {
     // A component nested in the content (an open select, another dialog) cancels
