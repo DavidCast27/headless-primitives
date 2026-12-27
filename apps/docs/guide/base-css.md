@@ -145,6 +145,22 @@ hp-hover-card-content {
 
 > No añadas `position`, `top`, `left` ni `transform` a `hp-dialog-content` en tu propio CSS: ya están gestionados por `base.css` a través del selector `[data-hp-overlay-content]`.
 
+**Antes de que el componente se configure:**
+
+Hasta que el componente lo configura, el contenido no tiene `data-state` y las reglas anteriores no lo ocultan: su definición todavía no se ha cargado, o el componente raíz todavía no lo ha encontrado. `base.css` no lo muestra mientras tanto:
+
+```css
+/* base.css no renderiza el contenido ni el backdrop mientras no tienen estado */
+hp-dialog-content:not([data-state]),
+hp-dialog-backdrop:not([data-state]) {
+  display: none;
+}
+```
+
+La regla cubre el contenido y el backdrop de `hp-dialog`, `hp-alert-dialog` y `hp-drawer`, y el contenido de `hp-popover` y `hp-tooltip`. Sin ella, el contenido se vería como parte de la página y, al recibir su primer estado, pasaría de visible a cerrado con la transición de cierre: seguiría visible y podría recibir el foco durante `--hp-duration`. `hp-hover-card-content` tiene una regla equivalente con `:not(:defined)`.
+
+> Si das un `display` propio a uno de estos elementos, limítalo al estado abierto (`[data-state="open"]`) o usa un selector con menos especificidad que `hp-dialog-content:not([data-state])`, como una clase sola. Un `display` que gane a esa regla vuelve a mostrar el contenido antes de que se configure y a ejecutar la transición de cierre cuando recibe su estado.
+
 ---
 
 ### Tooltip — `hp-tooltip`, `hp-tooltip-content`
