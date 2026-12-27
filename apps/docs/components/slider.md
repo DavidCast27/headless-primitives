@@ -197,10 +197,10 @@ bun add @headless-primitives/slider
 
 #### Eventos
 
-| Evento      | Detalle             | Descripción                                 |
-| ----------- | ------------------- | ------------------------------------------- |
-| `hp-input`  | `{ value: number }` | Emitido continuamente mientras se arrastra. |
-| `hp-change` | `{ value: number }` | Emitido al soltar el thumb o usar teclado.  |
+| Evento      | Detalle             | Descripción                                                                                           |
+| ----------- | ------------------- | ----------------------------------------------------------------------------------------------------- |
+| `hp-input`  | `{ value: number }` | Emitido continuamente mientras se arrastra.                                                           |
+| `hp-change` | `{ value: number }` | Emitido al soltar el thumb, al usar el teclado o cuando el slider se deshabilita durante un arrastre. |
 
 #### Variables CSS
 
