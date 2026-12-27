@@ -188,7 +188,9 @@ function initApp() {
   sidebarButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       const comp = btn.getAttribute("data-comp");
-      if (comp && showRoute(comp)) {
+      // Picking the demo on screen again resets it, but it is not a new visit.
+      const isNewVisit = comp !== currentComp;
+      if (comp && showRoute(comp) && isNewVisit) {
         // Update URL persistence
         history.pushState({ comp }, "", `?comp=${comp}`);
       }
