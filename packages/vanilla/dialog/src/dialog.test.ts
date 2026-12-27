@@ -269,6 +269,123 @@ describe("HpDialog scroll lock", () => {
   });
 });
 
+describe("HpDialog removed or moved while open", () => {
+  const dialog = () => document.getElementById("dialog") as HeadlessDialog;
+  const content = () => document.getElementById("content")!;
+  const outside = () => document.getElementById("outside")!;
+
+  // A real Tab press reaches the document, where an active focus trap cancels it.
+  const isTabTrapped = () => {
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    outside().dispatchEvent(tab);
+    return tab.defaultPrevented;
+  };
+
+  // The attribute and not `style.overflow`: once the lock was released, happy-dom
+  // keeps returning an empty value from the property.
+  const isPageLocked = () => document.body.getAttribute("style") === "overflow: hidden;";
+
+  // happy-dom runs no callbacks when a connected element is appended somewhere else,
+  // so the move is done in two steps. A browser runs them in both cases.
+  const move = (element: HTMLElement) => {
+    element.remove();
+    document.getElementById("target")!.appendChild(element);
+  };
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <button id="outside">Outside</button>
+      <div id="target"></div>
+      <hp-dialog id="dialog">
+        <hp-dialog-trigger>Open</hp-dialog-trigger>
+        <hp-dialog-backdrop id="backdrop"></hp-dialog-backdrop>
+        <hp-dialog-content id="content"><button>OK</button></hp-dialog-content>
+      </hp-dialog>
+    `;
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+    document.body.style.overflow = "";
+  });
+
+  it("releases the focus trap when it is removed", () => {
+    const removedContent = content();
+    dialog().open();
+    dialog().remove();
+    expect(removedContent.hasAttribute("data-hp-focus-trap")).toBe(false);
+    expect(isTabTrapped()).toBe(false);
+  });
+
+  it("gives the focus back to the element that had it when it is removed", () => {
+    outside().focus();
+    dialog().open();
+    dialog().remove();
+    expect(document.activeElement).toBe(outside());
+  });
+
+  it("unlocks the page when it is removed", () => {
+    dialog().open();
+    dialog().remove();
+    expect(isPageLocked()).toBe(false);
+  });
+
+  it("keeps the page locked when it is removed while another dialog is open", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<hp-dialog id="other"><hp-dialog-content></hp-dialog-content></hp-dialog>`,
+    );
+    (document.getElementById("other") as HeadlessDialog).open();
+    dialog().open();
+    dialog().remove();
+    expect(isPageLocked()).toBe(true);
+  });
+
+  // hp-alert-dialog and hp-drawer are not registered here: these are their contents
+  // while they are open.
+  it.each(["hp-alert-dialog-content", "hp-drawer-content"])(
+    "keeps the page locked when it is removed while a %s is open",
+    (tag) => {
+      document.body.insertAdjacentHTML("beforeend", `<${tag} data-state="open"></${tag}>`);
+      dialog().open();
+      dialog().remove();
+      expect(isPageLocked()).toBe(true);
+    },
+  );
+
+  it("changes nothing on the page when it is removed while closed", () => {
+    dialog().open();
+    dialog().close();
+    // Something else locks the page and has the focus.
+    document.body.style.overflow = "hidden";
+    outside().focus();
+    dialog().remove();
+    expect(isPageLocked()).toBe(true);
+    expect(document.activeElement).toBe(outside());
+  });
+
+  it("stays open, trapped and locked when it is moved", () => {
+    dialog().open();
+    move(dialog());
+    expect(content().getAttribute("data-state")).toBe("open");
+    expect(content().hasAttribute("aria-hidden")).toBe(false);
+    expect(document.getElementById("backdrop")!.getAttribute("data-state")).toBe("open");
+    expect(content().hasAttribute("data-hp-focus-trap")).toBe(true);
+    expect(isTabTrapped()).toBe(true);
+    expect(isPageLocked()).toBe(true);
+  });
+
+  it("closes after it was moved, and leaves no focus trap and no lock", () => {
+    dialog().open();
+    move(dialog());
+    content().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(content().getAttribute("data-state")).toBe("closed");
+    expect(content().hasAttribute("data-hp-focus-trap")).toBe(false);
+    expect(isTabTrapped()).toBe(false);
+    expect(isPageLocked()).toBe(false);
+  });
+});
+
 describe("HpDialog ARIA labelling", () => {
   it("dialog content has aria-labelledby pointing to title id and aria-describedby to description id", () => {
     document.body.innerHTML = `

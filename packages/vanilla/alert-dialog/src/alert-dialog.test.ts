@@ -290,6 +290,126 @@ describe("HpAlertDialog scroll lock", () => {
   });
 });
 
+describe("HpAlertDialog removed or moved while open", () => {
+  const alertDialog = () => document.getElementById("alertDialog") as HeadlessAlertDialog;
+  const content = () => document.getElementById("content")!;
+  const outside = () => document.getElementById("outside")!;
+
+  // A real Tab press reaches the document, where an active focus trap cancels it.
+  const isTabTrapped = () => {
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    outside().dispatchEvent(tab);
+    return tab.defaultPrevented;
+  };
+
+  // The attribute and not `style.overflow`: once the lock was released, happy-dom
+  // keeps returning an empty value from the property.
+  const isPageLocked = () => document.body.getAttribute("style") === "overflow: hidden;";
+
+  // happy-dom runs no callbacks when a connected element is appended somewhere else,
+  // so the move is done in two steps. A browser runs them in both cases.
+  const move = (element: HTMLElement) => {
+    element.remove();
+    document.getElementById("target")!.appendChild(element);
+  };
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <button id="outside">Outside</button>
+      <div id="target"></div>
+      <hp-alert-dialog id="alertDialog">
+        <hp-alert-dialog-trigger>Open</hp-alert-dialog-trigger>
+        <hp-alert-dialog-backdrop id="backdrop"></hp-alert-dialog-backdrop>
+        <hp-alert-dialog-content id="content">
+          <hp-alert-dialog-cancel id="cancel">Cancel</hp-alert-dialog-cancel>
+          <hp-alert-dialog-action>Delete</hp-alert-dialog-action>
+        </hp-alert-dialog-content>
+      </hp-alert-dialog>
+    `;
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+    document.body.style.overflow = "";
+  });
+
+  it("releases the focus trap when it is removed", () => {
+    const removedContent = content();
+    alertDialog().open();
+    alertDialog().remove();
+    expect(removedContent.hasAttribute("data-hp-focus-trap")).toBe(false);
+    expect(isTabTrapped()).toBe(false);
+  });
+
+  it("gives the focus back to the element that had it when it is removed", () => {
+    outside().focus();
+    alertDialog().open();
+    alertDialog().remove();
+    expect(document.activeElement).toBe(outside());
+  });
+
+  it("unlocks the page when it is removed", () => {
+    alertDialog().open();
+    alertDialog().remove();
+    expect(isPageLocked()).toBe(false);
+  });
+
+  it("keeps the page locked when it is removed while another alert dialog is open", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<hp-alert-dialog id="other"><hp-alert-dialog-content></hp-alert-dialog-content></hp-alert-dialog>`,
+    );
+    (document.getElementById("other") as HeadlessAlertDialog).open();
+    alertDialog().open();
+    alertDialog().remove();
+    expect(isPageLocked()).toBe(true);
+  });
+
+  // hp-dialog and hp-drawer are not registered here: these are their contents
+  // while they are open.
+  it.each(["hp-dialog-content", "hp-drawer-content"])(
+    "keeps the page locked when it is removed while a %s is open",
+    (tag) => {
+      document.body.insertAdjacentHTML("beforeend", `<${tag} data-state="open"></${tag}>`);
+      alertDialog().open();
+      alertDialog().remove();
+      expect(isPageLocked()).toBe(true);
+    },
+  );
+
+  it("changes nothing on the page when it is removed while closed", () => {
+    alertDialog().open();
+    alertDialog().close();
+    // Something else locks the page and has the focus.
+    document.body.style.overflow = "hidden";
+    outside().focus();
+    alertDialog().remove();
+    expect(isPageLocked()).toBe(true);
+    expect(document.activeElement).toBe(outside());
+  });
+
+  it("stays open, trapped and locked when it is moved", () => {
+    alertDialog().open();
+    move(alertDialog());
+    expect(content().getAttribute("data-state")).toBe("open");
+    expect(content().hasAttribute("aria-hidden")).toBe(false);
+    expect(document.getElementById("backdrop")!.getAttribute("data-state")).toBe("open");
+    expect(content().hasAttribute("data-hp-focus-trap")).toBe(true);
+    expect(isTabTrapped()).toBe(true);
+    expect(isPageLocked()).toBe(true);
+  });
+
+  it("closes after it was moved, and leaves no focus trap and no lock", () => {
+    alertDialog().open();
+    move(alertDialog());
+    document.getElementById("cancel")!.click();
+    expect(content().getAttribute("data-state")).toBe("closed");
+    expect(content().hasAttribute("data-hp-focus-trap")).toBe(false);
+    expect(isTabTrapped()).toBe(false);
+    expect(isPageLocked()).toBe(false);
+  });
+});
+
 describe("HpAlertDialog ARIA labelling", () => {
   it("vincula aria-labelledby al title y aria-describedby al description", () => {
     document.body.innerHTML = `

@@ -164,6 +164,123 @@ describe("HpDrawerClose", () => {
   });
 });
 
+describe("HpDrawer removed or moved while open", () => {
+  const drawer = () => document.getElementById("drawer") as HeadlessDrawer;
+  const content = () => document.getElementById("content")!;
+  const outside = () => document.getElementById("outside")!;
+
+  // A real Tab press reaches the document, where an active focus trap cancels it.
+  const isTabTrapped = () => {
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    outside().dispatchEvent(tab);
+    return tab.defaultPrevented;
+  };
+
+  // The attribute and not `style.overflow`: once the lock was released, happy-dom
+  // keeps returning an empty value from the property.
+  const isPageLocked = () => document.body.getAttribute("style") === "overflow: hidden;";
+
+  // happy-dom runs no callbacks when a connected element is appended somewhere else,
+  // so the move is done in two steps. A browser runs them in both cases.
+  const move = (element: HTMLElement) => {
+    element.remove();
+    document.getElementById("target")!.appendChild(element);
+  };
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <button id="outside">Outside</button>
+      <div id="target"></div>
+      <hp-drawer id="drawer">
+        <hp-drawer-trigger>Open</hp-drawer-trigger>
+        <hp-drawer-backdrop id="backdrop"></hp-drawer-backdrop>
+        <hp-drawer-content id="content"><button>OK</button></hp-drawer-content>
+      </hp-drawer>
+    `;
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+    document.body.style.overflow = "";
+  });
+
+  it("releases the focus trap when it is removed", () => {
+    const removedContent = content();
+    drawer().show();
+    drawer().remove();
+    expect(removedContent.hasAttribute("data-hp-focus-trap")).toBe(false);
+    expect(isTabTrapped()).toBe(false);
+  });
+
+  it("gives the focus back to the element that had it when it is removed", () => {
+    outside().focus();
+    drawer().show();
+    drawer().remove();
+    expect(document.activeElement).toBe(outside());
+  });
+
+  it("unlocks the page when it is removed", () => {
+    drawer().show();
+    drawer().remove();
+    expect(isPageLocked()).toBe(false);
+  });
+
+  it("keeps the page locked when it is removed while another drawer is open", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<hp-drawer id="other"><hp-drawer-content></hp-drawer-content></hp-drawer>`,
+    );
+    (document.getElementById("other") as HeadlessDrawer).show();
+    drawer().show();
+    drawer().remove();
+    expect(isPageLocked()).toBe(true);
+  });
+
+  // hp-dialog and hp-alert-dialog are not registered here: these are their contents
+  // while they are open.
+  it.each(["hp-dialog-content", "hp-alert-dialog-content"])(
+    "keeps the page locked when it is removed while a %s is open",
+    (tag) => {
+      document.body.insertAdjacentHTML("beforeend", `<${tag} data-state="open"></${tag}>`);
+      drawer().show();
+      drawer().remove();
+      expect(isPageLocked()).toBe(true);
+    },
+  );
+
+  it("changes nothing on the page when it is removed while closed", () => {
+    drawer().show();
+    drawer().hide();
+    // Something else locks the page and has the focus.
+    document.body.style.overflow = "hidden";
+    outside().focus();
+    drawer().remove();
+    expect(isPageLocked()).toBe(true);
+    expect(document.activeElement).toBe(outside());
+  });
+
+  it("stays open, trapped and locked when it is moved", () => {
+    drawer().show();
+    move(drawer());
+    expect(content().getAttribute("data-state")).toBe("open");
+    expect(content().hasAttribute("aria-hidden")).toBe(false);
+    expect(document.getElementById("backdrop")!.getAttribute("data-state")).toBe("open");
+    expect(content().hasAttribute("data-hp-focus-trap")).toBe(true);
+    expect(isTabTrapped()).toBe(true);
+    expect(isPageLocked()).toBe(true);
+  });
+
+  it("closes after it was moved, and leaves no focus trap and no lock", () => {
+    drawer().show();
+    move(drawer());
+    content().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(content().getAttribute("data-state")).toBe("closed");
+    expect(content().hasAttribute("data-hp-focus-trap")).toBe(false);
+    expect(isTabTrapped()).toBe(false);
+    expect(isPageLocked()).toBe(false);
+  });
+});
+
 describe("HpDrawerTrigger disabled", () => {
   it("disabled adds aria-disabled and removes tabindex", () => {
     const trigger = document.createElement("hp-drawer-trigger") as HeadlessDrawerTrigger;

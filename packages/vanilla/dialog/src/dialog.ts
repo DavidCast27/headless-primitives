@@ -27,6 +27,17 @@ function isAnyDialogOpen() {
   );
 }
 
+// What keeps the page locked when an open dialog leaves the document. A drawer
+// counts too: `isAnyDialogOpen()` does not look at drawers when a dialog closes.
+const OPEN_OVERLAY_CONTENT = `${OPEN_DIALOG_CONTENT}, hp-drawer-content[data-state="open"]`;
+const CLOSED_OVERLAY_CONTENT = `${CLOSED_DIALOG_CONTENT}, hp-drawer-content[data-state="closed"]`;
+
+function isAnyOverlayOpen() {
+  return Array.from(document.querySelectorAll(OPEN_OVERLAY_CONTENT)).some(
+    (content) => !content.closest(CLOSED_OVERLAY_CONTENT),
+  );
+}
+
 @customElement("hp-dialog")
 export class HeadlessDialog extends HeadlessElement {
   private _isOpen = false;
@@ -43,6 +54,12 @@ export class HeadlessDialog extends HeadlessElement {
     // We also schedule a rAF pass for the VitePress/SSR hydration case where children
     // may arrive after the parent (e.g. slot projection).
     this._setup();
+    // Inserted again while open (a move): disconnectedCallback released the focus trap
+    // and the scroll lock.
+    if (this._isOpen) {
+      document.body.style.overflow = "hidden";
+      this._focusTrap?.activate();
+    }
     requestAnimationFrame(() => this._setup());
   }
 
@@ -60,8 +77,9 @@ export class HeadlessDialog extends HeadlessElement {
       }
       content.setAttribute("aria-modal", "true");
       content.setAttribute("data-hp-overlay-content", "");
-      content.setAttribute("data-state", "closed");
-      content.setAttribute("aria-hidden", "true");
+      // Inserted again while open (a move), the content stays open.
+      content.setAttribute("data-state", this._isOpen ? "open" : "closed");
+      if (!this._isOpen) content.setAttribute("aria-hidden", "true");
       content.addEventListener("keydown", this._handleKeyDown);
       this._focusTrap = new FocusTrap(content);
     }
@@ -84,6 +102,13 @@ export class HeadlessDialog extends HeadlessElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    // The focus trap listens on the document and the scroll lock is on the body, so
+    // they outlive the element unless they are released here. The element stays open:
+    // connectedCallback takes them again when it was only moved.
+    if (this._isOpen) {
+      this._focusTrap?.deactivate();
+      if (!isAnyOverlayOpen()) document.body.style.overflow = "";
+    }
     this._setupDone = false;
     this._content?.removeEventListener("keydown", this._handleKeyDown);
     this._backdrop?.removeEventListener("click", this._close);
