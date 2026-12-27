@@ -143,6 +143,106 @@ describe("HpDrawer", () => {
   });
 });
 
+describe("HpDrawer scroll lock and the overflow of body", () => {
+  const drawer = (id: string) => document.getElementById(id) as HeadlessDrawer;
+  // The style attribute is what the page keeps after the drawer closes.
+  const bodyStyle = () => document.body.getAttribute("style");
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <hp-drawer id="outer">
+        <hp-drawer-content>
+          <hp-drawer id="inner"><hp-drawer-content></hp-drawer-content></hp-drawer>
+        </hp-drawer-content>
+      </hp-drawer>
+      <hp-drawer id="sibling"><hp-drawer-content></hp-drawer-content></hp-drawer>
+    `;
+    document.body.style.overflow = "clip";
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+    document.body.removeAttribute("style");
+  });
+
+  it("gives body its overflow back when the drawer closes", () => {
+    drawer("outer").show();
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    drawer("outer").hide();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  // Checked on the attribute, several times: happy-dom can keep returning an empty
+  // `style.overflow` once the attribute was emptied, whatever the attribute says.
+  it("leaves no inline overflow each time the drawer closes when body had none", () => {
+    document.body.removeAttribute("style");
+    for (let cycle = 0; cycle < 3; cycle++) {
+      drawer("outer").show();
+      expect(bodyStyle()).toBe("overflow: hidden;");
+      drawer("outer").hide();
+      expect(bodyStyle()).toBeNull();
+    }
+  });
+
+  // Only the value after the last drawer closes is checked: what happens to the lock while
+  // another drawer is still open is not part of this.
+  it.each([
+    ["nested drawers close from the inside out", ["outer", "inner"], ["inner", "outer"]],
+    ["nested drawers close from the outside in", ["outer", "inner"], ["outer", "inner"]],
+    ["the drawer opened first closes first", ["outer", "sibling"], ["outer", "sibling"]],
+    ["the drawer opened last closes first", ["outer", "sibling"], ["sibling", "outer"]],
+  ])("gives it back when %s", (_, opened, closed) => {
+    for (const id of opened) drawer(id).show();
+    for (const id of closed) drawer(id).hide();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it("gives body its overflow back when the open drawer is removed", () => {
+    drawer("outer").show();
+    drawer("outer").remove();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it.each([
+    ["clip", "overflow: clip;"],
+    ["", null],
+  ])(
+    "releases the lock when a drawer removed while open comes back after another one was used (overflow: '%s')",
+    (overflow, style) => {
+      document.body.style.overflow = overflow;
+      const removed = drawer("outer");
+      removed.show();
+      removed.remove();
+      drawer("sibling").show();
+      drawer("sibling").hide();
+      document.body.appendChild(removed);
+      expect(bodyStyle()).toBe("overflow: hidden;");
+      removed.hide();
+      expect(bodyStyle()).toBe(style);
+    },
+  );
+
+  it("releases the lock when a drawer is moved after another one was hidden, and then hidden", () => {
+    const moved = drawer("outer");
+    moved.show();
+    drawer("sibling").show();
+    drawer("sibling").hide();
+    // In two steps: happy-dom runs no callbacks when a connected element is appended.
+    moved.remove();
+    document.body.appendChild(moved);
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    moved.hide();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it("keeps an overflow that the page sets while the drawer is open", () => {
+    drawer("outer").show();
+    document.body.style.overflow = "scroll";
+    drawer("outer").hide();
+    expect(bodyStyle()).toBe("overflow: scroll;");
+  });
+});
+
 describe("HpDrawerClose", () => {
   it("closes the drawer when hp-drawer-close is clicked", () => {
     const drawer = document.createElement("hp-drawer") as HeadlessDrawer;

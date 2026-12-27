@@ -10,7 +10,9 @@ import {
   FocusTrap,
   HeadlessElement,
   customElement,
+  lockPageScroll,
   syncTriggerTabindex,
+  unlockPageScroll,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { DrawerPosition } from "./types.js";
@@ -59,7 +61,7 @@ export class HeadlessDrawer extends HeadlessElement {
     // Inserted again while open (a move): disconnectedCallback released the focus trap
     // and the scroll lock.
     if (this._isOpen) {
-      document.body.style.overflow = "hidden";
+      lockPageScroll();
       this._focusTrap?.activate();
     }
     requestAnimationFrame(() => this._setup());
@@ -72,7 +74,7 @@ export class HeadlessDrawer extends HeadlessElement {
     // connectedCallback takes them again when it was only moved.
     if (this._isOpen) {
       this._focusTrap?.deactivate();
-      if (!isAnyOverlayOpen()) document.body.style.overflow = "";
+      if (!isAnyOverlayOpen()) unlockPageScroll();
     }
     this._setupDone = false;
     this._content?.removeEventListener("keydown", this._handleKeyDown);
@@ -141,7 +143,7 @@ export class HeadlessDrawer extends HeadlessElement {
     this._isOpen = true;
 
     this._previousScrollPosition = window.scrollY;
-    document.body.style.overflow = "hidden";
+    lockPageScroll();
 
     const content = this._content;
     const backdrop = this._backdrop;
@@ -165,7 +167,7 @@ export class HeadlessDrawer extends HeadlessElement {
     if (!this._isOpen) return;
     this._isOpen = false;
 
-    document.body.style.overflow = "";
+    unlockPageScroll();
     window.scrollTo(0, this._previousScrollPosition);
 
     const content = this._content;

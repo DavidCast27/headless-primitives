@@ -219,6 +219,122 @@ describe("HpDialog close requests", () => {
   });
 });
 
+describe("HpDialog scroll lock and the overflow of body", () => {
+  const dialog = (id: string) => document.getElementById(id) as HeadlessDialog;
+  // The style attribute is what the page keeps after the dialog closes.
+  const bodyStyle = () => document.body.getAttribute("style");
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <hp-dialog id="outer">
+        <hp-dialog-content>
+          <hp-dialog id="inner"><hp-dialog-content></hp-dialog-content></hp-dialog>
+        </hp-dialog-content>
+      </hp-dialog>
+      <hp-dialog id="sibling"><hp-dialog-content></hp-dialog-content></hp-dialog>
+    `;
+    document.body.style.overflow = "clip";
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+    document.body.removeAttribute("style");
+  });
+
+  it("gives body its overflow back when the dialog closes", () => {
+    dialog("outer").open();
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    dialog("outer").close();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  // Checked on the attribute, several times: happy-dom can keep returning an empty
+  // `style.overflow` once the attribute was emptied, whatever the attribute says.
+  it("leaves no inline overflow each time the dialog closes when body had none", () => {
+    document.body.removeAttribute("style");
+    for (let cycle = 0; cycle < 3; cycle++) {
+      dialog("outer").open();
+      expect(bodyStyle()).toBe("overflow: hidden;");
+      dialog("outer").close();
+      expect(bodyStyle()).toBeNull();
+    }
+  });
+
+  it("gives it back when nested dialogs close from the inside out", () => {
+    dialog("outer").open();
+    dialog("inner").open();
+    dialog("inner").close();
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    dialog("outer").close();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it("gives it back when nested dialogs close from the outside in", () => {
+    dialog("outer").open();
+    dialog("inner").open();
+    dialog("outer").close();
+    dialog("inner").close();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it.each([
+    ["first", ["outer", "sibling"]],
+    ["last", ["sibling", "outer"]],
+  ])("gives it back when the dialog opened %s closes first", (_, [first, second]) => {
+    dialog("outer").open();
+    dialog("sibling").open();
+    dialog(first).close();
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    dialog(second).close();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it("gives body its overflow back when the open dialog is removed", () => {
+    dialog("outer").open();
+    dialog("outer").remove();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it.each([
+    ["clip", "overflow: clip;"],
+    ["", null],
+  ])(
+    "releases the lock when a dialog removed while open comes back after another one was used (overflow: '%s')",
+    (overflow, style) => {
+      document.body.style.overflow = overflow;
+      const removed = dialog("outer");
+      removed.open();
+      removed.remove();
+      dialog("sibling").open();
+      dialog("sibling").close();
+      document.body.appendChild(removed);
+      expect(bodyStyle()).toBe("overflow: hidden;");
+      removed.close();
+      expect(bodyStyle()).toBe(style);
+    },
+  );
+
+  it("releases the lock when a dialog left open inside a closed one is moved and then closed", () => {
+    const moved = dialog("inner");
+    dialog("outer").open();
+    moved.open();
+    dialog("outer").close();
+    // In two steps: happy-dom runs no callbacks when a connected element is appended.
+    moved.remove();
+    document.body.appendChild(moved);
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    moved.close();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it("keeps an overflow that the page sets while the dialog is open", () => {
+    dialog("outer").open();
+    document.body.style.overflow = "scroll";
+    dialog("outer").close();
+    expect(bodyStyle()).toBe("overflow: scroll;");
+  });
+});
+
 describe("HpDialog scroll lock", () => {
   const dialog = (id: string) => document.getElementById(id) as HeadlessDialog;
 

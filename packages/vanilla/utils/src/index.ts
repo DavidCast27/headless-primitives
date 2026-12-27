@@ -4,6 +4,7 @@ export * from "./custom-element.js";
 export * from "./overlay-position.js";
 export * from "./menu-controller.js";
 export * from "./trigger-tabindex.js";
+export * from "./scroll-lock.js";
 
 /**
  * Handles roving tabindex for a group of elements.
