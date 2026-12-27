@@ -331,6 +331,13 @@ export class HeadlessContextMenu extends HeadlessElement {
       this._trigger.setAttribute("data-state", this._open ? "open" : "closed");
     }
 
+    // On close, the items leave the tab order before the panel is marked closed. Tab,
+    // which closes the menu, must not stop on an item of a panel that fades out, and
+    // the browser takes focus from an item whose tabindex is written in a closed panel.
+    if (!this._open && this._prevOpen) {
+      for (const item of this._items) item.setAttribute("tabindex", "-1");
+    }
+
     // content ARIA/state
     if (this._content) {
       this._content.setAttribute("role", "menu");
@@ -384,8 +391,6 @@ export class HeadlessContextMenu extends HeadlessElement {
       }
       this._removeGlobalListeners();
       if (this._prevOpen) {
-        // The panel can fade out: Tab, which closes the menu, must not stop on an item
-        for (const item of this._items) item.setAttribute("tabindex", "-1");
         this.emit("close");
         this._restoreFocus();
       }
