@@ -1,5 +1,4 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
-import type { MenuController } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { ActivationSource } from "./internal.js";
 import type { HeadlessMenubarMenu } from "./menubar-menu.js";
@@ -38,6 +37,16 @@ abstract class MenubarItemBase extends HeadlessElement {
     requestAnimationFrame(() => this.sync());
   }
 
+  /**
+   * The item of a closed menu is hidden, so the trigger of its menu takes focus instead. A dialog
+   * opened while focus was on the item returns focus to it this way.
+   */
+  focus(options?: FocusOptions): void {
+    const menu = this.closest<HeadlessMenubarMenu>("hp-menubar-menu");
+    if (menu?.content?.controller?.isOpen === false) menu.trigger?.focus(options);
+    else super.focus(options);
+  }
+
   /** @internal The panel calls it when the user activates the item. */
   activate(_source: ActivationSource): void {
     this.select();
@@ -46,9 +55,8 @@ abstract class MenubarItemBase extends HeadlessElement {
   /** Runs `change`, emits `hp-select` and closes the whole menu unless something keeps it open. */
   protected select({ change, keepOpen = false }: { change?(): void; keepOpen?: boolean } = {}) {
     // Read first, because a handler of the events may change the item or remove its submenu.
-    const menu = this.closest<HTMLElement & { controller?: MenuController | null }>('[role="menu"]')
-      ?.controller?.root;
-    const trigger = this.closest<HeadlessMenubarMenu>("hp-menubar-menu")?.trigger;
+    const menu = this.closest<HeadlessMenubarMenu>("hp-menubar-menu");
+    const trigger = menu?.trigger;
     const detail: MenubarSelectDetail = {
       value: this._value,
       label: this.textContent?.trim() || null,
@@ -60,13 +68,19 @@ abstract class MenubarItemBase extends HeadlessElement {
     change?.();
     const event = this.emit("select", detail);
     if (keepOpen) return;
+    // Read now, because a handler that replaces the trigger replaces the controller with it.
+    const controller = menu?.content?.controller;
     if (!event.defaultPrevented) {
-      menu?.close({ restoreFocus: true });
+      controller?.close({ restoreFocus: true });
       return;
     }
-    // A handler may have moved focus elsewhere or closed the menu.
+    // A handler may have moved focus elsewhere or closed the menu. Focus that is nowhere was on
+    // the trigger when a handler removed it. In a shadow root, `activeElement` is also null while
+    // focus is outside the root, so the document tells whether it is nowhere.
     const { activeElement } = this.getRootNode() as Document | ShadowRoot;
-    if (menu?.isOpen && activeElement === trigger) this.focus({ preventScroll: true });
+    const isNowhere = (document.activeElement ?? document.body) === document.body;
+    const isOnTrigger = activeElement === trigger || (!trigger?.isConnected && isNowhere);
+    if (controller?.isOpen && isOnTrigger) this.focus({ preventScroll: true });
   }
 
   /** @internal */

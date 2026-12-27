@@ -59,6 +59,7 @@ export class HeadlessMenubar extends HeadlessElement {
     this.addEventListener("click", this._handleClick, options);
     this.addEventListener("keydown", this._handleKeyDown, options);
     this.addEventListener("focusin", this._handleFocusIn, options);
+    this.addEventListener("focusout", this._handleFocusOut, options);
     this.addEventListener("pointermove", this._handlePointerMove, options);
     document.addEventListener("keydown", this._handleTab, { ...options, capture: true });
     this._observer.observe(this, { childList: true, subtree: true });
@@ -188,6 +189,36 @@ export class HeadlessMenubar extends HeadlessElement {
     this._syncTabStop();
   };
 
+  /**
+   * A native dialog returns focus by itself when it closes, without calling `focus()`. Focus that
+   * left an open menu for the dialog was on an item, which is hidden by then and cannot take it.
+   */
+  private _handleFocusOut = ({ relatedTarget }: FocusEvent) => {
+    const menu = this._openMenu;
+    if (!menu || !(relatedTarget instanceof Element)) return;
+    const dialog = relatedTarget.closest("dialog");
+    if (!dialog || dialog.contains(this)) return;
+
+    // Whether focus last left the dialog while it was open: the user or code moved it elsewhere.
+    let leftWhileOpen = false;
+    const trackFocus = (event: FocusEvent) => {
+      leftWhileOpen = dialog.open && !dialog.contains(event.relatedTarget as Node | null);
+    };
+    const returnFocus = () => {
+      // The event of a dialog that opened again at once: the close that counts comes later.
+      if (dialog.open) return;
+      dialog.removeEventListener("focusout", trackFocus);
+      dialog.removeEventListener("close", returnFocus);
+      // Focus that the browser could not return is still in the closed dialog, or nowhere.
+      const active = document.activeElement ?? document.body;
+      const isLost = dialog.contains(active) || (active === document.body && !leftWhileOpen);
+      if (isLost) menu.trigger?.focus({ preventScroll: true });
+    };
+    const options = { signal: this.signal };
+    dialog.addEventListener("focusout", trackFocus, options);
+    dialog.addEventListener("close", returnFocus, options);
+  };
+
   private _handleKeyDown = (event: KeyboardEvent) => {
     const menu = this._menuOfTrigger(event.target);
     if (!menu || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -269,6 +300,8 @@ export class HeadlessMenubar extends HeadlessElement {
   /** Removing the focused item leaves focus nowhere, and the keyboard would stop working. */
   private _recoverFocus(records: MutationRecord[]) {
     if (!this._focusPath || (document.activeElement ?? document.body) !== document.body) return;
+    // From a frame without focus, this would take focus from the page the user is working in.
+    if (window.parent !== window && !document.hasFocus()) return;
     const { element, panels } = this._focusPath;
     const removed = records.flatMap((record) => [...record.removedNodes]);
     if (!removed.some((node) => node.contains(element))) return;
@@ -287,13 +320,16 @@ export class HeadlessMenubar extends HeadlessElement {
     for (const menu of this._menus) {
       if (menu === openMenu) continue;
       const { content } = menu;
-      if (content?.controller?.isOpen && content.contains(activeElement)) abandoned = menu;
+      // Activating an item moves focus to the trigger before the events that may run this.
+      const holdsFocus = content?.contains(activeElement) || menu.trigger === activeElement;
+      if (content?.controller?.isOpen && holdsFocus) abandoned = menu;
       content?.controller?.close();
     }
     openMenu?.content?.controller?.open();
     // Only now is it known which submenus are inside an open menu.
     this.querySelectorAll<HeadlessMenubarSub>("hp-menubar-sub").forEach((sub) => sub.syncOpen?.());
-    // Focus must not stay in a hidden panel, or the keyboard stops working.
+    // Focus must not stay in a hidden panel, or the keyboard stops working. On the trigger of a
+    // menu that closed, the keys would not act on the menu that opened.
     if (abandoned) (openMenu ?? abandoned).trigger?.focus({ preventScroll: true });
   }
 

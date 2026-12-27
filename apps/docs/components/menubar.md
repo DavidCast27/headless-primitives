@@ -287,6 +287,8 @@ import "@headless-primitives/styles/menubar.css";
 
 La hoja no usa `@layer`. Para cambiar algo, escribe un selector de igual o mayor especificidad y cárgalo después.
 
+La hoja reserva el espacio de las marcas en los paneles con ítems marcables. Estos pueden estar dentro de hasta dos envoltorios, como un `<div role="group">` alrededor de un `hp-menubar-radio-group`. Con más niveles, la marca se superpone al texto.
+
 ## Features
 
 - ⌨️ Teclado completo según el patrón Menubar, con búsqueda por tecleo y soporte de derecha a izquierda.
@@ -482,6 +484,8 @@ Para saber si un menú está abierto, usa `hp-value-change` en `hp-menubar`. Un 
 
 - Activar un ítem lleva el foco al trigger, emite los eventos y cierra todos los menús. Así, un diálogo abierto desde `hp-select` devuelve el foco al trigger al cerrarse. Si cancelas `hp-select`, el foco vuelve al ítem.
 - `Space` en un ítem checkbox o radio mantiene el menú abierto y el foco en el ítem; `Enter` y el clic lo cierran.
+- Si el foco vuelve a un ítem cuyo menú ya se cerró, lo recibe el trigger de ese menú. Así, un diálogo abierto mientras el foco estaba en un ítem devuelve el foco al trigger al cerrarse, tanto `hp-dialog` como un `<dialog>` nativo.
+- Asignar `value` no mueve el foco a los ítems. Si el foco estaba en el menú que se cierra, en su panel o en su trigger, pasa al trigger del menú que se abre.
 - Pasar el puntero por otro trigger cambia de menú solo si ya hay uno abierto. En pantallas táctiles no hay hover.
 - Un submenú se abre 100 ms después de posar el puntero en su sub-trigger y se cierra 300 ms después de abandonarlo, lo que da tiempo a llegar en diagonal.
 - Un clic fuera de los paneles y de los triggers habilitados, o llevar el foco fuera, cierra el menú sin mover el foco.
