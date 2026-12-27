@@ -51,6 +51,8 @@ export class HeadlessDialog extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "dialog");
     this.addEventListener("hp-close", this._handleCloseRequest);
+    this.addEventListener("click", this._markPath, true);
+    this.addEventListener("keydown", this._markPath, true);
     // _setup() runs synchronously — in happy-dom and real browsers, children appended
     // before appendChild(parent) are already connected when connectedCallback fires.
     // We also schedule a rAF pass for the VitePress/SSR hydration case where children
@@ -116,6 +118,8 @@ export class HeadlessDialog extends HeadlessElement {
     this._backdrop?.removeEventListener("click", this._close);
     this._trigger?.removeEventListener("click", this._open);
     this.removeEventListener("hp-close", this._handleCloseRequest);
+    this.removeEventListener("click", this._markPath, true);
+    this.removeEventListener("keydown", this._markPath, true);
   }
 
   private get _trigger() {
@@ -188,14 +192,17 @@ export class HeadlessDialog extends HeadlessElement {
   };
 
   // hp-close bubbles, so it also arrives from components nested in the content
-  // (a select, another dialog). Only this dialog and its own close button ask it
-  // to close. The button belongs to the first dialog on the event path, which
-  // also crosses shadow roots and slots.
+  // (a select, another dialog). Only one dispatched on this dialog asks it to close.
   private _handleCloseRequest = (event: Event) => {
-    const path = event.composedPath() as Element[];
-    if (path[0] !== this && path[0].localName !== "hp-dialog-close") return;
-    if (path.find((node) => node.localName === "hp-dialog") !== this) return;
+    if (event.target !== this) return;
     this._close();
+  };
+
+  // A close button emits no event of its own: an hp-close from it would reach the
+  // listeners of the dialog next to the one that the dialog emits. It calls close() on
+  // the dialog that marked the click or the key press that it handles.
+  private _markPath = (event: Event) => {
+    dialogOnPath.set(event, this);
   };
 
   /** Public API */
@@ -302,6 +309,12 @@ export class HeadlessDialogDescription extends HeadlessElement {
   }
 }
 
+// The dialog that a close button closes: the closest one that its click or key press
+// went through on the way down. Every dialog on the path writes itself here in the
+// capture phase, so the last one to write is the closest to the button, also across
+// shadow roots and slots, open or closed.
+const dialogOnPath = new WeakMap<Event, HeadlessDialog>();
+
 @customElement("hp-dialog-close")
 export class HeadlessDialogClose extends HeadlessElement {
   connectedCallback() {
@@ -319,14 +332,14 @@ export class HeadlessDialogClose extends HeadlessElement {
     this.removeEventListener("keydown", this._onKeyDown);
   }
 
-  private _onClick = () => {
-    this.emit("close");
+  private _onClick = (event: Event) => {
+    dialogOnPath.get(event)?.close();
   };
 
   private _onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      this._onClick();
+      this._onClick(e);
     }
   };
 }

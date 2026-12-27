@@ -273,7 +273,9 @@ Título semántico del drawer.
 
 ### `hp-drawer-close`
 
-Botón de cierre que emite `hp-hide` al activarse.
+Botón que cierra el drawer al activarse, con click, `Enter` o `Space`.
+
+No emite eventos propios: `hp-hide` lo emite `hp-drawer`, una sola vez por cierre. Para reaccionar al cierre escucha `hp-hide` en `hp-drawer`; para reaccionar solo a la activación del botón, escucha su `click` y su `keydown` (`Enter` y `Space` no generan un `click`). En versiones anteriores el botón también emitía un `hp-hide` que subía hasta el drawer, por lo que un listener en `hp-drawer` se ejecutaba dos veces.
 
 #### Atributos ARIA gestionados automáticamente
 

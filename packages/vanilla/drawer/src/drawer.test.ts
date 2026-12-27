@@ -455,3 +455,171 @@ describe("HpDrawerContent", () => {
     });
   });
 });
+
+describe("HpDrawer hide events", () => {
+  let drawer: HeadlessDrawer;
+  let content: HTMLElement;
+  let close: HTMLElement;
+  let onDrawer: Event[];
+  let onClose: Event[];
+  let onDocument: Event[];
+
+  const record = (list: Event[]) => (event: Event) => list.push(event);
+  const recordOnDocument = (event: Event) => onDocument.push(event);
+
+  // A real key press bubbles and can be cancelled.
+  const press = (key: string, target: HTMLElement = close) =>
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+
+  const state = () => content.getAttribute("data-state");
+
+  // One hp-hide, from the drawer, for its listeners and for the ones up the tree.
+  const expectOneHide = () => {
+    expect(state()).toBe("closed");
+    expect(onDrawer.map((event) => event.target)).toEqual([drawer]);
+    expect(onDocument.map((event) => event.target)).toEqual([drawer]);
+  };
+
+  const expectOpen = () => {
+    expect(state()).toBe("open");
+    expect(onDrawer).toEqual([]);
+    expect(onDocument).toEqual([]);
+  };
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <hp-drawer id="drawer">
+        <hp-drawer-trigger>Open</hp-drawer-trigger>
+        <hp-drawer-backdrop id="backdrop"></hp-drawer-backdrop>
+        <hp-drawer-content id="content">
+          <hp-drawer-close id="close"><span id="icon">x</span></hp-drawer-close>
+        </hp-drawer-content>
+      </hp-drawer>
+    `;
+    drawer = document.getElementById("drawer") as HeadlessDrawer;
+    content = document.getElementById("content")!;
+    close = document.getElementById("close")!;
+    onDrawer = [];
+    onClose = [];
+    onDocument = [];
+    drawer.addEventListener("hp-hide", record(onDrawer));
+    close.addEventListener("hp-hide", record(onClose));
+    document.addEventListener("hp-hide", recordOnDocument);
+    drawer.show();
+  });
+
+  afterEach(() => {
+    document.removeEventListener("hp-hide", recordOnDocument);
+    document.body.innerHTML = "";
+  });
+
+  it("emits hp-hide once when the close button is clicked", () => {
+    close.click();
+    expectOneHide();
+  });
+
+  it("emits hp-hide once when the click is on a child of the close button", () => {
+    document.getElementById("icon")!.click();
+    expectOneHide();
+  });
+
+  it.each(["Enter", " "])("emits hp-hide once when %j is pressed on the close button", (key) => {
+    press(key);
+    expectOneHide();
+  });
+
+  it("emits hp-hide once when Escape is pressed", () => {
+    press("Escape");
+    expectOneHide();
+  });
+
+  it("emits hp-hide once when the backdrop is clicked", () => {
+    document.getElementById("backdrop")!.click();
+    expectOneHide();
+  });
+
+  it("emits hp-hide once when hide() is called", () => {
+    drawer.hide();
+    expectOneHide();
+  });
+
+  it("emits no hp-hide from the close button", () => {
+    close.click();
+    press("Enter");
+    expect(onClose).toEqual([]);
+  });
+
+  it("stays open on a click or a key press in the content that is not on the close button", () => {
+    content.click();
+    press("Enter", content);
+    expectOpen();
+  });
+
+  it("closes from a close button in a closed shadow root", () => {
+    const wrapper = document.createElement("div");
+    const inner = document.createElement("hp-drawer-close");
+    wrapper.attachShadow({ mode: "closed" }).appendChild(inner);
+    content.appendChild(wrapper);
+
+    inner.click();
+    expectOneHide();
+  });
+
+  // Only the listener of the close button closes: the drawer does not react to the
+  // click on its own. So a click stopped before that listener runs does not close, and
+  // one stopped after it does. happy-dom 14 delivers a click to its target even when an
+  // ancestor stops it in the capture phase, so that case is checked in a browser.
+  describe("when the click is stopped", () => {
+    const stop = (event: Event) => event.stopPropagation();
+
+    it("stays open when a listener of the close button stops the ones after it", () => {
+      // Listeners run in the order they were added: this one goes first.
+      const button = document.createElement("hp-drawer-close");
+      button.addEventListener("click", (event) => event.stopImmediatePropagation());
+      content.appendChild(button);
+
+      button.click();
+      expectOpen();
+    });
+
+    it("closes when the close button stops it from bubbling", () => {
+      close.addEventListener("click", stop);
+      close.click();
+      expectOneHide();
+    });
+
+    it("closes when the content stops it from bubbling", () => {
+      content.addEventListener("click", stop);
+      close.click();
+      expectOneHide();
+    });
+
+    it.each(["Enter", " "])("closes on %j: the keys do not go through a click", (key) => {
+      const clicks: Event[] = [];
+      close.addEventListener("click", record(clicks));
+      content.addEventListener("click", stop, true);
+
+      press(key);
+      expectOneHide();
+      expect(clicks).toEqual([]);
+    });
+  });
+
+  describe("when an hp-hide listener opens the drawer again", () => {
+    beforeEach(() => {
+      drawer.addEventListener("hp-hide", () => drawer.show());
+    });
+
+    it("closes once on a click on the close button", () => {
+      close.click();
+      expect(onDrawer).toHaveLength(1);
+      expect(state()).toBe("open");
+    });
+
+    it("closes once on Enter on the close button", () => {
+      press("Enter");
+      expect(onDrawer).toHaveLength(1);
+      expect(state()).toBe("open");
+    });
+  });
+});
