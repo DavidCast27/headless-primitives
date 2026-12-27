@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./index.js";
 import type { HeadlessContextMenu } from "./context-menu.js";
 
@@ -598,6 +598,256 @@ describe("HpContextMenu", () => {
       press("Enter");
 
       expect(document.activeElement).toBe(button);
+    });
+
+    describe("focus before the press that opens the menu", () => {
+      let input: HTMLInputElement;
+      let other: HTMLButtonElement;
+
+      // What a browser does: the press moves focus, to the focusable element under the
+      // pointer or to the page, and only then is `contextmenu` fired.
+      function pressRightButton(target: HTMLElement, init: MouseEventInit = { button: 2 }) {
+        target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, ...init }));
+        target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, ...init }));
+        if (target instanceof HTMLButtonElement) target.focus();
+        else (document.activeElement as HTMLElement | null)?.blur();
+        rightClick(target);
+      }
+
+      function clickOutside(target: HTMLElement) {
+        if (target instanceof HTMLButtonElement) target.focus();
+        else (document.activeElement as HTMLElement | null)?.blur();
+        target.click();
+      }
+
+      beforeEach(() => {
+        input = document.createElement("input");
+        other = document.createElement("button");
+        document.body.append(input, other);
+      });
+
+      afterEach(() => {
+        input.remove();
+        other.remove();
+      });
+
+      const closers: [string, () => void][] = [
+        ["Escape", () => press("Escape")],
+        ["Enter on an item", () => press("Enter")],
+        ["a click on an item", () => root.querySelector<HTMLElement>("[value='copy']")!.click()],
+        ["a click on the page", () => clickOutside(document.body)],
+      ];
+
+      for (const [name, close] of closers) {
+        it(`gets focus back after ${name}`, () => {
+          input.focus();
+          pressRightButton(trigger);
+          expect(document.activeElement).toBe(content);
+          close();
+
+          expect(root.open).toBe(false);
+          expect(document.activeElement).toBe(input);
+        });
+      }
+
+      it("gets focus back after Control and a click, which opens the menu on macOS", () => {
+        input.focus();
+        pressRightButton(trigger, { button: 0, ctrlKey: true });
+        press("Escape");
+
+        expect(document.activeElement).toBe(input);
+      });
+
+      it("gets focus back when the press was on a focusable element of the trigger", () => {
+        input.focus();
+        pressRightButton(button);
+        press("Escape");
+
+        expect(document.activeElement).toBe(input);
+      });
+
+      it("leaves focus on the element that was pressed when nothing had it before", () => {
+        pressRightButton(button);
+        press("Escape");
+
+        expect(document.activeElement).toBe(button);
+      });
+
+      it("is not scrolled to when it gets focus back", () => {
+        input.focus();
+        pressRightButton(trigger);
+        const focus = vi.spyOn(input, "focus");
+        press("Escape");
+
+        expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+      });
+
+      it("does not take focus from an element clicked outside", () => {
+        button.focus();
+        pressRightButton(button);
+        clickOutside(other);
+
+        expect(root.open).toBe(false);
+        expect(document.activeElement).toBe(other);
+      });
+
+      it("does not take focus from where a listener of hp-select put it", () => {
+        root.addEventListener("hp-select", () => other.focus());
+        input.focus();
+        pressRightButton(trigger);
+        press("Enter");
+
+        expect(document.activeElement).toBe(other);
+      });
+
+      // A dialog opened there gives focus back to the element it finds focused.
+      for (const event of ["hp-select", "hp-close"]) {
+        it(`has focus again when ${event} is emitted`, () => {
+          let focused: Element | null = null;
+          root.addEventListener(event, () => (focused = document.activeElement));
+          input.focus();
+          pressRightButton(trigger);
+          press("Enter");
+
+          expect(focused).toBe(input);
+        });
+      }
+
+      it("leaves focus on the page when the element was removed or disabled meanwhile", () => {
+        input.focus();
+        pressRightButton(trigger);
+        input.remove();
+        press("Escape");
+        expect(document.activeElement).toBe(document.body);
+
+        other.focus();
+        pressRightButton(trigger);
+        other.disabled = true;
+        press("Escape");
+        expect(content.contains(document.activeElement)).toBe(false);
+      });
+
+      describe("when `contextmenu` does not reach the menu", () => {
+        // Opens the menu without a press, with focus on another element
+        function expectFocusBackOnOther() {
+          other.focus();
+          rightClick(trigger);
+          expect(root.open).toBe(true);
+          press("Escape");
+          expect(document.activeElement).toBe(other);
+        }
+
+        it("is forgotten after a press on a nested menu", () => {
+          const nested = createBasic();
+          trigger.append(nested);
+          input.focus();
+          pressRightButton(nested.querySelector<HTMLElement>("hp-context-menu-trigger")!);
+          expect(nested.open).toBe(true);
+          expect(root.open).toBe(false);
+          press("Escape");
+          expect(document.activeElement).toBe(input);
+
+          expectFocusBackOnOther();
+        });
+
+        it("is forgotten after a listener of the page stops the event", () => {
+          button.addEventListener("contextmenu", (e) => e.stopPropagation());
+          input.focus();
+          pressRightButton(button);
+          expect(root.open).toBe(false);
+
+          expectFocusBackOnOther();
+        });
+
+        const nextInputs: [string, () => void][] = [
+          ["a key press", () => press("a")],
+          [
+            "a press elsewhere",
+            () => document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })),
+          ],
+          ["a focus move", () => (other.focus(), other.blur())],
+        ];
+        for (const [name, next] of nextInputs) {
+          it(`is forgotten after ${name}`, () => {
+            input.focus();
+            trigger.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 2 }));
+            input.blur();
+            next();
+            rightClick(trigger);
+            press("Escape");
+
+            expect(document.activeElement).toBe(document.body);
+          });
+        }
+      });
+
+      // Some platforms fire `contextmenu` after the release, and not always in its task
+      for (const release of ["pointerup", "pointercancel"]) {
+        it(`gets focus back when \`contextmenu\` comes in a later task than ${release}`, async () => {
+          input.focus();
+          trigger.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 2 }));
+          input.blur();
+          trigger.dispatchEvent(new MouseEvent(release, { bubbles: true, button: 2 }));
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          rightClick(trigger);
+          press("Escape");
+
+          expect(document.activeElement).toBe(input);
+        });
+      }
+
+      // For example a "More" button in the trigger
+      for (const [name, delay] of [
+        ["at once", null],
+        ["later", 5],
+      ] as const) {
+        it(`is the button whose left click opens the menu ${name}`, async () => {
+          button.addEventListener("click", () => {
+            if (delay === null) rightClick(button);
+            else setTimeout(() => rightClick(button), delay);
+          });
+          input.focus();
+          button.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+          button.focus();
+          button.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
+          button.click();
+          if (delay !== null) await new Promise((resolve) => setTimeout(resolve, delay + 5));
+          expect(root.open).toBe(true);
+          press("Escape");
+
+          expect(document.activeElement).toBe(button);
+        });
+      }
+
+      it("is where a listener of the press put it", () => {
+        trigger.addEventListener("pointerdown", () => other.focus());
+        input.focus();
+        trigger.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 2 }));
+        rightClick(trigger);
+        press("Escape");
+
+        expect(document.activeElement).toBe(other);
+      });
+
+      it("gets focus back from the second of two menus", () => {
+        const second = createBasic();
+        document.body.append(second);
+        const secondTrigger = second.querySelector<HTMLElement>("hp-context-menu-trigger")!;
+
+        input.focus();
+        pressRightButton(trigger);
+        pressRightButton(secondTrigger);
+        expect(root.open).toBe(false);
+        expect(second.open).toBe(true);
+        expect(second.contains(document.activeElement)).toBe(true);
+        press("Escape");
+        expect(document.activeElement).toBe(input);
+
+        pressRightButton(trigger);
+        press("Escape");
+        expect(document.activeElement).toBe(input);
+        second.remove();
+      });
     });
 
     it("leaves focus where a listener of hp-close put it, when it was on the page before", () => {

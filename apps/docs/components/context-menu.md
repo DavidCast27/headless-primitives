@@ -219,7 +219,7 @@ Contenedor flotante que alberga los ítems del menú.
 - `data-state` — `"open"` | `"closed"` para animaciones CSS.
 - `aria-hidden` — Sincronizado con el estado de visibilidad.
 - `aria-activedescendant` — ID del ítem que tiene el foco virtual.
-- `tabindex="-1"` — El contenedor recibe el foco mientras el menú está abierto, para que las teclas lleguen al menú. Al cerrar, el foco vuelve al elemento que lo tenía antes.
+- `tabindex="-1"` — El contenedor recibe el foco mientras el menú está abierto, para que las teclas lleguen al menú. Al cerrar, el foco vuelve al elemento que lo tenía antes del clic derecho o de la tecla que abrió el menú, salvo que ya esté en otro elemento, por ejemplo un campo en el que se hizo clic fuera del menú o al que lo movió un listener de `hp-select`.
 
 ### `hp-context-menu-item`
 
