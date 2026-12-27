@@ -2,7 +2,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { ownPart } from "./nested-overlays.js";
 
-const loaders = import.meta.glob<unknown>("../../{dialog,alert-dialog,drawer}/src/index.ts");
+const loaders = import.meta.glob<unknown>(
+  "../../{dialog,alert-dialog,drawer,popover,select,combobox,dropdown-menu,context-menu,navigation-menu}/src/index.ts",
+);
 for (const load of Object.values(loaders)) await load();
 
 type Overlay = HTMLElement & { open?(): void; show?(): void; close?(): void; hide?(): void };
@@ -211,6 +213,195 @@ describe.each(kinds)("the parts of a %s with another one in its content", (kind)
     byId("inner-trigger").click();
     expect(state("inner-content")).toBe("open");
     expect(state("inner-backdrop")).toBe("open");
+    expect(state("outer-content")).toBe("closed");
+  });
+});
+
+// Most panels look for their parts only when they connect, so the markup goes in as a whole.
+async function mountWhole(html: string) {
+  const host = document.createElement("div");
+  host.innerHTML = html;
+  document.body.append(host);
+  await new Promise(requestAnimationFrame);
+}
+
+// Each one with an id on its root ("panel"), its trigger and its content.
+function listPanel(name: string) {
+  return `
+    <hp-${name} id="panel">
+      <hp-${name}-trigger id="panel-trigger" tabindex="0">Panel</hp-${name}-trigger>
+      <hp-${name}-content id="panel-content"><hp-${name}-item value="a">A</hp-${name}-item></hp-${name}-content>
+    </hp-${name}>`;
+}
+const popover = (inside = "") => `
+  <hp-popover id="panel">
+    <hp-popover-trigger id="panel-trigger">Panel</hp-popover-trigger>
+    <hp-popover-content id="panel-content"><button id="panel-button">b</button>${inside}</hp-popover-content>
+  </hp-popover>`;
+const panels: Record<string, { html: string; open(): void }> = {
+  popover: { html: popover(), open: () => byId("panel-trigger").click() },
+  select: { html: listPanel("select"), open: () => byId("panel-trigger").click() },
+  "dropdown-menu": { html: listPanel("dropdown-menu"), open: () => byId("panel-trigger").click() },
+  "context-menu": {
+    html: listPanel("context-menu"),
+    open: () =>
+      byId("panel-trigger").dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+      ),
+  },
+  combobox: {
+    html: `
+      <hp-combobox id="panel">
+        <hp-combobox-input><input type="text" id="panel-trigger" /></hp-combobox-input>
+        <hp-combobox-content id="panel-content"><hp-combobox-option value="a">A</hp-combobox-option></hp-combobox-content>
+      </hp-combobox>`,
+    open: () => byId("panel-trigger").focus(),
+  },
+  "navigation-menu": {
+    html: `
+      <hp-navigation-menu id="panel">
+        <hp-navigation-menu-list>
+          <hp-navigation-menu-item value="a">
+            <hp-navigation-menu-trigger id="panel-trigger">Panel</hp-navigation-menu-trigger>
+            <hp-navigation-menu-content id="panel-content"><a href="#a">A</a></hp-navigation-menu-content>
+          </hp-navigation-menu-item>
+        </hp-navigation-menu-list>
+      </hp-navigation-menu>`,
+    open: () => byId("panel-trigger").click(),
+  },
+};
+const panelCombinations = kinds.flatMap((outer) =>
+  Object.keys(panels).map((panel) => ({ outer, panel })),
+);
+
+describe.each(panelCombinations)(
+  "a $outer that closes with a $panel open inside",
+  ({ outer, panel }) => {
+    async function mountWithPanel() {
+      await mountWhole(overlay(outer, "outer", panels[panel].html));
+      byId("outer-trigger").focus();
+      byId("outer-trigger").click();
+      byId("panel-trigger").focus();
+      panels[panel].open();
+      expect(state("panel-content")).toBe("open");
+    }
+
+    it("closes the panel first, and each one emits its event once", async () => {
+      await mountWithPanel();
+      const events = closeEvents();
+
+      close("outer");
+      expect(state("panel-content")).toBe("closed");
+      expect(byId("panel-content").getAttribute("aria-hidden")).toBe("true");
+      expect(byId("panel-trigger").getAttribute("aria-expanded")).not.toBe("true");
+      expect(events).toEqual(["hp-close@panel", closeEventOf(outer, "outer")]);
+
+      // It no longer listens on the document.
+      document.body.click();
+      expect(events).toHaveLength(2);
+    });
+
+    it("gives focus back to its own opener", async () => {
+      await mountWithPanel();
+      close("outer");
+      expect(document.activeElement?.id).toBe("outer-trigger");
+    });
+
+    it("opens again without the panel, which still opens", async () => {
+      await mountWithPanel();
+      close("outer");
+      open("outer");
+      expect(state("panel-content")).toBe("closed");
+      byId("panel-trigger").focus();
+      panels[panel].open();
+      expect(state("panel-content")).toBe("open");
+    });
+  },
+);
+
+describe("floating panels in nested overlays", () => {
+  it("does not open a combobox again when the focus was elsewhere", async () => {
+    await mountWhole(overlay("dialog", "outer", panels.combobox.html));
+    open("outer");
+    panels.combobox.open();
+    byId("outer-button").focus();
+    close("outer");
+    expect(state("panel-content")).toBe("closed");
+  });
+
+  // The inner dialog gives focus back to the input of the combobox, which opens its list.
+  it.each(kinds.flatMap((outer) => ["before", "after"].map((place) => ({ outer, place }))))(
+    "leaves no combobox open $place the dialog that it opened, in a $outer",
+    async ({ outer, place }) => {
+      const parts = [panels.combobox.html, overlay("dialog", "inner")];
+      if (place === "after") parts.reverse();
+      await mountWhole(overlay(outer, "outer", parts.join("")));
+      open("outer");
+      panels.combobox.open();
+      byId("panel").addEventListener("hp-change", () => open("inner"));
+      (byId("panel") as Overlay & { select(value: string): void }).select("a");
+      expect(state("inner-content")).toBe("open");
+
+      close("outer");
+      expect(state("inner-content")).toBe("closed");
+      expect(state("panel-content")).toBe("closed");
+      open("outer");
+      expect(state("panel-content")).toBe("closed");
+    },
+  );
+
+  it.each(kinds)(
+    "does not open a combobox when a %s opened with the focus in it closes",
+    async (outer) => {
+      await mountWhole(overlay(outer, "outer", panels.combobox.html));
+      // What a container closed and opened again before it is hidden finds.
+      byId("panel-trigger").focus();
+      close("panel");
+      open("outer");
+      close("outer");
+      expect(state("panel-content")).toBe("closed");
+    },
+  );
+
+  it("does not loop with a page that opens a panel each time it closes", async () => {
+    await mountWhole(overlay("dialog", "outer", popover()));
+    open("outer");
+    open("panel");
+    byId("panel").addEventListener("hp-close", () => open("panel"));
+    close("outer");
+    expect(state("outer-content")).toBe("closed");
+  });
+
+  it("closes a popover, the dialog in it and the select in that dialog from the inside out", async () => {
+    const select = listPanel("select").replaceAll("panel", "select");
+    await mountWhole(overlay("dialog", "outer", popover(overlay("dialog", "inner", select))));
+    open("outer");
+    ["panel-trigger", "inner-trigger", "select-trigger"].forEach((id) => byId(id).click());
+    const events = closeEvents();
+
+    close("outer");
+    expect(events).toEqual([
+      "hp-close@select",
+      "hp-close@inner",
+      "hp-close@panel",
+      "hp-close@outer",
+    ]);
+  });
+
+  it("leaves a panel outside the overlay open", async () => {
+    await mountWhole(overlay("dialog", "outer") + popover());
+    open("outer");
+    open("panel");
+    close("outer");
+    expect(state("panel-content")).toBe("open");
+  });
+
+  it("does not take a click on the backdrop for a popover", async () => {
+    await mountWhole(overlay("dialog", "outer", popover()));
+    open("outer");
+    open("panel");
+    byId("outer-backdrop").click();
+    expect(state("panel-content")).toBe("closed");
     expect(state("outer-content")).toBe("closed");
   });
 });

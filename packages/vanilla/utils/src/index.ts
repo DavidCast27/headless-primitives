@@ -206,8 +206,11 @@ export class FocusTrap {
       this._previouslyFocusedElement = null;
     }
 
-    // Restore previous focus
-    if (this._previouslyFocusedElement) {
+    // Restore previous focus, but not into a container that was just hidden. A dialog opened
+    // again while it closes had the focus inside, and an hp-combobox there would open.
+    const isHidden = this._container.getAttribute("aria-hidden") === "true";
+    const isInside = this._container.contains(this._previouslyFocusedElement);
+    if (this._previouslyFocusedElement && !(isHidden && isInside)) {
       this._previouslyFocusedElement.focus();
     }
     this._keepFocusInTopTrap();
