@@ -152,8 +152,10 @@ export class TabList extends HeadlessElement {
   }
 
   private _handleKeyDown(event: KeyboardEvent) {
+    // A tab that is not visible cannot take the focus, so it is skipped like a disabled one.
     const tabs = Array.from(this.querySelectorAll<HTMLElement>("hp-tab")).filter(
-      (t) => !t.hasAttribute("disabled"),
+      (t) =>
+        !t.hasAttribute("disabled") && (t.checkVisibility?.({ checkVisibilityCSS: true }) ?? true),
     );
     const active = tabs.find((t) => t.getAttribute("aria-selected") === "true");
     const currentIndex = active ? tabs.indexOf(active) : 0;
