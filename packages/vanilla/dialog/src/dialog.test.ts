@@ -905,6 +905,295 @@ describe("HpDialog removed or moved while open", () => {
   });
 });
 
+describe("HpDialog moved or cloned", () => {
+  const MARKUP = `
+    <hp-dialog>
+      <hp-dialog-trigger>Open</hp-dialog-trigger>
+      <hp-dialog-backdrop></hp-dialog-backdrop>
+      <hp-dialog-content>
+        <hp-dialog-title>Title</hp-dialog-title>
+        <hp-dialog-description id="mine">Description</hp-dialog-description>
+        <button>OK</button>
+      </hp-dialog-content>
+    </hp-dialog>
+  `;
+
+  const dialog = () => document.querySelector("hp-dialog") as HeadlessDialog;
+  const part = (root: Element, name: string) =>
+    root.querySelector<HTMLElement>(`hp-dialog-${name}`)!;
+  const isOpen = (root: Element) => part(root, "content").getAttribute("data-state") === "open";
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const pressEscape = (root: Element) =>
+    part(root, "content").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+
+  // How many times `root` emitted each event.
+  const record = (root: Element) => {
+    const counts = { open: 0, close: 0 };
+    root.addEventListener("hp-open", (event) => event.target === root && counts.open++);
+    root.addEventListener("hp-close", (event) => event.target === root && counts.close++);
+    return counts;
+  };
+
+  // A real Tab press reaches the document, where an active focus trap cancels it.
+  const isTabTrapped = () => {
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    document.getElementById("outside")!.dispatchEvent(tab);
+    return tab.defaultPrevented;
+  };
+
+  // happy-dom runs no callbacks when a connected element is appended somewhere else,
+  // so the move is done in two steps. A browser runs them in both cases.
+  const move = (element: HTMLElement, target = document.getElementById("target")!) => {
+    element.remove();
+    target.appendChild(element);
+  };
+
+  const clone = async (original: HTMLElement) => {
+    const copy = original.cloneNode(true) as HeadlessDialog;
+    original.after(copy);
+    await frame();
+    return copy;
+  };
+
+  // happy-dom connects the dialog before its children exist, so the trigger and the
+  // backdrop are bound in the next frame. A browser has them bound by then too.
+  beforeEach(async () => {
+    document.body.innerHTML = `
+      <button id="outside">Outside</button>
+      <div id="target"></div>
+      ${MARKUP}
+    `;
+    await frame();
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+    document.body.style.overflow = "";
+  });
+
+  it.each([
+    ["moved in the document", () => move(dialog())],
+    ["moved twice", () => (move(dialog()), move(dialog(), document.body))],
+    [
+      "removed and inserted again later",
+      async () => {
+        const removed = dialog();
+        removed.remove();
+        await frame();
+        document.getElementById("target")!.appendChild(removed);
+        await frame();
+      },
+    ],
+  ])("opens from its trigger and closes from its backdrop after it was %s", async (_, change) => {
+    const counts = record(dialog());
+    await change();
+
+    part(dialog(), "trigger").click();
+    expect(isOpen(dialog())).toBe(true);
+    expect(isTabTrapped()).toBe(true);
+
+    part(dialog(), "backdrop").click();
+    expect(isOpen(dialog())).toBe(false);
+    expect(isTabTrapped()).toBe(false);
+    expect(counts).toEqual({ open: 1, close: 1 });
+  });
+
+  it("opens from the keyboard and closes with Escape after it was moved", () => {
+    const counts = record(dialog());
+    move(dialog());
+
+    part(dialog(), "trigger").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    expect(isOpen(dialog())).toBe(true);
+
+    pressEscape(dialog());
+    expect(isOpen(dialog())).toBe(false);
+    expect(counts).toEqual({ open: 1, close: 1 });
+  });
+
+  it("closes from its backdrop and opens again from its trigger after it was moved while open", () => {
+    const counts = record(dialog());
+    part(dialog(), "trigger").click();
+    move(dialog());
+
+    part(dialog(), "backdrop").click();
+    expect(isOpen(dialog())).toBe(false);
+    expect(part(dialog(), "backdrop").getAttribute("data-state")).toBe("closed");
+    expect(isTabTrapped()).toBe(false);
+
+    part(dialog(), "trigger").click();
+    expect(isOpen(dialog())).toBe(true);
+    expect(counts).toEqual({ open: 2, close: 1 });
+  });
+
+  it("opens the copy and not the original from the trigger of a copy", async () => {
+    const original = dialog();
+    const copy = await clone(original);
+    const counts = { original: record(original), copy: record(copy) };
+
+    part(copy, "trigger").click();
+    expect(isOpen(copy)).toBe(true);
+    expect(isOpen(original)).toBe(false);
+    expect(part(copy, "backdrop").getAttribute("data-state")).toBe("open");
+    expect(part(original, "backdrop").getAttribute("data-state")).toBe("closed");
+
+    part(copy, "backdrop").click();
+    expect(isOpen(copy)).toBe(false);
+
+    part(original, "trigger").click();
+    expect(isOpen(original)).toBe(true);
+    expect(isOpen(copy)).toBe(false);
+
+    pressEscape(original);
+    expect(counts).toEqual({ original: { open: 1, close: 1 }, copy: { open: 1, close: 1 } });
+    expect(isTabTrapped()).toBe(false);
+  });
+
+  it("closes a copy with Escape", async () => {
+    const copy = await clone(dialog());
+    copy.open();
+    pressEscape(copy);
+    expect(isOpen(copy)).toBe(false);
+  });
+
+  it("gives a copy its own generated ids and keeps the ids of the consumer", async () => {
+    const original = dialog();
+    const copy = await clone(original);
+    const ids = (root: Element) => [...root.querySelectorAll("[id]")].map((element) => element.id);
+
+    expect(ids(copy).length).toBe(ids(original).length);
+    expect(ids(copy).filter((id) => ids(original).includes(id))).toEqual(["mine"]);
+
+    const content = part(copy, "content");
+    expect(content.getAttribute("aria-labelledby")).toBe(part(copy, "title").id);
+    expect(document.getElementById(content.getAttribute("aria-labelledby")!)).toBe(
+      part(copy, "title"),
+    );
+
+    copy.open();
+    expect(part(copy, "trigger").getAttribute("aria-controls")).toBe(content.id);
+    expect(document.getElementById(content.id)).toBe(content);
+  });
+
+  it("keeps its ids when it is moved", () => {
+    const ids = () => [...dialog().querySelectorAll("[id]")].map((element) => element.id);
+    const before = ids();
+    move(dialog());
+    expect(ids()).toEqual(before);
+  });
+
+  it("starts a copy of an open dialog closed", async () => {
+    const original = dialog();
+    original.open();
+    const copy = await clone(original);
+
+    expect(isOpen(copy)).toBe(false);
+    expect(part(copy, "content").getAttribute("aria-hidden")).toBe("true");
+    expect(part(copy, "backdrop").getAttribute("data-state")).toBe("closed");
+    expect(part(copy, "trigger").getAttribute("aria-expanded")).toBe("false");
+    expect(part(copy, "trigger").hasAttribute("aria-controls")).toBe(false);
+    expect(isOpen(original)).toBe(true);
+    expect(part(original, "backdrop").getAttribute("data-state")).toBe("open");
+
+    part(copy, "trigger").click();
+    expect(isOpen(copy)).toBe(true);
+    expect(part(copy, "trigger").getAttribute("aria-controls")).toBe(part(copy, "content").id);
+
+    part(copy, "backdrop").click();
+    expect(isOpen(copy)).toBe(false);
+    expect(isOpen(original)).toBe(true);
+
+    original.close();
+    expect(isTabTrapped()).toBe(false);
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("keeps the aria-controls that the author gave a trigger that is not expanded", () => {
+    // Built and then connected, so the trigger has its attributes when it is bound,
+    // as in a browser. Mounted with innerHTML, happy-dom did not show the bug.
+    const root = document.createElement("hp-dialog");
+    const trigger = document.createElement("hp-dialog-trigger");
+    const content = document.createElement("hp-dialog-content");
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.setAttribute("aria-controls", "mine");
+    content.id = "mine";
+    root.append(trigger, content);
+    document.body.append(root);
+
+    expect(trigger.getAttribute("aria-controls")).toBe("mine");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    move(root);
+    expect(trigger.getAttribute("aria-controls")).toBe("mine");
+  });
+
+  it("opens from a trigger that was moved inside it", () => {
+    const counts = record(dialog());
+    move(part(dialog(), "trigger"), dialog());
+
+    part(dialog(), "trigger").click();
+    expect(isOpen(dialog())).toBe(true);
+    expect(counts.open).toBe(1);
+  });
+
+  it("is not opened by a trigger that left it", () => {
+    const trigger = part(dialog(), "trigger");
+    move(trigger);
+
+    trigger.click();
+    expect(isOpen(dialog())).toBe(false);
+  });
+
+  it("is not opened by a trigger that left it while it was out of the document", () => {
+    const original = dialog();
+    const trigger = part(original, "trigger");
+    original.remove();
+    trigger.remove();
+    document.body.append(trigger, original);
+
+    trigger.click();
+    expect(isOpen(original)).toBe(false);
+  });
+
+  it("opens only the dialog that its trigger was moved to", () => {
+    const first = dialog();
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<hp-dialog id="second"><hp-dialog-content></hp-dialog-content></hp-dialog>`,
+    );
+    const second = document.getElementById("second") as HeadlessDialog;
+    const trigger = part(first, "trigger");
+    move(trigger, second);
+
+    trigger.click();
+    expect(isOpen(second)).toBe(true);
+    expect(isOpen(first)).toBe(false);
+    expect(trigger.getAttribute("aria-controls")).toBe(part(second, "content").id);
+  });
+
+  it("opens from a trigger that replaces the first one", () => {
+    part(dialog(), "trigger").remove();
+    const trigger = document.createElement("hp-dialog-trigger");
+    dialog().prepend(trigger);
+
+    trigger.click();
+    expect(isOpen(dialog())).toBe(true);
+  });
+
+  it("opens from a trigger that arrives after the dialog", async () => {
+    document.body.innerHTML = `<hp-dialog><hp-dialog-content></hp-dialog-content></hp-dialog>`;
+    await frame();
+    const trigger = document.createElement("hp-dialog-trigger");
+    dialog().prepend(trigger);
+
+    trigger.click();
+    expect(isOpen(dialog())).toBe(true);
+  });
+});
+
 describe("HpDialog ARIA labelling", () => {
   it("dialog content has aria-labelledby pointing to title id and aria-describedby to description id", () => {
     document.body.innerHTML = `

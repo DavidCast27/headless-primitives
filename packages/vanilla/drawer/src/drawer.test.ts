@@ -485,6 +485,296 @@ describe("HpDrawer removed or moved while open", () => {
   });
 });
 
+describe("HpDrawer moved or cloned", () => {
+  const MARKUP = `
+    <hp-drawer>
+      <hp-drawer-trigger>Open</hp-drawer-trigger>
+      <hp-drawer-backdrop></hp-drawer-backdrop>
+      <hp-drawer-content>
+        <hp-drawer-title>Title</hp-drawer-title>
+        <hp-drawer-description id="mine">Description</hp-drawer-description>
+        <button>OK</button>
+      </hp-drawer-content>
+    </hp-drawer>
+  `;
+
+  const drawer = () => document.querySelector("hp-drawer") as HeadlessDrawer;
+  const part = (root: Element, name: string) =>
+    root.querySelector<HTMLElement>(`hp-drawer-${name}`)!;
+  const isOpen = (root: Element) => part(root, "content").getAttribute("data-state") === "open";
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const pressEscape = (root: Element) =>
+    part(root, "content").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+
+  // How many times `root` emitted each event.
+  const record = (root: Element) => {
+    const counts = { show: 0, hide: 0 };
+    root.addEventListener("hp-show", (event) => event.target === root && counts.show++);
+    root.addEventListener("hp-hide", (event) => event.target === root && counts.hide++);
+    return counts;
+  };
+
+  // A real Tab press reaches the document, where an active focus trap cancels it.
+  const isTabTrapped = () => {
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    document.getElementById("outside")!.dispatchEvent(tab);
+    return tab.defaultPrevented;
+  };
+
+  // happy-dom runs no callbacks when a connected element is appended somewhere else,
+  // so the move is done in two steps. A browser runs them in both cases.
+  const move = (element: HTMLElement, target = document.getElementById("target")!) => {
+    element.remove();
+    target.appendChild(element);
+  };
+
+  const clone = async (original: HTMLElement) => {
+    const copy = original.cloneNode(true) as HeadlessDrawer;
+    original.after(copy);
+    await frame();
+    return copy;
+  };
+
+  // happy-dom connects the drawer before its children exist, so the trigger and the
+  // backdrop are bound in the next frame. A browser has them bound by then too.
+  beforeEach(async () => {
+    document.body.innerHTML = `
+      <button id="outside">Outside</button>
+      <div id="target"></div>
+      ${MARKUP}
+    `;
+    await frame();
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+    document.body.style.overflow = "";
+  });
+
+  it.each([
+    ["moved in the document", () => move(drawer())],
+    ["moved twice", () => (move(drawer()), move(drawer(), document.body))],
+    [
+      "removed and inserted again later",
+      async () => {
+        const removed = drawer();
+        removed.remove();
+        await frame();
+        document.getElementById("target")!.appendChild(removed);
+        await frame();
+      },
+    ],
+  ])("opens from its trigger and closes from its backdrop after it was %s", async (_, change) => {
+    const counts = record(drawer());
+    await change();
+
+    part(drawer(), "trigger").click();
+    expect(isOpen(drawer())).toBe(true);
+    expect(isTabTrapped()).toBe(true);
+
+    part(drawer(), "backdrop").click();
+    expect(isOpen(drawer())).toBe(false);
+    expect(isTabTrapped()).toBe(false);
+    expect(counts).toEqual({ show: 1, hide: 1 });
+  });
+
+  it("opens from the keyboard and closes with Escape after it was moved", () => {
+    const counts = record(drawer());
+    move(drawer());
+
+    part(drawer(), "trigger").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    expect(isOpen(drawer())).toBe(true);
+
+    pressEscape(drawer());
+    expect(isOpen(drawer())).toBe(false);
+    expect(counts).toEqual({ show: 1, hide: 1 });
+  });
+
+  it("closes from its backdrop and opens again from its trigger after it was moved while open", () => {
+    const counts = record(drawer());
+    part(drawer(), "trigger").click();
+    move(drawer());
+
+    part(drawer(), "backdrop").click();
+    expect(isOpen(drawer())).toBe(false);
+    expect(part(drawer(), "backdrop").getAttribute("data-state")).toBe("closed");
+    expect(isTabTrapped()).toBe(false);
+
+    part(drawer(), "trigger").click();
+    expect(isOpen(drawer())).toBe(true);
+    expect(counts).toEqual({ show: 2, hide: 1 });
+  });
+
+  it("opens the copy and not the original from the trigger of a copy", async () => {
+    const original = drawer();
+    const copy = await clone(original);
+    const counts = { original: record(original), copy: record(copy) };
+
+    part(copy, "trigger").click();
+    expect(isOpen(copy)).toBe(true);
+    expect(isOpen(original)).toBe(false);
+    expect(part(copy, "backdrop").getAttribute("data-state")).toBe("open");
+    expect(part(original, "backdrop").getAttribute("data-state")).toBe("closed");
+
+    part(copy, "backdrop").click();
+    expect(isOpen(copy)).toBe(false);
+
+    part(original, "trigger").click();
+    expect(isOpen(original)).toBe(true);
+    expect(isOpen(copy)).toBe(false);
+
+    pressEscape(original);
+    expect(counts).toEqual({ original: { show: 1, hide: 1 }, copy: { show: 1, hide: 1 } });
+    expect(isTabTrapped()).toBe(false);
+  });
+
+  it("closes a copy with Escape", async () => {
+    const copy = await clone(drawer());
+    copy.show();
+    pressEscape(copy);
+    expect(isOpen(copy)).toBe(false);
+  });
+
+  it("gives a copy its own generated ids and keeps the ids of the consumer", async () => {
+    const original = drawer();
+    const copy = await clone(original);
+    const ids = (root: Element) => [...root.querySelectorAll("[id]")].map((element) => element.id);
+
+    expect(ids(copy).length).toBe(ids(original).length);
+    expect(ids(copy).filter((id) => ids(original).includes(id))).toEqual(["mine"]);
+
+    const content = part(copy, "content");
+    expect(content.getAttribute("aria-labelledby")).toBe(part(copy, "title").id);
+    expect(document.getElementById(content.getAttribute("aria-labelledby")!)).toBe(
+      part(copy, "title"),
+    );
+
+    copy.show();
+    expect(part(copy, "trigger").getAttribute("aria-controls")).toBe(content.id);
+    expect(document.getElementById(content.id)).toBe(content);
+  });
+
+  it("keeps its ids when it is moved", () => {
+    const ids = () => [...drawer().querySelectorAll("[id]")].map((element) => element.id);
+    const before = ids();
+    move(drawer());
+    expect(ids()).toEqual(before);
+  });
+
+  it("starts a copy of an open drawer closed", async () => {
+    const original = drawer();
+    original.show();
+    const copy = await clone(original);
+
+    expect(isOpen(copy)).toBe(false);
+    expect(copy.isOpen).toBe(false);
+    expect(part(copy, "content").getAttribute("aria-hidden")).toBe("true");
+    expect(part(copy, "backdrop").getAttribute("data-state")).toBe("closed");
+    expect(part(copy, "trigger").getAttribute("aria-expanded")).toBe("false");
+    expect(part(copy, "trigger").hasAttribute("aria-controls")).toBe(false);
+    expect(isOpen(original)).toBe(true);
+    expect(part(original, "backdrop").getAttribute("data-state")).toBe("open");
+
+    part(copy, "trigger").click();
+    expect(isOpen(copy)).toBe(true);
+    expect(part(copy, "trigger").getAttribute("aria-controls")).toBe(part(copy, "content").id);
+
+    part(copy, "backdrop").click();
+    expect(isOpen(copy)).toBe(false);
+    expect(isOpen(original)).toBe(true);
+
+    original.hide();
+    expect(isTabTrapped()).toBe(false);
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("keeps the aria-controls that the author gave a trigger that is not expanded", () => {
+    // Built and then connected, so the trigger has its attributes when it is bound,
+    // as in a browser. Mounted with innerHTML, happy-dom did not show the bug.
+    const root = document.createElement("hp-drawer");
+    const trigger = document.createElement("hp-drawer-trigger");
+    const content = document.createElement("hp-drawer-content");
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.setAttribute("aria-controls", "mine");
+    content.id = "mine";
+    root.append(trigger, content);
+    document.body.append(root);
+
+    expect(trigger.getAttribute("aria-controls")).toBe("mine");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    move(root);
+    expect(trigger.getAttribute("aria-controls")).toBe("mine");
+  });
+
+  it("opens from a trigger that was moved inside it", () => {
+    const counts = record(drawer());
+    move(part(drawer(), "trigger"), drawer());
+
+    part(drawer(), "trigger").click();
+    expect(isOpen(drawer())).toBe(true);
+    expect(counts.show).toBe(1);
+  });
+
+  it("is not opened by a trigger that left it", () => {
+    const trigger = part(drawer(), "trigger");
+    move(trigger);
+
+    trigger.click();
+    expect(isOpen(drawer())).toBe(false);
+  });
+
+  it("is not opened by a trigger that left it while it was out of the document", () => {
+    const original = drawer();
+    const trigger = part(original, "trigger");
+    original.remove();
+    trigger.remove();
+    document.body.append(trigger, original);
+
+    trigger.click();
+    expect(isOpen(original)).toBe(false);
+  });
+
+  it("opens only the drawer that its trigger was moved to", () => {
+    const first = drawer();
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<hp-drawer id="second"><hp-drawer-content></hp-drawer-content></hp-drawer>`,
+    );
+    const second = document.getElementById("second") as HeadlessDrawer;
+    const trigger = part(first, "trigger");
+    move(trigger, second);
+
+    trigger.click();
+    expect(isOpen(second)).toBe(true);
+    expect(isOpen(first)).toBe(false);
+    expect(trigger.getAttribute("aria-controls")).toBe(part(second, "content").id);
+  });
+
+  it("opens from a trigger that replaces the first one", () => {
+    part(drawer(), "trigger").remove();
+    const trigger = document.createElement("hp-drawer-trigger");
+    drawer().prepend(trigger);
+
+    trigger.click();
+    expect(isOpen(drawer())).toBe(true);
+  });
+
+  it("opens from a trigger that arrives after the drawer", async () => {
+    document.body.innerHTML = `<hp-drawer><hp-drawer-content></hp-drawer-content></hp-drawer>`;
+    await frame();
+    const trigger = document.createElement("hp-drawer-trigger");
+    drawer().prepend(trigger);
+
+    trigger.click();
+    expect(isOpen(drawer())).toBe(true);
+  });
+});
+
 describe("HpDrawerTrigger disabled", () => {
   it("disabled adds aria-disabled and removes tabindex", () => {
     const trigger = document.createElement("hp-drawer-trigger") as HeadlessDrawerTrigger;
