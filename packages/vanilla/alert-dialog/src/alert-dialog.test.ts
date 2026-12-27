@@ -588,6 +588,77 @@ describe("HpAlertDialogTrigger disabled", () => {
   });
 });
 
+describe("HpAlertDialog focus when a nested one closes", () => {
+  const overlay = (id: string) => document.getElementById(id) as HeadlessAlertDialog;
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <hp-alert-dialog id="outer">
+        <hp-alert-dialog-trigger>Open</hp-alert-dialog-trigger>
+        <hp-alert-dialog-content id="outer-content">
+          <button id="first">First</button>
+          <hp-alert-dialog id="inner">
+            <hp-alert-dialog-trigger id="inner-trigger">Delete</hp-alert-dialog-trigger>
+            <hp-alert-dialog-content><button id="confirm">Confirm</button></hp-alert-dialog-content>
+          </hp-alert-dialog>
+        </hp-alert-dialog-content>
+      </hp-alert-dialog>
+    `;
+    overlay("outer").open();
+    // In a browser, the click that opens the nested one focuses its trigger.
+    document.getElementById("inner-trigger")!.focus();
+    overlay("inner").open();
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("returns the focus to the trigger of the nested one", () => {
+    overlay("inner").close();
+
+    expect(document.activeElement?.id).toBe("inner-trigger");
+  });
+
+  it("moves the focus into the outer one when that trigger was removed", () => {
+    document.getElementById("inner-trigger")!.remove();
+
+    overlay("inner").close();
+
+    expect(document.activeElement?.id).toBe("first");
+  });
+
+  it("moves the focus into the outer one when that trigger is disabled", () => {
+    const trigger = document.getElementById("inner-trigger")!;
+    trigger.setAttribute("disabled", "");
+    // Browsers do not focus a disabled trigger, which has no tabindex, but happy-dom does.
+    trigger.focus = () => {};
+
+    overlay("inner").close();
+
+    expect(document.activeElement?.id).toBe("first");
+  });
+
+  it("moves the focus into the outer one when that trigger is disabled as the nested one closes", () => {
+    // The trigger reflects the property later: until then it still takes the focus.
+    (document.getElementById("inner-trigger") as HeadlessAlertDialogTrigger).disabled = true;
+
+    overlay("inner").close();
+
+    expect(document.activeElement?.id).toBe("first");
+  });
+
+  it("returns the focus to that trigger when it is enabled again before the nested one closes", () => {
+    const trigger = document.getElementById("inner-trigger") as HeadlessAlertDialogTrigger;
+    trigger.disabled = true;
+    trigger.disabled = false;
+
+    overlay("inner").close();
+
+    expect(document.activeElement?.id).toBe("inner-trigger");
+  });
+});
+
 describe("HpAlertDialog backdrop nunca registra click handler", () => {
   it("no marca el backdrop con data-hp-backdrop-click-disabled-by-alert (valida que el click handler no está)", () => {
     const root = document.createElement("hp-alert-dialog") as HeadlessAlertDialog;

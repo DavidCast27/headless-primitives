@@ -952,6 +952,318 @@ describe("Utils", () => {
         expect(container.hasAttribute("data-hp-focus-trap")).toBe(false);
       });
     });
+
+    describe("when the element that had the focus cannot take it back", () => {
+      const NESTED =
+        '<button id="o1"></button><button id="o2"></button><div id="inner">' +
+        '<button id="i1"></button></div><button id="o3"></button>';
+
+      // What a nested dialog does when it opens: `opener` has the focus by then.
+      const trapInnerFrom = (opener: string) => {
+        focus(opener);
+        return trapFocusIn(find("inner"));
+      };
+
+      it("moves the focus into the outer trap when that element is disabled or hidden", () => {
+        mount(NESTED);
+        const nested = trapInnerFrom("o3");
+        refuseFocus("o3");
+
+        nested.deactivate();
+
+        expect(document.activeElement?.id).toBe("o1");
+        expect(tab()).toBe("o2");
+      });
+
+      it("moves the focus into the outer trap when that element was removed", () => {
+        mount(NESTED);
+        const nested = trapInnerFrom("o3");
+        find("o3").remove();
+
+        nested.deactivate();
+
+        expect(document.activeElement?.id).toBe("o1");
+      });
+
+      it("does not leave the focus in the container that it is leaving", () => {
+        mount(
+          '<div id="inner"><button id="i1"></button></div>' +
+            '<button id="o1"></button><button id="o2"></button>',
+        );
+        const nested = trapInnerFrom("o2");
+        refuseFocus("o2");
+
+        nested.deactivate();
+
+        expect(document.activeElement?.id).toBe("o1");
+      });
+
+      it("goes on to the next tab stop of the outer trap when the first cannot take focus", () => {
+        mount(NESTED, ["o1"]);
+        const nested = trapInnerFrom("o3");
+        refuseFocus("o3");
+
+        nested.deactivate();
+
+        expect(document.activeElement?.id).toBe("o2");
+      });
+
+      it("moves the focus to a control out of the Tab order when no tab stop takes it", () => {
+        mount(
+          '<button id="x" tabindex="-1"></button><button id="o1"></button>' +
+            '<div id="inner"><button id="i1"></button></div>',
+        );
+        const nested = trapInnerFrom("o1");
+        refuseFocus("o1");
+
+        nested.deactivate();
+
+        expect(document.activeElement?.id).toBe("x");
+      });
+
+      describe("because its disabled property was set just before", () => {
+        // A component reflects the property to the attribute later. Until then its
+        // trigger, which is not a native control, still takes the focus in a browser, and
+        // then loses it. happy-dom gives it no focus, so these tests look at the call.
+        const TRIGGER_LAST =
+          '<button id="o1"></button><div id="inner"><button id="i1"></button></div>' +
+          '<div id="trigger" tabindex="0"></div>';
+        const disable = (element: HTMLElement) => {
+          Object.assign(element, { disabled: true });
+          return vi.spyOn(element, "focus");
+        };
+
+        it("moves the focus into the outer trap without giving it to that element", () => {
+          mount(TRIGGER_LAST);
+          const nested = trapInnerFrom("trigger");
+          const focusTrigger = disable(find("trigger"));
+
+          nested.deactivate();
+
+          expect(focusTrigger).not.toHaveBeenCalled();
+          expect(document.activeElement?.id).toBe("o1");
+        });
+
+        it("does not try that element as a tab stop of the outer trap", () => {
+          mount(
+            '<div id="trigger" tabindex="0"></div><div id="inner"><button id="i1"></button></div>' +
+              '<button id="o1"></button>',
+          );
+          const nested = trapInnerFrom("trigger");
+          const focusTrigger = disable(find("trigger"));
+
+          nested.deactivate();
+
+          expect(focusTrigger).not.toHaveBeenCalled();
+          expect(document.activeElement?.id).toBe("o1");
+        });
+
+        it("gives the focus back to that element when the property is off again", () => {
+          mount(TRIGGER_LAST);
+          const nested = trapInnerFrom("trigger");
+          disable(find("trigger"));
+          Object.assign(find("trigger"), { disabled: false });
+
+          nested.deactivate();
+
+          expect(document.activeElement?.id).toBe("trigger");
+        });
+
+        it("still gives the focus back to that element when no other trap is active", () => {
+          container = document.createElement("div");
+          container.innerHTML = '<button id="a"></button>';
+          document.body.append(container);
+          outside.focus();
+          const trap = trapFocusIn(container);
+          const focusOutside = disable(outside);
+
+          trap.deactivate();
+
+          expect(focusOutside).toHaveBeenCalled();
+        });
+      });
+
+      it("leaves the focus where that element sends it inside the outer trap", () => {
+        mount(NESTED);
+        const nested = trapInnerFrom("o3");
+        find("o3").focus = () => focus("o2");
+
+        nested.deactivate();
+
+        expect(document.activeElement?.id).toBe("o2");
+      });
+
+      it("moves the focus into the trap that had it when the other one is beside it", () => {
+        mount('<button id="a1"></button><button id="a2"></button>');
+        const second = document.createElement("div");
+        second.innerHTML = '<button id="b1"></button>';
+        document.body.append(second);
+        focus("a2");
+        const beside = trapFocusIn(second);
+        find("a2").remove();
+
+        beside.deactivate();
+        const focused = document.activeElement?.id;
+        second.remove();
+
+        expect(focused).toBe("a1");
+      });
+
+      it("moves the focus into an outer trap from another copy of the package", async () => {
+        // Each component bundles its own copy of FocusTrap.
+        container = document.createElement("div");
+        container.innerHTML = NESTED;
+        document.body.append(container);
+        vi.resetModules();
+        const otherCopy = await import("./index.js");
+        expect(otherCopy.FocusTrap).not.toBe(FocusTrap);
+        const outer = new otherCopy.FocusTrap(container);
+        traps.push(outer);
+        outer.activate();
+        const nested = trapInnerFrom("o3");
+        refuseFocus("o3");
+
+        nested.deactivate();
+
+        expect(document.activeElement?.id).toBe("o1");
+      });
+
+      it("moves the focus into the innermost of the traps that are still active", () => {
+        mount(
+          '<button id="o1"></button><div id="inner"><button id="i1"></button>' +
+            '<div id="innermost"><button id="m1"></button></div><button id="i2"></button></div>',
+        );
+        trapFocusIn(find("inner"));
+        focus("i2");
+        const innermost = trapFocusIn(find("innermost"));
+        find("i2").remove();
+
+        innermost.deactivate();
+
+        expect(document.activeElement?.id).toBe("i1");
+      });
+
+      it("moves the focus to the container of the outer trap when nothing in it takes focus", () => {
+        mount(
+          '<p>Text</p><button id="o1"></button><div id="inner"><button id="i1"></button></div>',
+        );
+        const nested = trapInnerFrom("o1");
+        find("o1").remove();
+
+        nested.deactivate();
+
+        expect(document.activeElement).toBe(container);
+      });
+
+      it("does not scroll to the element that it focuses in the outer trap", () => {
+        mount(NESTED);
+        const nested = trapInnerFrom("o3");
+        find("o3").remove();
+        const focusFirst = vi.spyOn(find("o1"), "focus");
+
+        nested.deactivate();
+
+        expect(focusFirst).toHaveBeenCalledWith({ preventScroll: true });
+      });
+
+      it("moves the focus out of a closed dialog that still takes it", () => {
+        // The content of a closed dialog keeps aria-modal, and a browser focuses what is
+        // in it until its closing transition ends.
+        mount(
+          '<button id="o1"></button><div id="inner" aria-modal="true"><button id="i1"></button>' +
+            '<div id="innermost"><button id="m1"></button></div></div>',
+        );
+        const nested = trapFocusIn(find("inner"));
+        const innermost = trapFocusIn(find("innermost"));
+        find("inner").setAttribute("data-state", "closed");
+        nested.deactivate();
+
+        innermost.deactivate();
+
+        expect(document.activeElement?.id).toBe("o1");
+      });
+
+      it("leaves the focus in a modal that holds it and has no data-state", () => {
+        // The versions of the components that predate the mark set aria-modal.
+        mount(NESTED);
+        const nested = trapInnerFrom("o3");
+        const modal = document.createElement("div");
+        modal.setAttribute("aria-modal", "true");
+        modal.innerHTML = '<button id="in-modal"></button>';
+        document.body.append(modal);
+        modal.querySelector<HTMLElement>("#in-modal")!.focus();
+        refuseFocus("o3");
+
+        nested.deactivate();
+        const focused = document.activeElement?.id;
+        modal.remove();
+
+        expect(focused).toBe("in-modal");
+      });
+
+      describe("with a third trap opened from the nested one", () => {
+        let third: HTMLElement;
+        let nested: FocusTrap;
+        let onTop: FocusTrap;
+
+        // A dialog with a nested one, whose button opens a third one beside the first.
+        beforeEach(() => {
+          mount(NESTED);
+          nested = trapInnerFrom("o3");
+          third = document.createElement("div");
+          third.innerHTML = '<button id="t1"></button>';
+          document.body.append(third);
+          onTop = trapFocusIn(third);
+        });
+
+        afterEach(() => third.remove());
+
+        it("leaves the focus in the third trap when the nested one is deactivated", () => {
+          refuseFocus("o3");
+
+          nested.deactivate();
+
+          expect(document.activeElement?.id).toBe("t1");
+        });
+
+        it("moves the focus into the first trap when the third one is deactivated after that", () => {
+          refuseFocus("o3");
+          nested.deactivate();
+          // The nested dialog is closed: a browser does not focus what it hides.
+          refuseFocus("i1");
+
+          onTop.deactivate();
+
+          expect(document.activeElement?.id).toBe("o1");
+        });
+      });
+
+      it("does not move the focus into an outer trap that is no longer active", () => {
+        mount(NESTED);
+        const nested = trapInnerFrom("o3");
+        refuseFocus("o3");
+        // The nested trap keeps the focus while the outer one is deactivated.
+        traps[0].deactivate();
+
+        nested.deactivate();
+
+        expect(document.activeElement?.id).toBe("i1");
+      });
+
+      it("does not move the focus when no trap had it before", () => {
+        // In a browser the focus then goes to the body once the container is hidden.
+        container = document.createElement("div");
+        container.innerHTML = '<button id="a"></button>';
+        document.body.append(container);
+        outside.focus();
+        const trap = trapFocusIn(container);
+        outside.focus = () => {};
+
+        trap.deactivate();
+
+        expect(document.activeElement?.id).toBe("a");
+      });
+    });
   });
 
   describe("HeadlessElement.signal", () => {
