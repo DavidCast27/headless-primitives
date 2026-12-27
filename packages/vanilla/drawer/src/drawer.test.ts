@@ -288,8 +288,6 @@ describe("HpDrawer scroll lock and the overflow of body", () => {
     }
   });
 
-  // Only the value after the last drawer closes is checked: what happens to the lock while
-  // another drawer is still open is not part of this.
   it.each([
     ["nested drawers close from the inside out", ["outer", "inner"], ["inner", "outer"]],
     ["nested drawers close from the outside in", ["outer", "inner"], ["outer", "inner"]],
@@ -300,6 +298,30 @@ describe("HpDrawer scroll lock and the overflow of body", () => {
     for (const id of closed) drawer(id).hide();
     expect(bodyStyle()).toBe("overflow: clip;");
   });
+
+  it.each([
+    ["the drawer inside it", "outer", "inner"],
+    ["the drawer opened last", "outer", "sibling"],
+    ["the drawer opened first", "sibling", "outer"],
+  ])("keeps the page locked when %s closes", (_, stays, closes) => {
+    drawer("outer").show();
+    drawer(closes === "inner" ? "inner" : "sibling").show();
+    drawer(closes).hide();
+    expect(drawer(stays).isOpen).toBe(true);
+    expect(bodyStyle()).toBe("overflow: hidden;");
+  });
+
+  // hp-dialog and hp-alert-dialog are not registered here: these are their contents
+  // while they are open.
+  it.each(["hp-dialog-content", "hp-alert-dialog-content"])(
+    "keeps the page locked when the drawer closes while a %s is open",
+    (tag) => {
+      document.body.insertAdjacentHTML("beforeend", `<${tag} data-state="open"></${tag}>`);
+      drawer("outer").show();
+      drawer("outer").hide();
+      expect(bodyStyle()).toBe("overflow: hidden;");
+    },
+  );
 
   it("gives body its overflow back when the open drawer is removed", () => {
     drawer("outer").show();
@@ -868,9 +890,7 @@ describe("HpDrawer with a drawer nested in its content", () => {
     expect(state("outer-content")).toBe("open");
   });
 
-  // Nothing is said about the outer drawer here: the hp-hide of the nested one hides it
-  // as well (#166).
-  it("hides the drawer open inside it on a click on its backdrop", () => {
+  it("hides only the drawer open inside it on a click on its backdrop", () => {
     drawer("outer").show();
     drawer("inner").show();
     document.getElementById("outer-backdrop")!.click();
@@ -878,7 +898,76 @@ describe("HpDrawer with a drawer nested in its content", () => {
     expect(document.getElementById("inner-content")!.hasAttribute("data-hp-focus-trap")).toBe(
       false,
     );
+    expect(state("outer-content")).toBe("open");
   });
+
+  const pressEscape = (id: string) =>
+    document
+      .getElementById(id)!
+      .dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+
+  it("closes one drawer per Escape", () => {
+    drawer("outer").show();
+    drawer("inner").show();
+    pressEscape("inner-content");
+    expect(state("inner-content")).toBe("closed");
+    expect(state("outer-content")).toBe("open");
+    pressEscape("inner-trigger");
+    expect(state("outer-content")).toBe("closed");
+  });
+
+  it("ignores an Escape that a component in its content cancelled", () => {
+    drawer("outer").show();
+    const nested = document.createElement("div");
+    nested.id = "nested";
+    nested.addEventListener("keydown", (event) => event.preventDefault());
+    document.getElementById("outer-content")!.appendChild(nested);
+    pressEscape("nested");
+    expect(state("outer-content")).toBe("open");
+  });
+
+  const requestHide = (target: Element) =>
+    target.dispatchEvent(new CustomEvent("hp-hide", { bubbles: true, composed: true }));
+
+  it.each([
+    ["the nested drawer", "inner", "open"],
+    ["an element in the nested drawer", "inner-content", "open"],
+    ["the outer drawer", "outer", "closed"],
+    ["an element in the outer drawer", "outer-content", "closed"],
+  ])("hides the drawer that an hp-hide dispatched on %s belongs to", (_, target, outer) => {
+    drawer("outer").show();
+    drawer("inner").show();
+    requestHide(document.getElementById(target)!);
+    expect(state("inner-content")).toBe("closed");
+    expect(state("outer-content")).toBe(outer);
+  });
+
+  it.each(["inner", "outer"])("hides only the %s drawer from its own close button", (id) => {
+    drawer("outer").show();
+    if (id === "inner") drawer("inner").show();
+    const button = document.createElement("hp-drawer-close");
+    document.getElementById(`${id}-content`)!.appendChild(button);
+    button.click();
+    expect(state(`${id}-content`)).toBe("closed");
+    expect(state("outer-content")).toBe(id === "inner" ? "open" : "closed");
+  });
+
+  it.each(["open", "closed"] as const)(
+    "hides from a close button in the %s shadow root of a wrapper",
+    (mode) => {
+      drawer("outer").show();
+      drawer("inner").show();
+      const wrapper = document.createElement("div");
+      document.getElementById("inner-content")!.appendChild(wrapper);
+      const button = document.createElement("hp-drawer-close");
+      wrapper.attachShadow({ mode }).appendChild(button);
+      button.click();
+      expect(state("inner-content")).toBe("closed");
+      expect(state("outer-content")).toBe("open");
+    },
+  );
 
   it("hides the drawer open inside it first when it hides, and emits one hp-hide each", () => {
     drawer("outer").show();

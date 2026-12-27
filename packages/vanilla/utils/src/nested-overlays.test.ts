@@ -89,13 +89,8 @@ describe("ownPart", () => {
 // The backdrop of a nested overlay is only as big as the content around it, so a click
 // outside both contents lands on the backdrop of the outer one.
 describe("a click on the backdrop of an overlay with another one open inside", () => {
-  // Without the drawer in a drawer, which has its own test: the hp-hide of the inner one
-  // also hides the outer one (#166).
   const dismissable = combinations.filter(
-    ({ outer, inner }) =>
-      outer !== "alert-dialog" &&
-      inner !== "alert-dialog" &&
-      !(outer === "drawer" && inner === "drawer"),
+    ({ outer, inner }) => outer !== "alert-dialog" && inner !== "alert-dialog",
   );
 
   it.each(dismissable)("closes only the $inner in a $outer", async ({ outer, inner }) => {
@@ -111,13 +106,6 @@ describe("a click on the backdrop of an overlay with another one open inside", (
     byId("outer-backdrop").click();
     expect(state("outer-content")).toBe("closed");
     expect(events).toEqual([closeEventOf(inner, "inner"), closeEventOf(outer, "outer")]);
-  });
-
-  it("hides the drawer in a drawer", async () => {
-    await mountNested("drawer", "drawer");
-    byId("outer-backdrop").click();
-    expect(state("inner-content")).toBe("closed");
-    expect(byId("inner-content").hasAttribute("data-hp-focus-trap")).toBe(false);
   });
 
   it.each(["dialog", "drawer"])(
@@ -179,6 +167,101 @@ describe.each(combinations)(
       expect(state("outer-content")).toBe("open");
       expect(state("inner-content")).toBe("closed");
     });
+  },
+);
+
+const isPageLocked = () => document.body.style.overflow === "hidden";
+const pressEscape = () =>
+  document.activeElement!.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+  );
+const closeButton: Record<string, string> = {
+  dialog: "hp-dialog-close",
+  "alert-dialog": "hp-alert-dialog-cancel",
+  drawer: "hp-drawer-close",
+};
+
+describe.each(combinations)("a $inner that closes in a $outer", ({ outer, inner }) => {
+  const ways: [string, () => void][] = [
+    ["its method", () => close("inner")],
+    [
+      "its close button",
+      () => {
+        const button = document.createElement(closeButton[inner]);
+        byId("inner-content").appendChild(button);
+        button.click();
+      },
+    ],
+  ];
+  if (inner !== "alert-dialog") {
+    ways.push(["Escape", pressEscape], ["its backdrop", () => byId("inner-backdrop").click()]);
+  }
+
+  it.each(ways)("leaves the outer one open and the page locked, by %s", async (_, closeInner) => {
+    await mountNested(outer, inner);
+    closeInner();
+    expect(state("inner-content")).toBe("closed");
+    expect(state("outer-content")).toBe("open");
+    expect(isPageLocked()).toBe(true);
+    expect(document.activeElement?.id).toBe("inner-trigger");
+
+    close("outer");
+    expect(isPageLocked()).toBe(false);
+  });
+
+  it("keeps the page locked when they are side by side, whichever closes first", async () => {
+    for (const [first, last] of [
+      ["outer", "inner"],
+      ["inner", "outer"],
+    ]) {
+      await mount(overlay(outer, "outer") + overlay(inner, "inner"));
+      open("outer");
+      open("inner");
+      close(first);
+      expect(isPageLocked()).toBe(true);
+      close(last);
+      expect(isPageLocked()).toBe(false);
+    }
+  });
+});
+
+it.each(kinds)("Escape closes nothing with an alert dialog open in a %s", async (outer) => {
+  await mountNested(outer, "alert-dialog");
+  const events = closeEvents();
+  pressEscape();
+  expect(state("inner-content")).toBe("open");
+  expect(state("outer-content")).toBe("open");
+  expect(isPageLocked()).toBe(true);
+  expect(events).toEqual([]);
+});
+
+const threeLevels = combinations.flatMap((pair) => kinds.map((top) => ({ ...pair, top })));
+
+it.each(threeLevels)(
+  "closes one level at a time with a $top in a $inner in a $outer",
+  async ({ outer, inner, top }) => {
+    await mount(overlay(outer, "outer", overlay(inner, "inner", overlay(top, "top"))));
+    const ids = ["outer", "inner", "top"];
+    for (const id of ids) {
+      byId(`${id}-trigger`).focus();
+      byId(`${id}-trigger`).click();
+    }
+
+    const kindOf: Record<string, string> = { outer, inner, top };
+    const openIds = () => ids.filter((id) => state(`${id}-content`) === "open");
+    while (ids.length) {
+      expect(openIds()).toEqual(ids);
+      expect(isPageLocked()).toBe(true);
+      const id = ids.at(-1)!;
+      pressEscape();
+      if (kindOf[id] === "alert-dialog") {
+        expect(openIds()).toEqual(ids);
+        close(id);
+      }
+      expect(state(`${id}-content`)).toBe("closed");
+      ids.pop();
+    }
+    expect(isPageLocked()).toBe(false);
   },
 );
 

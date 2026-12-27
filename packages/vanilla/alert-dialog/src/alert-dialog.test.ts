@@ -435,6 +435,17 @@ describe("HpAlertDialog scroll lock", () => {
     expect(document.body.style.overflow).toBe("");
   });
 
+  it("keeps the page locked while a drawer is open", () => {
+    // hp-drawer is not registered here: this is its content while it is open.
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<hp-drawer-content data-state="open"></hp-drawer-content>`,
+    );
+    alertDialog("inner").close();
+    alertDialog("outer").close();
+    expect(document.body.style.overflow).toBe("hidden");
+  });
+
   it("keeps the page locked while a dialog is open", () => {
     // hp-dialog is not registered here: this is its content while it is open.
     document.body.insertAdjacentHTML(

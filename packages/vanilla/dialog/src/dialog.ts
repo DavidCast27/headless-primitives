@@ -18,25 +18,14 @@ import {
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
-const OPEN_DIALOG_CONTENT =
-  'hp-dialog-content[data-state="open"], hp-alert-dialog-content[data-state="open"]';
-const CLOSED_DIALOG_CONTENT =
-  'hp-dialog-content[data-state="closed"], hp-alert-dialog-content[data-state="closed"]';
+const OPEN_OVERLAY_CONTENT =
+  'hp-dialog-content[data-state="open"], hp-alert-dialog-content[data-state="open"], hp-drawer-content[data-state="open"]';
+const CLOSED_OVERLAY_CONTENT =
+  'hp-dialog-content[data-state="closed"], hp-alert-dialog-content[data-state="closed"], hp-drawer-content[data-state="closed"]';
 
-// hp-dialog and hp-alert-dialog are bundled apart, so they share no state: the
-// DOM tells which ones are open. One inside a closed dialog is not counted: it
-// is not visible, so it must not keep the page locked.
-function isAnyDialogOpen() {
-  return Array.from(document.querySelectorAll(OPEN_DIALOG_CONTENT)).some(
-    (content) => !content.closest(CLOSED_DIALOG_CONTENT),
-  );
-}
-
-// What keeps the page locked when an open dialog leaves the document. A drawer
-// counts too: `isAnyDialogOpen()` does not look at drawers when a dialog closes.
-const OPEN_OVERLAY_CONTENT = `${OPEN_DIALOG_CONTENT}, hp-drawer-content[data-state="open"]`;
-const CLOSED_OVERLAY_CONTENT = `${CLOSED_DIALOG_CONTENT}, hp-drawer-content[data-state="closed"]`;
-
+// hp-dialog, hp-alert-dialog and hp-drawer are bundled apart, so they share no state: the
+// DOM tells which ones are open. One inside a closed one is not counted: it is not visible,
+// so it must not keep the page locked.
 function isAnyOverlayOpen() {
   return Array.from(document.querySelectorAll(OPEN_OVERLAY_CONTENT)).some(
     (content) => !content.closest(CLOSED_OVERLAY_CONTENT),
@@ -228,8 +217,8 @@ export class HeadlessDialog extends HeadlessElement {
       trigger.removeAttribute("aria-controls");
     }
 
-    // The page stays locked while another dialog or alert dialog is open.
-    if (!isAnyDialogOpen()) unlockPageScroll();
+    // The page stays locked while another dialog, alert dialog or drawer is open.
+    if (!isAnyOverlayOpen()) unlockPageScroll();
     window.scrollTo(0, this._previousScrollPosition);
 
     this._focusTrap?.deactivate();
