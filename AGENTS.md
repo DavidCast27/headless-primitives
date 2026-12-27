@@ -106,7 +106,7 @@ if (!customElements.get("hp-mi-componente")) customElements.define(...);
 
 ## 2. Web Components y API Headless
 
-- **API Basada en Slots:** Usa `<slot>` para inyección de contenido. No uses patrones de props similares a React.
+- **Contenido como hijos, sin `<slot>`:** El contenido son los hijos que escribe el consumidor, y se quedan donde los puso. No definas `render()` ni añadas `<slot>`: el componente renderiza sobre sí mismo (Light DOM), así que un `<slot>` pasa a ser un hijo más, no proyecta nada y, dentro del shadow root de otro componente, se queda con el contenido de los slots de ese root ([#163](https://github.com/DavidCast27/headless-primitives/issues/163)). El test `packages/vanilla/utils/src/light-dom-render.test.ts` falla si un elemento registrado renderiza un `<slot>`. No uses patrones de props similares a React.
 - **Visibilidad via `data-state`:** Controla visibilidad con `data-state="open|closed"` + CSS. Nunca con `style.display`, `style.visibility`, `style.opacity` o `style.zIndex` para visibilidad.
 - **Inline styles permitidos solo para coordenadas:** `style.top`, `style.left` para posicionamiento computado (popover) y `style.top/left/transform` para centrado (dialog) son los únicos casos válidos.
 

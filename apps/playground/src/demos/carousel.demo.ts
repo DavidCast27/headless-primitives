@@ -7,7 +7,7 @@ export const carouselDemo: ComponentDemo = {
   html: `
     <div class="demo-carousel-container">
       <hp-carousel label="Feature slides" loop autoplay interval="3000">
-        <hp-carousel-content slot="content">
+        <hp-carousel-content>
           <hp-carousel-item id="slide-1">
             <div class="demo-slide-content slide-1">
               <h3 class="slide-title">Unleash Power</h3>

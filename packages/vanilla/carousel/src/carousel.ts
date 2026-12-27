@@ -1,4 +1,3 @@
-import { html } from "lit";
 import { property } from "lit/decorators.js";
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { CarouselOrientation } from "./types.js";
@@ -152,10 +151,6 @@ export class HpCarousel extends HeadlessElement {
       this._autoplayTimer = null;
     }
   }
-
-  render() {
-    return html`<slot></slot>`;
-  }
 }
 
 /**
@@ -167,9 +162,6 @@ export class HpCarouselContent extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "carousel-content");
     this.setAttribute("aria-live", "polite");
-  }
-  render() {
-    return html`<slot></slot>`;
   }
 }
 
@@ -184,10 +176,6 @@ export class HpCarouselItem extends HeadlessElement {
     this.role = "group";
     this.setAttribute("aria-roledescription", "slide");
     this.setAttribute("data-state", "inactive");
-  }
-
-  render() {
-    return html`<slot></slot>`;
   }
 }
 
@@ -213,9 +201,6 @@ export class HpCarouselPrevious extends HeadlessElement {
       }
     });
   }
-  render() {
-    return html`<slot></slot>`;
-  }
 }
 
 /**
@@ -239,9 +224,6 @@ export class HpCarouselNext extends HeadlessElement {
         (this.closest("hp-carousel") as HpCarousel)?.next();
       }
     });
-  }
-  render() {
-    return html`<slot></slot>`;
   }
 }
 
@@ -311,9 +293,5 @@ export class HpCarouselDot extends HeadlessElement {
     // The marker goes first: writing the label runs this method again.
     this.setAttribute(AUTO_LABEL_ATTR, label);
     if (current !== label) this.setAttribute("aria-label", label);
-  }
-
-  render() {
-    return html`<slot></slot>`;
   }
 }
