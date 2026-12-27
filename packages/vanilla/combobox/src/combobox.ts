@@ -467,9 +467,9 @@ export class HeadlessCombobox extends HeadlessElement {
 
   private _onClickOutside = (event: MouseEvent) => {
     if (!this._open || !this._content) return;
-    const target = event.target as Node;
-    // Ignore clicks inside the combobox itself (input, content, options)
-    if (this.contains(target)) return;
+    // Ignore clicks inside the combobox itself (input, content, options). The path, not
+    // `target`: in a shadow root the target seen from the document is the host
+    if (event.composedPath().includes(this)) return;
     // Close without stealing focus back — the user clicked somewhere else
     this._closeWithoutFocus();
   };

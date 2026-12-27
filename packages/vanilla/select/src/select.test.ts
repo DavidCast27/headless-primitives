@@ -1413,6 +1413,112 @@ describe("properties changed after connection", () => {
   });
 });
 
+describe("hp-select in a shadow root", () => {
+  let shadow: ShadowRoot;
+  let select: HeadlessSelect;
+  let content: HTMLElement;
+  let text: HTMLElement;
+  let sibling: HTMLButtonElement;
+  let inPage: HTMLButtonElement;
+  let restore: () => void;
+
+  // A browser retargets an event that crosses a shadow root: a listener on the document
+  // sees the host as `target`, and the clicked element only in composedPath(). happy-dom
+  // leaves `target` alone, so the tests retarget it.
+  function retarget(type: string) {
+    const listener = (event: Event) => {
+      const target = event.target as Node;
+      if (!shadow.contains(target)) return;
+      Object.defineProperty(event, "target", {
+        get: () => (shadow.contains(event.currentTarget as Node) ? target : shadow.host),
+      });
+    };
+    document.addEventListener(type, listener, { capture: true });
+    return () => document.removeEventListener(type, listener, { capture: true });
+  }
+
+  beforeEach(() => {
+    const host = document.createElement("div");
+    shadow = host.attachShadow({ mode: "open" });
+    select = document.createElement("hp-select") as HeadlessSelect;
+    select.innerHTML = `
+      <hp-select-trigger><hp-select-value></hp-select-value></hp-select-trigger>
+      <hp-select-content>
+        <p>Fruits</p>
+        <hp-select-item value="a">A</hp-select-item>
+        <hp-select-item value="b">B</hp-select-item>
+      </hp-select-content>`;
+    content = select.querySelector("hp-select-content")!;
+    text = select.querySelector("p")!;
+    sibling = document.createElement("button");
+    inPage = document.createElement("button");
+    shadow.append(select, sibling);
+    document.body.replaceChildren(host, inPage);
+    restore = retarget("click");
+    select.openSelect();
+  });
+
+  afterEach(() => {
+    restore();
+    document.body.replaceChildren();
+  });
+
+  it("stays open on a click inside the content", () => {
+    text.click();
+    expect(content.getAttribute("data-state")).toBe("open");
+  });
+
+  it("selects the item that is clicked", () => {
+    (select.querySelector('[value="b"]') as HTMLElement).click();
+    expect(select.value).toBe("b");
+    expect(content.getAttribute("data-state")).toBe("closed");
+  });
+
+  it("closes on a click outside it in the same shadow root", () => {
+    sibling.click();
+    expect(content.getAttribute("data-state")).toBe("closed");
+  });
+
+  it("closes on a click in the page", () => {
+    inPage.click();
+    expect(content.getAttribute("data-state")).toBe("closed");
+  });
+});
+
+describe("hp-select with an element in the content that its click handler removes", () => {
+  // A browser fixes the path of an event when it is dispatched. happy-dom builds
+  // it when it is asked for, which is too late once a listener detached the target.
+  function click(target: HTMLElement) {
+    const event = new MouseEvent("click", { bubbles: true, composed: true });
+    const path: EventTarget[] = [];
+    for (let node: Node | null = target; node; node = node.parentNode) path.push(node);
+    event.composedPath = () => path;
+    target.dispatchEvent(event);
+  }
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("stays open on a click on that element", () => {
+    const select = document.createElement("hp-select") as HeadlessSelect;
+    select.innerHTML = `
+      <hp-select-trigger><hp-select-value></hp-select-value></hp-select-trigger>
+      <hp-select-content>
+        <button>Clear</button>
+        <hp-select-item value="a">A</hp-select-item>
+      </hp-select-content>`;
+    const content = select.querySelector("hp-select-content")!;
+    const button = select.querySelector("button")!;
+    button.addEventListener("click", () => button.remove());
+    document.body.replaceChildren(select);
+    select.openSelect();
+    click(button);
+    expect(button.isConnected).toBe(false);
+    expect(content.getAttribute("data-state")).toBe("open");
+  });
+});
+
 describe("hp-select-trigger disabled", () => {
   it("leaves the tab sequence while disabled", async () => {
     const root = document.createElement("hp-select");
