@@ -9,7 +9,7 @@ describe("HpCarousel", () => {
   beforeEach(async () => {
     document.body.innerHTML = `
       <hp-carousel label="Test Carousel" id="carousel">
-        <hp-carousel-content slot="content">
+        <hp-carousel-content>
           <hp-carousel-item id="item-0">Slide 1</hp-carousel-item>
           <hp-carousel-item id="item-1">Slide 2</hp-carousel-item>
           <hp-carousel-item id="item-2">Slide 3</hp-carousel-item>
@@ -158,6 +158,101 @@ describe("Bug Condition: item discovery and data-state", () => {
     await c.updateComplete;
     c.setAttribute("label", "Test");
     expect(c.getAttribute("aria-label")).toBe("Test");
+  });
+});
+
+// The parts render in the light DOM: whatever Lit renders lands among the author's children.
+describe("hp-carousel parts leave their children alone", () => {
+  const PARTS = [
+    "hp-carousel",
+    "hp-carousel-content",
+    "hp-carousel-item",
+    "hp-carousel-previous",
+    "hp-carousel-next",
+    "hp-carousel-dot",
+  ];
+
+  const MARKUP = `
+    <hp-carousel>
+      <hp-carousel-content>
+        <hp-carousel-item>A</hp-carousel-item>
+        <hp-carousel-item>B</hp-carousel-item>
+        <hp-carousel-item id="last">C</hp-carousel-item>
+      </hp-carousel-content>
+      <hp-carousel-previous>Previous</hp-carousel-previous>
+      <hp-carousel-next>Next</hp-carousel-next>
+      <hp-carousel-dot index="0"></hp-carousel-dot>
+      <hp-carousel-dot index="1"></hp-carousel-dot>
+      <hp-carousel-dot index="2"></hp-carousel-dot>
+    </hp-carousel>
+  `;
+
+  /** Waits for the first Lit update of every carousel part under `root`. */
+  async function firstUpdate(root: ParentNode) {
+    const parts = Array.from(root.querySelectorAll<HpCarousel>(PARTS.join(",")));
+    await Promise.all(parts.map((part) => part.updateComplete));
+    return parts;
+  }
+
+  /**
+   * The tag of each element child and the text of each text child, in order. Comments are left
+   * out: Lit keeps an empty one as its marker in every element that it updates.
+   */
+  const contentOf = (element: Element) =>
+    Array.from(element.childNodes)
+      .filter((node) => node.nodeType !== Node.COMMENT_NODE)
+      .map((node) => (node instanceof Element ? node.localName : node.textContent));
+
+  test("no part adds an element or text to its children on its first update", async () => {
+    document.body.innerHTML = MARKUP;
+    const before = Array.from(document.body.querySelectorAll(PARTS.join(",")), contentOf);
+
+    const parts = await firstUpdate(document.body);
+
+    expect(new Set(parts.map((part) => part.localName))).toEqual(new Set(PARTS));
+    expect(parts.map(contentOf)).toEqual(before);
+    expect(document.body.querySelectorAll("slot").length).toBe(0);
+  });
+
+  test("structural selectors match the same elements after the first update", async () => {
+    document.body.innerHTML = MARKUP;
+    await firstUpdate(document.body);
+
+    const content = document.querySelector("hp-carousel-content")!;
+    const last = document.querySelector("#last")!;
+    expect(content.lastElementChild).toBe(last);
+    expect(last.matches(":last-child")).toBe(true);
+    expect(document.querySelector("hp-carousel-dot")!.matches(":empty")).toBe(true);
+
+    document.body.innerHTML = `
+      <hp-carousel>
+        <hp-carousel-content><hp-carousel-item>A</hp-carousel-item></hp-carousel-content>
+      </hp-carousel>
+    `;
+    await firstUpdate(document.body);
+    expect(document.querySelector("hp-carousel-item")!.matches(":only-child")).toBe(true);
+  });
+
+  // A `<slot>` added by a part would be a real slot of the shadow root, and the first one in
+  // tree order takes the children of the host. happy-dom does not model that assignment, so the
+  // test checks that the author's slot is the only one.
+  test("inside a shadow root, the only slot is the one the author wrote", async () => {
+    document.body.innerHTML = `<div id="host"><p>Caption written by the page</p></div>`;
+    const shadow = document.querySelector("#host")!.attachShadow({ mode: "open" });
+    shadow.innerHTML = `
+      <hp-carousel>
+        <hp-carousel-content>
+          <hp-carousel-item>A</hp-carousel-item>
+          <hp-carousel-item>B</hp-carousel-item>
+        </hp-carousel-content>
+        <hp-carousel-next>Next</hp-carousel-next>
+      </hp-carousel>
+      <footer><slot id="caption"></slot></footer>
+    `;
+
+    await firstUpdate(shadow);
+
+    expect(Array.from(shadow.querySelectorAll("slot"), (slot) => slot.id)).toEqual(["caption"]);
   });
 });
 
