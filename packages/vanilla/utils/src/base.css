@@ -1305,6 +1305,15 @@ hp-toast {
   outline-offset: 2px;
 }
 
+/* The container of a focus trap takes the focus when its text is clicked, so that the keys
+   still reach it. Tab does not stop on it and it is not a control, so it does not get the ring
+   of the rule above, which the browser would draw at the next press of Shift, an arrow key or
+   a character key. `:where()` keeps the specificity of that rule, so a rule of the consumer
+   that wins over the rule above also wins over this one and brings the ring back. */
+[data-hp-component]:where([data-hp-focus-trap][tabindex="-1"]):focus-visible {
+  outline: none;
+}
+
 hp-visually-hidden,
 .hp-visually-hidden {
   position: absolute;

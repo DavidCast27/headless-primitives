@@ -239,6 +239,7 @@ Contenedor del contenido modal con focus trap. El componente aplica el role corr
 - `data-state` — `"open"` | `"closed"`.
 - `data-hp-overlay-content` — Presente siempre (usado por `base.css` para posicionamiento fijo).
 - `data-hp-focus-trap` — Presente mientras está abierto. De uso interno del focus trap: no dependas de él en estilos ni en scripts.
+- `tabindex="-1"` — Presente mientras está abierto, si el contenido no tiene un `tabindex` propio. Un click en texto o en una zona vacía deja el foco en el contenido, y el teclado sigue funcionando dentro de él. `Tab` no se detiene en el contenido.
 - `id` — Generado automáticamente si no se proporciona.
 
 ### `hp-alert-dialog-backdrop`

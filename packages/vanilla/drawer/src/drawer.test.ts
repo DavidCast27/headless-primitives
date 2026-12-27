@@ -81,6 +81,21 @@ describe("HpDrawer", () => {
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 
+  // A click on text focuses the nearest focusable element around it. Without one inside
+  // the drawer, the focus goes to the body and Escape does not reach the content.
+  it("makes the content focusable while open, so a click on its text keeps the focus inside", () => {
+    expect(content.hasAttribute("tabindex")).toBe(false);
+
+    trigger.dispatchEvent(new MouseEvent("click"));
+    expect(content.getAttribute("tabindex")).toBe("-1");
+
+    content.focus();
+    expect(document.activeElement).toBe(content);
+    content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(content.getAttribute("data-state")).toBe("closed");
+    expect(content.hasAttribute("tabindex")).toBe(false);
+  });
+
   it("emits hp-show and hp-hide on each transition", () => {
     let showCount = 0;
     let hideCount = 0;
