@@ -107,6 +107,80 @@ describe("hp-toggle-group in the shadow root of a wrapper inside another one", (
   });
 });
 
+describe.each(["single", "multiple"])(
+  "hp-toggle-group type=%s whose toggle cannot be traced back to it",
+  (type) => {
+    const nested = (content: string) => `<hp-toggle-group id="outer" type="${type}">${toggle("a")}
+      <hp-toggle-group id="inner" type="${type}">${content}</hp-toggle-group>
+    </hp-toggle-group>`;
+    const values = () => ["outer", "inner"].map((id) => get<HeadlessToggleGroup>(id).value);
+
+    it("keeps the press of a toggle that its listener replaces", async () => {
+      document.body.innerHTML = nested(toggle("x"));
+      await settle();
+      // Like a framework that renders the toggles again when the value changes
+      get("inner").addEventListener("hp-change", () => (get("inner").innerHTML = toggle("x")));
+      const changes = sources(document.body, "hp-change");
+      get("x").click();
+      expect(values()).toEqual([[], ["x"]]);
+      expect(get("outer").hasAttribute("value")).toBe(false);
+      expect(changes).toEqual(["inner"]);
+    });
+
+    it("keeps the press of a toggle that its listener removes", async () => {
+      document.body.innerHTML = nested(toggle("x"));
+      await settle();
+      get("inner").addEventListener("hp-toggle-press", () => get("x").remove());
+      const changes = sources(document.body, "hp-change");
+      get("x").click();
+      expect(values()).toEqual([[], ["x"]]);
+      expect(changes).toEqual(["inner"]);
+    });
+
+    it("keeps the press of a toggle that removes itself before the groups handle it", async () => {
+      document.body.innerHTML = nested(toggle("x"));
+      await settle();
+      const x = get("x");
+      x.addEventListener("hp-toggle-press", () => x.remove());
+      const changes = sources(document.body, "hp-change");
+      x.click();
+      expect(values()).toEqual([[], ["x"]]);
+      expect(changes).toEqual(["inner"]);
+    });
+
+    it("keeps the press of a toggle that its listener moves to the outer group", async () => {
+      document.body.innerHTML = nested(toggle("x"));
+      await settle();
+      get("inner").addEventListener("hp-change", () => get("outer").append(get("x")));
+      const changes = sources(document.body, "hp-change");
+      get("x").click();
+      expect(values()).toEqual([[], ["x"]]);
+      expect(changes).toEqual(["inner"]);
+    });
+
+    it.each(["click", " ", "Enter"])(
+      "keeps the press of a toggle in the shadow root of a wrapper (%s)",
+      async (how) => {
+        document.body.innerHTML = nested(`<div id="host"></div>`);
+        const root = get("host").attachShadow({ mode: "open" });
+        root.innerHTML = toggle("s");
+        await settle();
+        const changed: EventTarget[] = [];
+        get("outer").addEventListener("hp-change", (e) => changed.push(e.target as EventTarget));
+        const inShadow = root.querySelector("hp-toggle") as HeadlessToggle;
+        if (how === "click") inShadow.click();
+        else {
+          const init = { key: how, bubbles: true, composed: true, cancelable: true };
+          inShadow.dispatchEvent(new KeyboardEvent("keydown", init));
+        }
+        expect(values()).toEqual([[], ["s"]]);
+        expect(changed).toContain(get("inner"));
+        expect(changed).not.toContain(get("outer"));
+      },
+    );
+  },
+);
+
 describe("hp-toggle-group that is not nested", () => {
   it("still drives toggles wrapped in other elements", async () => {
     document.body.innerHTML = `<hp-toggle-group id="group" value="a">
