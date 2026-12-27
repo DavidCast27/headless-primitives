@@ -129,6 +129,48 @@ describe("base.css motion declarations", () => {
     expect(values).toEqual([[expect.stringMatching(/^opacity /), "visibility 0s"]]);
   });
 
+  const closedPanels = [
+    ...floatingPanels.map((panel) => `${panel}:not([data-state="open"])`),
+    'hp-popover-content[data-state="closed"]',
+  ];
+  const closedPanelTags = [...floatingPanels, "hp-popover-content"];
+  const declaredFor = (css: string, property: string, selector: string) =>
+    readDeclarations(css, [property])
+      .filter((declaration) => declaration.selector.split(", ").includes(selector))
+      .map(({ value }) => value);
+
+  // `visibility: hidden` keeps the box of a closed panel, and that box makes the page or a scroll
+  // container scroll. happy-dom has no layout, so the scroll itself is checked in a browser.
+  it.each(closedPanels)("takes %s out of the layout", (selector) => {
+    expect(declaredFor(baseCss, "display", selector)).toEqual(["none"]);
+  });
+
+  // `display: none` at once would end the fade and the exit animation before they are seen.
+  it.each(closedPanels)("keeps %s displayed until it has faded out", (selector) => {
+    const [transition, ...others] = declaredFor(baseCss, "transition", selector);
+
+    expect(others).toEqual([]);
+    expect(splitTopLevel(transition ?? "", ",")).toEqual([
+      expect.stringMatching(/^opacity /),
+      expect.stringMatching(/^visibility /),
+      expect.stringMatching(/^display .+ allow-discrete$/),
+    ]);
+  });
+
+  // A transition does not start on an element that was `display: none`, unless it has a
+  // starting style.
+  it.each(closedPanelTags)("fades %s in from a starting style", (panel) => {
+    const startingStyles = withoutComments(baseCss)
+      .split("@starting-style")
+      .slice(1)
+      .map((rest) => rest.slice(0, rest.indexOf("}") + 1))
+      .join("\n");
+
+    expect(declaredFor(startingStyles, "opacity", `${panel}[data-state="open"]`)).toEqual([
+      "0 !important",
+    ]);
+  });
+
   it.each(floatingPanels)(
     "turns off the transition of %s when the user prefers reduced motion",
     (panel) => {

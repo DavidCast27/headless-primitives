@@ -168,6 +168,33 @@ hp-hover-card-content {
 
 ---
 
+### Paneles flotantes cerrados
+
+**Componentes:** `hp-select-content`, `hp-combobox-content`, `hp-dropdown-menu-content`, `hp-context-menu-content` y `hp-popover-content`.
+
+Un panel flotante cerrado tiene `display: none`: no ocupa espacio, así que no añade scroll a la página ni a un contenedor con scroll. `display` cambia cuando termina la transición de cierre, por lo que el fundido y la animación de salida se ven completos.
+
+```css
+/* base.css retira el panel cerrado del layout cuando termina de desvanecerse */
+hp-select-content:not([data-state="open"]) {
+  display: none;
+  transition:
+    opacity var(--hp-duration, 150ms) var(--hp-ease, ease),
+    visibility var(--hp-duration, 150ms) var(--hp-ease, ease),
+    display var(--hp-duration, 150ms) allow-discrete;
+}
+```
+
+Si personalizas uno de estos paneles:
+
+- Limita `display` al estado abierto (`[data-state="open"]`). Un `display` con más especificidad que la regla de `base.css` hace que el panel cerrado vuelva a ocupar espacio.
+- Si defines una `transition` que gane a la de `base.css` en el estado cerrado, incluye `display` con `allow-discrete`. Sin él, el panel desaparece al instante y la animación de salida no se ve.
+- La animación de salida dura como máximo `--hp-duration`. Cambia el token si la tuya es más larga.
+
+> En navegadores que no admiten `transition-behavior: allow-discrete`, o que lo admiten pero no aplican la transición a `display`, el panel se cierra sin animación.
+
+---
+
 ### Contenedor de toast — `hp-toast-container`
 
 **Mecanismo:** el atributo `data-position` controla el posicionamiento en la esquina.
