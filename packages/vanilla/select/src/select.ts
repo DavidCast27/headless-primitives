@@ -471,6 +471,16 @@ export class HeadlessSelect extends HeadlessElement {
       this._syncDisabled();
     }
 
+    // On close, the items leave the tab order before the panel is marked closed. Tab from
+    // the trigger must not stop on an item of a panel that fades out, and the browser takes
+    // focus from an item whose tabindex is written in a closed panel. A nested hp-select
+    // keeps its own items.
+    if (!this._open && this._prevOpen) {
+      for (const item of this._items) {
+        if (item.closest("hp-select") === this) item.setAttribute("tabindex", "-1");
+      }
+    }
+
     // content ARIA/state
     if (this._content) {
       this._content.setAttribute("role", "listbox");

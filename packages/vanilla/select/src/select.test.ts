@@ -86,6 +86,100 @@ describe("HpSelect", () => {
     expect(opens).toBe(1);
     expect(closes).toBe(1);
   });
+
+  // A closed panel is still rendered while it fades out, so an item left with tabindex="0"
+  // would be the next tab stop after the trigger. happy-dom has no Tab key and applies no
+  // CSS: where focus goes is checked in a browser.
+  describe("tab order after the list closes", () => {
+    const tabStops = () => root.querySelectorAll('hp-select-item[tabindex="0"]');
+    const press = (target: Element, key: string) =>
+      target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+    it("has one item in the tab order while the list is open", () => {
+      press(root.querySelector("hp-select-trigger")!, "Enter");
+
+      expect(Array.from(tabStops())).toEqual([root.querySelector('hp-select-item[value="a"]')]);
+    });
+
+    it("leaves no item in the tab order when Escape closes the list", () => {
+      const trigger = root.querySelector("hp-select-trigger")!;
+      press(trigger, "Enter");
+      press(trigger, "Escape");
+
+      expect(root.open).toBe(false);
+      expect(tabStops().length).toBe(0);
+    });
+
+    it("leaves no item in the tab order when Enter on an item closes the list", () => {
+      press(root.querySelector("hp-select-trigger")!, "Enter");
+      press(tabStops()[0], "Enter");
+
+      expect(root.value).toBe("a");
+      expect(root.open).toBe(false);
+      expect(tabStops().length).toBe(0);
+    });
+
+    it("leaves no item in the tab order when a click on an item closes the list", () => {
+      root.open = true;
+      root
+        .querySelector('hp-select-item[value="b"]')!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+      expect(root.open).toBe(false);
+      expect(tabStops().length).toBe(0);
+    });
+
+    it("leaves no item in the tab order when the list is closed from code", () => {
+      root.open = true;
+      root.open = false;
+
+      expect(tabStops().length).toBe(0);
+    });
+
+    // With base.css, the items of a content that is marked as closed can no longer keep
+    // focus: an item whose tabindex changes after that loses it at once, before the trigger
+    // takes it, and a `focusout` listener sees focus leave the page. happy-dom applies no
+    // CSS, so the order of the two writes is what is checked here.
+    it("takes the items out of the tab order before the content is marked as closed", () => {
+      root.open = true;
+      const observer = new MutationObserver(() => {});
+      observer.observe(root, {
+        attributes: true,
+        subtree: true,
+        attributeFilter: ["tabindex", "data-state"],
+      });
+      root.open = false;
+      const writes = observer.takeRecords().map((record) => record.attributeName);
+      observer.disconnect();
+
+      expect(writes).toContain("tabindex");
+      expect(writes.lastIndexOf("tabindex")).toBeLessThan(writes.indexOf("data-state"));
+    });
+
+    it("leaves the tab stop of a nested list that is still open", () => {
+      const nested = document.createElement("hp-select") as HeadlessSelect;
+      nested.innerHTML = `
+        <hp-select-trigger>Nested</hp-select-trigger>
+        <hp-select-content>
+          <hp-select-item value="nested">Nested</hp-select-item>
+        </hp-select-content>
+      `;
+      root.querySelector("hp-select-content")!.appendChild(nested);
+      root.open = true;
+      nested.open = true;
+      root.open = false;
+
+      expect(Array.from(tabStops())).toEqual([nested.querySelector("hp-select-item")]);
+    });
+
+    it("puts an item back in the tab order when the list opens again", () => {
+      root.open = true;
+      root.open = false;
+      root.open = true;
+
+      expect(tabStops().length).toBe(1);
+    });
+  });
 });
 
 // Opening leaves focus on the trigger, so that is where the keys are pressed.
