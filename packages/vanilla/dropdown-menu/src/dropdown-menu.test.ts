@@ -414,6 +414,25 @@ describe("HpDropdownMenu", () => {
       expect(root.querySelectorAll('hp-dropdown-menu-item[tabindex="0"]').length).toBe(0);
     });
 
+    // Written later, in a panel that is closed already, the tabindex of a focused
+    // item makes the browser take focus from it.
+    it("takes the items out of the tab order before the content is marked closed", () => {
+      press("Enter");
+      const content = root.querySelector("hp-dropdown-menu-content")!;
+      const setAttribute = content.setAttribute.bind(content);
+      let stopsWhenClosed = -1;
+      content.setAttribute = (name: string, value: string) => {
+        if (name === "data-state" && value === "closed") {
+          stopsWhenClosed = root.querySelectorAll('hp-dropdown-menu-item[tabindex="0"]').length;
+        }
+        setAttribute(name, value);
+      };
+
+      press("Escape");
+      expect(root.open).toBe(false);
+      expect(stopsWhenClosed).toBe(0);
+    });
+
     describe.each([
       ["Enter", "Enter"],
       ["Space", " "],
