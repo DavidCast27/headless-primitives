@@ -152,6 +152,11 @@ export class HeadlessRadioGroup extends HeadlessElement {
         event.preventDefault();
         nextIndex = radios.length - 1;
         break;
+      case " ":
+        // Cancelled also on the checked radio, so that the page does not scroll.
+        event.preventDefault();
+        if (!radios[currentIndex].checked) nextIndex = currentIndex;
+        break;
     }
 
     if (nextIndex !== -1) {
@@ -170,6 +175,8 @@ export class HeadlessRadio extends HeadlessElement {
   private _inheritedDisabled = false;
   private _reflecting = false;
   private _checked = false;
+  // Set while connected. After the radio is removed, closest() no longer finds it.
+  private _group: HeadlessRadioGroup | null = null;
 
   @property({ type: String, reflect: true, useDefault: true })
   get value(): string {
@@ -203,6 +210,17 @@ export class HeadlessRadio extends HeadlessElement {
     this.addEventListener("click", this._handleClick, { signal: this.signal });
     this._syncInheritedDisabled();
     this._sync();
+    // A group that is already connected has synced its radios without this one.
+    this._group = this.closest<HeadlessRadioGroup>("hp-radio-group");
+    this._syncGroup();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    const group = this._group;
+    this._group = null;
+    // The group may be left without its checked radio or its tab stop.
+    if (group?.isConnected) group["_syncRadios"]?.();
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -235,8 +253,7 @@ export class HeadlessRadio extends HeadlessElement {
 
   // The group decides which radio is checked and which one holds the tab stop.
   private _syncGroup() {
-    if (!this.hasUpdated) return;
-    this.closest<HeadlessRadioGroup>("hp-radio-group")?.["_syncRadios"]?.();
+    this._group?.["_syncRadios"]?.();
   }
 
   private _sync() {

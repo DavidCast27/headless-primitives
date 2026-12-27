@@ -170,6 +170,45 @@ describe("hp-radio-group inside another one", () => {
     expect([outer.value, inner.value]).toEqual(["y", "x"]);
   });
 
+  it("a radio added later is checked against the value of its own group", () => {
+    // "a" is the value of the outer group and "y" the one of the inner group
+    inner.insertAdjacentHTML("beforeend", radio("inner-a", "a"));
+    outer.insertAdjacentHTML("beforeend", radio("outer-y", "y"));
+    expect(checked(...ALL, "inner-a", "outer-y")).toEqual(["a", "y"]);
+    expect(tabStops()).toEqual(["a", "y"]);
+    get("y").remove();
+    inner.insertAdjacentHTML("afterbegin", radio("late-y", "y"));
+    get("a").remove();
+    outer.insertAdjacentHTML("beforeend", radio("late-a", "a"));
+    expect(checked("b", "outer-same", "x", "inner-same", "late-y", "late-a")).toEqual([
+      "late-y",
+      "late-a",
+    ]);
+    expect(tabStops()).toEqual(["late-y", "late-a"]);
+    expect([outer.value, inner.value]).toEqual(["a", "y"]);
+  });
+
+  it("removing a checked radio moves the tab stop of its own group only", () => {
+    get("y").remove();
+    expect(tabStops()).toEqual(["a", "x"]);
+    get("a").remove();
+    expect(tabStops()).toEqual(["b", "x"]);
+    expect(checked("b", "outer-same", "x", "inner-same")).toEqual([]);
+  });
+
+  it("Space checks the focused radio in its own group only", () => {
+    const changes = sources(document.body, "hp-change");
+    get("inner-same").focus();
+    press("inner-same", " ");
+    expect([outer.value, inner.value]).toEqual(["a", "same"]);
+    expect(checked(...ALL)).toEqual(["a", "inner-same"]);
+    get("b").focus();
+    press("b", " ");
+    expect([outer.value, inner.value]).toEqual(["b", "same"]);
+    expect(checked(...ALL)).toEqual(["b", "inner-same"]);
+    expect(changes).toEqual(["inner", "outer"]);
+  });
+
   it("removing the checked inner radio leaves the outer group alone", () => {
     get("y").remove();
     inner.value = "";

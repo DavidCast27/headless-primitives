@@ -198,3 +198,4 @@ Adhiere al [patrón WAI-ARIA APG para Radio Group](https://www.w3.org/WAI/ARIA/a
 | `ArrowUp` / `ArrowLeft`    | Selecciona la opción anterior.  |
 | `Home`                     | Selecciona la primera opción.   |
 | `End`                      | Selecciona la última opción.    |
+| `Space`                    | Selecciona la opción enfocada.  |
