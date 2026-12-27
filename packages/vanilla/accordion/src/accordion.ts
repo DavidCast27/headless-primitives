@@ -281,9 +281,13 @@ export class HeadlessAccordionItem extends HeadlessElement {
       this._idTrigger = labelTrigger;
     }
 
+    // The content keeps an id of the author, and every trigger names the one it has.
+    if (content && !content.id) content.id = this._contentId;
+    const contentId = content?.id ?? this._contentId;
+
     for (const trigger of triggers) {
       trigger.setAttribute("aria-expanded", String(this.open));
-      trigger.setAttribute("aria-controls", this._contentId);
+      trigger.setAttribute("aria-controls", contentId);
     }
 
     // Added to the own `disabled` of each trigger, which stays as the consumer set it.
@@ -293,7 +297,6 @@ export class HeadlessAccordionItem extends HeadlessElement {
     }
 
     if (content) {
-      if (!content.id) content.id = this._contentId;
       if (!content.hasAttribute("role")) content.setAttribute("role", "region");
       if (labelTrigger?.id) content.setAttribute("aria-labelledby", labelTrigger.id);
       content.setAttribute("data-hp-panel", "");

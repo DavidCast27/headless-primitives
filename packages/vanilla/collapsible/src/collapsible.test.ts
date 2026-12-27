@@ -467,6 +467,93 @@ describe("ARIA of the triggers and the content that a collapsible owns", () => {
     expect(innerTrigger.getAttribute("aria-expanded")).toBe("true");
     expect(innerTrigger.getAttribute("aria-controls")).toBe(`hp-collapsible-content-${inner.hpId}`);
   });
+
+  describe("with an id of the author on the content", () => {
+    const generated = (id: string) => `hp-collapsible-content-${get(id).hpId}`;
+    const withId = (id: string, contentId: string, nested = "") => `
+      <hp-collapsible-trigger id="${id}-trigger"></hp-collapsible-trigger>
+      <hp-collapsible-content data-content="${id}" id="${contentId}">${nested}</hp-collapsible-content>`;
+
+    /** Fails unless the content of `id` has `contentId`, and its trigger and it name each other. */
+    function expectLinked(id: string, contentId: string) {
+      expect(content(id).id).toBe(contentId);
+      expect(attr(`${id}-trigger`, "aria-controls")).toBe(contentId);
+      expect(get(contentId)).toBe(content(id));
+      expect(content(id).getAttribute("aria-labelledby")).toBe(`${id}-trigger`);
+    }
+
+    it("names that id in every trigger, closed and open", async () => {
+      document.body.innerHTML = collapsible(
+        "root",
+        `${withId("root", "details")}<hp-collapsible-trigger id="second"></hp-collapsible-trigger>`,
+      );
+      await raf();
+      for (const open of [false, true, false]) {
+        get("root").open = open;
+        expectLinked("root", "details");
+        expect(attr("second", "aria-controls")).toBe("details");
+      }
+    });
+
+    it("follows an id that is set, changed or removed later, on the next sync", async () => {
+      document.body.innerHTML = collapsible("root");
+      await raf();
+      expectLinked("root", generated("root"));
+
+      content("root").id = "first";
+      get("root").open = true;
+      expectLinked("root", "first");
+
+      content("root").id = "second";
+      get("root").disabled = true;
+      expectLinked("root", "second");
+
+      content("root").removeAttribute("id");
+      get("root").open = false;
+      expectLinked("root", generated("root"));
+    });
+
+    it("names the content that arrives late and the one that replaces it", async () => {
+      document.body.innerHTML = collapsible(
+        "root",
+        `<hp-collapsible-trigger id="root-trigger"></hp-collapsible-trigger>`,
+      );
+      await raf();
+      expect(attr("root-trigger", "aria-controls")).toBe(generated("root"));
+
+      get("root").insertAdjacentHTML(
+        "beforeend",
+        `<hp-collapsible-content data-content="root" id="late"></hp-collapsible-content>`,
+      );
+      get("root").open = true;
+      expectLinked("root", "late");
+
+      content("root").outerHTML =
+        `<hp-collapsible-content data-content="root" id="new"></hp-collapsible-content>`;
+      get("root").open = false;
+      expectLinked("root", "new");
+
+      content("root").outerHTML =
+        `<hp-collapsible-content data-content="root"></hp-collapsible-content>`;
+      get("root").open = true;
+      expectLinked("root", generated("root"));
+    });
+
+    it("names its own content when collapsibles are nested", async () => {
+      document.body.innerHTML = collapsible(
+        "outer",
+        withId("outer", "outer-details", collapsible("inner", withId("inner", "inner-details"))),
+      );
+      await raf();
+      expectLinked("outer", "outer-details");
+      expectLinked("inner", "inner-details");
+
+      get("inner").open = true;
+      get("outer").open = true;
+      expectLinked("outer", "outer-details");
+      expectLinked("inner", "inner-details");
+    });
+  });
 });
 
 describe("HeadlessCollapsibleTrigger", () => {

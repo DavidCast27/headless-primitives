@@ -559,6 +559,100 @@ describe("Accordion", () => {
         `hp-accordion-content-${inner.value}`,
       );
     });
+
+    describe("with an id of the author on the content", () => {
+      const generated = (id: string) => `hp-accordion-content-${get(id).value}`;
+      const withId = (id: string, contentId: string, nested = "") => `
+        <hp-accordion-trigger id="${id}-trigger"></hp-accordion-trigger>
+        <hp-accordion-content data-content="${id}" id="${contentId}">${nested}</hp-accordion-content>`;
+
+      /** Fails unless the content of `id` has `contentId`, and its trigger and it name each other. */
+      function expectLinked(id: string, contentId: string) {
+        expect(content(id).id).toBe(contentId);
+        expect(attr(`${id}-trigger`, "aria-controls")).toBe(contentId);
+        expect(get(contentId)).toBe(content(id));
+        expect(content(id).getAttribute("aria-labelledby")).toBe(`${id}-trigger`);
+      }
+
+      it("names that id in every trigger, closed and open", async () => {
+        document.body.innerHTML = accordion(
+          item(
+            "root",
+            `${withId("root", "details")}<hp-accordion-trigger id="second"></hp-accordion-trigger>`,
+          ),
+        );
+        await raf();
+        for (const open of [false, true, false]) {
+          get("root").open = open;
+          expectLinked("root", "details");
+          expect(attr("second", "aria-controls")).toBe("details");
+        }
+      });
+
+      it("follows an id that is set, changed or removed later, on the next sync", async () => {
+        document.body.innerHTML = accordion(item("root"));
+        await raf();
+        expectLinked("root", generated("root"));
+
+        content("root").id = "first";
+        get("root").open = true;
+        expectLinked("root", "first");
+
+        content("root").id = "second";
+        get("root").disabled = true;
+        expectLinked("root", "second");
+
+        content("root").removeAttribute("id");
+        get("root").open = false;
+        expectLinked("root", generated("root"));
+      });
+
+      it("names the content that arrives late and the one that replaces it", async () => {
+        document.body.innerHTML = accordion(
+          item("root", `<hp-accordion-trigger id="root-trigger"></hp-accordion-trigger>`),
+        );
+        await raf();
+        expect(attr("root-trigger", "aria-controls")).toBe(generated("root"));
+
+        get("root").insertAdjacentHTML(
+          "beforeend",
+          `<hp-accordion-content data-content="root" id="late"></hp-accordion-content>`,
+        );
+        get("root").open = true;
+        expectLinked("root", "late");
+
+        content("root").outerHTML =
+          `<hp-accordion-content data-content="root" id="new"></hp-accordion-content>`;
+        get("root").open = false;
+        expectLinked("root", "new");
+
+        content("root").outerHTML =
+          `<hp-accordion-content data-content="root"></hp-accordion-content>`;
+        get("root").open = true;
+        expectLinked("root", generated("root"));
+      });
+
+      it("names its own content when items are nested", async () => {
+        document.body.innerHTML = accordion(
+          item(
+            "outer",
+            withId(
+              "outer",
+              "outer-details",
+              accordion(item("inner", withId("inner", "inner-details"))),
+            ),
+          ),
+        );
+        await raf();
+        expectLinked("outer", "outer-details");
+        expectLinked("inner", "inner-details");
+
+        get("inner").open = true;
+        get("outer").open = true;
+        expectLinked("outer", "outer-details");
+        expectLinked("inner", "inner-details");
+      });
+    });
   });
 
   describe("HeadlessAccordionTrigger", () => {
