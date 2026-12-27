@@ -567,6 +567,294 @@ describe("HpAlertDialog removed or moved while open", () => {
   });
 });
 
+describe("HpAlertDialog moved or cloned", () => {
+  const MARKUP = `
+    <hp-alert-dialog>
+      <hp-alert-dialog-trigger>Open</hp-alert-dialog-trigger>
+      <hp-alert-dialog-backdrop></hp-alert-dialog-backdrop>
+      <hp-alert-dialog-content>
+        <hp-alert-dialog-title>Title</hp-alert-dialog-title>
+        <hp-alert-dialog-description id="mine">Description</hp-alert-dialog-description>
+        <hp-alert-dialog-cancel>Cancel</hp-alert-dialog-cancel>
+        <hp-alert-dialog-action>Delete</hp-alert-dialog-action>
+      </hp-alert-dialog-content>
+    </hp-alert-dialog>
+  `;
+
+  const alertDialog = () => document.querySelector("hp-alert-dialog") as HeadlessAlertDialog;
+  const part = (root: Element, name: string) =>
+    root.querySelector<HTMLElement>(`hp-alert-dialog-${name}`)!;
+  const isOpen = (root: Element) => part(root, "content").getAttribute("data-state") === "open";
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+  // How many times `root` emitted each event.
+  const record = (root: Element) => {
+    const counts = { open: 0, close: 0 };
+    root.addEventListener("hp-open", (event) => event.target === root && counts.open++);
+    root.addEventListener("hp-close", (event) => event.target === root && counts.close++);
+    return counts;
+  };
+
+  // A real Tab press reaches the document, where an active focus trap cancels it.
+  const isTabTrapped = () => {
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    document.getElementById("outside")!.dispatchEvent(tab);
+    return tab.defaultPrevented;
+  };
+
+  // happy-dom runs no callbacks when a connected element is appended somewhere else,
+  // so the move is done in two steps. A browser runs them in both cases.
+  const move = (element: HTMLElement, target = document.getElementById("target")!) => {
+    element.remove();
+    target.appendChild(element);
+  };
+
+  const clone = async (original: HTMLElement) => {
+    const copy = original.cloneNode(true) as HeadlessAlertDialog;
+    original.after(copy);
+    await frame();
+    return copy;
+  };
+
+  // happy-dom connects the alert dialog before its children exist, so the trigger and
+  // the backdrop are bound in the next frame. A browser has them bound by then too.
+  beforeEach(async () => {
+    document.body.innerHTML = `
+      <button id="outside">Outside</button>
+      <div id="target"></div>
+      ${MARKUP}
+    `;
+    await frame();
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+    document.body.style.overflow = "";
+  });
+
+  it.each([
+    ["moved in the document", () => move(alertDialog())],
+    ["moved twice", () => (move(alertDialog()), move(alertDialog(), document.body))],
+    [
+      "removed and inserted again later",
+      async () => {
+        const removed = alertDialog();
+        removed.remove();
+        await frame();
+        document.getElementById("target")!.appendChild(removed);
+        await frame();
+      },
+    ],
+  ])(
+    "opens from its trigger and closes from its cancel button after it was %s",
+    async (_, change) => {
+      const counts = record(alertDialog());
+      await change();
+
+      part(alertDialog(), "trigger").click();
+      expect(isOpen(alertDialog())).toBe(true);
+      expect(part(alertDialog(), "backdrop").getAttribute("data-state")).toBe("open");
+      expect(document.activeElement).toBe(part(alertDialog(), "cancel"));
+      expect(isTabTrapped()).toBe(true);
+
+      part(alertDialog(), "cancel").click();
+      expect(isOpen(alertDialog())).toBe(false);
+      expect(part(alertDialog(), "backdrop").getAttribute("data-state")).toBe("closed");
+      expect(isTabTrapped()).toBe(false);
+      expect(counts).toEqual({ open: 1, close: 1 });
+    },
+  );
+
+  it("opens from the keyboard and stays open on Escape after it was moved", () => {
+    const counts = record(alertDialog());
+    move(alertDialog());
+
+    part(alertDialog(), "trigger").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    expect(isOpen(alertDialog())).toBe(true);
+
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    part(alertDialog(), "content").dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(isOpen(alertDialog())).toBe(true);
+    expect(counts).toEqual({ open: 1, close: 0 });
+  });
+
+  it("closes from its action button and opens again from its trigger after it was moved while open", () => {
+    const counts = record(alertDialog());
+    part(alertDialog(), "trigger").click();
+    move(alertDialog());
+
+    part(alertDialog(), "action").click();
+    expect(isOpen(alertDialog())).toBe(false);
+    expect(part(alertDialog(), "backdrop").getAttribute("data-state")).toBe("closed");
+    expect(isTabTrapped()).toBe(false);
+
+    part(alertDialog(), "trigger").click();
+    expect(isOpen(alertDialog())).toBe(true);
+    expect(counts).toEqual({ open: 2, close: 1 });
+  });
+
+  it("opens the copy and not the original from the trigger of a copy", async () => {
+    const original = alertDialog();
+    const copy = await clone(original);
+    const counts = { original: record(original), copy: record(copy) };
+
+    part(copy, "trigger").click();
+    expect(isOpen(copy)).toBe(true);
+    expect(isOpen(original)).toBe(false);
+    expect(part(copy, "backdrop").getAttribute("data-state")).toBe("open");
+    expect(part(original, "backdrop").getAttribute("data-state")).toBe("closed");
+    expect(document.activeElement).toBe(part(copy, "cancel"));
+
+    part(copy, "cancel").click();
+    expect(isOpen(copy)).toBe(false);
+
+    part(original, "trigger").click();
+    expect(isOpen(original)).toBe(true);
+    expect(isOpen(copy)).toBe(false);
+
+    part(original, "action").click();
+    expect(counts).toEqual({ original: { open: 1, close: 1 }, copy: { open: 1, close: 1 } });
+    expect(isTabTrapped()).toBe(false);
+  });
+
+  it("gives a copy its own generated ids and keeps the ids of the consumer", async () => {
+    const original = alertDialog();
+    const copy = await clone(original);
+    const ids = (root: Element) => [...root.querySelectorAll("[id]")].map((element) => element.id);
+
+    expect(ids(copy).length).toBe(ids(original).length);
+    expect(ids(copy).filter((id) => ids(original).includes(id))).toEqual(["mine"]);
+
+    const content = part(copy, "content");
+    expect(content.getAttribute("aria-labelledby")).toBe(part(copy, "title").id);
+    expect(document.getElementById(content.getAttribute("aria-labelledby")!)).toBe(
+      part(copy, "title"),
+    );
+
+    copy.open();
+    expect(part(copy, "trigger").getAttribute("aria-controls")).toBe(content.id);
+    expect(document.getElementById(content.id)).toBe(content);
+  });
+
+  it("keeps its ids when it is moved", () => {
+    const ids = () => [...alertDialog().querySelectorAll("[id]")].map((element) => element.id);
+    const before = ids();
+    move(alertDialog());
+    expect(ids()).toEqual(before);
+  });
+
+  it("starts a copy of an open alert dialog closed", async () => {
+    const original = alertDialog();
+    original.open();
+    const copy = await clone(original);
+
+    expect(isOpen(copy)).toBe(false);
+    expect(part(copy, "content").getAttribute("aria-hidden")).toBe("true");
+    expect(part(copy, "backdrop").getAttribute("data-state")).toBe("closed");
+    expect(part(copy, "trigger").getAttribute("aria-expanded")).toBe("false");
+    expect(part(copy, "trigger").hasAttribute("aria-controls")).toBe(false);
+    expect(isOpen(original)).toBe(true);
+    expect(part(original, "backdrop").getAttribute("data-state")).toBe("open");
+
+    part(copy, "trigger").click();
+    expect(isOpen(copy)).toBe(true);
+    expect(part(copy, "trigger").getAttribute("aria-controls")).toBe(part(copy, "content").id);
+
+    part(copy, "cancel").click();
+    expect(isOpen(copy)).toBe(false);
+    expect(isOpen(original)).toBe(true);
+
+    original.close();
+    expect(isTabTrapped()).toBe(false);
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("keeps the aria-controls that the author gave a trigger that is not expanded", () => {
+    // Built and then connected, so the trigger has its attributes when it is bound,
+    // as in a browser. Mounted with innerHTML, happy-dom did not show the bug.
+    const root = document.createElement("hp-alert-dialog");
+    const trigger = document.createElement("hp-alert-dialog-trigger");
+    const content = document.createElement("hp-alert-dialog-content");
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.setAttribute("aria-controls", "mine");
+    content.id = "mine";
+    root.append(trigger, content);
+    document.body.append(root);
+
+    expect(trigger.getAttribute("aria-controls")).toBe("mine");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    move(root);
+    expect(trigger.getAttribute("aria-controls")).toBe("mine");
+  });
+
+  it("opens from a trigger that was moved inside it", () => {
+    const counts = record(alertDialog());
+    move(part(alertDialog(), "trigger"), alertDialog());
+
+    part(alertDialog(), "trigger").click();
+    expect(isOpen(alertDialog())).toBe(true);
+    expect(counts.open).toBe(1);
+  });
+
+  it("is not opened by a trigger that left it", () => {
+    const trigger = part(alertDialog(), "trigger");
+    move(trigger);
+
+    trigger.click();
+    expect(isOpen(alertDialog())).toBe(false);
+  });
+
+  it("is not opened by a trigger that left it while it was out of the document", () => {
+    const original = alertDialog();
+    const trigger = part(original, "trigger");
+    original.remove();
+    trigger.remove();
+    document.body.append(trigger, original);
+
+    trigger.click();
+    expect(isOpen(original)).toBe(false);
+  });
+
+  it("opens only the alert dialog that its trigger was moved to", () => {
+    const first = alertDialog();
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<hp-alert-dialog id="second"><hp-alert-dialog-content></hp-alert-dialog-content></hp-alert-dialog>`,
+    );
+    const second = document.getElementById("second") as HeadlessAlertDialog;
+    const trigger = part(first, "trigger");
+    move(trigger, second);
+
+    trigger.click();
+    expect(isOpen(second)).toBe(true);
+    expect(isOpen(first)).toBe(false);
+    expect(trigger.getAttribute("aria-controls")).toBe(part(second, "content").id);
+  });
+
+  it("opens from a trigger that replaces the first one", () => {
+    part(alertDialog(), "trigger").remove();
+    const trigger = document.createElement("hp-alert-dialog-trigger");
+    alertDialog().prepend(trigger);
+
+    trigger.click();
+    expect(isOpen(alertDialog())).toBe(true);
+  });
+
+  it("opens from a trigger that arrives after the alert dialog", async () => {
+    document.body.innerHTML = `<hp-alert-dialog><hp-alert-dialog-content></hp-alert-dialog-content></hp-alert-dialog>`;
+    await frame();
+    const trigger = document.createElement("hp-alert-dialog-trigger");
+    alertDialog().prepend(trigger);
+
+    trigger.click();
+    expect(isOpen(alertDialog())).toBe(true);
+  });
+});
+
 describe("HpAlertDialog ARIA labelling", () => {
   it("vincula aria-labelledby al title y aria-describedby al description", () => {
     document.body.innerHTML = `

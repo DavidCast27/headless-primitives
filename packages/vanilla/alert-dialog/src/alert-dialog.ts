@@ -50,12 +50,26 @@ function isAnyOverlayOpen() {
   );
 }
 
+// The whole shape and not just the prefix, which a consumer may use too.
+const GENERATED_ID = /^hp-alert-dialog-(?:content|title|description)-hp-[\da-f-]{36}$/;
+
+/** Sets an id based on `hpId`, also over the one that a clone copied, but not over a consumer's. */
+function syncId(element: HeadlessElement, part: "content" | "title" | "description") {
+  if (element.id && !GENERATED_ID.test(element.id)) return;
+  const id = `hp-alert-dialog-${part}-${element.hpId}`;
+  if (element.id !== id) element.id = id;
+}
+
 @customElement("hp-alert-dialog")
 export class HeadlessAlertDialog extends HeadlessElement {
   private _isOpen = false;
   private _focusTrap: FocusTrap | null = null;
   private _previousScrollPosition = 0;
   private _setupDone = false;
+  // The trigger that has the click listener of this alert dialog, and the backdrop
+  // that has its state.
+  private _boundTrigger: HTMLElement | null = null;
+  private _boundBackdrop: HTMLElement | null = null;
   private _registeredCancel: HTMLElement | null = null;
 
   connectedCallback() {
@@ -78,8 +92,6 @@ export class HeadlessAlertDialog extends HeadlessElement {
 
   private _setup() {
     const content = this._content;
-    const backdrop = this._backdrop;
-    const trigger = this._trigger;
 
     if (content && !this._setupDone) {
       this._setupDone = true;
@@ -99,15 +111,42 @@ export class HeadlessAlertDialog extends HeadlessElement {
       (content as HeadlessAlertDialogContent)._linkAria?.();
     }
 
-    if (backdrop && !backdrop.hasAttribute("data-hp-backdrop")) {
-      backdrop.setAttribute("data-hp-backdrop", "");
-      backdrop.setAttribute("data-state", "closed");
-      // No click listener on backdrop — alert dialog requires explicit user action.
+    this._bindParts();
+  }
+
+  // The click listener is on the trigger of the moment, once. The trigger and the
+  // backdrop are told apart by reference: a mark in the DOM outlives a move and is
+  // copied by cloneNode(), and the listener is not. The trigger also calls this when
+  // it connects and when it leaves: it may arrive after the alert dialog, be replaced,
+  // or move to another alert dialog.
+  private _bindParts() {
+    const content = this._content;
+    const backdrop = this._backdrop;
+    const trigger = this._trigger;
+
+    if (backdrop !== this._boundBackdrop) {
+      this._boundBackdrop = backdrop;
+      if (backdrop) {
+        backdrop.setAttribute("data-hp-backdrop", "");
+        // A backdrop copied from an open alert dialog says open: it takes the state of this one.
+        backdrop.setAttribute("data-state", this._isOpen ? "open" : "closed");
+        // No click listener on backdrop — alert dialog requires explicit user action.
+      }
     }
 
-    if (trigger && !trigger.hasAttribute("data-hp-setup")) {
-      trigger.setAttribute("data-hp-setup", "");
-      trigger.addEventListener("click", this._open);
+    if (trigger !== this._boundTrigger) {
+      this._boundTrigger?.removeEventListener("click", this._open);
+      this._boundTrigger = trigger;
+      trigger?.addEventListener("click", this._open);
+      // The same for a trigger copied from an open alert dialog, which says expanded. One
+      // that does not say so keeps the aria-controls that its author gave it.
+      if (trigger && this._isOpen && content) {
+        trigger.setAttribute("aria-expanded", "true");
+        trigger.setAttribute("aria-controls", content.id || "");
+      } else if (trigger?.getAttribute("aria-expanded") === "true") {
+        trigger.setAttribute("aria-expanded", "false");
+        trigger.removeAttribute("aria-controls");
+      }
     }
   }
 
@@ -122,7 +161,8 @@ export class HeadlessAlertDialog extends HeadlessElement {
     }
     this._setupDone = false;
     this._content?.removeEventListener("keydown", this._handleKeyDown);
-    this._trigger?.removeEventListener("click", this._open);
+    // The trigger keeps its listener: _bindParts() knows that it has it, so inserting
+    // the alert dialog again adds none.
     this.removeEventListener("hp-close", this._handleCloseRequest);
     this.removeEventListener("hp-cancel", this._handleCloseRequest);
     this.removeEventListener("hp-action", this._handleCloseRequest);
@@ -245,6 +285,9 @@ export class HeadlessAlertDialog extends HeadlessElement {
 
 @customElement("hp-alert-dialog-trigger")
 export class HeadlessAlertDialogTrigger extends HeadlessElement {
+  // The alert dialog it reported to. A trigger that leaves it is released there.
+  private _root: HeadlessAlertDialog | null = null;
+
   @property({ type: Boolean, reflect: true }) disabled = false;
 
   connectedCallback() {
@@ -253,11 +296,16 @@ export class HeadlessAlertDialogTrigger extends HeadlessElement {
     if (!this.hasAttribute("role")) this.setAttribute("role", "button");
     if (!this.disabled && !this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
     this.addEventListener("keydown", this._handleKeyDown);
+    const root = this.closest<HeadlessAlertDialog>("hp-alert-dialog");
+    if (root !== this._root) this._root?.["_bindParts"]?.();
+    this._root = root;
+    root?.["_bindParts"]?.();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener("keydown", this._handleKeyDown);
+    this._root?.["_bindParts"]?.();
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -286,7 +334,7 @@ export class HeadlessAlertDialogContent extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "alert-dialog-content");
-    if (!this.id) this.id = `hp-alert-dialog-content-${this.hpId}`;
+    syncId(this, "content");
     this._linkAria();
     requestAnimationFrame(() => this._linkAria());
   }
@@ -316,7 +364,7 @@ export class HeadlessAlertDialogTitle extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "alert-dialog-title");
-    if (!this.id) this.id = `hp-alert-dialog-title-${this.hpId}`;
+    syncId(this, "title");
   }
 }
 
@@ -325,7 +373,7 @@ export class HeadlessAlertDialogDescription extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "alert-dialog-description");
-    if (!this.id) this.id = `hp-alert-dialog-description-${this.hpId}`;
+    syncId(this, "description");
   }
 }
 

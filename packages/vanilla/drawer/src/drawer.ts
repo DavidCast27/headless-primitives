@@ -34,12 +34,25 @@ function isAnyOverlayOpen() {
   );
 }
 
+// The whole shape and not just the prefix, which a consumer may use too.
+const GENERATED_ID = /^hp-drawer-(?:content|title|description)-hp-[\da-f-]{36}$/;
+
+/** Sets an id based on `hpId`, also over the one that a clone copied, but not over a consumer's. */
+function syncId(element: HeadlessElement, part: "content" | "title" | "description") {
+  if (element.id && !GENERATED_ID.test(element.id)) return;
+  const id = `hp-drawer-${part}-${element.hpId}`;
+  if (element.id !== id) element.id = id;
+}
+
 @customElement("hp-drawer")
 export class HeadlessDrawer extends HeadlessElement {
   private _isOpen = false;
   private _focusTrap: FocusTrap | null = null;
   private _previousScrollPosition = 0;
   private _setupDone = false;
+  // The trigger and the backdrop that have the click listener of this drawer.
+  private _boundTrigger: HTMLElement | null = null;
+  private _boundBackdrop: HTMLElement | null = null;
 
   private _position: DrawerPosition = "left";
 
@@ -85,15 +98,13 @@ export class HeadlessDrawer extends HeadlessElement {
     this.removeEventListener("click", this._markPath, true);
     this.removeEventListener("keydown", this._markPath, true);
     this._content?.removeEventListener("keydown", this._handleKeyDown);
-    this._backdrop?.removeEventListener("click", this._handleBackdropClick);
-    this._trigger?.removeEventListener("click", this._show);
+    // The trigger and the backdrop keep their listener: _bindParts() knows that they
+    // have it, so inserting the drawer again adds none.
     this.removeEventListener("hp-hide", this._hide);
   }
 
   private _setup() {
     const content = this._content;
-    const backdrop = this._backdrop;
-    const trigger = this._trigger;
 
     if (content && !this._setupDone) {
       this._setupDone = true;
@@ -110,16 +121,44 @@ export class HeadlessDrawer extends HeadlessElement {
       this._syncPosition();
     }
 
-    if (backdrop && !backdrop.hasAttribute("data-hp-backdrop")) {
-      backdrop.setAttribute("data-hp-backdrop", "");
-      backdrop.setAttribute("data-hp-drawer-backdrop", "");
-      backdrop.setAttribute("data-state", "closed");
-      backdrop.addEventListener("click", this._handleBackdropClick);
+    this._bindParts();
+  }
+
+  // The click listeners are on the trigger and the backdrop of the moment, once. The
+  // two are told apart by reference: a mark in the DOM outlives a move and is copied
+  // by cloneNode(), and the listeners are not. The trigger also calls this when it
+  // connects and when it leaves: it may arrive after the drawer, be replaced, or move
+  // to another drawer.
+  private _bindParts() {
+    const content = this._content;
+    const backdrop = this._backdrop;
+    const trigger = this._trigger;
+
+    if (backdrop !== this._boundBackdrop) {
+      this._boundBackdrop?.removeEventListener("click", this._handleBackdropClick);
+      this._boundBackdrop = backdrop;
+      if (backdrop) {
+        backdrop.setAttribute("data-hp-backdrop", "");
+        backdrop.setAttribute("data-hp-drawer-backdrop", "");
+        // A backdrop copied from an open drawer says open: it takes the state of this one.
+        backdrop.setAttribute("data-state", this._isOpen ? "open" : "closed");
+        backdrop.addEventListener("click", this._handleBackdropClick);
+      }
     }
 
-    if (trigger && !trigger.hasAttribute("data-hp-setup")) {
-      trigger.setAttribute("data-hp-setup", "");
-      trigger.addEventListener("click", this._show);
+    if (trigger !== this._boundTrigger) {
+      this._boundTrigger?.removeEventListener("click", this._show);
+      this._boundTrigger = trigger;
+      trigger?.addEventListener("click", this._show);
+      // The same for a trigger copied from an open drawer, which says expanded. One
+      // that does not say so keeps the aria-controls that its author gave it.
+      if (trigger && this._isOpen && content) {
+        trigger.setAttribute("aria-expanded", "true");
+        trigger.setAttribute("aria-controls", content.id || "");
+      } else if (trigger?.getAttribute("aria-expanded") === "true") {
+        trigger.setAttribute("aria-expanded", "false");
+        trigger.removeAttribute("aria-controls");
+      }
     }
   }
 
@@ -241,6 +280,9 @@ export class HeadlessDrawer extends HeadlessElement {
 
 @customElement("hp-drawer-trigger")
 export class HeadlessDrawerTrigger extends HeadlessElement {
+  // The drawer it reported to. A trigger that leaves it is released there.
+  private _root: HeadlessDrawer | null = null;
+
   @property({ type: Boolean, reflect: true }) disabled = false;
 
   connectedCallback() {
@@ -249,11 +291,16 @@ export class HeadlessDrawerTrigger extends HeadlessElement {
     if (!this.hasAttribute("role")) this.setAttribute("role", "button");
     if (!this.disabled && !this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
     this.addEventListener("keydown", this._handleKeyDown);
+    const root = this.closest<HeadlessDrawer>("hp-drawer");
+    if (root !== this._root) this._root?.["_bindParts"]?.();
+    this._root = root;
+    root?.["_bindParts"]?.();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener("keydown", this._handleKeyDown);
+    this._root?.["_bindParts"]?.();
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -282,7 +329,7 @@ export class HeadlessDrawerContent extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "drawer-content");
-    if (!this.id) this.id = `hp-drawer-content-${this.hpId}`;
+    syncId(this, "content");
     this._linkAria();
     requestAnimationFrame(() => this._linkAria());
   }
@@ -312,7 +359,7 @@ export class HeadlessDrawerTitle extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "drawer-title");
-    if (!this.id) this.id = `hp-drawer-title-${this.hpId}`;
+    syncId(this, "title");
   }
 }
 
@@ -321,7 +368,7 @@ export class HeadlessDrawerDescription extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "drawer-description");
-    if (!this.id) this.id = `hp-drawer-description-${this.hpId}`;
+    syncId(this, "description");
   }
 }
 
