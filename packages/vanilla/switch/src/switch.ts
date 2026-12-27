@@ -1,4 +1,4 @@
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import { HeadlessElement, customElement, syncTriggerTabindex } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
 @customElement("hp-switch")
@@ -22,7 +22,9 @@ export class HeadlessSwitch extends HeadlessElement {
   }
   set disabled(v: boolean) {
     this._disabled = Boolean(v);
-    if (this.isConnected) this._sync();
+    if (!this.isConnected) return;
+    this._sync();
+    syncTriggerTabindex(this, this._disabled);
   }
 
   @property({ type: Boolean, reflect: true })
@@ -38,7 +40,9 @@ export class HeadlessSwitch extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "switch");
     if (!this.hasAttribute("role")) this.setAttribute("role", "switch");
-    if (!this.disabled) this.setAttribute("tabindex", "0");
+    // Only the default: a tabindex of the author or of a container such as hp-toolbar stays.
+    if (this.disabled) syncTriggerTabindex(this, true);
+    else if (!this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
     this.addEventListener("click", this._handleClick);
     this.addEventListener("keydown", this._handleKeyDown);
     this._sync();
@@ -64,10 +68,8 @@ export class HeadlessSwitch extends HeadlessElement {
     this.setAttribute("data-state", this._checked ? "checked" : "unchecked");
     if (this._disabled) {
       this.setAttribute("aria-disabled", "true");
-      this.removeAttribute("tabindex");
     } else {
       this.removeAttribute("aria-disabled");
-      this.setAttribute("tabindex", "0");
     }
     if (this._required) {
       this.setAttribute("aria-required", "true");

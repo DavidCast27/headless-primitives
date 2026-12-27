@@ -20,7 +20,8 @@ type Carrier = Element & { [OUTSIDE_TOOLBAR]?: string | null };
  */
 export function syncTriggerTabindex(trigger: HTMLElement, disabled: boolean) {
   const inToolbar =
-    trigger.matches("[role='button'], [role='combobox']") && trigger.closest("hp-toolbar") !== null;
+    trigger.matches("[role='button'], [role='checkbox'], [role='combobox'], [role='switch']") &&
+    trigger.closest("hp-toolbar") !== null;
 
   if (disabled) {
     const current = trigger.getAttribute("tabindex");

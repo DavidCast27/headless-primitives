@@ -169,7 +169,7 @@ Control con `role="switch"`, activable con click, `Enter` y `Space`.
 - `aria-checked` — Sincronizado con `checked`.
 - `aria-disabled` — Sincronizado con `disabled`.
 - `aria-required` — Sincronizado con `required`.
-- `tabindex="0"` — Habilitado cuando no está deshabilitado.
+- `tabindex="0"` — Valor por defecto cuando no está deshabilitado y no hay otro. Un `tabindex` propio o gestionado por un contenedor (por ejemplo `hp-toolbar`) no se sobrescribe. Al deshabilitar se retira; al habilitar vuelve el valor propio o, dentro de `hp-toolbar`, `-1`: la toolbar elige su tab stop.
 - `data-state` — `"checked"` | `"unchecked"`.
 
 ## Accesibilidad
