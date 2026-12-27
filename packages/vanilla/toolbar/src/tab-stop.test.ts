@@ -257,6 +257,7 @@ describe("hp-toolbar tab stop — items that leave", () => {
     ["a native control", `<button id="x"></button>`, null],
     ["an item with an authored value", `<div id="x" role="button" tabindex="3"></div>`, "3"],
     ["another item without a value", `<div id="x" role="button"></div>`, "0"],
+    ["a switch without a value", `<div id="x" role="switch"></div>`, "0"],
   ])("makes %s reachable again", async (_, html, expected) => {
     await mount(buttons("a") + html);
     get("a").focus();

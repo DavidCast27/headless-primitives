@@ -2,7 +2,7 @@
 
 <span class="hp-badge">Nuevo</span>
 
-El componente `hp-toolbar` implementa el patrón WAI-ARIA [`toolbar`](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) para agrupar controles relacionados (botones, toggles, separadores, inputs) con navegación por teclado eficiente. Usa **roving tabindex**: solo un elemento está en la secuencia de Tab en cada momento; las flechas de cursor mueven el foco entre los items.
+El componente `hp-toolbar` implementa el patrón WAI-ARIA [`toolbar`](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) para agrupar controles relacionados (botones, toggles, switches, separadores, inputs) con navegación por teclado eficiente. Usa **roving tabindex**: solo un elemento está en la secuencia de Tab en cada momento; las flechas de cursor mueven el foco entre los items.
 
 ## Instalación
 
@@ -1100,6 +1100,8 @@ hp-toolbar.toolbar {
 ### `hp-toolbar`
 
 Contenedor raíz con `role="toolbar"`. Gestiona roving tabindex en todos sus items focusables e intercepta las teclas de navegación.
+
+Son items los controles nativos (`button`, `input`, `select`, `a[href]`), `hp-button`, `hp-toggle` y cualquier elemento con `role` `button`, `checkbox`, `radio`, `switch`, `combobox` o `menuitem`, como `hp-checkbox` y `hp-switch`. Un control nativo con `disabled`, o cualquier otro elemento con `aria-disabled="true"`, no es un item.
 
 #### Propiedades
 

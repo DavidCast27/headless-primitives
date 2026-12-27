@@ -18,6 +18,7 @@ const TOOLBAR_ITEM_SELECTOR = [
   "[role='button']:not([aria-disabled='true']):not(hp-tag-dismiss)",
   "[role='checkbox']:not([aria-disabled='true'])",
   "[role='radio']:not([aria-disabled='true'])",
+  "[role='switch']:not([aria-disabled='true'])",
   "[role='combobox']:not([aria-disabled='true'])",
   "[role='menuitem']:not([aria-disabled='true'])",
   "input:not([disabled])",
