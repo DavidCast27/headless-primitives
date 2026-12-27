@@ -35,6 +35,17 @@ function isAnyDialogOpen() {
   );
 }
 
+// What keeps the page locked when an open alert dialog leaves the document. A drawer
+// counts too: `isAnyDialogOpen()` does not look at drawers when an alert dialog closes.
+const OPEN_OVERLAY_CONTENT = `${OPEN_DIALOG_CONTENT}, hp-drawer-content[data-state="open"]`;
+const CLOSED_OVERLAY_CONTENT = `${CLOSED_DIALOG_CONTENT}, hp-drawer-content[data-state="closed"]`;
+
+function isAnyOverlayOpen() {
+  return Array.from(document.querySelectorAll(OPEN_OVERLAY_CONTENT)).some(
+    (content) => !content.closest(CLOSED_OVERLAY_CONTENT),
+  );
+}
+
 @customElement("hp-alert-dialog")
 export class HeadlessAlertDialog extends HeadlessElement {
   private _isOpen = false;
@@ -50,6 +61,14 @@ export class HeadlessAlertDialog extends HeadlessElement {
     this.addEventListener("hp-cancel", this._handleCloseRequest);
     this.addEventListener("hp-action", this._handleCloseRequest);
     this._setup();
+    // Inserted again while open (a move): disconnectedCallback released the focus trap
+    // and the scroll lock.
+    if (this._isOpen) {
+      document.body.style.overflow = "hidden";
+      this._focusTrap?.activate();
+      // As when it opens, the focus goes to the cancel control.
+      this._registeredCancel?.focus();
+    }
     requestAnimationFrame(() => this._setup());
   }
 
@@ -65,8 +84,9 @@ export class HeadlessAlertDialog extends HeadlessElement {
       content.setAttribute("role", "alertdialog");
       content.setAttribute("aria-modal", "true");
       content.setAttribute("data-hp-overlay-content", "");
-      content.setAttribute("data-state", "closed");
-      content.setAttribute("aria-hidden", "true");
+      // Inserted again while open (a move), the content stays open.
+      content.setAttribute("data-state", this._isOpen ? "open" : "closed");
+      if (!this._isOpen) content.setAttribute("aria-hidden", "true");
       content.addEventListener("keydown", this._handleKeyDown);
       this._focusTrap = new FocusTrap(content);
     }
@@ -89,6 +109,13 @@ export class HeadlessAlertDialog extends HeadlessElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    // The focus trap listens on the document and the scroll lock is on the body, so
+    // they outlive the element unless they are released here. The element stays open:
+    // connectedCallback takes them again when it was only moved.
+    if (this._isOpen) {
+      this._focusTrap?.deactivate();
+      if (!isAnyOverlayOpen()) document.body.style.overflow = "";
+    }
     this._setupDone = false;
     this._content?.removeEventListener("keydown", this._handleKeyDown);
     this._trigger?.removeEventListener("click", this._open);

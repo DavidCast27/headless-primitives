@@ -15,6 +15,20 @@ import {
 import { property } from "lit/decorators.js";
 import type { DrawerPosition } from "./types.js";
 
+// What keeps the page locked when an open drawer leaves the document. hp-dialog,
+// hp-alert-dialog and hp-drawer are bundled apart and share no state, so the DOM tells
+// which ones are open. One inside a closed one is not visible and does not count.
+const OPEN_OVERLAY_CONTENT =
+  'hp-dialog-content[data-state="open"], hp-alert-dialog-content[data-state="open"], hp-drawer-content[data-state="open"]';
+const CLOSED_OVERLAY_CONTENT =
+  'hp-dialog-content[data-state="closed"], hp-alert-dialog-content[data-state="closed"], hp-drawer-content[data-state="closed"]';
+
+function isAnyOverlayOpen() {
+  return Array.from(document.querySelectorAll(OPEN_OVERLAY_CONTENT)).some(
+    (content) => !content.closest(CLOSED_OVERLAY_CONTENT),
+  );
+}
+
 @customElement("hp-drawer")
 export class HeadlessDrawer extends HeadlessElement {
   private _isOpen = false;
@@ -42,11 +56,24 @@ export class HeadlessDrawer extends HeadlessElement {
     this.setAttribute("data-hp-component", "drawer");
     this.addEventListener("hp-hide", this._hide);
     this._setup();
+    // Inserted again while open (a move): disconnectedCallback released the focus trap
+    // and the scroll lock.
+    if (this._isOpen) {
+      document.body.style.overflow = "hidden";
+      this._focusTrap?.activate();
+    }
     requestAnimationFrame(() => this._setup());
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    // The focus trap listens on the document and the scroll lock is on the body, so
+    // they outlive the element unless they are released here. The element stays open:
+    // connectedCallback takes them again when it was only moved.
+    if (this._isOpen) {
+      this._focusTrap?.deactivate();
+      if (!isAnyOverlayOpen()) document.body.style.overflow = "";
+    }
     this._setupDone = false;
     this._content?.removeEventListener("keydown", this._handleKeyDown);
     this._backdrop?.removeEventListener("click", this._hide);
@@ -66,8 +93,9 @@ export class HeadlessDrawer extends HeadlessElement {
       content.setAttribute("aria-modal", "true");
       content.setAttribute("data-hp-overlay-content", "");
       content.setAttribute("data-hp-drawer-content", "");
-      content.setAttribute("data-state", "closed");
-      content.setAttribute("aria-hidden", "true");
+      // Inserted again while open (a move), the content stays open.
+      content.setAttribute("data-state", this._isOpen ? "open" : "closed");
+      if (!this._isOpen) content.setAttribute("aria-hidden", "true");
       content.addEventListener("keydown", this._handleKeyDown);
       this._focusTrap = new FocusTrap(content);
       this._syncPosition();
