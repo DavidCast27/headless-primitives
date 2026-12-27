@@ -3,6 +3,12 @@ import { property } from "lit/decorators.js";
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { CarouselOrientation } from "./types.js";
 
+/** The carousel that `part` belongs to: the closest one, so a nested carousel keeps its parts. */
+const ownerOf = (part: Element) => part.closest<HpCarousel>("hp-carousel");
+
+/** Has the carousel that owns `part` write the state of its items and dots on the next frame. */
+const syncOwner = (part: Element) => ownerOf(part)?.["_scheduleSync"]?.();
+
 /**
  * hp-carousel
  */
@@ -17,15 +23,20 @@ export class HpCarousel extends HeadlessElement {
   private _activeIndex = 0;
   private _autoplay = false;
   private _label = "Carousel";
+  private _syncPending = false;
 
   private get _items(): HTMLElement[] {
-    return Array.from(
-      this.querySelector("hp-carousel-content")?.querySelectorAll("hp-carousel-item") ?? [],
-    );
+    const content = this._own("hp-carousel-content")[0];
+    return content ? this._own("hp-carousel-item", content) : [];
   }
 
-  private get _dots(): HTMLElement[] {
-    return Array.from(this.querySelectorAll("hp-carousel-dot"));
+  private get _dots(): HpCarouselDot[] {
+    return this._own<HpCarouselDot>("hp-carousel-dot");
+  }
+
+  /** The `selector` elements under `root` that belong to this carousel, not to a nested one. */
+  private _own<T extends HTMLElement>(selector: string, root: Element = this): T[] {
+    return Array.from(root.querySelectorAll<T>(selector)).filter((el) => ownerOf(el) === this);
   }
 
   @property({ type: Boolean, reflect: true })
@@ -80,20 +91,40 @@ export class HpCarousel extends HeadlessElement {
       this.start();
     }
 
-    this.addEventListener("keydown", (e: KeyboardEvent) => {
-      if (this.orientation === "horizontal") {
-        if (e.key === "ArrowRight") this.next();
-        if (e.key === "ArrowLeft") this.previous();
-      } else {
-        if (e.key === "ArrowDown") this.next();
-        if (e.key === "ArrowUp") this.previous();
-      }
-    });
+    // The signal removes the listener when the carousel disconnects, so it is never added twice.
+    this.addEventListener("keydown", this._onKeydown, { signal: this.signal });
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this.stop();
+  }
+
+  private _onKeydown = (e: KeyboardEvent) => {
+    // A key pressed in a nested carousel bubbles up to here. The path is the one at dispatch
+    // time, so the carousels on it agree on the owner even if a listener moves the target.
+    const isCarousel = (node: EventTarget) => (node as Element).localName === "hp-carousel";
+    if (e.composedPath().find(isCarousel) !== this) return;
+    if (this.orientation === "horizontal") {
+      if (e.key === "ArrowRight") this.next();
+      if (e.key === "ArrowLeft") this.previous();
+    } else {
+      if (e.key === "ArrowDown") this.next();
+      if (e.key === "ArrowUp") this.previous();
+    }
+  };
+
+  /**
+   * Writes the state of the items and dots on the next frame. Parts ask for it as they connect,
+   * one at a time, so the carousel waits until they are all there.
+   */
+  private _scheduleSync() {
+    if (this._syncPending) return;
+    this._syncPending = true;
+    requestAnimationFrame(() => {
+      this._syncPending = false;
+      this._updateItems();
+    });
   }
 
   private _sync() {
@@ -111,9 +142,10 @@ export class HpCarousel extends HeadlessElement {
       }
     });
 
-    this._dots?.forEach((dot, index) => {
-      dot.setAttribute("data-state", index === this.activeIndex ? "active" : "inactive");
-      dot.setAttribute("aria-pressed", index === this.activeIndex ? "true" : "false");
+    this._dots?.forEach((dot) => {
+      const active = dot.index === this.activeIndex;
+      dot.setAttribute("data-state", active ? "active" : "inactive");
+      dot.setAttribute("aria-pressed", active ? "true" : "false");
     });
   }
 
@@ -183,7 +215,11 @@ export class HpCarouselItem extends HeadlessElement {
     this.setAttribute("data-hp-component", "carousel-item");
     this.role = "group";
     this.setAttribute("aria-roledescription", "slide");
-    this.setAttribute("data-state", "inactive");
+    // An item that is moved keeps its state until the carousel writes it, on the next frame.
+    if (!this.hasAttribute("data-state") || !ownerOf(this)) {
+      this.setAttribute("data-state", "inactive");
+    }
+    syncOwner(this);
   }
 
   render() {
@@ -196,22 +232,25 @@ export class HpCarouselItem extends HeadlessElement {
  */
 @customElement("hp-carousel-previous")
 export class HpCarouselPrevious extends HeadlessElement {
+  private _onClick = () => {
+    ownerOf(this)?.previous();
+  };
+
+  private _onKeydown = (e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      ownerOf(this)?.previous();
+    }
+  };
+
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "carousel-previous");
     this.role = "button";
     this.tabIndex = 0;
     this.setAttribute("aria-label", "Previous slide");
-    this.addEventListener("click", () => {
-      const carousel = this.closest("hp-carousel") as HpCarousel;
-      carousel?.previous();
-    });
-    this.addEventListener("keydown", (e: KeyboardEvent) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        (this.closest("hp-carousel") as HpCarousel)?.previous();
-      }
-    });
+    this.addEventListener("click", this._onClick, { signal: this.signal });
+    this.addEventListener("keydown", this._onKeydown, { signal: this.signal });
   }
   render() {
     return html`<slot></slot>`;
@@ -223,22 +262,25 @@ export class HpCarouselPrevious extends HeadlessElement {
  */
 @customElement("hp-carousel-next")
 export class HpCarouselNext extends HeadlessElement {
+  private _onClick = () => {
+    ownerOf(this)?.next();
+  };
+
+  private _onKeydown = (e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      ownerOf(this)?.next();
+    }
+  };
+
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "carousel-next");
     this.role = "button";
     this.tabIndex = 0;
     this.setAttribute("aria-label", "Next slide");
-    this.addEventListener("click", () => {
-      const carousel = this.closest("hp-carousel") as HpCarousel;
-      carousel?.next();
-    });
-    this.addEventListener("keydown", (e: KeyboardEvent) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        (this.closest("hp-carousel") as HpCarousel)?.next();
-      }
-    });
+    this.addEventListener("click", this._onClick, { signal: this.signal });
+    this.addEventListener("keydown", this._onKeydown, { signal: this.signal });
   }
   render() {
     return html`<slot></slot>`;
@@ -268,24 +310,33 @@ export class HpCarouselDot extends HeadlessElement {
     // as they are, so that clearing the property removes the attribute.
     this._index = val === null || val === undefined ? val : Number(val);
     this._sync();
+    syncOwner(this);
   }
+
+  private _onClick = () => {
+    ownerOf(this)?.goTo(this.index);
+  };
+
+  private _onKeydown = (e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      ownerOf(this)?.goTo(this.index);
+    }
+  };
 
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "carousel-dot");
-    this.setAttribute("data-state", "inactive");
+    // A dot that is moved keeps its state until the carousel writes it, on the next frame.
+    if (!this.hasAttribute("data-state") || !ownerOf(this)) {
+      this.setAttribute("data-state", "inactive");
+    }
     this.role = "button";
     this.tabIndex = 0;
     this._sync();
-    this.addEventListener("click", () => {
-      (this.closest("hp-carousel") as HpCarousel)?.goTo(this.index);
-    });
-    this.addEventListener("keydown", (e: KeyboardEvent) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        (this.closest("hp-carousel") as HpCarousel)?.goTo(this.index);
-      }
-    });
+    syncOwner(this);
+    this.addEventListener("click", this._onClick, { signal: this.signal });
+    this.addEventListener("keydown", this._onKeydown, { signal: this.signal });
   }
 
   attributeChangedCallback(name: string, old: string | null, value: string | null) {

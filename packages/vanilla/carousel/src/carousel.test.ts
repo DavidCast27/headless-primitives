@@ -52,6 +52,495 @@ describe("HpCarousel", () => {
   });
 });
 
+describe("hp-carousel parts and the carousel that owns them", () => {
+  const all = <T extends Element>(root: ParentNode, selector: string) =>
+    Array.from(root.querySelectorAll<T>(selector));
+
+  /** The direct children of `root` that match `selector`: the parts written for that element. */
+  const own = <T extends Element>(root: Element, selector: string) =>
+    Array.from(root.children).filter((child): child is T => child.matches(selector));
+
+  const statesOf = (parts: Element[]) => parts.map((part) => part.getAttribute("data-state"));
+  const pressedOf = (dots: Element[]) => dots.map((dot) => dot.getAttribute("aria-pressed"));
+
+  /**
+   * The carousel writes the state of its parts two frames after it connects, and one frame after
+   * a part connects or a dot gets another index.
+   */
+  const frames = () =>
+    new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    });
+
+  /** Records the index of each `hp-change` of `carousel`, and not those that bubble through it. */
+  function changesOf(carousel: HpCarousel): number[] {
+    const changes: number[] = [];
+    carousel.addEventListener("hp-change", (event) => {
+      if (event.target === carousel) changes.push((event as CustomEvent).detail.activeIndex);
+    });
+    return changes;
+  }
+
+  const press = (target: Element, key: string) =>
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+
+  describe("dot state", () => {
+    const slides = `
+      <hp-carousel-content>
+        <hp-carousel-item>A</hp-carousel-item>
+        <hp-carousel-item>B</hp-carousel-item>
+        <hp-carousel-item>C</hp-carousel-item>
+      </hp-carousel-content>
+    `;
+
+    function mount(dots: string): HpCarousel {
+      document.body.innerHTML = `<hp-carousel>${slides}${dots}</hp-carousel>`;
+      return document.querySelector("hp-carousel") as HpCarousel;
+    }
+
+    test("a dot alone is active only while its slide is shown", async () => {
+      const carousel = mount(`<hp-carousel-dot index="2">Last</hp-carousel-dot>`);
+      const dot = carousel.querySelector("hp-carousel-dot") as HpCarouselDot;
+      await frames();
+      expect(dot.getAttribute("data-state")).toBe("inactive");
+      expect(dot.getAttribute("aria-pressed")).toBe("false");
+
+      dot.click();
+      expect(carousel.activeIndex).toBe(2);
+      expect(dot.getAttribute("data-state")).toBe("active");
+      expect(dot.getAttribute("aria-pressed")).toBe("true");
+
+      carousel.previous();
+      expect(dot.getAttribute("data-state")).toBe("inactive");
+      expect(dot.getAttribute("aria-pressed")).toBe("false");
+    });
+
+    test("dots written in reverse order follow their index", async () => {
+      const carousel = mount(`
+        <hp-carousel-dot index="2"></hp-carousel-dot>
+        <hp-carousel-dot index="1"></hp-carousel-dot>
+        <hp-carousel-dot index="0"></hp-carousel-dot>
+      `);
+      const dots = all<HpCarouselDot>(carousel, "hp-carousel-dot");
+      await frames();
+      expect(statesOf(dots)).toEqual(["inactive", "inactive", "active"]);
+      expect(pressedOf(dots)).toEqual(["false", "false", "true"]);
+
+      carousel.next();
+      expect(statesOf(dots)).toEqual(["inactive", "active", "inactive"]);
+      expect(pressedOf(dots)).toEqual(["false", "true", "false"]);
+
+      carousel.next();
+      expect(statesOf(dots)).toEqual(["active", "inactive", "inactive"]);
+      expect(pressedOf(dots)).toEqual(["true", "false", "false"]);
+    });
+
+    test("every dot of the active slide is active, and a dot of no slide never is", async () => {
+      const carousel = mount(`
+        <hp-carousel-dot index="1"></hp-carousel-dot>
+        <hp-carousel-dot index="7"></hp-carousel-dot>
+        <hp-carousel-dot index="1"></hp-carousel-dot>
+        <hp-carousel-dot index="0"></hp-carousel-dot>
+      `);
+      const dots = all<HpCarouselDot>(carousel, "hp-carousel-dot");
+      await frames();
+      expect(pressedOf(dots)).toEqual(["false", "false", "false", "true"]);
+
+      carousel.next();
+      expect(statesOf(dots)).toEqual(["active", "inactive", "active", "inactive"]);
+      expect(pressedOf(dots)).toEqual(["true", "false", "true", "false"]);
+
+      carousel.next();
+      expect(pressedOf(dots)).toEqual(["false", "false", "false", "false"]);
+    });
+
+    test("a dot follows its index when the index changes", async () => {
+      const carousel = mount(`<hp-carousel-dot index="0"></hp-carousel-dot>`);
+      const dot = carousel.querySelector("hp-carousel-dot") as HpCarouselDot;
+      await frames();
+      expect(dot.getAttribute("aria-pressed")).toBe("true");
+
+      dot.index = 1;
+      await frames();
+      expect(dot.getAttribute("data-state")).toBe("inactive");
+      expect(dot.getAttribute("aria-pressed")).toBe("false");
+
+      dot.setAttribute("index", "0");
+      await frames();
+      expect(dot.getAttribute("data-state")).toBe("active");
+      expect(dot.getAttribute("aria-pressed")).toBe("true");
+    });
+  });
+
+  describe("carousel nested in a slide", () => {
+    let outer: HpCarousel;
+    let inner: HpCarousel;
+    let outerNext: HTMLElement;
+    let innerNext: HTMLElement;
+
+    const outerItems = () => own(own(outer, "hp-carousel-content")[0], "hp-carousel-item");
+    const innerItems = () => all(inner, "hp-carousel-item");
+    const outerDots = () => own(outer, "hp-carousel-dot");
+    const innerDots = () => all(inner, "hp-carousel-dot");
+
+    beforeEach(async () => {
+      document.body.innerHTML = `
+        <hp-carousel id="outer" label="Outer">
+          <hp-carousel-content>
+            <hp-carousel-item>
+              <hp-carousel id="inner" label="Inner">
+                <hp-carousel-content>
+                  <hp-carousel-item>i0</hp-carousel-item>
+                  <hp-carousel-item>i1</hp-carousel-item>
+                  <hp-carousel-item>i2</hp-carousel-item>
+                </hp-carousel-content>
+                <hp-carousel-next id="inner-next">Next</hp-carousel-next>
+                <hp-carousel-dot index="0"></hp-carousel-dot>
+                <hp-carousel-dot index="1"></hp-carousel-dot>
+                <hp-carousel-dot index="2"></hp-carousel-dot>
+              </hp-carousel>
+            </hp-carousel-item>
+            <hp-carousel-item>o1</hp-carousel-item>
+          </hp-carousel-content>
+          <hp-carousel-next id="outer-next">Next</hp-carousel-next>
+          <hp-carousel-dot index="0"></hp-carousel-dot>
+          <hp-carousel-dot index="1"></hp-carousel-dot>
+        </hp-carousel>
+      `;
+      outer = document.querySelector("#outer") as HpCarousel;
+      inner = document.querySelector("#inner") as HpCarousel;
+      outerNext = document.querySelector("#outer-next") as HTMLElement;
+      innerNext = document.querySelector("#inner-next") as HTMLElement;
+      await frames();
+    });
+
+    test("each carousel shows its own first slide", () => {
+      expect(statesOf(outerItems())).toEqual(["active", "inactive"]);
+      expect(pressedOf(outerDots())).toEqual(["true", "false"]);
+      expect(statesOf(innerItems())).toEqual(["active", "inactive", "inactive"]);
+      expect(pressedOf(innerDots())).toEqual(["true", "false", "false"]);
+    });
+
+    test("the outer carousel counts and updates only its own slides and dots", () => {
+      const changes = changesOf(outer);
+      outerNext.click();
+      outerNext.click();
+      outerNext.click();
+
+      expect(outer.activeIndex).toBe(1);
+      expect(changes).toEqual([1]);
+      expect(statesOf(outerItems())).toEqual(["inactive", "active"]);
+      expect(pressedOf(outerDots())).toEqual(["false", "true"]);
+
+      expect(inner.activeIndex).toBe(0);
+      expect(statesOf(innerItems())).toEqual(["active", "inactive", "inactive"]);
+      expect(pressedOf(innerDots())).toEqual(["true", "false", "false"]);
+    });
+
+    test("the nested carousel leaves the slides and dots of the outer one alone", () => {
+      const changes = changesOf(outer);
+      innerNext.click();
+      innerNext.click();
+
+      expect(inner.activeIndex).toBe(2);
+      expect(statesOf(innerItems())).toEqual(["inactive", "inactive", "active"]);
+      expect(pressedOf(innerDots())).toEqual(["false", "false", "true"]);
+
+      expect(outer.activeIndex).toBe(0);
+      expect(changes).toEqual([]);
+      expect(statesOf(outerItems())).toEqual(["active", "inactive"]);
+      expect(pressedOf(outerDots())).toEqual(["true", "false"]);
+    });
+
+    test("an arrow key pressed in the nested carousel moves only the nested one", () => {
+      press(innerNext, "ArrowRight");
+      expect(inner.activeIndex).toBe(1);
+      expect(outer.activeIndex).toBe(0);
+
+      press(innerNext, "ArrowLeft");
+      expect(inner.activeIndex).toBe(0);
+      expect(outer.activeIndex).toBe(0);
+    });
+
+    test("an arrow key pressed in the outer carousel moves only the outer one", () => {
+      press(outerNext, "ArrowRight");
+      expect(outer.activeIndex).toBe(1);
+      expect(inner.activeIndex).toBe(0);
+    });
+
+    test("Enter on the Next of the nested carousel moves only the nested one", () => {
+      press(innerNext, "Enter");
+      expect(inner.activeIndex).toBe(1);
+      expect(outer.activeIndex).toBe(0);
+    });
+
+    test("the key stays with the nested carousel when a listener moves its target", () => {
+      inner.addEventListener("hp-change", () => outer.append(innerNext));
+
+      // A browser fixes the path of an event when it is dispatched. happy-dom builds it when it
+      // is asked for, which is too late once a listener moved the target.
+      const event = new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true });
+      const path: EventTarget[] = [];
+      for (let node: Node | null = innerNext; node; node = node.parentNode) path.push(node);
+      event.composedPath = () => path;
+      innerNext.dispatchEvent(event);
+
+      expect(innerNext.parentElement).toBe(outer);
+      expect(inner.activeIndex).toBe(1);
+      expect(outer.activeIndex).toBe(0);
+    });
+  });
+
+  describe("connected again", () => {
+    let carousel: HpCarousel;
+    let changes: number[];
+
+    const part = <T extends HTMLElement = HTMLElement>(selector: string) =>
+      carousel.querySelector(selector) as T;
+    const items = () => all(carousel, "hp-carousel-item");
+    const dots = () => all<HpCarouselDot>(carousel, "hp-carousel-dot");
+
+    beforeEach(async () => {
+      document.body.innerHTML = `
+        <hp-carousel id="c">
+          <hp-carousel-content>
+            <hp-carousel-item>A</hp-carousel-item>
+            <hp-carousel-item>B</hp-carousel-item>
+            <hp-carousel-item>C</hp-carousel-item>
+            <hp-carousel-item>D</hp-carousel-item>
+            <hp-carousel-item>E</hp-carousel-item>
+          </hp-carousel-content>
+          <hp-carousel-previous>Previous</hp-carousel-previous>
+          <hp-carousel-next>Next</hp-carousel-next>
+          <hp-carousel-dot index="0"></hp-carousel-dot>
+          <hp-carousel-dot index="4"></hp-carousel-dot>
+        </hp-carousel>
+        <div id="other"></div>
+      `;
+      carousel = document.querySelector("#c") as HpCarousel;
+      changes = changesOf(carousel);
+      await frames();
+    });
+
+    const other = () => document.querySelector("#other") as HTMLElement;
+
+    const reconnections: [string, () => void][] = [
+      ["the carousel is moved", () => other().append(carousel)],
+      [
+        "the carousel is moved twice",
+        () => {
+          other().append(carousel);
+          document.body.prepend(carousel);
+        },
+      ],
+      [
+        "the carousel is removed and added again",
+        () => {
+          carousel.remove();
+          document.body.append(carousel);
+        },
+      ],
+      [
+        "each part is moved",
+        () => {
+          for (const item of items()) part("hp-carousel-content").append(item);
+          for (const control of all(carousel, ":scope > :not(hp-carousel-content)")) {
+            carousel.append(control);
+          }
+        },
+      ],
+    ];
+
+    describe.each(reconnections)("after %s", (_name, reconnect) => {
+      beforeEach(() => {
+        carousel.goTo(2);
+        changes.length = 0;
+        reconnect();
+      });
+
+      const actions: [string, () => void, number][] = [
+        ["a click on Next", () => part("hp-carousel-next").click(), 3],
+        ["a click on Previous", () => part("hp-carousel-previous").click(), 1],
+        ["a click on a dot", () => part('hp-carousel-dot[index="4"]').click(), 4],
+        ["ArrowRight", () => press(part("hp-carousel-next"), "ArrowRight"), 3],
+        ["ArrowLeft", () => press(part("hp-carousel-next"), "ArrowLeft"), 1],
+        ["Enter on Next", () => press(part("hp-carousel-next"), "Enter"), 3],
+        ["Space on Previous", () => press(part("hp-carousel-previous"), " "), 1],
+        ["Enter on a dot", () => press(part('hp-carousel-dot[index="4"]'), "Enter"), 4],
+      ];
+
+      test.each(actions)("%s moves once and emits hp-change once", (_action, act, expected) => {
+        act();
+        expect(carousel.activeIndex).toBe(expected);
+        expect(changes).toEqual([expected]);
+      });
+
+      test("the active slide and its dot keep their state", async () => {
+        const last = ["inactive", "inactive", "inactive", "inactive", "active"];
+        carousel.goTo(4);
+        expect(statesOf(items())).toEqual(last);
+        reconnect();
+        // Right away, and once the carousel has written the states again.
+        for (const wait of [() => {}, frames]) {
+          await wait();
+          expect(statesOf(items())).toEqual(last);
+          expect(statesOf(dots())).toEqual(["inactive", "active"]);
+          expect(pressedOf(dots())).toEqual(["false", "true"]);
+        }
+      });
+    });
+
+    test("an item and a dot moved away and back keep the state of their slide", async () => {
+      const [first, second] = items();
+      const [dot] = dots();
+      expect(statesOf([first, second])).toEqual(["active", "inactive"]);
+      expect(pressedOf([dot])).toEqual(["true"]);
+
+      first.remove();
+      second.before(first);
+      dot.remove();
+      part("hp-carousel-next").after(dot);
+
+      // Right away, and once the carousel has written the states again.
+      for (const wait of [() => {}, frames]) {
+        await wait();
+        expect(carousel.activeIndex).toBe(0);
+        expect(statesOf([first, second])).toEqual(["active", "inactive"]);
+        expect(first.getAttribute("aria-hidden")).toBe("false");
+        expect(dot.getAttribute("data-state")).toBe("active");
+        expect(dot.getAttribute("aria-pressed")).toBe("true");
+      }
+      expect(changes).toEqual([]);
+    });
+
+    test("an item added before the active one becomes the active slide", async () => {
+      const added = document.createElement("hp-carousel-item");
+      part("hp-carousel-content").prepend(added);
+      await frames();
+      expect(statesOf(items())).toEqual([
+        "active",
+        "inactive",
+        "inactive",
+        "inactive",
+        "inactive",
+        "inactive",
+      ]);
+      expect(added.getAttribute("aria-hidden")).toBe("false");
+      expect(changes).toEqual([]);
+    });
+
+    test("an item moved to the place of the active one becomes the active slide", async () => {
+      carousel.goTo(1);
+      const [first, , , , last] = items();
+      first.after(last);
+      await frames();
+      expect(statesOf(items())).toEqual(["inactive", "active", "inactive", "inactive", "inactive"]);
+      expect(last.getAttribute("data-state")).toBe("active");
+    });
+
+    test("a dot added later gets the state of its slide", async () => {
+      carousel.goTo(1);
+      const dot = (index: number) => {
+        const added = document.createElement("hp-carousel-dot") as HpCarouselDot;
+        added.index = index;
+        carousel.append(added);
+        return added;
+      };
+      const [active, inactive] = [dot(1), dot(3)];
+      await frames();
+      expect(statesOf([active, inactive])).toEqual(["active", "inactive"]);
+      expect(pressedOf([active, inactive])).toEqual(["true", "false"]);
+    });
+
+    test("slides that arrive after the carousel settled get their state", async () => {
+      document.body.innerHTML = `<hp-carousel></hp-carousel>`;
+      const late = document.querySelector("hp-carousel") as HpCarousel;
+      await frames();
+      await frames();
+
+      late.innerHTML = `
+        <hp-carousel-content>
+          <hp-carousel-item>A</hp-carousel-item>
+          <hp-carousel-item>B</hp-carousel-item>
+        </hp-carousel-content>
+        <hp-carousel-dot index="0"></hp-carousel-dot>
+        <hp-carousel-dot index="1"></hp-carousel-dot>
+      `;
+      await frames();
+      expect(statesOf(all(late, "hp-carousel-item"))).toEqual(["active", "inactive"]);
+      expect(pressedOf(all(late, "hp-carousel-dot"))).toEqual(["true", "false"]);
+    });
+
+    test("an item and a dot outside a carousel are inactive", () => {
+      carousel.goTo(4);
+      const [dot] = dots();
+      const last = items()[4];
+      other().append(last, dot);
+      expect(statesOf([last, dot])).toEqual(["inactive", "inactive"]);
+    });
+
+    test("autoplay keeps one timer after a move and none after removal", () => {
+      // Intervals that only run when the test says so.
+      const running = new Map<number, () => void>();
+      const { setInterval: realSet, clearInterval: realClear } = globalThis;
+      let lastId = 0;
+      Object.assign(globalThis, {
+        setInterval: (callback: () => void) => {
+          running.set(++lastId, callback);
+          return lastId;
+        },
+        clearInterval: (id: number) => running.delete(id),
+      });
+      try {
+        carousel.autoplay = true;
+        expect(running.size).toBe(1);
+
+        other().append(carousel);
+        document.body.prepend(carousel);
+        expect(running.size).toBe(1);
+
+        running.forEach((tick) => tick());
+        expect(carousel.activeIndex).toBe(1);
+        expect(changes).toEqual([1]);
+
+        carousel.remove();
+        expect(running.size).toBe(0);
+      } finally {
+        Object.assign(globalThis, { setInterval: realSet, clearInterval: realClear });
+      }
+    });
+
+    test("nothing stays attached to the document or the window", () => {
+      const attached: string[] = [];
+      const targets: EventTarget[] = [document, window];
+      const originals = targets.map((target) => ({
+        addEventListener: target.addEventListener,
+        removeEventListener: target.removeEventListener,
+      }));
+      targets.forEach((target, i) => {
+        target.addEventListener = (type: string, ...rest: unknown[]) => {
+          attached.push(type);
+          Reflect.apply(originals[i].addEventListener, target, [type, ...rest]);
+        };
+        target.removeEventListener = (type: string, ...rest: unknown[]) => {
+          if (attached.includes(type)) attached.splice(attached.indexOf(type), 1);
+          Reflect.apply(originals[i].removeEventListener, target, [type, ...rest]);
+        };
+      });
+      try {
+        carousel.autoplay = true;
+        other().append(carousel);
+        part("hp-carousel-next").click();
+        press(part("hp-carousel-next"), "ArrowRight");
+        carousel.remove();
+        expect(attached).toEqual([]);
+      } finally {
+        targets.forEach((target, i) => Object.assign(target, originals[i]));
+      }
+    });
+  });
+});
+
 // React assigns null or undefined to clear a property.
 describe("hp-carousel label without a value", () => {
   function mountCarousel(): HpCarousel {
