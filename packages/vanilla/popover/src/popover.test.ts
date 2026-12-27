@@ -506,6 +506,129 @@ describe("hp-popover focus on close", () => {
     expect(document.activeElement).toBe(outside);
   });
 
+  describe("with a layer around it or inside it", () => {
+    /** Stands for the content of a dialog around the popover. */
+    let around: HTMLElement;
+
+    const escapeKey = () =>
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+
+    const state = (el: Element) => el.getAttribute("data-state");
+
+    beforeEach(() => {
+      around = document.createElement("div");
+      document.body.append(around);
+      around.append(popover, outside);
+    });
+
+    it.each([
+      ["the trigger", () => trigger],
+      ["the content", () => inside],
+    ])("cancels the Escape from %s before a dialog around the popover gets it", (_name, target) => {
+      // hp-dialog listens on its content and ignores an Escape that is already cancelled.
+      const seenAround: boolean[] = [];
+      around.addEventListener("keydown", (event) => seenAround.push(event.defaultPrevented));
+      popover.open();
+      target().focus();
+      target().dispatchEvent(escapeKey());
+      expect(state(content)).toBe("closed");
+      expect(seenAround).toEqual([true]);
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it("stays open when a component nested in the content uses the Escape", () => {
+      // An open hp-select or hp-dialog cancels the Escape that closes it.
+      inside.addEventListener("keydown", (event) => event.preventDefault());
+      popover.open();
+      inside.dispatchEvent(escapeKey());
+      expect(state(content)).toBe("open");
+    });
+
+    it("closes one popover for each Escape when they are nested", () => {
+      const nested = document.createElement("hp-popover") as HeadlessPopover;
+      const nestedTrigger = document.createElement("hp-popover-trigger");
+      const nestedContent = document.createElement("hp-popover-content");
+      const nestedInside = document.createElement("button");
+      nestedContent.append(nestedInside);
+      nested.append(nestedTrigger, nestedContent);
+      content.append(nested);
+      popover.open();
+      nested.open();
+
+      nestedInside.focus();
+      nestedInside.dispatchEvent(escapeKey());
+      expect(state(nestedContent)).toBe("closed");
+      expect(state(content)).toBe("open");
+      expect(document.activeElement).toBe(nestedTrigger);
+
+      nestedTrigger.dispatchEvent(escapeKey());
+      expect(state(content)).toBe("closed");
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it("leaves open what its hp-close opens on the same Escape", () => {
+      const other = document.createElement("hp-popover") as HeadlessPopover;
+      const otherContent = document.createElement("hp-popover-content");
+      other.append(document.createElement("hp-popover-trigger"), otherContent);
+      around.append(other);
+      popover.addEventListener("hp-close", () => other.open());
+      popover.open();
+      inside.focus();
+      inside.dispatchEvent(escapeKey());
+      expect(state(content)).toBe("closed");
+      expect(state(otherContent)).toBe("open");
+    });
+
+    it("stays open when the Escape is stopped before it reaches the document", () => {
+      around.addEventListener("keydown", (event) => event.stopPropagation());
+      popover.open();
+      inside.dispatchEvent(escapeKey());
+      expect(state(content)).toBe("open");
+    });
+
+    it("closes on an Escape from outside the popover, also when it was cancelled", () => {
+      // With focus elsewhere in a dialog, the dialog closes first: the popover goes with it.
+      outside.addEventListener("keydown", (event) => event.preventDefault());
+      popover.open();
+      outside.dispatchEvent(escapeKey());
+      expect(state(content)).toBe("closed");
+    });
+
+    describe.each([
+      ["hp-dialog-content", "dialog"],
+      ["hp-alert-dialog-content", "alertdialog"],
+      ["hp-drawer-content", "dialog"],
+    ])("with %s opened from its content", (tag, role) => {
+      /** As hp-dialog, hp-alert-dialog and hp-drawer leave their content. */
+      let modal: HTMLElement;
+
+      beforeEach(() => {
+        modal = document.createElement(tag);
+        modal.setAttribute("role", role);
+        modal.setAttribute("aria-modal", "true");
+        modal.setAttribute("data-hp-overlay-content", "");
+        modal.setAttribute("data-state", "closed");
+        content.append(modal);
+        popover.open();
+      });
+
+      it.each(["scroll", "resize"])("stays open on %s while it is open", (type) => {
+        modal.setAttribute("data-state", "open");
+        window.dispatchEvent(new Event(type));
+        expect(state(content)).toBe("open");
+        expect(trigger.getAttribute("aria-expanded")).toBe("true");
+      });
+
+      it.each(["scroll", "resize"])("closes on %s once it is closed", (type) => {
+        modal.setAttribute("data-state", "open");
+        window.dispatchEvent(new Event(type));
+        modal.setAttribute("data-state", "closed");
+        window.dispatchEvent(new Event(type));
+        expect(state(content)).toBe("closed");
+      });
+    });
+  });
+
   it.each(["scroll", "resize"])("returns focus without scrolling when %s closes it", (type) => {
     const focus = vi.spyOn(trigger, "focus");
     popover.open();

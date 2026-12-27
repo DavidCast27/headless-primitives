@@ -17,6 +17,9 @@ import {
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
+/** The open content of an hp-dialog, hp-alert-dialog or hp-drawer. */
+const OPEN_MODAL = '[aria-modal="true"][data-state="open"]';
+
 @customElement("hp-popover")
 export class HeadlessPopover extends HeadlessElement {
   /** Horizontal alignment relative to trigger. "start" = left edge, "end" = right edge. */
@@ -29,6 +32,8 @@ export class HeadlessPopover extends HeadlessElement {
   private _opener: HTMLElement | null = null;
   private _scrollParents: EventTarget[] = [];
   private _openController: AbortController | null = null;
+  /** Escapes that a component nested in the content used: they do not close the popover. */
+  private _nestedEscapes = new WeakSet<Event>();
 
   connectedCallback() {
     super.connectedCallback();
@@ -131,6 +136,7 @@ export class HeadlessPopover extends HeadlessElement {
     startPositionLoop(() => this._computePosition(), sig);
 
     document.addEventListener("click", this._handleClickOutside, { signal: sig });
+    this.addEventListener("keydown", this._handleInsideEscape, { signal: sig });
     document.addEventListener("keydown", this._handleEscape, { signal: sig });
 
     if (this._trigger) {
@@ -226,14 +232,36 @@ export class HeadlessPopover extends HeadlessElement {
     }
   };
 
+  /**
+   * An Escape from the trigger or the content, on the popover itself: there it arrives
+   * after the components nested in the content and before a dialog around the popover.
+   */
+  private _handleInsideEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || !this._isOpen) return;
+    if (event.defaultPrevented) {
+      // A nested component (a select, a dialog, another popover) used it to close itself.
+      this._nestedEscapes.add(event);
+    } else {
+      // Cancelled, so that a dialog around the popover does not close as well. The popover
+      // closes on the document: an overlay that its hp-close opens does not get this key.
+      event.preventDefault();
+    }
+  };
+
   private _handleEscape = (event: KeyboardEvent) => {
     if (event.key === "Escape" && this._isOpen) {
+      // An Escape from outside the popover closes it also when cancelled: it may be the
+      // one that closed a dialog around the popover.
+      if (this._nestedEscapes.has(event)) return;
       event.preventDefault();
       this._close();
     }
   };
 
   private _handleScrollOrResize = () => {
+    // A dialog, alert dialog or drawer opened from the content would stay open inside
+    // the closed popover: the popover stays open until it is closed.
+    if (this._content?.querySelector(OPEN_MODAL)) return;
     if (this._isOpen) this._close();
   };
 
