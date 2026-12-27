@@ -1,5 +1,6 @@
 import { describe, it, test, expect, beforeEach, afterEach } from "vitest";
 import "./index.js"; // triggers @customElement decorator registration
+import { FocusTrap } from "@headless-primitives/utils";
 import type {
   HeadlessDrawer,
   HeadlessDrawerTrigger,
@@ -155,6 +156,94 @@ describe("HpDrawer", () => {
     expect(content.getAttribute("data-position")).toBe("top");
     drawer.position = "bottom";
     expect(content.getAttribute("data-position")).toBe("bottom");
+  });
+
+  describe("when it closes inside an open dialog", () => {
+    let dialogContent: HTMLElement;
+    let dialogTrap: FocusTrap;
+    const nested = () => document.getElementById("nested") as HeadlessDrawer;
+
+    beforeEach(() => {
+      // hp-dialog is not registered here: an open one is a focus trap on its content.
+      dialogContent = document.createElement("div");
+      dialogContent.innerHTML = `
+        <button id="first">First</button>
+        <hp-drawer id="nested">
+          <hp-drawer-trigger id="nested-trigger">Details</hp-drawer-trigger>
+          <hp-drawer-content><button id="inside">Inside</button></hp-drawer-content>
+        </hp-drawer>
+      `;
+      document.body.appendChild(dialogContent);
+      dialogTrap = new FocusTrap(dialogContent);
+      dialogTrap.activate();
+      // In a browser, the click that opens the drawer focuses its trigger.
+      document.getElementById("nested-trigger")!.focus();
+      nested().show();
+    });
+
+    afterEach(() => {
+      dialogTrap.deactivate();
+      dialogContent.remove();
+    });
+
+    it("returns the focus to its trigger", () => {
+      nested().hide();
+
+      expect(document.activeElement?.id).toBe("nested-trigger");
+    });
+
+    it("moves the focus into the dialog when its trigger was removed", () => {
+      document.getElementById("nested-trigger")!.remove();
+
+      nested().hide();
+
+      expect(document.activeElement?.id).toBe("first");
+    });
+
+    it("moves the focus into the dialog when its trigger is disabled", () => {
+      const nestedTrigger = document.getElementById("nested-trigger")!;
+      nestedTrigger.setAttribute("disabled", "");
+      // Browsers do not focus a disabled trigger, which has no tabindex, but happy-dom does.
+      nestedTrigger.focus = () => {};
+
+      nested().hide();
+
+      expect(document.activeElement?.id).toBe("first");
+    });
+
+    it("moves the focus into the dialog when its trigger is disabled as it closes", () => {
+      // The trigger reflects the property later: until then it still takes the focus.
+      (document.getElementById("nested-trigger") as HeadlessDrawerTrigger).disabled = true;
+
+      nested().hide();
+
+      expect(document.activeElement?.id).toBe("first");
+    });
+
+    it("returns the focus to its trigger when it is enabled again before it closes", () => {
+      const nestedTrigger = document.getElementById("nested-trigger") as HeadlessDrawerTrigger;
+      nestedTrigger.disabled = true;
+      nestedTrigger.disabled = false;
+
+      nested().hide();
+
+      expect(document.activeElement?.id).toBe("nested-trigger");
+    });
+
+    it("leaves the focus in a drawer that the nested one opened", () => {
+      const third = document.createElement("hp-drawer") as HeadlessDrawer;
+      third.innerHTML = `<hp-drawer-content><button id="third-button">Third</button></hp-drawer-content>`;
+      document.body.appendChild(third);
+      third.show();
+      document.getElementById("nested-trigger")!.remove();
+
+      nested().hide();
+      const focused = document.activeElement?.id;
+      third.hide();
+      third.remove();
+
+      expect(focused).toBe("third-button");
+    });
   });
 });
 

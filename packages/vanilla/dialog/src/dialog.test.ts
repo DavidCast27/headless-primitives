@@ -106,6 +106,138 @@ describe("HpDialog", () => {
   });
 });
 
+describe("HpDialog focus when a nested one closes", () => {
+  const overlay = (id: string) => document.getElementById(id) as HeadlessDialog;
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <hp-dialog id="outer">
+        <hp-dialog-trigger>Open</hp-dialog-trigger>
+        <hp-dialog-content id="outer-content">
+          <button id="first">First</button>
+          <hp-dialog id="inner">
+            <hp-dialog-trigger id="inner-trigger">Delete</hp-dialog-trigger>
+            <hp-dialog-content><button id="confirm">Confirm</button></hp-dialog-content>
+          </hp-dialog>
+        </hp-dialog-content>
+      </hp-dialog>
+    `;
+    overlay("outer").open();
+    // In a browser, the click that opens the nested one focuses its trigger.
+    document.getElementById("inner-trigger")!.focus();
+    overlay("inner").open();
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("returns the focus to the trigger of the nested one", () => {
+    overlay("inner").close();
+
+    expect(document.activeElement?.id).toBe("inner-trigger");
+  });
+
+  it("moves the focus into the outer one when that trigger was removed", () => {
+    document.getElementById("inner-trigger")!.remove();
+
+    overlay("inner").close();
+
+    expect(document.activeElement?.id).toBe("first");
+  });
+
+  it("moves the focus into the outer one when that trigger is disabled", () => {
+    const trigger = document.getElementById("inner-trigger")!;
+    trigger.setAttribute("disabled", "");
+    // Browsers do not focus a disabled trigger, which has no tabindex, but happy-dom does.
+    trigger.focus = () => {};
+
+    overlay("inner").close();
+
+    expect(document.activeElement?.id).toBe("first");
+  });
+
+  it("moves the focus into the outer one when that trigger is disabled as the nested one closes", () => {
+    // The trigger reflects the property later: until then it still takes the focus.
+    (document.getElementById("inner-trigger") as HeadlessDialogTrigger).disabled = true;
+
+    overlay("inner").close();
+
+    expect(document.activeElement?.id).toBe("first");
+  });
+
+  it("returns the focus to that trigger when it is enabled again before the nested one closes", () => {
+    const trigger = document.getElementById("inner-trigger") as HeadlessDialogTrigger;
+    trigger.disabled = true;
+    trigger.disabled = false;
+
+    overlay("inner").close();
+
+    expect(document.activeElement?.id).toBe("inner-trigger");
+  });
+
+  it("closes the outer dialog on Escape after that", () => {
+    document.getElementById("inner-trigger")!.remove();
+    overlay("inner").close();
+
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+
+    expect(document.getElementById("outer-content")!.getAttribute("data-state")).toBe("closed");
+  });
+
+  it("moves the focus to the content of the outer one when nothing in it takes focus", () => {
+    document.getElementById("first")!.remove();
+    document.getElementById("inner-trigger")!.remove();
+
+    overlay("inner").close();
+
+    expect(document.activeElement?.id).toBe("outer-content");
+  });
+
+  it("moves the focus into the outer one when the nested one and one inside it close in a row", () => {
+    document.querySelector("#inner hp-dialog-content")!.insertAdjacentHTML(
+      "beforeend",
+      `<hp-dialog id="innermost">
+        <hp-dialog-trigger id="innermost-trigger">More</hp-dialog-trigger>
+        <hp-dialog-content><button id="deep">Deep</button></hp-dialog-content>
+      </hp-dialog>`,
+    );
+    document.getElementById("innermost-trigger")!.focus();
+    overlay("innermost").open();
+
+    // The trigger of the innermost one is in the content of the nested one, which a
+    // browser still focuses until its closing transition ends.
+    overlay("inner").close();
+    overlay("innermost").close();
+
+    const focused = document.activeElement;
+    expect(document.getElementById("outer-content")!.contains(focused)).toBe(true);
+    expect(document.querySelector("#inner hp-dialog-content")!.contains(focused)).toBe(false);
+  });
+
+  it("leaves the focus in a dialog that the nested one opened, which Escape then closes", () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<hp-dialog id="third">
+        <hp-dialog-content id="third-content"><button id="third-button">Third</button></hp-dialog-content>
+      </hp-dialog>`,
+    );
+    overlay("third").open();
+    document.getElementById("inner-trigger")!.remove();
+
+    overlay("inner").close();
+
+    expect(document.activeElement?.id).toBe("third-button");
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    expect(document.getElementById("third-content")!.getAttribute("data-state")).toBe("closed");
+    expect(document.getElementById("outer-content")!.getAttribute("data-state")).toBe("open");
+  });
+});
+
 describe("HpDialogClose", () => {
   it("cierra el dialog al hacer click en hp-dialog-close", () => {
     const dialog = document.createElement("hp-dialog") as HeadlessDialog;

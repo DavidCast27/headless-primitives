@@ -120,6 +120,29 @@ function deepActiveElement(): Element | null {
 }
 
 /**
+ * Whether the `disabled` property of `element` is on. A component reflects it to the
+ * attribute later: until then its trigger still takes the focus, and then loses it.
+ */
+function isDisabledByProperty(element: Element | null): boolean {
+  return (element as { disabled?: unknown } | null)?.disabled === true;
+}
+
+/**
+ * The container of the trap on top: the one that was activated last or, when other traps
+ * are nested in that one, the innermost of them. A dialog that is closed and opened again
+ * while one nested in it stays open is activated after it, and is still under it. A
+ * container that left the document with its trap still active does not count.
+ */
+function topTrapContainer(): HTMLElement | undefined {
+  const connected = activeTrapContainers().filter((container) => container.isConnected);
+  const nestedIn = (container: HTMLElement) =>
+    connected.findLast((other) => other !== container && composedContains(container, other));
+  let top = connected.at(-1);
+  for (let nested = top && nestedIn(top); nested; nested = nestedIn(nested)) top = nested;
+  return top;
+}
+
+/**
  * Focus Trap utility for containing focus within a container.
  */
 export class FocusTrap {
@@ -177,10 +200,64 @@ export class FocusTrap {
 
     document.removeEventListener("focusin", this._handleFocusIn);
     document.removeEventListener("keydown", this._handleKeyDown);
+    // An element that is being disabled would lose the focus. With another trap to keep
+    // it in, that element does not get it back.
+    if (isDisabledByProperty(this._previouslyFocusedElement) && topTrapContainer()) {
+      this._previouslyFocusedElement = null;
+    }
 
     // Restore previous focus
     if (this._previouslyFocusedElement) {
       this._previouslyFocusedElement.focus();
+    }
+    this._keepFocusInTopTrap();
+  }
+
+  /**
+   * Moves the focus into the trap that is on top now, when no trap got it. The element
+   * that had the focus does not take it back if it is disabled, hidden or removed by now.
+   * The focus would end up on the body, where the container of that trap gets no key.
+   */
+  private _keepFocusInTopTrap() {
+    const top = topTrapContainer();
+    if (!top) return;
+
+    // Whether the nearest trap or modal around `node` is open. The content of a closed
+    // dialog keeps `aria-modal`, and still takes the focus until its closing transition
+    // ends: the focus would be lost there.
+    const isInOpenHolder = (node: Node | null) => {
+      let holder = node;
+      while (holder && !(holder as Partial<Element>).matches?.(FOCUS_HOLDER_SELECTOR)) {
+        holder = composedParent(holder);
+      }
+      return !!holder && !(holder as Element).matches('[data-state="closed"]');
+    };
+
+    // The focus is in its place when an open trap or modal holds it: the one that gets it
+    // back, or a newer one that kept it. It is not when it stays in this container, which
+    // can be inside another trap.
+    const isHeld = () => {
+      const focused = deepActiveElement();
+      return !composedContains(this._container, focused) && isInOpenHolder(focused);
+    };
+
+    // That trap can belong to another copy of this class, so this one cannot call it. A
+    // trap of this copy on the same container lists the same elements.
+    const standIn = new FocusTrap(top);
+    standIn._updateFocusableElements();
+
+    // Tab stops first, as on activation, and the container when nothing in it takes the
+    // focus. This container can be inside that one, and it is the one that the focus leaves.
+    const candidates = [...standIn._focusableElements, ...standIn._untabbableElements, top].filter(
+      (element) =>
+        !this._container.contains(element) &&
+        isInOpenHolder(element) &&
+        !isDisabledByProperty(element),
+    );
+    for (const element of candidates) {
+      if (isHeld()) return;
+      // The opener can be far from these elements. The page stays where the user left it.
+      element.focus({ preventScroll: true });
     }
   }
 
@@ -272,19 +349,9 @@ export class FocusTrap {
     return !composedContains(this._container, node) && !this._isHeldElsewhere(node);
   }
 
-  /**
-   * Whether this trap is the one on top: the one that was activated last or, when other
-   * traps are nested in that one, the innermost of them. A dialog that is closed and
-   * opened again while one nested in it stays open is activated after it, and is still
-   * under it. A container that left the document with its trap still active does not count.
-   */
+  /** Whether this trap is the one on top. */
   private _isTopTrap(): boolean {
-    const connected = activeTrapContainers().filter((container) => container.isConnected);
-    const nestedIn = (container: HTMLElement) =>
-      connected.findLast((other) => other !== container && composedContains(container, other));
-    let top = connected.at(-1);
-    for (let nested = top && nestedIn(top); nested; nested = nestedIn(nested)) top = nested;
-    return top === this._container;
+    return topTrapContainer() === this._container;
   }
 
   /** How many tab stops come before `node` in the document. */
