@@ -575,6 +575,194 @@ describe("HpSlider", () => {
       expect(events).toHaveLength(2);
     });
 
+    // A second finger anywhere on the page, or a touch during a mouse drag.
+    it("ignores the moves, releases and cancels of other pointers", () => {
+      pointer(thumb, "pointerdown", 20);
+      pointer(document, "pointermove", 80, { pointerId: 2 });
+      expect(el.value).toBe(20);
+      pointer(document, "pointerup", 80, { pointerId: 2 });
+      pointer(document, "pointercancel", 80, { pointerId: 3 });
+      expect(events).toEqual(["hp-input:20"]);
+
+      pointer(document, "pointermove", 30);
+      pointer(document, "pointerup", 30);
+      expect(events).toEqual(["hp-input:20", "hp-input:30", "hp-change:30"]);
+    });
+
+    it("ignores another pointer that presses the slider during a drag", () => {
+      const capture = vi.spyOn(thumb, "setPointerCapture");
+      pointer(thumb, "pointerdown", 20);
+      pointer(track, "pointerdown", 80, { pointerId: 2 });
+      pointer(document, "pointermove", 70, { pointerId: 2 });
+      pointer(document, "pointerup", 70, { pointerId: 2 });
+      expect(capture.mock.calls).toEqual([[1]]);
+      expect(events).toEqual(["hp-input:20"]);
+
+      pointer(document, "pointermove", 30);
+      pointer(document, "pointerup", 30);
+      expect(events).toEqual(["hp-input:20", "hp-input:30", "hp-change:30"]);
+    });
+
+    describe.each([
+      ["property", () => (el.disabled = true), () => (el.disabled = false)],
+      ["attribute", () => el.setAttribute("disabled", ""), () => el.removeAttribute("disabled")],
+    ])("disabled through the %s during a drag", (_name, disable, enable) => {
+      it("ends the drag and commits the value it reached", () => {
+        const release = vi.spyOn(thumb, "releasePointerCapture");
+        const targets = [document, thumb].map((target) => ({
+          added: vi.spyOn(target, "addEventListener"),
+          removed: vi.spyOn(target, "removeEventListener"),
+        }));
+        let disabledOnCommit: boolean | null = null;
+        el.addEventListener("hp-change", () => (disabledOnCommit = el.disabled));
+
+        pointer(thumb, "pointerdown", 20, { pointerId: 7 });
+        pointer(document, "pointermove", 40, { pointerId: 7 });
+        disable();
+
+        expect(events).toEqual(["hp-input:20", "hp-input:40", "hp-change:40"]);
+        expect(disabledOnCommit).toBe(false);
+        expect(el.disabled).toBe(true);
+        expect(release.mock.calls).toEqual([[7]]);
+        for (const { added, removed } of targets) {
+          expect(added).toHaveBeenCalled();
+          for (const [type, listener] of added.mock.calls) {
+            expect(removed).toHaveBeenCalledWith(type, listener);
+          }
+        }
+
+        pointer(document, "pointermove", 70, { pointerId: 7 });
+        pointer(thumb, "lostpointercapture", 0, { pointerId: 7 });
+        pointer(document, "pointerup", 70, { pointerId: 7 });
+        expect(el.value).toBe(40);
+        expect(events).toHaveLength(3);
+      });
+
+      it("does not resume the drag when it is enabled again", () => {
+        pointer(thumb, "pointerdown", 20);
+        pointer(document, "pointermove", 40);
+        disable();
+        enable();
+
+        pointer(document, "pointermove", 70);
+        pointer(document, "pointerup", 70);
+        expect(el.value).toBe(40);
+        expect(events).toEqual(["hp-input:20", "hp-input:40", "hp-change:40"]);
+
+        pointer(track, "pointerdown", 60);
+        pointer(document, "pointerup", 60);
+        expect(events.slice(3)).toEqual(["hp-input:60", "hp-change:60"]);
+      });
+
+      /** Whether the slider was disabled each time it emitted. */
+      function disabledWhenEmitting() {
+        const seen: boolean[] = [];
+        for (const type of ["hp-input", "hp-change"]) {
+          el.addEventListener(type, () => seen.push(el.disabled));
+        }
+        return seen;
+      }
+
+      function expectNoDragLeft(length: number) {
+        const value = el.value;
+        pointer(document, "pointermove", 30);
+        pointer(thumb, "lostpointercapture");
+        pointer(document, "pointerup", 30);
+        expect(el.value).toBe(value);
+        expect(events).toHaveLength(length);
+      }
+
+      // The press emits `hp-input` itself: the drag it starts has to end with that listener.
+      it("does not drag when an hp-input listener disables it on the press", () => {
+        const seen = disabledWhenEmitting();
+        const capture = vi.spyOn(thumb, "setPointerCapture");
+        const release = vi.spyOn(thumb, "releasePointerCapture");
+        const targets = [document, thumb].map((target) => ({
+          added: vi.spyOn(target, "addEventListener"),
+          removed: vi.spyOn(target, "removeEventListener"),
+        }));
+        el.addEventListener("hp-input", () => disable(), { once: true });
+
+        pointer(track, "pointerdown", 100, { pointerId: 7 });
+
+        expect(events).toEqual(["hp-input:100", "hp-change:100"]);
+        expect(seen).toEqual([false, false]);
+        expect(el.disabled).toBe(true);
+        expect(document.activeElement).not.toBe(thumb);
+        expect(capture.mock.calls).toEqual(release.mock.calls);
+        for (const { added, removed } of targets) {
+          for (const [type, listener] of added.mock.calls) {
+            expect(removed).toHaveBeenCalledWith(type, listener);
+          }
+        }
+        expectNoDragLeft(2);
+      });
+
+      it("ends the drag when an hp-input listener disables it on a move", () => {
+        const seen = disabledWhenEmitting();
+        el.addEventListener("hp-input", () => {
+          if (el.value === 100) disable();
+        });
+
+        pointer(thumb, "pointerdown", 20);
+        pointer(document, "pointermove", 100);
+
+        expect(events).toEqual(["hp-input:20", "hp-input:100", "hp-change:100"]);
+        expect(seen).toEqual([false, false, false]);
+        expect(el.disabled).toBe(true);
+        expectNoDragLeft(3);
+      });
+
+      it("does not drag when a focus listener disables it on the press", () => {
+        const seen = disabledWhenEmitting();
+        thumb.addEventListener("focus", () => disable());
+
+        pointer(track, "pointerdown", 40);
+
+        expect(events).toEqual(["hp-input:40", "hp-change:40"]);
+        expect(seen).toEqual([false, false]);
+        expect(el.disabled).toBe(true);
+        expectNoDragLeft(2);
+      });
+
+      it("does not drag when a pointerdown listener disables it before the press arrives", () => {
+        el.value = 20;
+        const listen = vi.spyOn(document, "addEventListener");
+        el.addEventListener("pointerdown", () => disable(), { capture: true });
+
+        pointer(track, "pointerdown", 40);
+
+        expect(listen).not.toHaveBeenCalled();
+        expect(el.value).toBe(20);
+        expectNoDragLeft(0);
+      });
+    });
+
+    it("focuses the thumb on the press", () => {
+      pointer(track, "pointerdown", 40);
+      expect(document.activeElement).toBe(thumb);
+    });
+
+    it("emits nothing when it is disabled without a drag", () => {
+      el.value = 20;
+      const release = vi.spyOn(thumb, "releasePointerCapture");
+      el.disabled = true;
+      el.disabled = false;
+      el.setAttribute("disabled", "");
+      expect(release).not.toHaveBeenCalled();
+      expect(events).toEqual([]);
+    });
+
+    it("still ends the drag when releasing the capture throws", () => {
+      vi.spyOn(thumb, "releasePointerCapture").mockImplementation(() => {
+        throw new DOMException("No active pointer", "NotFoundError");
+      });
+      pointer(track, "pointerdown", 40);
+      el.disabled = true;
+      expect(el.disabled).toBe(true);
+      expect(events).toEqual(["hp-input:40", "hp-change:40"]);
+    });
+
     it("does not start a drag when disabled", () => {
       el.value = 20;
       el.disabled = true;

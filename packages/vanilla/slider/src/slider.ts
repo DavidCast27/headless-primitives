@@ -69,6 +69,7 @@ export class HeadlessSlider extends HeadlessElement {
     return this._disabled;
   }
   set disabled(v: boolean) {
+    if (v) this._commitDrag();
     this._disabled = v;
     this._sync();
   }
@@ -291,6 +292,8 @@ export class HeadlessSlider extends HeadlessElement {
 
   private _onPointerdown = (e: PointerEvent) => {
     if (this._disabled) return;
+    // One pointer drags at a time: another finger on the slider does not take the drag over.
+    if (this._dragging && e.pointerId !== this._dragPointerId) return;
     e.preventDefault();
 
     // Saltar al valor correspondiente a la posición del clic
@@ -298,7 +301,6 @@ export class HeadlessSlider extends HeadlessElement {
     if (newValue !== null) {
       this._value = newValue;
       this._sync();
-      this.emit("input", { value: this._value });
     }
 
     // The thumb captures the pointer, so its events keep coming wherever it goes, and they
@@ -310,11 +312,14 @@ export class HeadlessSlider extends HeadlessElement {
     document.addEventListener("pointercancel", this._onPointerup);
     this._thumb?.addEventListener("lostpointercapture", this._onLostPointerCapture);
     this._capturePointer(e.pointerId);
-    this._thumb?.focus();
+
+    // The drag exists before anything is emitted, so a listener that disables the slider ends it.
+    if (newValue !== null) this.emit("input", { value: this._value });
+    if (this._dragging) this._thumb?.focus();
   };
 
   private _onPointermove = (e: PointerEvent) => {
-    if (!this._dragging || this._disabled) return;
+    if (!this._isDragPointer(e)) return;
     const newValue = this._valueFromPointer(e);
     if (newValue !== null && newValue !== this._value) {
       this._value = newValue;
@@ -323,8 +328,8 @@ export class HeadlessSlider extends HeadlessElement {
     }
   };
 
-  private _onPointerup = () => {
-    if (!this._dragging) return;
+  private _onPointerup = (e: PointerEvent) => {
+    if (!this._isDragPointer(e)) return;
     this._releaseDrag();
     this.emit("change", { value: this._value });
   };
@@ -332,9 +337,29 @@ export class HeadlessSlider extends HeadlessElement {
   // Only for a pointer that was taken away: after a release or a cancel the drag has already
   // ended, and this listener is gone.
   private _onLostPointerCapture = (e: PointerEvent) => {
-    if (e.pointerId !== this._dragPointerId) return;
-    this._onPointerup();
+    this._onPointerup(e);
   };
+
+  /** The document listeners hear every pointer: a second finger, or a touch during a mouse drag. */
+  private _isDragPointer(e: PointerEvent): boolean {
+    return this._dragging && e.pointerId === this._dragPointerId;
+  }
+
+  /**
+   * Ends a drag that no release will end, because the slider is about to be disabled, and commits
+   * the value it reached: `hp-input` has already reported it.
+   */
+  private _commitDrag() {
+    const pointerId = this._dragPointerId;
+    if (pointerId === null) return;
+    this._releaseDrag();
+    try {
+      this._thumb?.releasePointerCapture(pointerId);
+    } catch {
+      // It rejects a pointer that is not active, such as the one of a synthetic event.
+    }
+    this.emit("change", { value: this._value });
+  }
 
   /** Keeps the events coming while the pointer is over an iframe, which would receive them. */
   private _capturePointer(pointerId: number) {
