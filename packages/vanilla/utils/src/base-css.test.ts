@@ -24,26 +24,47 @@ const EASING_FUNCTION = /^(?:cubic-bezier|steps|linear)\(/;
 
 const withoutComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 
-/** Reads `--hp-*` custom properties; a later definition replaces an earlier one. */
+/** Reads the custom properties; a later definition replaces an earlier one. */
 function readTokens(css: string): Map<string, string> {
   const tokens = new Map<string, string>();
-  for (const [, name, value] of withoutComments(css).matchAll(/(--hp-[\w-]+)\s*:\s*([^;}]+)/g)) {
+  for (const [, name, value] of withoutComments(css).matchAll(
+    /(?<![\w-])(--[\w-]+)\s*:\s*([^;}]+)/g,
+  )) {
     tokens.set(name, value.trim());
   }
   return tokens;
 }
 
-/** Reads the declarations of the given properties from every rule, nested ones included. */
+/**
+ * Reads the declarations of the given properties from every rule, including a nested rule and a
+ * rule that contains one. The selector is the one of the innermost block.
+ */
 function readDeclarations(css: string, properties: string[]): Declaration[] {
-  const pattern = new RegExp(`(?<![\\w-])(${properties.join("|")})\\s*:\\s*([^;}]+)`, "g");
-  return Array.from(withoutComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)).flatMap(
-    ([, selector, body]) =>
-      Array.from(body.matchAll(pattern), ([, property, value]) => ({
-        selector: selector.trim().replace(/\s+/g, " "),
-        property,
-        value: value.trim().replace(/\s+/g, " "),
-      })),
-  );
+  const pattern = new RegExp(`^(${properties.join("|")})\\s*:\\s*(.+)$`, "s");
+  const declarations: Declaration[] = [];
+  const selectors: string[] = [];
+  let text = "";
+  for (const char of withoutComments(css)) {
+    if (char !== "{" && char !== "}" && char !== ";") {
+      text += char;
+      continue;
+    }
+    if (char === "{") {
+      selectors.push(text.trim().replace(/\s+/g, " "));
+    } else {
+      const [, property, value] = text.trim().match(pattern) ?? [];
+      if (property) {
+        declarations.push({
+          selector: selectors[selectors.length - 1] ?? "",
+          property,
+          value: value.replace(/\s+/g, " "),
+        });
+      }
+      if (char === "}") selectors.pop();
+    }
+    text = "";
+  }
+  return declarations;
 }
 
 /** Splits on a separator that is outside parentheses. */
@@ -88,6 +109,76 @@ function readReducedMotionBlock(css: string): string {
   }
   return source.slice(start + 1, end);
 }
+
+// How many easing functions one item of each property takes.
+const MAX_EASINGS: Record<string, number> = {
+  transition: 1,
+  animation: 1,
+  "transition-duration": 0,
+  "transition-delay": 0,
+  "animation-duration": 0,
+  "animation-delay": 0,
+};
+
+/** Lists the items that have more easing functions than their property takes, with var() resolved. */
+function findExtraEasings(css: string, tokens: Map<string, string>): string[] {
+  return readDeclarations(css, Object.keys(MAX_EASINGS)).flatMap(({ selector, property, value }) =>
+    splitTopLevel(resolveVars(value, tokens), ",")
+      .filter((item) => countEasings(item) > MAX_EASINGS[property])
+      .map((item) => `${selector} { ${property}: ${item} }`),
+  );
+}
+
+// Every stylesheet of the styles package, by file name.
+const styleSheets = Object.entries(
+  import.meta.glob<string>("../../styles/src/*.css", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+).map(([path, css]) => ({ file: path.slice(path.lastIndexOf("/") + 1), css }));
+
+describe("styles package motion declarations", () => {
+  // The styles package is loaded with theme.css, which defines `--hp-transition*` as
+  // "duration easing". A rule that puts an easing after one of those tokens has two of them once
+  // var() is resolved: the browser drops the whole declaration, and where the rule overrides one
+  // of base.css, the animation of base.css goes with it.
+  it("has no extra easing in a transition or animation declaration", () => {
+    const tokens = readTokens(baseCss + styleSheets.map(({ css }) => css).join("\n"));
+    const shorthands = styleSheets.flatMap(({ css }) =>
+      readDeclarations(css, ["transition", "animation"]),
+    );
+    expect(shorthands.length).toBeGreaterThan(0);
+
+    const invalid = styleSheets.flatMap(({ file, css }) =>
+      findExtraEasings(css, tokens).map((item) => `${file}: ${item}`),
+    );
+
+    expect(invalid).toEqual([]);
+  });
+
+  // No stylesheet has these today. They read synthetic CSS so that the test above keeps seeing a
+  // declaration written in one of these ways.
+  it.each([
+    [
+      "a rule that contains a nested rule",
+      "a { transition: color var(--hp-transition) ease; b { color: red } }",
+      "a { transition: color 150ms ease ease }",
+    ],
+    [
+      "a token without the hp prefix",
+      ":root { --_spin: 1s linear } a { animation: spin var(--_spin) ease-out }",
+      "a { animation: spin 1s linear ease-out }",
+    ],
+    [
+      "a duration longhand",
+      "a { transition-duration: var(--hp-transition) }",
+      "a { transition-duration: 150ms ease }",
+    ],
+  ])("finds the extra easing in %s", (_label, css, expected) => {
+    expect(findExtraEasings(css, readTokens(themeCss + css))).toEqual([expected]);
+  });
+});
 
 describe("base.css motion declarations", () => {
   const declarations = readDeclarations(baseCss, ["transition", "animation"]);

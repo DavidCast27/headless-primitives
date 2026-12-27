@@ -16,11 +16,11 @@ hp-drawer-backdrop {
 }
 
 hp-drawer-backdrop[data-state="open"] {
-  animation: hp-backdrop-in var(--hp-transition-slow) ease both;
+  animation: hp-backdrop-in var(--hp-duration-slow) var(--hp-ease) both;
 }
 
 hp-drawer-backdrop[data-state="closed"] {
-  animation: hp-backdrop-out var(--hp-transition) ease both;
+  animation: hp-backdrop-out var(--hp-duration) var(--hp-ease) both;
 }
 
 /* Content panel */
