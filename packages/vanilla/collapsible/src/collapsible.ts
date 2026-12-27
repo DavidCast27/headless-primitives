@@ -44,6 +44,8 @@ export class HeadlessCollapsible extends HeadlessElement {
 
   private _triggerId = "";
   private _contentId = "";
+  // The trigger that got the generated id.
+  private _idTrigger?: HTMLElement;
 
   connectedCallback() {
     super.connectedCallback();
@@ -117,17 +119,32 @@ export class HeadlessCollapsible extends HeadlessElement {
     this._syncState(this.hasAttribute("open"), this.hasAttribute("disabled"));
   }
 
+  // The parts in a collapsible nested in this one belong to that one, wherever they come in
+  // document order.
+  private _own(selector: string) {
+    return Array.from(this.querySelectorAll<HTMLElement>(selector)).filter(
+      (part) => part.closest("hp-collapsible") === this,
+    );
+  }
+
   private _syncState(open: boolean, disabled: boolean) {
     // Try both tag name and data attribute for happy-dom compatibility
-    let trigger = this.querySelector<HTMLElement>("hp-collapsible-trigger");
-    if (!trigger)
-      trigger = this.querySelector<HTMLElement>('[data-hp-component="collapsible-trigger"]');
-    let content = this.querySelector<HTMLElement>("hp-collapsible-content");
-    if (!content)
-      content = this.querySelector<HTMLElement>('[data-hp-component="collapsible-content"]');
+    let triggers = this._own("hp-collapsible-trigger");
+    if (!triggers.length) triggers = this._own('[data-hp-component="collapsible-trigger"]');
+    let content: HTMLElement | undefined = this._own("hp-collapsible-content")[0];
+    if (!content) content = this._own('[data-hp-component="collapsible-content"]')[0];
 
-    if (trigger) {
-      if (!trigger.id) trigger.id = this._triggerId;
+    // The first trigger labels the content. The generated id goes to that one only: it is
+    // taken back from the trigger that had it, which may belong to another collapsible by now.
+    const labelTrigger: HTMLElement | undefined = triggers[0];
+    if (labelTrigger && !labelTrigger.id) {
+      const last = this._idTrigger;
+      if (last !== labelTrigger && last?.id === this._triggerId) last.removeAttribute("id");
+      labelTrigger.id = this._triggerId;
+      this._idTrigger = labelTrigger;
+    }
+
+    for (const trigger of triggers) {
       trigger.setAttribute("aria-expanded", String(open));
       trigger.setAttribute("aria-controls", this._contentId);
     }
@@ -141,7 +158,7 @@ export class HeadlessCollapsible extends HeadlessElement {
     if (content) {
       if (!content.id) content.id = this._contentId;
       if (!content.hasAttribute("role")) content.setAttribute("role", "region");
-      if (trigger?.id) content.setAttribute("aria-labelledby", trigger.id);
+      if (labelTrigger?.id) content.setAttribute("aria-labelledby", labelTrigger.id);
       content.setAttribute("data-hp-panel", "");
       content.setAttribute("data-state", open ? "open" : "closed");
     }
