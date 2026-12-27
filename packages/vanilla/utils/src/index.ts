@@ -74,10 +74,22 @@ function hasNegativeTabindex(element: Element): boolean {
 
 /**
  * Marks the container of an active trap. `hp-dialog`, `hp-alert-dialog` and `hp-drawer`
- * each bundle their own copy of `FocusTrap`, so two traps can only see each other in
- * the DOM.
+ * each bundle their own copy of `FocusTrap`, so a trap finds the one that holds an
+ * element in the DOM.
  */
 const ACTIVE_TRAP_ATTRIBUTE = "data-hp-focus-trap";
+
+/**
+ * Where the copies of `FocusTrap` share the containers of the active traps, in the order
+ * in which they were activated. The DOM does not tell which of two traps side by side is
+ * the newer one.
+ */
+const ACTIVE_TRAPS_KEY = Symbol.for("headless-primitives.active-focus-traps");
+
+function activeTrapContainers(): HTMLElement[] {
+  const shared = globalThis as { [ACTIVE_TRAPS_KEY]?: HTMLElement[] };
+  return (shared[ACTIVE_TRAPS_KEY] ??= []);
+}
 
 /**
  * What keeps the focus for itself: an active trap, or a modal. The versions of those
@@ -115,6 +127,7 @@ export class FocusTrap {
   private _focusableElements: HTMLElement[] = [];
   private _untabbableElements: HTMLElement[] = [];
   private _isMovingFocus = false;
+  private _madeContainerFocusable = false;
 
   constructor(container: HTMLElement) {
     this._container = container;
@@ -124,6 +137,14 @@ export class FocusTrap {
     if (this._active) return;
     this._active = true;
     this._container.setAttribute(ACTIVE_TRAP_ATTRIBUTE, "");
+    activeTrapContainers().push(this._container);
+
+    // A click on text focuses the nearest focusable element around it. Without one, the
+    // focus goes to the body, where the key handlers of the container do not get the keys.
+    if (!this._container.hasAttribute("tabindex")) {
+      this._container.setAttribute("tabindex", "-1");
+      this._madeContainerFocusable = true;
+    }
 
     // Save the currently focused element
     this._previouslyFocusedElement = deepActiveElement() as HTMLElement;
@@ -143,6 +164,14 @@ export class FocusTrap {
     if (!this._active) return;
     this._active = false;
     this._container.removeAttribute(ACTIVE_TRAP_ATTRIBUTE);
+    const containers = activeTrapContainers();
+    const index = containers.lastIndexOf(this._container);
+    if (index !== -1) containers.splice(index, 1);
+
+    if (this._madeContainerFocusable) {
+      this._container.removeAttribute("tabindex");
+      this._madeContainerFocusable = false;
+    }
 
     document.removeEventListener("focusin", this._handleFocusIn);
     document.removeEventListener("keydown", this._handleKeyDown);
@@ -241,6 +270,21 @@ export class FocusTrap {
     return !composedContains(this._container, node) && !this._isHeldElsewhere(node);
   }
 
+  /**
+   * Whether this trap is the one on top: the one that was activated last or, when other
+   * traps are nested in that one, the innermost of them. A dialog that is closed and
+   * opened again while one nested in it stays open is activated after it, and is still
+   * under it. A container that left the document with its trap still active does not count.
+   */
+  private _isTopTrap(): boolean {
+    const connected = activeTrapContainers().filter((container) => container.isConnected);
+    const nestedIn = (container: HTMLElement) =>
+      connected.findLast((other) => other !== container && composedContains(container, other));
+    let top = connected.at(-1);
+    for (let nested = top && nestedIn(top); nested; nested = nestedIn(nested)) top = nested;
+    return top === this._container;
+  }
+
   /** How many tab stops come before `node` in the document. */
   private _countTabStopsBefore(node: Node | null): number {
     if (!node) return 0;
@@ -263,7 +307,11 @@ export class FocusTrap {
 
   private _handleKeyDown = (event: KeyboardEvent) => {
     if (!this._active || event.key !== "Tab") return;
-    if (this._isHeldElsewhere(deepActiveElement())) return;
+    const focused = deepActiveElement();
+    if (this._isHeldElsewhere(focused)) return;
+    // With the focus in no trap, every active trap gets here. Only the one on top brings
+    // it in: another one would keep it, or move it a second time for the same key.
+    if (!composedContains(this._container, focused) && !this._isTopTrap()) return;
 
     event.preventDefault();
 

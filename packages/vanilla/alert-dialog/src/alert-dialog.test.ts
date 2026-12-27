@@ -70,6 +70,20 @@ describe("HpAlertDialog", () => {
     expect(content.getAttribute("data-state")).toBe("open");
   });
 
+  // A click on text focuses the nearest focusable element around it. Without one inside
+  // the alert dialog, the focus goes to the body.
+  it("makes the content focusable while open, so a click on its text keeps the focus inside", () => {
+    expect(content.hasAttribute("tabindex")).toBe(false);
+
+    trigger.dispatchEvent(new MouseEvent("click"));
+    expect(content.getAttribute("tabindex")).toBe("-1");
+
+    content.focus();
+    expect(document.activeElement).toBe(content);
+    root.close();
+    expect(content.hasAttribute("tabindex")).toBe(false);
+  });
+
   it("foco inicial aterriza en hp-alert-dialog-cancel al abrir", () => {
     trigger.dispatchEvent(new MouseEvent("click"));
     expect(document.activeElement).toBe(cancel);

@@ -162,6 +162,11 @@ describe("Utils", () => {
     const tab = () => press(false);
     const shiftTab = () => press(true);
     const focus = (id: string) => find(id).focus();
+    // What is left when the focused element is removed, disabled or blurred from code.
+    const leaveFocusOnBody = () => {
+      (document.activeElement as HTMLElement).blur();
+      expect(document.activeElement).toBe(document.body);
+    };
     const setTabindex = (id: string, value: string) => find(id).setAttribute("tabindex", value);
 
     beforeEach(() => {
@@ -319,6 +324,51 @@ describe("Utils", () => {
       mount("<p>Text</p>");
 
       expect(document.activeElement?.id).toBe("outside");
+    });
+
+    describe("when its text is clicked", () => {
+      // A click on text focuses the nearest focusable element around it. happy-dom
+      // does not move the focus on a click, so these tests focus that element.
+      it("makes its container focusable while it is active", () => {
+        mount('<p>Text</p><button id="a"></button>');
+        expect(container.getAttribute("tabindex")).toBe("-1");
+
+        traps[0].deactivate();
+
+        expect(container.hasAttribute("tabindex")).toBe(false);
+      });
+
+      it("keeps the tabindex that its container already has", () => {
+        container = document.createElement("div");
+        container.setAttribute("tabindex", "0");
+        container.innerHTML = '<button id="a"></button>';
+        document.body.append(container);
+        const trap = trapFocusIn(container);
+        expect(container.getAttribute("tabindex")).toBe("0");
+
+        trap.deactivate();
+
+        expect(container.getAttribute("tabindex")).toBe("0");
+      });
+
+      it("leaves the focus on its container", () => {
+        mount('<p>Text</p><button id="a"></button><button id="b"></button>');
+
+        container.focus();
+
+        expect(document.activeElement).toBe(container);
+      });
+
+      it("goes from its container to the first tab stop on Tab and to the last on Shift+Tab", () => {
+        mount(
+          '<p>Text</p><button id="a"></button><button id="b"></button><button id="c"></button>',
+        );
+
+        container.focus();
+        expect(tab()).toBe("a");
+        container.focus();
+        expect(shiftTab()).toBe("c");
+      });
     });
 
     describe("with elements that cannot take focus", () => {
@@ -698,6 +748,70 @@ describe("Utils", () => {
         expect([tab(), tab(), tab()]).toEqual(["b2", "b1", "b2"]);
         expect([shiftTab(), shiftTab()]).toEqual(["b1", "b2"]);
       });
+
+      it("leaves Tab to the older trap when that one holds the focus", () => {
+        mountBoth();
+
+        focus("a1");
+
+        expect(document.activeElement?.id).toBe("a1");
+        expect([tab(), tab()]).toEqual(["a2", "a1"]);
+      });
+
+      it("leaves Tab to the newer trap when the focus is in neither", () => {
+        mountBoth();
+
+        leaveFocusOnBody();
+        expect(tab()).toBe("b1");
+        leaveFocusOnBody();
+        expect(shiftTab()).toBe("b2");
+      });
+
+      it("leaves Tab to the newer trap when its container has the focus", () => {
+        mountBoth();
+
+        second.focus();
+        expect(tab()).toBe("b1");
+        second.focus();
+        expect(shiftTab()).toBe("b2");
+      });
+
+      it("takes Tab back when the newer trap is deactivated", () => {
+        mountBoth();
+        traps.pop()!.deactivate();
+
+        leaveFocusOnBody();
+
+        expect(tab()).toBe("a1");
+      });
+
+      it("does not wait for a newer trap whose container left the document", () => {
+        mountBoth();
+        second.remove();
+
+        leaveFocusOnBody();
+
+        expect(tab()).toBe("a1");
+      });
+
+      it("leaves Tab to a newer trap from another copy of the package", async () => {
+        // Each component bundles its own copy of FocusTrap.
+        mount('<button id="a1"></button><button id="a2"></button>');
+        second = document.createElement("div");
+        second.innerHTML = '<button id="b1"></button><button id="b2"></button>';
+        document.body.append(second);
+        vi.resetModules();
+        const otherCopy = await import("./index.js");
+        expect(otherCopy.FocusTrap).not.toBe(FocusTrap);
+        const trap = new otherCopy.FocusTrap(second);
+        traps.push(trap);
+        trap.activate();
+
+        leaveFocusOnBody();
+        expect(tab()).toBe("b1");
+        leaveFocusOnBody();
+        expect(shiftTab()).toBe("b2");
+      });
     });
 
     describe("nested in another trap", () => {
@@ -732,6 +846,57 @@ describe("Utils", () => {
         focus("o2");
 
         expect(document.activeElement?.id).toBe("i1");
+      });
+
+      it("moves the focus once, into the nested trap, when the focus is in neither", () => {
+        mount(NESTED);
+        trapFocusIn(find("inner"));
+        const focused: string[] = [];
+        const onFocusIn = (event: Event) => focused.push((event.target as HTMLElement).id);
+        document.addEventListener("focusin", onFocusIn);
+
+        try {
+          leaveFocusOnBody();
+          tab();
+          leaveFocusOnBody();
+          shiftTab();
+        } finally {
+          document.removeEventListener("focusin", onFocusIn);
+        }
+
+        expect(focused).toEqual(["i1", "i2"]);
+      });
+
+      it("leaves Tab to the nested trap when its container has the focus", () => {
+        mount(NESTED);
+        trapFocusIn(find("inner"));
+
+        focus("inner");
+        expect(tab()).toBe("i1");
+        focus("inner");
+        expect(shiftTab()).toBe("i2");
+      });
+
+      it("leaves Tab to the nested trap when it is activated again around it", () => {
+        // A dialog that is closed and opened again while one nested in it stays open.
+        mount(NESTED);
+        trapFocusIn(find("inner"));
+        traps[0].deactivate();
+        traps[0].activate();
+        const focused: string[] = [];
+        const onFocusIn = (event: Event) => focused.push((event.target as HTMLElement).id);
+        document.addEventListener("focusin", onFocusIn);
+
+        try {
+          leaveFocusOnBody();
+          shiftTab();
+          leaveFocusOnBody();
+          tab();
+        } finally {
+          document.removeEventListener("focusin", onFocusIn);
+        }
+
+        expect(focused).toEqual(["i2", "i1"]);
       });
 
       it("takes Tab back when the nested trap is deactivated", () => {

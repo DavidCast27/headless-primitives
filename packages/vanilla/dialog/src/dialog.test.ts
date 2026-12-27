@@ -62,6 +62,21 @@ describe("HpDialog", () => {
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 
+  // A click on text focuses the nearest focusable element around it. Without one inside
+  // the dialog, the focus goes to the body and Escape does not reach the content.
+  it("makes the content focusable while open, so a click on its text keeps the focus inside", () => {
+    expect(content.hasAttribute("tabindex")).toBe(false);
+
+    trigger.dispatchEvent(new MouseEvent("click"));
+    expect(content.getAttribute("tabindex")).toBe("-1");
+
+    content.focus();
+    expect(document.activeElement).toBe(content);
+    content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(content.getAttribute("data-state")).toBe("closed");
+    expect(content.hasAttribute("tabindex")).toBe(false);
+  });
+
   it("emite hp-open y hp-close en cada transición", () => {
     let openCount = 0;
     let closeCount = 0;
