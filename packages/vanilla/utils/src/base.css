@@ -734,6 +734,23 @@ hp-toolbar[aria-orientation="vertical"] {
     visibility 0s;
 }
 
+/* A part has no data-state until its component sets it up: its definition has not loaded, or its
+   root has not reached it yet. Rendered as plain content in that time, the closed state it then
+   gets is a change from visible to closed: the closing transition runs, and the content stays
+   visible and able to take focus until it ends. An element that is not rendered has no style to
+   start a transition from, so it is closed at once.
+   A consumer `display` that wins over this rule brings both back. */
+hp-dialog-content:not([data-state]),
+hp-dialog-backdrop:not([data-state]),
+hp-alert-dialog-content:not([data-state]),
+hp-alert-dialog-backdrop:not([data-state]),
+hp-drawer-content:not([data-state]),
+hp-drawer-backdrop:not([data-state]),
+hp-popover-content:not([data-state]),
+hp-tooltip-content:not([data-state]) {
+  display: none;
+}
+
 /* 3. Posicionamiento Semántico (Mínimo) */
 
 /* Backdrops */

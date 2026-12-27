@@ -262,6 +262,40 @@ describe("base.css motion declarations", () => {
     ]);
   });
 
+  // Overlay parts that are closed with a delayed `visibility`, or with `display` in the transition.
+  // Before it is set up a part has no data-state: its definition has not loaded, or its root has
+  // not reached it. If it were rendered then, the closed state it gets would be a change from
+  // visible to closed: the closing transition would run, and the content would stay visible and
+  // able to take focus until it ends. An element that is not rendered starts no transition.
+  // happy-dom has no transitions, so the upgrade itself is checked in a browser.
+  const partsClosedAtSetup = [
+    "hp-dialog-content",
+    "hp-dialog-backdrop",
+    "hp-alert-dialog-content",
+    "hp-alert-dialog-backdrop",
+    "hp-drawer-content",
+    "hp-drawer-backdrop",
+    "hp-popover-content",
+    "hp-tooltip-content",
+  ];
+
+  it.each(partsClosedAtSetup)("does not render %s until it has a state", (part) => {
+    expect(declaredFor(baseCss, "display", `${part}:not([data-state])`)).toEqual(["none"]);
+  });
+
+  // The fade-out of a component that was open stays: the delay keeps the closed content visible
+  // until its opacity reaches 0.
+  it.each([
+    ["[data-hp-overlay-content]", "visibility 0s linear var(--hp-duration, 150ms)"],
+    ["[data-hp-backdrop]", "visibility 0s linear var(--hp-duration, 150ms)"],
+    ["[data-hp-drawer-content]", "visibility 0s linear var(--hp-duration, 150ms)"],
+    ["[data-hp-tooltip-content]", "visibility 0s linear var(--hp-duration-fast, 100ms)"],
+  ])("keeps %s visible while it fades out", (selector, delayedVisibility) => {
+    const [transition] = declaredFor(baseCss, "transition", selector);
+
+    expect(splitTopLevel(transition ?? "", ",")).toContain(delayedVisibility);
+  });
+
   it.each(floatingPanels)(
     "turns off the transition of %s when the user prefers reduced motion",
     (panel) => {
