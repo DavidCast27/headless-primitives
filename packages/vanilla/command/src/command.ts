@@ -38,6 +38,9 @@ function syncId(element: Element, name: "item" | "list" | "heading", hpId: strin
 const CONTROLS =
   'input, textarea, select, button, a[href], [contenteditable]:not([contenteditable="false"])';
 
+/** A `hidden` that removes the box. `hidden="until-found"` keeps it, for find in page to reveal. */
+const HIDDEN_WITHOUT_BOX = '[hidden]:not([hidden="until-found" i])';
+
 /** Finds a generated node in the DOM, so that a cloned palette reuses its own. */
 function findGenerated(parent: HTMLElement, attribute: string): Element | undefined {
   return Array.from(parent.children).find((child) => child.hasAttribute(attribute));
@@ -248,10 +251,10 @@ export class HeadlessCommand extends HeadlessElement {
     const items = this._parts<HeadlessCommandItem>("hp-command-item");
 
     this._adoptInput(inputPart?.nativeInput ?? null);
-    const { visibleItems, best } = this._applyFilter(items);
+    const { visibleItems, boxedItems, best } = this._applyFilter(items);
     const isFulfilled = this._chooseActive(best);
     this._syncItems(items);
-    this._syncGroups(visibleItems);
+    this._syncGroups(boxedItems);
     this._syncSeparators();
     this._syncMessages(visibleItems.length === 0);
     this._syncList(list);
@@ -281,15 +284,19 @@ export class HeadlessCommand extends HeadlessElement {
   }
 
   /** The consumer hides it, or something around it in the palette, with the `hidden` attribute. */
-  private _isHiddenByConsumer(part: Element): boolean {
-    const hidden = part.closest("[hidden]");
+  private _isHiddenByConsumer(part: Element, selector = "[hidden]"): boolean {
+    const hidden = part.closest(selector);
     return hidden !== null && hidden !== this && this.contains(hidden);
   }
 
-  /** Hides the items that do not match. Returns the visible ones and the best enabled one. */
+  /**
+   * Hides the items that do not match. Returns the visible ones, those that keep a box (the visible
+   * ones and those of `hidden="until-found"`) and the best enabled one.
+   */
   private _applyFilter(items: HeadlessCommandItem[]) {
     const query = this._search.trim();
     const visibleItems: HeadlessCommandItem[] = [];
+    const boxedItems: HeadlessCommandItem[] = [];
     this._enabledItems = [];
     let best: HeadlessCommandItem | null = null;
     let bestScore = -Infinity;
@@ -298,7 +305,9 @@ export class HeadlessCommand extends HeadlessElement {
       const score = this._score(item, query);
       item.toggleAttribute("data-hidden", score === 0);
       // `data-hidden` is only for the filter, but the items of the consumer's `hidden` do not count.
-      if (score === 0 || this._isHiddenByConsumer(item)) continue;
+      if (score === 0 || this._isHiddenByConsumer(item, HIDDEN_WITHOUT_BOX)) continue;
+      boxedItems.push(item);
+      if (this._isHiddenByConsumer(item)) continue;
       visibleItems.push(item);
       if (item.disabled) continue;
       this._enabledItems.push(item);
@@ -307,7 +316,7 @@ export class HeadlessCommand extends HeadlessElement {
         bestScore = score;
       }
     }
-    return { visibleItems, best };
+    return { visibleItems, boxedItems, best };
   }
 
   /** Returns whether it chose the item of a requested `value`. */
@@ -347,10 +356,11 @@ export class HeadlessCommand extends HeadlessElement {
     }
   }
 
-  private _syncGroups(visibleItems: HeadlessCommandItem[]) {
+  /** `data-hidden` is `display: none`: a group keeps its box while find in page can reveal an item. */
+  private _syncGroups(boxedItems: HeadlessCommandItem[]) {
     for (const group of this._parts<HeadlessCommandGroup>("hp-command-group")) {
       group.setAttribute("role", "group");
-      group.toggleAttribute("data-hidden", !visibleItems.some((item) => group.contains(item)));
+      group.toggleAttribute("data-hidden", !boxedItems.some((item) => group.contains(item)));
       this._syncHeading(group);
     }
   }
