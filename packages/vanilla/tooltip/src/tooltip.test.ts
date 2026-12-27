@@ -82,6 +82,133 @@ describe("HpTooltip", () => {
     expect(closeCount).toBe(1);
   });
 
+  describe("Escape", () => {
+    /** Dispatches the key on `target` and returns the event, as a real key press would. */
+    const press = (target: EventTarget, key = "Escape") => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event;
+    };
+
+    it("closes a tooltip shown by focus and leaves focus on the trigger", () => {
+      trigger.focus();
+      expect(content.getAttribute("data-state")).toBe("open");
+
+      press(trigger);
+
+      expect(content.getAttribute("data-state")).toBe("closed");
+      expect(content.getAttribute("aria-hidden")).toBe("true");
+      expect(trigger.hasAttribute("aria-describedby")).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it("closes a tooltip shown by hover while focus is elsewhere", () => {
+      const other = document.createElement("button");
+      document.body.appendChild(other);
+      other.focus();
+      trigger.dispatchEvent(new MouseEvent("mouseenter"));
+      vi.advanceTimersByTime(300);
+      expect(content.getAttribute("data-state")).toBe("open");
+
+      press(other);
+
+      expect(content.getAttribute("data-state")).toBe("closed");
+      expect(document.activeElement).toBe(other);
+      other.remove();
+    });
+
+    it("closes a tooltip opened with show()", () => {
+      tooltip.show();
+      press(document.body);
+      expect(content.getAttribute("data-state")).toBe("closed");
+    });
+
+    it("emits hp-close once, also with a hide already pending", () => {
+      let closeCount = 0;
+      tooltip.addEventListener("hp-close", () => closeCount++);
+      trigger.dispatchEvent(new FocusEvent("focus"));
+      trigger.dispatchEvent(new FocusEvent("blur"));
+
+      press(document.body);
+      expect(closeCount).toBe(1);
+
+      vi.advanceTimersByTime(150);
+      expect(closeCount).toBe(1);
+    });
+
+    it("uses the key, so that a container around the trigger stays open", () => {
+      // An hp-dialog listens on its content and skips a cancelled Escape; an hp-drawer
+      // and an hp-popover close on any Escape that reaches them.
+      const container = document.createElement("div");
+      const onContainerKeyDown = vi.fn();
+      const onDocumentKeyDown = vi.fn();
+      container.addEventListener("keydown", onContainerKeyDown);
+      document.addEventListener("keydown", onDocumentKeyDown);
+      document.body.appendChild(container);
+      container.appendChild(tooltip);
+      trigger.dispatchEvent(new FocusEvent("focus"));
+
+      const first = press(trigger);
+      expect(content.getAttribute("data-state")).toBe("closed");
+      expect(first.defaultPrevented).toBe(true);
+      expect(onContainerKeyDown).not.toHaveBeenCalled();
+      expect(onDocumentKeyDown).not.toHaveBeenCalled();
+
+      // The tooltip is closed: the next press belongs to the container.
+      const second = press(trigger);
+      expect(second.defaultPrevented).toBe(false);
+      expect(onContainerKeyDown).toHaveBeenCalledTimes(1);
+      expect(onDocumentKeyDown).toHaveBeenCalledTimes(1);
+
+      document.removeEventListener("keydown", onDocumentKeyDown);
+      container.remove();
+    });
+
+    it("closes without using the key when the trigger is not on screen", () => {
+      // A container closed while the tooltip is open hides the trigger before the tooltip hides.
+      const onDocumentKeyDown = vi.fn();
+      document.addEventListener("keydown", onDocumentKeyDown);
+      trigger.dispatchEvent(new MouseEvent("mouseenter"));
+      vi.advanceTimersByTime(300);
+      trigger.checkVisibility = () => false;
+
+      const event = press(document.body);
+
+      expect(content.getAttribute("data-state")).toBe("closed");
+      expect(event.defaultPrevented).toBe(false);
+      expect(onDocumentKeyDown).toHaveBeenCalledTimes(1);
+      document.removeEventListener("keydown", onDocumentKeyDown);
+    });
+
+    it("leaves Escape alone while the tooltip is closed", () => {
+      const event = press(trigger);
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it("leaves Escape alone after a tooltip that was open is removed", () => {
+      tooltip.show();
+      tooltip.remove();
+      const event = press(document.body);
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it("ignores other keys and an Escape that belongs to a text composition", () => {
+      tooltip.show();
+
+      expect(press(trigger, "Enter").defaultPrevented).toBe(false);
+      const composing = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+        isComposing: true,
+      });
+      document.body.dispatchEvent(composing);
+
+      expect(composing.defaultPrevented).toBe(false);
+      expect(content.getAttribute("data-state")).toBe("open");
+    });
+  });
+
   it("API pública show()/hide() funciona correctamente", () => {
     tooltip.show();
     expect(content.getAttribute("data-state")).toBe("open");
