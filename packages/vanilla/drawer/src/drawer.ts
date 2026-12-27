@@ -20,7 +20,7 @@ import {
 import { property } from "lit/decorators.js";
 import type { DrawerPosition } from "./types.js";
 
-// What keeps the page locked when an open drawer leaves the document. hp-dialog,
+// What keeps the page locked when a drawer closes or leaves the document. hp-dialog,
 // hp-alert-dialog and hp-drawer are bundled apart and share no state, so the DOM tells
 // which ones are open. One inside a closed one is not visible and does not count.
 const OPEN_OVERLAY_CONTENT =
@@ -170,14 +170,16 @@ export class HeadlessDrawer extends HeadlessElement {
     this.emit("show");
   };
 
-  private _hide = () => {
+  // Also the listener of hp-hide, which bubbles and so arrives from a drawer nested in the
+  // content too. It asks the first drawer on the event path to hide: the one it was
+  // dispatched on, or the one around the close button or the element that dispatched it.
+  private _hide = (event?: Event) => {
+    const path = event?.composedPath() as Element[] | undefined;
+    if (path && path.find((node) => node.localName === "hp-drawer") !== this) return;
     if (!this._isOpen) return;
     this._isOpen = false;
     // No dialog, alert dialog or drawer stays open inside a hidden one.
     closeOverlaysIn(this._content);
-
-    unlockPageScroll();
-    window.scrollTo(0, this._previousScrollPosition);
 
     const content = this._content;
     const backdrop = this._backdrop;
@@ -192,6 +194,10 @@ export class HeadlessDrawer extends HeadlessElement {
       trigger.setAttribute("aria-expanded", "false");
       trigger.removeAttribute("aria-controls");
     }
+
+    // The page stays locked while another dialog, alert dialog or drawer is open.
+    if (!isAnyOverlayOpen()) unlockPageScroll();
+    window.scrollTo(0, this._previousScrollPosition);
 
     this._focusTrap?.deactivate();
     this.emit("hide");
@@ -232,7 +238,9 @@ export class HeadlessDrawer extends HeadlessElement {
   };
 
   private _handleKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
+    // A component nested in the content (an open select, a dialog) cancels the Escape
+    // that it uses to close itself. An alert dialog cancels it and stays open.
+    if (event.key === "Escape" && !event.defaultPrevented) {
       event.preventDefault();
       this._hide();
     }
