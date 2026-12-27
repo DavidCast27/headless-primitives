@@ -320,6 +320,278 @@ describe("HpContextMenu", () => {
     const activeItem = root.querySelector(`#${activeId}`);
     expect(activeItem?.getAttribute("value")).toBe("cut");
   });
+
+  // The keys are sent to the focused element, as a browser does.
+  describe("keys sent to the focused element", () => {
+    let trigger: HTMLElement;
+    let content: HTMLElement;
+    let button: HTMLButtonElement;
+    let selected: string[];
+
+    function press(key: string, init: KeyboardEventInit = {}) {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      document.activeElement!.dispatchEvent(event);
+      return event;
+    }
+
+    function activeValue() {
+      const id = content.getAttribute("aria-activedescendant");
+      return id ? root.querySelector(`#${id}`)?.getAttribute("value") : null;
+    }
+
+    beforeEach(() => {
+      trigger = root.querySelector<HTMLElement>("hp-context-menu-trigger")!;
+      content = root.querySelector<HTMLElement>("hp-context-menu-content")!;
+      button = document.createElement("button");
+      trigger.append(button);
+      selected = [];
+      root.addEventListener("hp-select", (e) => selected.push((e as CustomEvent).detail.value));
+      (document.activeElement as HTMLElement | null)?.blur();
+    });
+
+    const openers: [string, () => void, () => Element][] = [
+      ["a right click, with focus on the page", () => rightClick(trigger), () => document.body],
+      [
+        "a right click, with focus in the trigger",
+        () => {
+          button.focus();
+          rightClick(button);
+        },
+        () => button,
+      ],
+      [
+        "Shift+F10",
+        () => {
+          button.focus();
+          press("F10", { shiftKey: true });
+        },
+        () => button,
+      ],
+      [
+        "the ContextMenu key",
+        () => {
+          button.focus();
+          press("ContextMenu");
+        },
+        () => button,
+      ],
+      [
+        "openMenu()",
+        () => {
+          button.focus();
+          root.openMenu();
+        },
+        () => button,
+      ],
+      [
+        "the open property",
+        () => {
+          button.focus();
+          root.open = true;
+        },
+        () => button,
+      ],
+    ];
+
+    for (const [name, open, focusBefore] of openers) {
+      it(`moves the highlight and selects after ${name}`, () => {
+        open();
+        expect(root.open).toBe(true);
+        expect(activeValue()).toBe("cut");
+
+        press("ArrowDown");
+        expect(activeValue()).toBe("copy");
+        press("Enter");
+
+        expect(selected).toEqual(["copy"]);
+        expect(root.open).toBe(false);
+        expect(document.activeElement).toBe(focusBefore());
+      });
+    }
+
+    it("puts focus on the content, which names the highlighted item", () => {
+      rightClick(trigger);
+
+      expect(content.getAttribute("tabindex")).toBe("-1");
+      expect(document.activeElement).toBe(content);
+      expect(content.getAttribute("aria-activedescendant")).toBe(
+        root.querySelector("[value='cut']")!.id,
+      );
+    });
+
+    it("moves with ArrowDown, ArrowUp, Home and End", () => {
+      rightClick(trigger);
+
+      press("ArrowDown");
+      expect(activeValue()).toBe("copy");
+      press("ArrowUp");
+      expect(activeValue()).toBe("cut");
+      press("End");
+      expect(activeValue()).toBe("paste");
+      press("Home");
+      expect(activeValue()).toBe("cut");
+      expect(root.open).toBe(true);
+      expect(selected).toEqual([]);
+    });
+
+    it("selects the highlighted item with Space", () => {
+      rightClick(trigger);
+      press("End");
+      press(" ");
+
+      expect(selected).toEqual(["paste"]);
+      expect(root.open).toBe(false);
+    });
+
+    for (const key of ["Escape", "Tab"]) {
+      it(`gives focus back when ${key} closes the menu`, () => {
+        button.focus();
+        rightClick(button);
+        press(key);
+
+        expect(root.open).toBe(false);
+        expect(document.activeElement).toBe(button);
+        expect(selected).toEqual([]);
+      });
+    }
+
+    it("leaves no item in the tab order when Tab closes the menu", () => {
+      rightClick(trigger);
+      expect(root.querySelectorAll('hp-context-menu-item[tabindex="0"]').length).toBe(1);
+
+      const tab = press("Tab");
+      expect(tab.defaultPrevented).toBe(false);
+      expect(root.querySelectorAll('hp-context-menu-item[tabindex="0"]').length).toBe(0);
+    });
+
+    it("does not select with the Enter or Space that is still held after opening from code", () => {
+      button.focus();
+      root.openMenu();
+
+      for (const key of ["Enter", " "]) {
+        expect(press(key, { repeat: true }).defaultPrevented).toBe(true);
+      }
+      expect(root.open).toBe(true);
+      expect(selected).toEqual([]);
+
+      press("Enter");
+      expect(selected).toEqual(["cut"]);
+    });
+
+    it("keeps moving the highlight while an arrow key is held down", () => {
+      rightClick(trigger);
+
+      press("ArrowDown");
+      press("ArrowDown", { repeat: true });
+      expect(activeValue()).toBe("paste");
+    });
+
+    describe("inside a shadow root", () => {
+      let host: HTMLElement;
+      let shadow: ShadowRoot;
+
+      const pressInShadow = (key: string, init: KeyboardEventInit = {}) =>
+        shadow.activeElement!.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
+        );
+
+      beforeEach(() => {
+        root.remove();
+        root = createBasic();
+        root.addEventListener("hp-select", (e) => selected.push((e as CustomEvent).detail.value));
+        host = document.createElement("div");
+        document.body.append(host);
+        shadow = host.attachShadow({ mode: "open" });
+        shadow.append(root);
+        trigger = root.querySelector<HTMLElement>("hp-context-menu-trigger")!;
+        content = root.querySelector<HTMLElement>("hp-context-menu-content")!;
+        button = document.createElement("button");
+        trigger.append(button);
+      });
+
+      afterEach(() => host.remove());
+
+      it("puts focus on the content and gives it back to the element that had it", () => {
+        button.focus();
+        pressInShadow("F10", { shiftKey: true });
+        expect(root.open).toBe(true);
+        expect(shadow.activeElement).toBe(content);
+
+        pressInShadow("Escape");
+        expect(root.open).toBe(false);
+        expect(shadow.activeElement).toBe(button);
+      });
+
+      it("gives focus back after an item is chosen", () => {
+        button.focus();
+        rightClick(button);
+        pressInShadow("ArrowDown");
+        pressInShadow("Enter");
+
+        expect(selected).toEqual(["copy"]);
+        expect(shadow.activeElement).toBe(button);
+      });
+
+      it("does not leave focus on the closed content when nothing had it before", () => {
+        rightClick(trigger);
+        expect(shadow.activeElement).toBe(content);
+
+        pressInShadow("Escape");
+        expect(shadow.activeElement).toBe(null);
+      });
+    });
+
+    it("gives focus back when the menu is closed from code", () => {
+      button.focus();
+      root.openMenu();
+      root.open = false;
+      expect(document.activeElement).toBe(button);
+
+      root.toggle();
+      root.toggle();
+      expect(document.activeElement).toBe(button);
+    });
+
+    it("keeps the keys after a second right click while the menu is open", () => {
+      button.focus();
+      rightClick(button);
+      // A press on the trigger takes focus away from the content
+      button.focus();
+      rightClick(button);
+      expect(document.activeElement).toBe(content);
+
+      press("ArrowDown");
+      press("Enter");
+
+      expect(selected).toEqual(["copy"]);
+      expect(document.activeElement).toBe(button);
+    });
+
+    it("gives focus back after a second right click that left it on the content", () => {
+      button.focus();
+      rightClick(button);
+      rightClick(trigger);
+      press("Enter");
+
+      expect(document.activeElement).toBe(button);
+    });
+
+    it("leaves focus where a listener of hp-close put it, when it was on the page before", () => {
+      const other = document.createElement("button");
+      document.body.append(other);
+      root.addEventListener("hp-close", () => other.focus());
+      rightClick(trigger);
+      press("Enter");
+
+      expect(document.activeElement).toBe(other);
+      other.remove();
+    });
+  });
 });
 
 describe("items added or removed after connection", () => {

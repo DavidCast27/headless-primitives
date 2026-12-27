@@ -127,6 +127,22 @@ export class HeadlessDropdownMenu extends HeadlessElement {
 
   private _onTriggerKeyDown = (e: KeyboardEvent) => {
     if (this.disabled || (e.currentTarget as HeadlessDropdownMenuTrigger).disabled) return;
+    // Enter or Space held down acts once: the press that opened the menu must not
+    // select as well, and the press that selected must not open the menu again.
+    if (e.repeat && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      return;
+    }
+    // Focus stays on the trigger while the menu is open, so the keys of the menu
+    // arrive here and not on the content.
+    if (this.open) {
+      this._onMenuKeyDown(e);
+      // They belong to the menu: hp-toolbar, which has the trigger as an item, must
+      // not move focus with the same key. Escape is left to a dialog around the menu,
+      // which looks at whether it was cancelled.
+      if (e.defaultPrevented && e.key !== "Escape") e.stopPropagation();
+      return;
+    }
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       this.openMenu();
@@ -136,9 +152,6 @@ export class HeadlessDropdownMenu extends HeadlessElement {
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       this.openMenu("last");
-    } else if (e.key === "Escape" && this.open) {
-      e.preventDefault();
-      this.close();
     }
   };
 
@@ -384,7 +397,11 @@ export class HeadlessDropdownMenu extends HeadlessElement {
       if (!this._prevOpen) this.emit("open");
     } else {
       this._removeGlobalListeners();
-      if (this._prevOpen) this.emit("close");
+      if (this._prevOpen) {
+        // The panel can fade out: Tab, which closes the menu, must not stop on an item
+        for (const item of this._items) item.setAttribute("tabindex", "-1");
+        this.emit("close");
+      }
     }
     this._prevOpen = this._open;
   }

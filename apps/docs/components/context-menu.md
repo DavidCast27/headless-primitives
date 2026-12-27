@@ -190,11 +190,11 @@ Contenedor raíz del menú contextual.
 
 #### Métodos
 
-| Método            | Descripción                                   |
-| ----------------- | --------------------------------------------- |
-| `openMenu(edge?)` | Abre el menú. `edge`: `"first"` \| `"last"`.  |
-| `close()`         | Cierra el menú y restaura el foco al trigger. |
-| `toggle()`        | Alterna entre abierto y cerrado.              |
+| Método            | Descripción                                                                  |
+| ----------------- | ---------------------------------------------------------------------------- |
+| `openMenu(edge?)` | Abre el menú. `edge`: `"first"` \| `"last"`.                                 |
+| `close()`         | Cierra el menú y devuelve el foco al elemento que lo tenía antes de abrirlo. |
+| `toggle()`        | Alterna entre abierto y cerrado.                                             |
 
 #### Eventos
 
@@ -219,6 +219,7 @@ Contenedor flotante que alberga los ítems del menú.
 - `data-state` — `"open"` | `"closed"` para animaciones CSS.
 - `aria-hidden` — Sincronizado con el estado de visibilidad.
 - `aria-activedescendant` — ID del ítem que tiene el foco virtual.
+- `tabindex="-1"` — El contenedor recibe el foco mientras el menú está abierto, para que las teclas lleguen al menú. Al cerrar, el foco vuelve al elemento que lo tenía antes.
 
 ### `hp-context-menu-item`
 
@@ -250,13 +251,13 @@ Adhiere al [patrón WAI-ARIA APG para Menu](https://www.w3.org/WAI/ARIA/apg/patt
 
 ### Navegación por teclado
 
-| Tecla                        | Acción                                         |
-| ---------------------------- | ---------------------------------------------- |
-| `Clic derecho` / `Shift+F10` | Abre el menú en la posición exacta del cursor. |
-| `ArrowDown` / `ArrowRight`   | Mueve el foco al siguiente ítem.               |
-| `ArrowUp` / `ArrowLeft`      | Mueve el foco al ítem anterior.                |
-| `Home`                       | Salta al primer ítem del menú.                 |
-| `End`                        | Salta al último ítem del menú.                 |
-| `Enter` / `Space`            | Selecciona el ítem destacado y cierra el menú. |
-| `Escape`                     | Cierra el menú y devuelve el foco al trigger.  |
-| `Tab`                        | Cierra el menú inmediatamente.                 |
+| Tecla                        | Acción                                                            |
+| ---------------------------- | ----------------------------------------------------------------- |
+| `Clic derecho` / `Shift+F10` | Abre el menú en la posición exacta del cursor.                    |
+| `ArrowDown` / `ArrowRight`   | Mueve el foco al siguiente ítem.                                  |
+| `ArrowUp` / `ArrowLeft`      | Mueve el foco al ítem anterior.                                   |
+| `Home`                       | Salta al primer ítem del menú.                                    |
+| `End`                        | Salta al último ítem del menú.                                    |
+| `Enter` / `Space`            | Selecciona el ítem destacado y cierra el menú.                    |
+| `Escape`                     | Cierra el menú y devuelve el foco al elemento que lo tenía antes. |
+| `Tab`                        | Cierra el menú inmediatamente.                                    |
