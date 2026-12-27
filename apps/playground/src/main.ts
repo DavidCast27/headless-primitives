@@ -159,40 +159,58 @@ function renderRoute(compId: string) {
 }
 
 // --- Initialization ---
+const DEFAULT_COMP = "accordion";
+
+function compFromUrl(): string {
+  return new URLSearchParams(window.location.search).get("comp") || DEFAULT_COMP;
+}
+
 function initApp() {
   const sidebarButtons = document.querySelectorAll<HTMLButtonElement>(".nav-item");
+  let currentComp: string | null = null;
+
+  // Renders a demo and marks it in the sidebar. It never touches the history:
+  // each caller decides whether the visit is a new entry or not.
+  function showRoute(comp: string): boolean {
+    const btn = Array.from(sidebarButtons).find((b) => b.getAttribute("data-comp") === comp);
+    if (!btn || !ROUTES[comp]) return false;
+
+    // Update UI state
+    sidebarButtons.forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+
+    // Execute dynamic render
+    renderRoute(comp);
+    currentComp = comp;
+    return true;
+  }
 
   sidebarButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       const comp = btn.getAttribute("data-comp");
-      if (comp && ROUTES[comp]) {
-        // Update UI state
-        sidebarButtons.forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-
-        // Execute dynamic render
-        renderRoute(comp);
-
+      if (comp && showRoute(comp)) {
         // Update URL persistence
         history.pushState({ comp }, "", `?comp=${comp}`);
       }
     });
   });
 
-  // Handle browser back/forward navigation
-  window.addEventListener("popstate", (e) => {
-    if (e.state?.comp) {
-      const btn = document.querySelector(`[data-comp="${e.state.comp}"]`) as HTMLButtonElement;
-      if (btn) btn.click();
-    }
+  // Handle browser back/forward navigation. The entry already exists, so only
+  // the view changes. The URL is the source of truth: entries created by a
+  // hash link inside a demo have no state.
+  window.addEventListener("popstate", () => {
+    const comp = compFromUrl();
+    if (comp !== currentComp) showRoute(comp);
   });
 
-  // Load initial route from URL or default
-  const params = new URLSearchParams(window.location.search);
-  const initialComp = params.get("comp") || "accordion";
-
-  const initialBtn = document.querySelector(`[data-comp="${initialComp}"]`) as HTMLButtonElement;
-  if (initialBtn) initialBtn.click();
+  // Load initial route from URL or default. The page load is already a history
+  // entry, so it is replaced, not pushed, and keeps the rest of its URL.
+  const initialComp = compFromUrl();
+  if (showRoute(initialComp)) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("comp", initialComp);
+    history.replaceState({ comp: initialComp }, "", url);
+  }
 }
 
 // --- Styles Toggle (Req 17) ---
