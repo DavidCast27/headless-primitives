@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./index.js";
 import type { HeadlessScrollArea, HeadlessScrollAreaScrollbar } from "./scroll-area.js";
 
@@ -168,30 +168,260 @@ describe("HeadlessScrollArea", () => {
     });
   });
 
-  it("disconnecting during drag aborts document listeners (no leak)", async () => {
-    const { root, vScrollbar, vThumb, viewport } = createScrollArea();
-    await raf();
+  describe("thumb drag", () => {
+    let parts: ReturnType<typeof createScrollArea>;
 
-    // Start drag by dispatching mousedown on the thumb
-    vThumb.dispatchEvent(
-      new MouseEvent("mousedown", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
-    );
-    expect(vScrollbar.hasAttribute("data-dragging")).toBe(true);
+    function pointer(target: EventTarget, type: string, init: PointerEventInit = {}) {
+      const event = new PointerEvent(type, {
+        clientX: 0,
+        clientY: 0,
+        pointerId: 1,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      target.dispatchEvent(event);
+      return event;
+    }
 
-    // Capture viewport scroll before disconnect to assert listeners no longer fire.
-    const scrollTopBefore = viewport.scrollTop;
+    function setSizes(element: Element, sizes: Record<string, number>) {
+      for (const [name, value] of Object.entries(sizes)) {
+        Object.defineProperty(element, name, { configurable: true, value });
+      }
+    }
 
-    // Disconnect while dragging — signal should abort and clean up listeners
-    root.remove();
+    beforeEach(async () => {
+      parts = createScrollArea();
+      await raf();
+      // happy-dom has no layout. With these sizes, 1px of pointer travel scrolls 4px.
+      setSizes(parts.viewport, {
+        clientHeight: 200,
+        scrollHeight: 800,
+        clientWidth: 200,
+        scrollWidth: 800,
+      });
+      setSizes(parts.vScrollbar, { clientHeight: 200 });
+      setSizes(parts.hScrollbar, { clientWidth: 200 });
+    });
 
-    // Subsequent document mousemove/mouseup should not throw because the
-    // AbortSignal removes the listeners. The drag handlers should NOT run.
-    expect(() => {
-      document.dispatchEvent(new MouseEvent("mousemove", { clientX: 200, clientY: 200 }));
-      document.dispatchEvent(new MouseEvent("mouseup"));
-    }).not.toThrow();
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
 
-    // Viewport scroll must remain untouched, proving onMove was not invoked.
-    expect(viewport.scrollTop).toBe(scrollTopBefore);
+    it("follows the pointer and ends on release", () => {
+      const { viewport, vScrollbar, vThumb } = parts;
+
+      const down = pointer(vThumb, "pointerdown", { clientY: 10 });
+      expect(down.defaultPrevented).toBe(true);
+      expect(vScrollbar.hasAttribute("data-dragging")).toBe(true);
+
+      pointer(document, "pointermove", { clientY: 50 });
+      expect(viewport.scrollTop).toBe(160);
+
+      pointer(document, "pointerup", { clientY: 50 });
+      expect(vScrollbar.hasAttribute("data-dragging")).toBe(false);
+
+      pointer(document, "pointermove", { clientY: 110 });
+      expect(viewport.scrollTop).toBe(160);
+    });
+
+    it("follows the pointer along a horizontal scrollbar", () => {
+      const { viewport, hScrollbar, hThumb } = parts;
+      pointer(hThumb, "pointerdown", { clientX: 10, clientY: 195 });
+      pointer(document, "pointermove", { clientX: 30, clientY: 400 });
+      expect(viewport.scrollLeft).toBe(80);
+      expect(viewport.scrollTop).toBe(0);
+      pointer(document, "pointerup", { clientX: 30 });
+      expect(hScrollbar.hasAttribute("data-dragging")).toBe(false);
+    });
+
+    // The browser clamps scrollTop; here it only has to keep following.
+    it("keeps following the pointer outside the scrollbar", () => {
+      const { viewport, vThumb } = parts;
+      pointer(vThumb, "pointerdown", { clientY: 10 });
+      pointer(document, "pointermove", { clientX: 900, clientY: 510 });
+      expect(viewport.scrollTop).toBe(2000);
+      pointer(document, "pointermove", { clientX: -300, clientY: -40 });
+      expect(viewport.scrollTop).toBe(-200);
+    });
+
+    it("captures the pointer on the thumb", () => {
+      const capture = vi.spyOn(parts.vThumb, "setPointerCapture");
+      pointer(parts.vThumb, "pointerdown", { pointerId: 7 });
+      expect(capture.mock.calls).toEqual([[7]]);
+    });
+
+    it("still drags when the capture throws", () => {
+      const { viewport, vScrollbar, vThumb } = parts;
+      vi.spyOn(vThumb, "setPointerCapture").mockImplementation(() => {
+        throw new DOMException("No active pointer", "NotFoundError");
+      });
+      pointer(vThumb, "pointerdown", { clientY: 10 });
+      pointer(document, "pointermove", { clientY: 20 });
+      expect(viewport.scrollTop).toBe(40);
+      pointer(document, "pointerup");
+      expect(vScrollbar.hasAttribute("data-dragging")).toBe(false);
+    });
+
+    // A release in a browser, also over an iframe: the thumb has the capture, so it gets the
+    // `pointerup`, and the capture ends after it.
+    it("ends the drag when the release arrives at the thumb", () => {
+      const { viewport, vScrollbar, vThumb } = parts;
+      pointer(vThumb, "pointerdown", { clientY: 10 });
+      pointer(vThumb, "pointermove", { clientY: 20 });
+      pointer(vThumb, "pointerup", { clientY: 20 });
+      pointer(vThumb, "lostpointercapture");
+      expect(vScrollbar.hasAttribute("data-dragging")).toBe(false);
+
+      pointer(document, "pointermove", { clientY: 110 });
+      expect(viewport.scrollTop).toBe(40);
+    });
+
+    it("ends the drag on pointercancel", () => {
+      const { viewport, vScrollbar, vThumb } = parts;
+      pointer(vThumb, "pointerdown", { clientY: 10 });
+      pointer(document, "pointermove", { clientY: 20 });
+      expect(viewport.scrollTop).toBe(40);
+      pointer(vThumb, "pointercancel");
+      expect(vScrollbar.hasAttribute("data-dragging")).toBe(false);
+
+      pointer(document, "pointermove", { clientY: 110 });
+      expect(viewport.scrollTop).toBe(40);
+    });
+
+    // The pointer was taken away, so no `pointerup` arrives.
+    it("ends the drag when the thumb loses the capture", () => {
+      const { viewport, vScrollbar, vThumb } = parts;
+      pointer(vThumb, "pointerdown", { clientY: 10 });
+      pointer(document, "pointermove", { clientY: 20 });
+      expect(viewport.scrollTop).toBe(40);
+      pointer(vThumb, "lostpointercapture");
+      expect(vScrollbar.hasAttribute("data-dragging")).toBe(false);
+
+      pointer(document, "pointermove", { clientY: 110 });
+      expect(viewport.scrollTop).toBe(40);
+    });
+
+    // The browser reports the capture of a removed element as lost at the document.
+    it("ends the drag when the thumb is removed", () => {
+      const { viewport, vScrollbar, vThumb } = parts;
+      pointer(vThumb, "pointerdown", { clientY: 10 });
+      pointer(document, "pointermove", { clientY: 20 });
+      expect(viewport.scrollTop).toBe(40);
+      vThumb.remove();
+      pointer(document, "lostpointercapture");
+      expect(vScrollbar.hasAttribute("data-dragging")).toBe(false);
+
+      pointer(document, "pointermove", { clientY: 110 });
+      expect(viewport.scrollTop).toBe(40);
+    });
+
+    it("keeps dragging when another capture is lost", () => {
+      const { viewport, vScrollbar, vThumb } = parts;
+      const grip = vThumb.appendChild(document.createElement("span"));
+
+      // Touch captures the pressed element first, which loses the pointer to the thumb.
+      pointer(grip, "pointerdown", { clientY: 10 });
+      pointer(grip, "lostpointercapture");
+      pointer(vThumb, "lostpointercapture", { pointerId: 2 });
+      pointer(document, "lostpointercapture", { pointerId: 2 });
+      expect(vScrollbar.hasAttribute("data-dragging")).toBe(true);
+
+      pointer(document, "pointermove", { clientY: 20 });
+      expect(viewport.scrollTop).toBe(40);
+    });
+
+    it("ignores a second pointer during the drag", () => {
+      const { viewport, vScrollbar, vThumb } = parts;
+      const capture = vi.spyOn(vThumb, "setPointerCapture");
+      pointer(vThumb, "pointerdown", { clientY: 10 });
+      pointer(document, "pointermove", { clientY: 20 });
+
+      pointer(vThumb, "pointerdown", { clientY: 100, pointerId: 2 });
+      pointer(document, "pointermove", { clientY: 150, pointerId: 2 });
+      expect(viewport.scrollTop).toBe(40);
+      pointer(document, "pointerup", { pointerId: 2 });
+      pointer(document, "pointercancel", { pointerId: 2 });
+      expect(vScrollbar.hasAttribute("data-dragging")).toBe(true);
+      expect(capture.mock.calls).toEqual([[1]]);
+
+      pointer(document, "pointermove", { clientY: 30 });
+      expect(viewport.scrollTop).toBe(80);
+      pointer(document, "pointerup");
+      expect(vScrollbar.hasAttribute("data-dragging")).toBe(false);
+    });
+
+    it("drags again after a drag ended", () => {
+      const { viewport, vScrollbar, vThumb } = parts;
+      pointer(vThumb, "pointerdown", { clientY: 10 });
+      pointer(document, "pointermove", { clientY: 20 });
+      pointer(vThumb, "lostpointercapture");
+
+      pointer(vThumb, "pointerdown", { clientY: 20, pointerId: 2 });
+      expect(vScrollbar.hasAttribute("data-dragging")).toBe(true);
+      pointer(document, "pointermove", { clientY: 25, pointerId: 2 });
+      expect(viewport.scrollTop).toBe(60);
+      pointer(document, "pointerup", { pointerId: 2 });
+      expect(vScrollbar.hasAttribute("data-dragging")).toBe(false);
+    });
+
+    it("removes its listeners when the drag ends", () => {
+      const targets = [document, parts.vThumb].map((target) => ({
+        added: vi.spyOn(target, "addEventListener"),
+        removed: vi.spyOn(target, "removeEventListener"),
+      }));
+
+      pointer(parts.vThumb, "pointerdown", { clientY: 10 });
+      pointer(document, "pointermove", { clientY: 20 });
+      pointer(document, "pointerup");
+
+      const listened = targets.map(({ added }) => added.mock.calls.map(([type]) => type).sort());
+      expect(listened).toEqual([
+        ["lostpointercapture", "pointercancel", "pointermove", "pointerup"],
+        ["lostpointercapture"],
+      ]);
+      for (const { added, removed } of targets) {
+        for (const [type, listener] of added.mock.calls) {
+          expect(removed).toHaveBeenCalledWith(type, listener);
+        }
+      }
+    });
+
+    it("ends the drag when the scrollbar is disconnected, and drags again once it is back", () => {
+      const { root, viewport, vScrollbar, vThumb } = parts;
+      const targets = [document, vThumb].map((target) => ({
+        added: vi.spyOn(target, "addEventListener"),
+        removed: vi.spyOn(target, "removeEventListener"),
+      }));
+
+      pointer(vThumb, "pointerdown", { clientY: 10 });
+      vScrollbar.remove();
+      expect(vScrollbar.hasAttribute("data-dragging")).toBe(false);
+      expect(targets.map(({ added }) => added.mock.calls.length)).toEqual([4, 1]);
+      for (const { added, removed } of targets) {
+        for (const [type, listener] of added.mock.calls) {
+          expect(removed).toHaveBeenCalledWith(type, listener);
+        }
+      }
+
+      root.appendChild(vScrollbar);
+      pointer(document, "pointermove", { clientY: 110 });
+      expect(viewport.scrollTop).toBe(0);
+
+      pointer(vThumb, "pointerdown", { clientY: 10 });
+      pointer(document, "pointermove", { clientY: 20 });
+      expect(vScrollbar.hasAttribute("data-dragging")).toBe(true);
+      expect(viewport.scrollTop).toBe(40);
+    });
+
+    it("starts a drag without a pointer id, for any pointer", () => {
+      const { viewport, vScrollbar } = parts;
+      vScrollbar.startThumbDrag(10, 0);
+      expect(vScrollbar.hasAttribute("data-dragging")).toBe(true);
+      pointer(document, "pointermove", { clientY: 20, pointerId: 5 });
+      expect(viewport.scrollTop).toBe(40);
+      pointer(document, "pointerup", { pointerId: 5 });
+      expect(vScrollbar.hasAttribute("data-dragging")).toBe(false);
+    });
   });
 });

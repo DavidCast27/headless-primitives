@@ -1314,6 +1314,12 @@ hp-meter-fill {
   width: var(--hp-meter-percentage, 0%);
 }
 
+/* --- Scroll Area --- */
+/* A touch that starts on the thumb drags it; without this the browser pans the page instead. */
+hp-scroll-area-thumb {
+  touch-action: none;
+}
+
 /* --- Slider --- */
 hp-slider {
   display: flex;
