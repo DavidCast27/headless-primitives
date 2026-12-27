@@ -238,6 +238,122 @@ describe("HpAlertDialog close requests", () => {
   });
 });
 
+describe("HpAlertDialog scroll lock and the overflow of body", () => {
+  const alertDialog = (id: string) => document.getElementById(id) as HeadlessAlertDialog;
+  // The style attribute is what the page keeps after the alert dialog closes.
+  const bodyStyle = () => document.body.getAttribute("style");
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <hp-alert-dialog id="outer">
+        <hp-alert-dialog-content>
+          <hp-alert-dialog id="inner"><hp-alert-dialog-content></hp-alert-dialog-content></hp-alert-dialog>
+        </hp-alert-dialog-content>
+      </hp-alert-dialog>
+      <hp-alert-dialog id="sibling"><hp-alert-dialog-content></hp-alert-dialog-content></hp-alert-dialog>
+    `;
+    document.body.style.overflow = "clip";
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+    document.body.removeAttribute("style");
+  });
+
+  it("gives body its overflow back when the alert dialog closes", () => {
+    alertDialog("outer").open();
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    alertDialog("outer").close();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  // Checked on the attribute, several times: happy-dom can keep returning an empty
+  // `style.overflow` once the attribute was emptied, whatever the attribute says.
+  it("leaves no inline overflow each time the alert dialog closes when body had none", () => {
+    document.body.removeAttribute("style");
+    for (let cycle = 0; cycle < 3; cycle++) {
+      alertDialog("outer").open();
+      expect(bodyStyle()).toBe("overflow: hidden;");
+      alertDialog("outer").close();
+      expect(bodyStyle()).toBeNull();
+    }
+  });
+
+  it("gives it back when nested alert dialogs close from the inside out", () => {
+    alertDialog("outer").open();
+    alertDialog("inner").open();
+    alertDialog("inner").close();
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    alertDialog("outer").close();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it("gives it back when nested alert dialogs close from the outside in", () => {
+    alertDialog("outer").open();
+    alertDialog("inner").open();
+    alertDialog("outer").close();
+    alertDialog("inner").close();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it.each([
+    ["first", ["outer", "sibling"]],
+    ["last", ["sibling", "outer"]],
+  ])("gives it back when the alert dialog opened %s closes first", (_, [first, second]) => {
+    alertDialog("outer").open();
+    alertDialog("sibling").open();
+    alertDialog(first).close();
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    alertDialog(second).close();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it("gives body its overflow back when the open alert dialog is removed", () => {
+    alertDialog("outer").open();
+    alertDialog("outer").remove();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it.each([
+    ["clip", "overflow: clip;"],
+    ["", null],
+  ])(
+    "releases the lock when an alert dialog removed while open comes back after another one was used (overflow: '%s')",
+    (overflow, style) => {
+      document.body.style.overflow = overflow;
+      const removed = alertDialog("outer");
+      removed.open();
+      removed.remove();
+      alertDialog("sibling").open();
+      alertDialog("sibling").close();
+      document.body.appendChild(removed);
+      expect(bodyStyle()).toBe("overflow: hidden;");
+      removed.close();
+      expect(bodyStyle()).toBe(style);
+    },
+  );
+
+  it("releases the lock when an alert dialog left open inside a closed one is moved and then closed", () => {
+    const moved = alertDialog("inner");
+    alertDialog("outer").open();
+    moved.open();
+    alertDialog("outer").close();
+    // In two steps: happy-dom runs no callbacks when a connected element is appended.
+    moved.remove();
+    document.body.appendChild(moved);
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    moved.close();
+    expect(bodyStyle()).toBe("overflow: clip;");
+  });
+
+  it("keeps an overflow that the page sets while the alert dialog is open", () => {
+    alertDialog("outer").open();
+    document.body.style.overflow = "scroll";
+    alertDialog("outer").close();
+    expect(bodyStyle()).toBe("overflow: scroll;");
+  });
+});
+
 describe("HpAlertDialog scroll lock", () => {
   const alertDialog = (id: string) => document.getElementById(id) as HeadlessAlertDialog;
 

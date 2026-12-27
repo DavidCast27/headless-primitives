@@ -17,7 +17,9 @@ import {
   FocusTrap,
   HeadlessElement,
   customElement,
+  lockPageScroll,
   syncTriggerTabindex,
+  unlockPageScroll,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
@@ -64,7 +66,7 @@ export class HeadlessAlertDialog extends HeadlessElement {
     // Inserted again while open (a move): disconnectedCallback released the focus trap
     // and the scroll lock.
     if (this._isOpen) {
-      document.body.style.overflow = "hidden";
+      lockPageScroll();
       this._focusTrap?.activate();
       // As when it opens, the focus goes to the cancel control.
       this._registeredCancel?.focus();
@@ -114,7 +116,7 @@ export class HeadlessAlertDialog extends HeadlessElement {
     // connectedCallback takes them again when it was only moved.
     if (this._isOpen) {
       this._focusTrap?.deactivate();
-      if (!isAnyOverlayOpen()) document.body.style.overflow = "";
+      if (!isAnyOverlayOpen()) unlockPageScroll();
     }
     this._setupDone = false;
     this._content?.removeEventListener("keydown", this._handleKeyDown);
@@ -152,7 +154,7 @@ export class HeadlessAlertDialog extends HeadlessElement {
     this._isOpen = true;
 
     this._previousScrollPosition = window.scrollY;
-    document.body.style.overflow = "hidden";
+    lockPageScroll();
 
     const content = this._content;
     const backdrop = this._backdrop;
@@ -200,7 +202,7 @@ export class HeadlessAlertDialog extends HeadlessElement {
     }
 
     // The page stays locked while another dialog or alert dialog is open.
-    if (!isAnyDialogOpen()) document.body.style.overflow = "";
+    if (!isAnyDialogOpen()) unlockPageScroll();
     window.scrollTo(0, this._previousScrollPosition);
 
     this._focusTrap?.deactivate();
