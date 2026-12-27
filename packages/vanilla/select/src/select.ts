@@ -87,7 +87,7 @@ export class HeadlessSelect extends HeadlessElement {
     this._bind();
     this._sync();
     requestAnimationFrame(() => this._sync());
-    this._itemObserver.observe(this, { childList: true, subtree: true });
+    this._itemObserver.observe(this, { childList: true, characterData: true, subtree: true });
   }
 
   disconnectedCallback() {
@@ -244,7 +244,24 @@ export class HeadlessSelect extends HeadlessElement {
         Array.from(record.addedNodes).some(hasItem) ||
         Array.from(record.removedNodes).some(hasItem),
     );
-    if (changed) this._syncItems();
+    if (changed) {
+      this._syncItems();
+      return;
+    }
+    // The text of the selected item changed, or its children: hp-select-value shows
+    // it. A hp-select nested in that item has its own items and its own
+    // hp-select-value: what changes there is not a change of this label, and only the
+    // label is written, so that the nested items keep their state. What the select
+    // writes in hp-select-value must not bring it back here either.
+    const own = (node: Node) =>
+      (node instanceof Element ? node : node.parentElement)?.closest("hp-select") === this;
+    const selected = this._currentItem();
+    const display = this._valueDisplay;
+    if (!selected || !display || !own(selected) || !own(display)) return;
+    const inLabel = (node: Node) => own(node) && selected.contains(node) && !display.contains(node);
+    if (records.some((record) => inLabel(record.target))) {
+      display.textContent = this._currentLabel() ?? this.placeholder ?? "";
+    }
   }
 
   // The observer reports after the current task. select() and the keyboard may run

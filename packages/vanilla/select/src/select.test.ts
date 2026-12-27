@@ -312,6 +312,171 @@ describe("items added or removed after connection", () => {
     expect(select.value).toBe("a");
   });
 
+  describe("label of the selected item", () => {
+    const display = () => select.querySelector("hp-select-value") as HTMLElement;
+    const item = (value: string) => content.querySelector(`[value="${value}"]`) as HTMLElement;
+    // The select writes hp-select-value again in the frame after it connects. Under
+    // load that frame can come after the wait of mount(): a test that checks that
+    // nothing was written waits for it first.
+    const frame = () => new Promise(requestAnimationFrame);
+
+    it("follows a new text of the selected item", async () => {
+      await mount("value=a placeholder=Pick", TWO_ITEMS);
+      expect(display().textContent).toBe("A");
+      item("a").textContent = "New label";
+      await settle();
+      expect(display().textContent).toBe("New label");
+      expect(select.value).toBe("a");
+      expect(changes).toEqual([]);
+    });
+
+    it("follows an edit of the text node of the selected item", async () => {
+      await mount("value=a", TWO_ITEMS);
+      (item("a").firstChild as Text).data = "Edited node";
+      await settle();
+      expect(display().textContent).toBe("Edited node");
+      expect(changes).toEqual([]);
+    });
+
+    it("follows new child elements of the selected item, and their text", async () => {
+      await mount("value=a", TWO_ITEMS);
+      item("a").innerHTML = "<span>Span label</span>";
+      await settle();
+      expect(display().textContent).toBe("Span label");
+
+      (item("a").querySelector("span")!.firstChild as Text).data = "Edited span";
+      await settle();
+      expect(display().textContent).toBe("Edited span");
+
+      item("a").querySelector("span")!.remove();
+      await settle();
+      expect(display().textContent).toBe("");
+      expect(changes).toEqual([]);
+    });
+
+    it("follows the selected item when every item gets a new text at once", async () => {
+      await mount("value=c", TWO_ITEMS);
+      item("a").textContent = "Uno";
+      item("c").textContent = "Tres";
+      await settle();
+      expect(display().textContent).toBe("Tres");
+      expect(changes).toEqual([]);
+    });
+
+    it("follows the label while the list is open, and leaves the highlight alone", async () => {
+      await mount("value=a", TWO_ITEMS);
+      const highlights: any[] = [];
+      select.addEventListener("hp-highlight", (e: CustomEvent) => highlights.push(e.detail.value));
+      select.open = true;
+      key("End");
+      expect(highlights).toEqual(["a", "c"]);
+      item("a").textContent = "New label";
+      await settle();
+      expect(display().textContent).toBe("New label");
+      expect(select.open).toBe(true);
+      expect(activeId()).toBe(item("c").id);
+      expect(highlights).toEqual(["a", "c"]);
+      expect(changes).toEqual([]);
+    });
+
+    it("follows the item that replaces the selected one with the same value", async () => {
+      await mount("value=a", TWO_ITEMS);
+      item("a").replaceWith(createItem("a", "Replaced"));
+      await settle();
+      expect(display().textContent).toBe("Replaced");
+      expect(changes).toEqual([]);
+    });
+
+    it("leaves hp-select-value alone when another item gets a new text", async () => {
+      await mount("value=a", TWO_ITEMS);
+      await frame();
+      const shown = display().firstChild;
+      item("c").textContent = "New label";
+      (item("c").firstChild as Text).data = "Edited node";
+      await settle();
+      expect(display().textContent).toBe("A");
+      expect(display().firstChild).toBe(shown);
+      expect(changes).toEqual([]);
+    });
+
+    it("keeps the placeholder while no item is selected", async () => {
+      await mount("placeholder=Pick", TWO_ITEMS);
+      await frame();
+      const shown = display().firstChild;
+      item("a").textContent = "New label";
+      await settle();
+      expect(display().textContent).toBe("Pick");
+      expect(display().firstChild).toBe(shown);
+      expect(changes).toEqual([]);
+    });
+
+    it("shows the placeholder when the selected item loses its text", async () => {
+      await mount("value=a placeholder=Pick", TWO_ITEMS);
+      item("a").textContent = "";
+      await settle();
+      expect(display().textContent).toBe("Pick");
+      expect(select.value).toBe("a");
+    });
+
+    it("writes hp-select-value once for each change of the label", async () => {
+      await mount("value=a", TWO_ITEMS);
+      item("a").textContent = "New label";
+      await settle();
+      const shown = display().firstChild;
+      expect(shown!.textContent).toBe("New label");
+      await settle();
+      await settle();
+      expect(display().firstChild).toBe(shown);
+    });
+
+    it("does not answer its own write when hp-select-value is inside the selected item", async () => {
+      build(
+        "value=a",
+        `<hp-select-item value="a"><span>A</span><hp-select-value></hp-select-value></hp-select-item>`,
+      );
+      select.querySelector("hp-select-trigger hp-select-value").remove();
+      await attach();
+      item("a").querySelector("span")!.textContent = "New label";
+      await settle();
+      const shown = display().firstChild;
+      expect(shown!.textContent).toContain("New label");
+      await settle();
+      expect(display().firstChild).toBe(shown);
+    });
+
+    it("leaves a select nested in the selected item to itself", async () => {
+      await mount(
+        "value=a",
+        `<hp-select-item value="a"><span>A</span><hp-select value="p">
+          <hp-select-trigger><hp-select-value></hp-select-value></hp-select-trigger>
+          <hp-select-content><hp-select-item value="p">P</hp-select-item><hp-select-item value="q">Q</hp-select-item></hp-select-content>
+        </hp-select></hp-select-item><hp-select-item value="c">C</hp-select-item>`,
+      );
+      await frame();
+      const inner = content.querySelector("hp-select") as any;
+      const innerItem = (value: string) => inner.querySelector(`[value="${value}"]`) as HTMLElement;
+      expect(innerItem("p").getAttribute("aria-selected")).toBe("true");
+      expect(innerItem("q").getAttribute("aria-selected")).toBe("false");
+
+      // What the nested select writes, and a new text in one of its items.
+      const shown = display().firstChild;
+      inner.select("q");
+      innerItem("q").textContent = "New label";
+      await settle();
+      expect(innerItem("p").getAttribute("aria-selected")).toBe("false");
+      expect(innerItem("q").getAttribute("aria-selected")).toBe("true");
+      expect(inner.querySelector("hp-select-value").textContent).toBe("New label");
+      expect(display().firstChild).toBe(shown);
+
+      // The text of the outer item itself still reaches the outer hp-select-value.
+      item("a").querySelector("span")!.textContent = "Outer label";
+      await settle();
+      expect(display().textContent).toContain("Outer label");
+      expect(innerItem("q").getAttribute("aria-selected")).toBe("true");
+      expect(changes).toEqual([]);
+    });
+  });
+
   it("leaves the click on an item of a nested select to that select", async () => {
     await mount();
     const outerItem = content.querySelector("hp-select-item")!;
