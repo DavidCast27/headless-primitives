@@ -269,6 +269,239 @@ describe("HpDropdownMenu", () => {
     const activeItem = root.querySelector(`#${activeId}`);
     expect(activeItem?.getAttribute("value")).toBe("paste");
   });
+
+  // Focus stays on the trigger while the menu is open, so the keys are sent to
+  // the focused element, as a browser does.
+  describe("keys sent to the focused element", () => {
+    let trigger: HTMLElement;
+    let selected: string[];
+    let highlighted: string[];
+
+    function press(key: string, init: KeyboardEventInit = {}) {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      document.activeElement!.dispatchEvent(event);
+      return event;
+    }
+
+    function activeValue() {
+      const id = trigger.getAttribute("aria-activedescendant");
+      return id ? root.querySelector(`#${id}`)?.getAttribute("value") : null;
+    }
+
+    beforeEach(() => {
+      root.remove();
+      root = document.createElement("hp-dropdown-menu") as HeadlessDropdownMenu;
+      root.innerHTML = `
+        <hp-dropdown-menu-trigger>Actions</hp-dropdown-menu-trigger>
+        <hp-dropdown-menu-content>
+          <hp-dropdown-menu-item value="a">A</hp-dropdown-menu-item>
+          <hp-dropdown-menu-item value="b">B</hp-dropdown-menu-item>
+          <hp-dropdown-menu-item value="c" disabled>C</hp-dropdown-menu-item>
+          <hp-dropdown-menu-item value="d">D</hp-dropdown-menu-item>
+        </hp-dropdown-menu-content>
+      `;
+      document.body.appendChild(root);
+      trigger = root.querySelector<HTMLElement>("hp-dropdown-menu-trigger")!;
+      selected = [];
+      highlighted = [];
+      root.addEventListener("hp-select", (e) => selected.push((e as CustomEvent).detail.value));
+      root.addEventListener("hp-highlight", (e) =>
+        highlighted.push((e as CustomEvent).detail.value),
+      );
+      trigger.focus();
+    });
+
+    const openers: [string, () => void][] = [
+      ["a click on the trigger", () => trigger.click()],
+      ["Enter on the trigger", () => press("Enter")],
+      ["Space on the trigger", () => press(" ")],
+      ["ArrowDown on the trigger", () => press("ArrowDown")],
+      ["openMenu()", () => root.openMenu()],
+    ];
+
+    for (const [name, open] of openers) {
+      it(`moves the highlight and selects after ${name}`, () => {
+        open();
+        expect(root.open).toBe(true);
+        expect(document.activeElement).toBe(trigger);
+        expect(activeValue()).toBe("a");
+
+        press("ArrowDown");
+        expect(activeValue()).toBe("b");
+        press("Enter");
+
+        expect(selected).toEqual(["b"]);
+        expect(root.open).toBe(false);
+        expect(document.activeElement).toBe(trigger);
+      });
+    }
+
+    it("moves with ArrowDown, ArrowUp, Home and End, over the disabled item", () => {
+      press("Enter");
+
+      press("ArrowDown");
+      expect(activeValue()).toBe("b");
+      press("ArrowDown");
+      expect(activeValue()).toBe("d");
+      press("ArrowUp");
+      expect(activeValue()).toBe("b");
+      press("End");
+      expect(activeValue()).toBe("d");
+      press("Home");
+      expect(activeValue()).toBe("a");
+      expect(root.open).toBe(true);
+      expect(selected).toEqual([]);
+    });
+
+    it("reports each move of the highlight once", () => {
+      press("Enter");
+      highlighted = [];
+
+      press("ArrowDown");
+      press("End");
+
+      expect(highlighted).toEqual(["b", "d"]);
+    });
+
+    it("keeps the page from handling the keys of the open menu", () => {
+      press("Enter");
+
+      for (const key of ["ArrowDown", "ArrowUp", "Home", "End", "Enter"]) {
+        expect(press(key).defaultPrevented).toBe(true);
+      }
+    });
+
+    it("selects the highlighted item with Space", () => {
+      press("ArrowDown");
+      press("End");
+      press(" ");
+
+      expect(selected).toEqual(["d"]);
+      expect(root.open).toBe(false);
+    });
+
+    it("opens on the last item with ArrowUp and moves from there", () => {
+      press("ArrowUp");
+      expect(activeValue()).toBe("d");
+
+      press("ArrowUp");
+      expect(activeValue()).toBe("b");
+    });
+
+    it("closes with Escape and with Tab, and selects nothing", () => {
+      press("Enter");
+      press("Escape");
+      expect(root.open).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+
+      press("Enter");
+      const tab = press("Tab");
+      expect(root.open).toBe(false);
+      expect(tab.defaultPrevented).toBe(false);
+      expect(selected).toEqual([]);
+    });
+
+    it("leaves no item in the tab order when Tab closes the menu", () => {
+      press("Enter");
+      expect(root.querySelectorAll('hp-dropdown-menu-item[tabindex="0"]').length).toBe(1);
+
+      press("Tab");
+      expect(root.querySelectorAll('hp-dropdown-menu-item[tabindex="0"]').length).toBe(0);
+    });
+
+    describe.each([
+      ["Enter", "Enter"],
+      ["Space", " "],
+    ])("with %s held down", (_, key) => {
+      it("only opens the menu from the closed trigger", () => {
+        let opened = 0;
+        root.addEventListener("hp-open", () => opened++);
+
+        press(key);
+        const repeated = press(key, { repeat: true });
+        press(key, { repeat: true });
+
+        expect(root.open).toBe(true);
+        expect(opened).toBe(1);
+        expect(selected).toEqual([]);
+        expect(repeated.defaultPrevented).toBe(true);
+      });
+
+      it("selects once in the open menu and does not open it again", () => {
+        trigger.click();
+
+        press(key);
+        press(key, { repeat: true });
+        press(key, { repeat: true });
+
+        expect(selected).toEqual(["a"]);
+        expect(root.open).toBe(false);
+      });
+    });
+
+    it("keeps moving the highlight while an arrow key is held down", () => {
+      press("Enter");
+
+      press("ArrowDown");
+      expect(activeValue()).toBe("b");
+      press("ArrowDown", { repeat: true });
+      expect(activeValue()).toBe("d");
+      press("ArrowDown", { repeat: true });
+      expect(activeValue()).toBe("a");
+    });
+
+    // hp-toolbar has the trigger as an item and moves focus with the same keys.
+    describe("with a keydown listener around the menu", () => {
+      let seen: string[];
+      const onKeyDown = (e: Event) => seen.push((e as KeyboardEvent).key);
+
+      beforeEach(() => {
+        seen = [];
+        document.body.addEventListener("keydown", onKeyDown);
+      });
+
+      afterEach(() => document.body.removeEventListener("keydown", onKeyDown));
+
+      it("keeps the keys that the open menu handles to itself", () => {
+        trigger.click();
+
+        for (const key of ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End"]) {
+          press(key);
+        }
+        press(" ");
+
+        expect(seen).toEqual([]);
+        expect(selected).toEqual(["d"]);
+      });
+
+      it("lets the keys that open the menu through", () => {
+        press("ArrowDown");
+        expect(root.open).toBe(true);
+        expect(seen).toEqual(["ArrowDown"]);
+      });
+
+      it("lets Escape and Tab through", () => {
+        trigger.click();
+        press("Escape");
+        trigger.click();
+        press("Tab");
+
+        expect(seen).toEqual(["Escape", "Tab"]);
+      });
+
+      it("lets a key that the open menu does not handle through", () => {
+        trigger.click();
+        press("a");
+
+        expect(seen).toEqual(["a"]);
+      });
+    });
+  });
 });
 
 describe("items added or removed after connection", () => {

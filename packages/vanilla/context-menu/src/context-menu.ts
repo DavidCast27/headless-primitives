@@ -118,7 +118,8 @@ export class HeadlessContextMenu extends HeadlessElement {
     e.stopPropagation();
     this._cursorX = e.clientX;
     this._cursorY = e.clientY;
-    this._previousFocus = document.activeElement as HTMLElement | null;
+    // While the menu is open, focus is on the content and not where it goes back to
+    if (!this._open) this._previousFocus = this._activeElement();
 
     // Close any other open context menu
     if (HeadlessContextMenu._currentOpen && HeadlessContextMenu._currentOpen !== this) {
@@ -138,7 +139,7 @@ export class HeadlessContextMenu extends HeadlessElement {
       const rect = target.getBoundingClientRect();
       this._cursorX = rect.left + rect.width / 2;
       this._cursorY = rect.top + rect.height / 2;
-      this._previousFocus = target;
+      this._previousFocus = this._activeElement() ?? target;
 
       if (HeadlessContextMenu._currentOpen && HeadlessContextMenu._currentOpen !== this) {
         HeadlessContextMenu._currentOpen.close();
@@ -150,6 +151,12 @@ export class HeadlessContextMenu extends HeadlessElement {
 
   private _onMenuKeyDown = (e: KeyboardEvent) => {
     if (!this.open) return;
+    // Enter or Space held down acts once: when that press opened the menu from
+    // code, it must not select as well.
+    if (e.repeat && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      return;
+    }
     this._flushItemChanges();
     const activeItem = this._items[this._activeIndex];
     switch (e.key) {
@@ -330,6 +337,8 @@ export class HeadlessContextMenu extends HeadlessElement {
       this._content.setAttribute("data-state", this._open ? "open" : "closed");
       this._content.setAttribute("aria-hidden", this._open ? "false" : "true");
       if (!this._content.id) this._content.id = `hp-context-menu-content-${this.hpId}`;
+      // Focusable from code only: it has focus while the menu is open
+      if (!this._content.hasAttribute("tabindex")) this._content.setAttribute("tabindex", "-1");
     }
 
     // items ARIA
@@ -345,6 +354,8 @@ export class HeadlessContextMenu extends HeadlessElement {
       if (startIndex >= 0) this._setActiveIndex(startIndex);
 
       this._computePosition();
+      if (!this._prevOpen) this._previousFocus ??= this._activeElement();
+      this._focusContent();
 
       this._openController?.abort();
       this._openController = new AbortController();
@@ -372,9 +383,44 @@ export class HeadlessContextMenu extends HeadlessElement {
         HeadlessContextMenu._currentOpen = null;
       }
       this._removeGlobalListeners();
-      if (this._prevOpen) this.emit("close");
+      if (this._prevOpen) {
+        // The panel can fade out: Tab, which closes the menu, must not stop on an item
+        for (const item of this._items) item.setAttribute("tabindex", "-1");
+        this.emit("close");
+        this._restoreFocus();
+      }
     }
     this._prevOpen = this._open;
+  }
+
+  // The content carries aria-activedescendant and the key handler, so it is the
+  // element that has focus while the menu is open.
+  private _focusContent() {
+    if (!this._content || this._content.contains(this._activeElement())) return;
+    // The menu closes when the page scrolls
+    this._content.focus({ preventScroll: true });
+  }
+
+  // Focus goes back to where it was before the menu opened.
+  private _restoreFocus() {
+    const previous = this._previousFocus;
+    this._previousFocus = null;
+    // With the body as the active element, nothing had focus
+    if (previous && previous !== document.body && typeof previous.focus === "function") {
+      previous.focus();
+    }
+    // Nothing took focus back: it does not stay in a closed menu
+    const active = this._activeElement();
+    if (active && this._content?.contains(active)) active.blur();
+  }
+
+  // The focused element as the menu sees it. In a shadow root, document.activeElement
+  // is the host, which is neither the element to go back to nor inside the content.
+  private _activeElement(): HTMLElement | null {
+    const root = this.getRootNode() as Document | ShadowRoot;
+    let active = root.activeElement ?? document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    return active as HTMLElement | null;
   }
 
   private _removeGlobalListeners() {
@@ -409,11 +455,6 @@ export class HeadlessContextMenu extends HeadlessElement {
 
   close() {
     this.open = false;
-    // Restore focus to previously focused element
-    if (this._previousFocus && typeof this._previousFocus.focus === "function") {
-      this._previousFocus.focus();
-      this._previousFocus = null;
-    }
   }
 
   toggle() {
