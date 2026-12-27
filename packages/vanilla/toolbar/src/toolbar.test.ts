@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import "./index.js";
+import "../../switch/src/index.js";
 import type { HeadlessToolbar } from "./toolbar.js";
 
 let container: HTMLDivElement;
@@ -333,6 +334,79 @@ describe("hp-toolbar — sync pattern", () => {
     expect(el.getAttribute("data-hp-component")).toBe("toolbar");
     expect(el.getAttribute("aria-orientation")).toBe("vertical");
     expect(el.getAttribute("aria-label")).toBe("My toolbar");
+  });
+});
+
+describe("hp-toolbar with a switch", () => {
+  const SWITCHES = [
+    ["hp-switch", (attrs: string) => `<hp-switch id="s" ${attrs}></hp-switch>`],
+    ["role=switch", (attrs: string) => `<div id="s" role="switch" tabindex="0" ${attrs}></div>`],
+  ] as const;
+  const get = (id: string) => document.getElementById(id)!;
+  const press = (key: string) =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+    );
+
+  function mount(switchHtml: string) {
+    const toolbar = document.createElement("hp-toolbar");
+    toolbar.innerHTML = `<button id="a">a</button>${switchHtml}<button id="b">b</button>`;
+    container.appendChild(toolbar);
+    return toolbar;
+  }
+
+  it.each(SWITCHES)("keeps one tab stop with %s among its items", (_, html) => {
+    const toolbar = mount(html(""));
+    get("a").focus();
+    const stops = Array.from(toolbar.querySelectorAll("[tabindex='0']"), (el) => el.id);
+    expect(stops).toEqual(["a"]);
+    expect(get("s").getAttribute("tabindex")).toBe("-1");
+  });
+
+  it.each(SWITCHES)("reaches %s with the arrow keys and leaves it", (_, html) => {
+    mount(html(""));
+    get("a").focus();
+    press("ArrowRight");
+    expect(document.activeElement?.id).toBe("s");
+    press("ArrowRight");
+    expect(document.activeElement?.id).toBe("b");
+    press("ArrowLeft");
+    expect(document.activeElement?.id).toBe("s");
+    press("ArrowLeft");
+    expect(document.activeElement?.id).toBe("a");
+  });
+
+  it.each(SWITCHES)("leaves %s with Home and End", (_, html) => {
+    mount(html(""));
+    get("s").focus();
+    press("End");
+    expect(document.activeElement?.id).toBe("b");
+    get("s").focus();
+    press("Home");
+    expect(document.activeElement?.id).toBe("a");
+  });
+
+  it.each([
+    ["hp-switch", SWITCHES[0][1]("disabled")],
+    ["role=switch", `<div id="s" role="switch" aria-disabled="true"></div>`],
+  ])("skips a disabled %s", (_, html) => {
+    mount(html);
+    expect(get("s").hasAttribute("tabindex")).toBe(false);
+    get("a").focus();
+    press("ArrowRight");
+    expect(document.activeElement?.id).toBe("b");
+    expect(get("s").hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("still toggles hp-switch with Space and Enter", () => {
+    mount(SWITCHES[0][1](""));
+    get("a").focus();
+    press("ArrowRight");
+    press(" ");
+    expect(get("s").getAttribute("aria-checked")).toBe("true");
+    press("Enter");
+    expect(get("s").getAttribute("aria-checked")).toBe("false");
+    expect(document.activeElement?.id).toBe("s");
   });
 });
 
