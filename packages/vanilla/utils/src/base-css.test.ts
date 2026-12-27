@@ -140,3 +140,16 @@ describe("base.css motion declarations", () => {
     },
   );
 });
+
+// An element has no data-state before its definition loads, so the rules that hide closed
+// content do not match it yet. happy-dom has every registered element defined, so the rule
+// is read from the source.
+describe("base.css content that is not defined yet", () => {
+  it("hides hp-popover-content until it is defined", () => {
+    const values = readDeclarations(baseCss, ["display"])
+      .filter(({ selector }) => selector.split(", ").includes("hp-popover-content:not(:defined)"))
+      .map(({ value }) => value);
+
+    expect(values).toEqual(["none"]);
+  });
+});

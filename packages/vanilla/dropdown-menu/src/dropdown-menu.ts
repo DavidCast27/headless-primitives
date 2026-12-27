@@ -23,6 +23,8 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   // must lose its click listener too.
   private _itemObserver = new MutationObserver((records) => this._onMutations(records));
   private _boundItems = new Set<HeadlessDropdownMenuItem>();
+  private _boundTrigger: HeadlessDropdownMenuTrigger | null = null;
+  private _boundContent: HeadlessDropdownMenuContent | null = null;
   private _listHighlightReported = false;
 
   private _disabled = false;
@@ -67,14 +69,42 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   }
 
   private _bind() {
-    if (this._trigger) {
-      this._trigger.addEventListener("click", this._onTriggerClick);
-      this._trigger.addEventListener("keydown", this._onTriggerKeyDown);
-    }
-    if (this._content) {
-      this._content.addEventListener("keydown", this._onMenuKeyDown);
-    }
+    this._bindParts();
     this._bindItems();
+  }
+
+  // The listeners are on the trigger and the content of the moment, once: either
+  // may arrive after the root, or be replaced.
+  private _bindParts() {
+    if (this._trigger !== this._boundTrigger) {
+      this._boundTrigger?.removeEventListener("click", this._onTriggerClick);
+      this._boundTrigger?.removeEventListener("keydown", this._onTriggerKeyDown);
+      this._trigger?.addEventListener("click", this._onTriggerClick);
+      this._trigger?.addEventListener("keydown", this._onTriggerKeyDown);
+      this._boundTrigger = this._trigger;
+    }
+    if (this._content !== this._boundContent) {
+      this._boundContent?.removeEventListener("keydown", this._onMenuKeyDown);
+      this._content?.addEventListener("keydown", this._onMenuKeyDown);
+      this._boundContent = this._content;
+    }
+  }
+
+  // Called by the trigger and the content when they connect. When the definitions
+  // are loaded before the markup, the root connects before its children exist.
+  private _syncParts() {
+    const trigger = this.querySelector("hp-dropdown-menu-trigger");
+    const content = this.querySelector("hp-dropdown-menu-content");
+    const arrived =
+      (trigger && trigger !== this._boundTrigger) || (content && content !== this._boundContent);
+    if (arrived && this.isConnected) {
+      this._sync();
+      return;
+    }
+    // A part that left, or a root that is out of the document: only the listeners
+    // change. _sync() would run the opening of an open root again.
+    this._setupRefs();
+    this._bindParts();
   }
 
   // One click listener on each item of this menu, none on the items that left it
@@ -323,6 +353,7 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   private _sync() {
     // sync structure refs on every cycle (SSR/hydration safety)
     this._setupRefs();
+    this._bindParts();
 
     // trigger ARIA/state
     if (this._trigger) {
@@ -432,6 +463,9 @@ export class HeadlessDropdownMenu extends HeadlessElement {
 
 @customElement("hp-dropdown-menu-trigger")
 export class HeadlessDropdownMenuTrigger extends HeadlessElement {
+  // The root it reported to. A trigger or a content that leaves it is released there.
+  private _root: HeadlessDropdownMenu | null = null;
+
   @property({ type: Boolean, reflect: true }) disabled = false;
 
   connectedCallback() {
@@ -442,6 +476,15 @@ export class HeadlessDropdownMenuTrigger extends HeadlessElement {
     }
     // With `disabled` set before `tabindex`, the attribute callback ran too early
     if (this.disabled) syncTriggerTabindex(this, true);
+    const root = this.closest<HeadlessDropdownMenu>("hp-dropdown-menu");
+    if (root !== this._root) this._root?.["_syncParts"]?.();
+    this._root = root;
+    root?.["_syncParts"]?.();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._root?.["_syncParts"]?.();
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -460,10 +503,22 @@ export class HeadlessDropdownMenuTrigger extends HeadlessElement {
 
 @customElement("hp-dropdown-menu-content")
 export class HeadlessDropdownMenuContent extends HeadlessElement {
+  // The root it reported to. A trigger or a content that leaves it is released there.
+  private _root: HeadlessDropdownMenu | null = null;
+
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "dropdown-menu-content");
     if (!this.id) this.id = `hp-dropdown-menu-content-${this.hpId}`;
+    const root = this.closest<HeadlessDropdownMenu>("hp-dropdown-menu");
+    if (root !== this._root) this._root?.["_syncParts"]?.();
+    this._root = root;
+    root?.["_syncParts"]?.();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._root?.["_syncParts"]?.();
   }
 }
 

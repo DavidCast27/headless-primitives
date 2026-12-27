@@ -24,6 +24,8 @@ export class HeadlessContextMenu extends HeadlessElement {
   // must lose its click listener too.
   private _itemObserver = new MutationObserver((records) => this._onMutations(records));
   private _boundItems = new Set<HeadlessContextMenuItem>();
+  private _boundTrigger: HeadlessContextMenuTrigger | null = null;
+  private _boundContent: HeadlessContextMenuContent | null = null;
   private _listHighlightReported = false;
   private _previousFocus: HTMLElement | null = null;
   private _scrollParents: EventTarget[] = [];
@@ -64,14 +66,42 @@ export class HeadlessContextMenu extends HeadlessElement {
   }
 
   private _bind() {
-    if (this._trigger) {
-      this._trigger.addEventListener("contextmenu", this._onContextMenu);
-      this._trigger.addEventListener("keydown", this._onTriggerKeyDown);
-    }
-    if (this._content) {
-      this._content.addEventListener("keydown", this._onMenuKeyDown);
-    }
+    this._bindParts();
     this._bindItems();
+  }
+
+  // The listeners are on the trigger and the content of the moment, once: either
+  // may arrive after the root, or be replaced.
+  private _bindParts() {
+    if (this._trigger !== this._boundTrigger) {
+      this._boundTrigger?.removeEventListener("contextmenu", this._onContextMenu);
+      this._boundTrigger?.removeEventListener("keydown", this._onTriggerKeyDown);
+      this._trigger?.addEventListener("contextmenu", this._onContextMenu);
+      this._trigger?.addEventListener("keydown", this._onTriggerKeyDown);
+      this._boundTrigger = this._trigger;
+    }
+    if (this._content !== this._boundContent) {
+      this._boundContent?.removeEventListener("keydown", this._onMenuKeyDown);
+      this._content?.addEventListener("keydown", this._onMenuKeyDown);
+      this._boundContent = this._content;
+    }
+  }
+
+  // Called by the trigger and the content when they connect. When the definitions
+  // are loaded before the markup, the root connects before its children exist.
+  private _syncParts() {
+    const trigger = this.querySelector("hp-context-menu-trigger");
+    const content = this.querySelector("hp-context-menu-content");
+    const arrived =
+      (trigger && trigger !== this._boundTrigger) || (content && content !== this._boundContent);
+    if (arrived && this.isConnected) {
+      this._sync();
+      return;
+    }
+    // A part that left, or a root that is out of the document: only the listeners
+    // change. _sync() would run the opening of an open root again.
+    this._setupRefs();
+    this._bindParts();
   }
 
   // One click listener on each item of this menu, none on the items that left it
@@ -318,6 +348,7 @@ export class HeadlessContextMenu extends HeadlessElement {
 
   private _sync() {
     this._setupRefs();
+    this._bindParts();
 
     // trigger state
     if (this._trigger) {
@@ -423,18 +454,42 @@ export class HeadlessContextMenu extends HeadlessElement {
 
 @customElement("hp-context-menu-trigger")
 export class HeadlessContextMenuTrigger extends HeadlessElement {
+  // The root it reported to. A trigger or a content that leaves it is released there.
+  private _root: HeadlessContextMenu | null = null;
+
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "context-menu-trigger");
+    const root = this.closest<HeadlessContextMenu>("hp-context-menu");
+    if (root !== this._root) this._root?.["_syncParts"]?.();
+    this._root = root;
+    root?.["_syncParts"]?.();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._root?.["_syncParts"]?.();
   }
 }
 
 @customElement("hp-context-menu-content")
 export class HeadlessContextMenuContent extends HeadlessElement {
+  // The root it reported to. A trigger or a content that leaves it is released there.
+  private _root: HeadlessContextMenu | null = null;
+
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "context-menu-content");
     if (!this.id) this.id = `hp-context-menu-content-${this.hpId}`;
+    const root = this.closest<HeadlessContextMenu>("hp-context-menu");
+    if (root !== this._root) this._root?.["_syncParts"]?.();
+    this._root = root;
+    root?.["_syncParts"]?.();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._root?.["_syncParts"]?.();
   }
 }
 

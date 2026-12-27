@@ -35,11 +35,27 @@ export class HeadlessPopover extends HeadlessElement {
     this.setAttribute("data-hp-component", "popover");
     this._trigger = this.querySelector("hp-popover-trigger");
     this._content = this.querySelector("hp-popover-content");
+    this._setupTrigger();
+    this._setupContent();
+  }
 
-    if (this._trigger && this._content) {
+  // Called by the trigger and the content when they connect. When the definitions
+  // are loaded before the markup, the root connects before its children exist.
+  private _setupParts() {
+    const trigger = this.querySelector<HTMLElement>("hp-popover-trigger");
+    const content = this.querySelector<HTMLElement>("hp-popover-content");
+    if (trigger === this._trigger && content === this._content) return;
+    if (trigger !== this._trigger) {
+      this._trigger?.removeEventListener("click", this._handleTriggerClick);
+      this._trigger = trigger;
       this._setupTrigger();
+    }
+    if (content !== this._content) {
+      this._content = content;
       this._setupContent();
     }
+    // A part that arrives while the popover is open takes its open state.
+    if (this._isOpen) this._showOpen();
   }
 
   disconnectedCallback() {
@@ -103,17 +119,7 @@ export class HeadlessPopover extends HeadlessElement {
     const active = this._activeElement();
     this._opener = active && this._trigger?.contains(active) ? active : null;
 
-    if (this._content) {
-      this._content.setAttribute("data-state", "open");
-      this._content.setAttribute("aria-hidden", "false");
-    }
-
-    this._computePosition();
-
-    if (this._trigger && this._content) {
-      this._trigger.setAttribute("aria-expanded", "true");
-      this._trigger.setAttribute("aria-controls", this._content.id || "");
-    }
+    this._showOpen();
 
     // Bind global listeners and the position loop to a per-opening
     // AbortController so they get released on close() OR torn down
@@ -142,6 +148,20 @@ export class HeadlessPopover extends HeadlessElement {
     });
 
     this.emit("open");
+  }
+
+  private _showOpen() {
+    if (this._content) {
+      this._content.setAttribute("data-state", "open");
+      this._content.setAttribute("aria-hidden", "false");
+    }
+
+    this._computePosition();
+
+    if (this._trigger && this._content) {
+      this._trigger.setAttribute("aria-expanded", "true");
+      this._trigger.setAttribute("aria-controls", this._content.id || "");
+    }
   }
 
   private _close() {
@@ -230,6 +250,9 @@ export class HeadlessPopover extends HeadlessElement {
 
 @customElement("hp-popover-trigger")
 export class HeadlessPopoverTrigger extends HeadlessElement {
+  // The root it reported to. A trigger or a content that leaves it is released there.
+  private _root: HeadlessPopover | null = null;
+
   @property({ type: Boolean, reflect: true }) disabled = false;
 
   connectedCallback() {
@@ -241,6 +264,10 @@ export class HeadlessPopoverTrigger extends HeadlessElement {
     // With `disabled` set before `tabindex`, the attribute callback ran too early
     if (this.disabled) syncTriggerTabindex(this, true);
     this.addEventListener("keydown", this._handleKeyDown);
+    const root = this.closest<HeadlessPopover>("hp-popover");
+    if (root !== this._root) this._root?.["_setupParts"]?.();
+    this._root = root;
+    root?.["_setupParts"]?.();
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -257,6 +284,7 @@ export class HeadlessPopoverTrigger extends HeadlessElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener("keydown", this._handleKeyDown);
+    this._root?.["_setupParts"]?.();
   }
 
   private _handleKeyDown = (e: KeyboardEvent) => {
@@ -270,12 +298,24 @@ export class HeadlessPopoverTrigger extends HeadlessElement {
 
 @customElement("hp-popover-content")
 export class HeadlessPopoverContent extends HeadlessElement {
+  // The root it reported to. A trigger or a content that leaves it is released there.
+  private _root: HeadlessPopover | null = null;
+
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "popover-content");
     if (!this.id) this.id = `hp-popover-content-${this.hpId}`;
     this._linkAria();
     requestAnimationFrame(() => this._linkAria());
+    const root = this.closest<HeadlessPopover>("hp-popover");
+    if (root !== this._root) this._root?.["_setupParts"]?.();
+    this._root = root;
+    root?.["_setupParts"]?.();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._root?.["_setupParts"]?.();
   }
 
   _linkAria() {

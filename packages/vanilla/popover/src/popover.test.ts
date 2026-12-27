@@ -164,6 +164,197 @@ describe("HpPopover", () => {
   });
 });
 
+describe("hp-popover trigger and content that connect after the root", () => {
+  let popover: HeadlessPopover;
+  let trigger: HeadlessPopoverTrigger;
+  let content: HeadlessPopoverContent;
+  let opens: number;
+
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+  // The order of the parser when the definitions are loaded before the markup:
+  // the root connects with no children, then each child connects.
+  const mountRootFirst = () => {
+    popover = document.createElement("hp-popover") as HeadlessPopover;
+    trigger = document.createElement("hp-popover-trigger") as HeadlessPopoverTrigger;
+    content = document.createElement("hp-popover-content") as HeadlessPopoverContent;
+    opens = 0;
+    popover.addEventListener("hp-open", () => opens++);
+    document.body.replaceChildren(popover);
+    popover.append(trigger);
+    popover.append(content);
+  };
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("hides the content as soon as it connects", () => {
+    mountRootFirst();
+    expect(content.getAttribute("role")).toBe("dialog");
+    expect(content.hasAttribute("data-hp-overlay-content")).toBe(true);
+    expect(content.getAttribute("data-state")).toBe("closed");
+    expect(content.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("hides a content that connects before the trigger", () => {
+    popover = document.createElement("hp-popover") as HeadlessPopover;
+    content = document.createElement("hp-popover-content") as HeadlessPopoverContent;
+    document.body.replaceChildren(popover);
+    popover.append(content);
+    expect(content.getAttribute("data-state")).toBe("closed");
+  });
+
+  it("hides the content of a popover that has no trigger, and opens it from code", () => {
+    popover = document.createElement("hp-popover") as HeadlessPopover;
+    content = document.createElement("hp-popover-content") as HeadlessPopoverContent;
+    popover.append(content);
+    document.body.replaceChildren(popover);
+    expect(content.getAttribute("data-state")).toBe("closed");
+    popover.open();
+    expect(content.getAttribute("data-state")).toBe("open");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(content.getAttribute("data-state")).toBe("closed");
+    popover.toggle();
+    expect(content.getAttribute("data-state")).toBe("open");
+  });
+
+  it("opens on a click on the trigger", () => {
+    mountRootFirst();
+    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    trigger.click();
+    expect(content.getAttribute("data-state")).toBe("open");
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("opens with Enter on the trigger", () => {
+    mountRootFirst();
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(content.getAttribute("data-state")).toBe("open");
+  });
+
+  it("toggles once per click after a later frame and after the root connects again", async () => {
+    mountRootFirst();
+    await nextFrame();
+    popover.remove();
+    document.body.append(popover);
+    trigger.click();
+    expect(content.getAttribute("data-state")).toBe("open");
+    expect(opens).toBe(1);
+    trigger.click();
+    expect(content.getAttribute("data-state")).toBe("closed");
+  });
+
+  it("follows a trigger that replaces the first one", () => {
+    mountRootFirst();
+    const next = document.createElement("hp-popover-trigger") as HeadlessPopoverTrigger;
+    trigger.replaceWith(next);
+    next.click();
+    expect(content.getAttribute("data-state")).toBe("open");
+    expect(next.getAttribute("aria-expanded")).toBe("true");
+    trigger.click();
+    expect(content.getAttribute("data-state")).toBe("open");
+  });
+
+  it("keeps an open popover open when another part connects", () => {
+    mountRootFirst();
+    trigger.click();
+    content.append(document.createElement("hp-popover-title"));
+    popover.append(document.createElement("hp-popover-content"));
+    expect(content.getAttribute("data-state")).toBe("open");
+  });
+
+  it("shows a content that replaces the first one while the popover is open", () => {
+    mountRootFirst();
+    let closes = 0;
+    popover.addEventListener("hp-close", () => closes++);
+    trigger.click();
+    const next = document.createElement("hp-popover-content") as HeadlessPopoverContent;
+    content.replaceWith(next);
+    expect(next.getAttribute("data-state")).toBe("open");
+    expect(next.getAttribute("aria-hidden")).toBe("false");
+    expect(trigger.getAttribute("aria-controls")).toBe(next.id);
+    trigger.click();
+    expect(next.getAttribute("data-state")).toBe("closed");
+    expect(closes).toBe(1);
+    trigger.click();
+    expect(next.getAttribute("data-state")).toBe("open");
+    expect(opens).toBe(2);
+  });
+
+  it("shows a content that arrives after a click on the trigger", () => {
+    popover = document.createElement("hp-popover") as HeadlessPopover;
+    trigger = document.createElement("hp-popover-trigger") as HeadlessPopoverTrigger;
+    content = document.createElement("hp-popover-content") as HeadlessPopoverContent;
+    document.body.replaceChildren(popover);
+    popover.append(trigger);
+    trigger.click();
+    popover.append(content);
+    expect(content.getAttribute("data-state")).toBe("open");
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(trigger.getAttribute("aria-controls")).toBe(content.id);
+    trigger.click();
+    expect(content.getAttribute("data-state")).toBe("closed");
+  });
+
+  it("stays closed after the root connects again, as before", () => {
+    mountRootFirst();
+    trigger.click();
+    popover.remove();
+    document.body.append(popover);
+    expect(content.getAttribute("data-state")).toBe("closed");
+  });
+
+  describe("parts that move to another root", () => {
+    let other: HeadlessPopover;
+    let otherContent: HeadlessPopoverContent;
+
+    const mountOther = () => {
+      other = document.createElement("hp-popover") as HeadlessPopover;
+      otherContent = document.createElement("hp-popover-content") as HeadlessPopoverContent;
+      document.body.append(other);
+    };
+
+    // A browser disconnects and connects an element that moves; happy-dom reports nothing.
+    const move = (part: HTMLElement, root: HTMLElement) => {
+      part.remove();
+      root.append(part);
+    };
+
+    it("releases a trigger that moves to another root", () => {
+      mountRootFirst();
+      mountOther();
+      other.append(otherContent);
+      move(trigger, other);
+      trigger.click();
+      expect(otherContent.getAttribute("data-state")).toBe("open");
+      expect(content.getAttribute("data-state")).toBe("closed");
+      expect(opens).toBe(0);
+    });
+
+    it("releases a trigger that leaves a root that is out of the document", () => {
+      mountRootFirst();
+      mountOther();
+      other.append(otherContent);
+      popover.remove();
+      other.append(trigger);
+      trigger.click();
+      expect(otherContent.getAttribute("data-state")).toBe("open");
+      expect(opens).toBe(0);
+    });
+
+    it("releases a content that moves to another root", () => {
+      mountRootFirst();
+      mountOther();
+      move(content, other);
+      popover.open();
+      expect(content.getAttribute("data-state")).toBe("closed");
+      other.open();
+      expect(content.getAttribute("data-state")).toBe("open");
+    });
+  });
+});
+
 describe("hp-popover focus on close", () => {
   let popover: HeadlessPopover;
   let trigger: HeadlessPopoverTrigger;

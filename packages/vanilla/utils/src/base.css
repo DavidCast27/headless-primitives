@@ -853,6 +853,7 @@ hp-hover-card-content[data-side="top"]::before {
 }
 
 /* Antes de definirse el elemento no tiene data-state y se vería abierto. */
+hp-popover-content:not(:defined),
 hp-hover-card-content:not(:defined) {
   display: none;
 }
