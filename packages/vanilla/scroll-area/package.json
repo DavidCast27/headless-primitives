@@ -2,6 +2,11 @@
   "name": "@headless-primitives/scroll-area",
   "version": "1.1.2",
   "description": "Headless scroll area primitive",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DavidCast27/headless-primitives.git",
+    "directory": "packages/vanilla/scroll-area"
+  },
   "files": [
     "dist"
   ],
