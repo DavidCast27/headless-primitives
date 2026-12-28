@@ -253,10 +253,10 @@ Contenedor principal que coordina múltiples paneles de acordeón.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                                   |
-| -------------------- | --------- | ----------- | ------------------------------------------------------------- |
-| `single-panel`       | `boolean` | `false`     | Si está presente, solo un panel puede estar abierto a la vez. |
-| `disabled`           | `boolean` | `false`     | Si está presente, deshabilita todos los paneles del acordeón. |
+| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                                                                                                                                                     |
+| -------------------- | --------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `single-panel`       | `boolean` | `false`     | Si está presente, cuando el usuario abre un panel se cierra el que estaba abierto. El trigger del panel abierto no lo contrae: ver [Modo de Panel Único](#modo-de-panel-unico). |
+| `disabled`           | `boolean` | `false`     | Si está presente, deshabilita todos los paneles del acordeón.                                                                                                                   |
 
 #### Eventos
 
@@ -319,17 +319,19 @@ Adhiere al [patrón WAI-ARIA APG para Accordion](https://www.w3.org/WAI/ARIA/apg
 
 ### Navegación por teclado
 
-| Tecla             | Acción                                        |
-| ----------------- | --------------------------------------------- |
-| `Enter` / `Space` | Activa el trigger y abre/cierra el contenido. |
-| `ArrowDown`       | Mueve el foco al siguiente trigger.           |
-| `ArrowUp`         | Mueve el foco al trigger anterior.            |
-| `Home`            | Mueve el foco al primer trigger.              |
-| `End`             | Mueve el foco al último trigger.              |
+| Tecla             | Acción                                                                                       |
+| ----------------- | -------------------------------------------------------------------------------------------- |
+| `Enter` / `Space` | Activa el trigger y abre/cierra el contenido. Con `single-panel` no cierra el panel abierto. |
+| `ArrowDown`       | Mueve el foco al siguiente trigger.                                                          |
+| `ArrowUp`         | Mueve el foco al trigger anterior.                                                           |
+| `Home`            | Mueve el foco al primer trigger.                                                             |
+| `End`             | Mueve el foco al último trigger.                                                             |
 
 ## Ejemplos
 
 ### Modo de Panel Único
+
+Con `single-panel`, el panel abierto no se contrae con su propio trigger, ni con click ni con `Enter` o `Space`: solo se cierra al abrir otro. Al inicio todos pueden estar cerrados, pero después de abrir uno el usuario ya no puede cerrarlos todos. Desde el código se puede cerrar con `item.open = false`.
 
 ```html
 <hp-accordion single-panel>
