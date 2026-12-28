@@ -262,6 +262,40 @@ describe("base.css motion declarations", () => {
     ]);
   });
 
+  // The tooltip and the hover card cannot use `display`: its transition moves the tooltip, and the
+  // hover card is measured before it opens. An animation scales their closed box to 0 instead, and
+  // a box with no area adds no scroll. The last item of the list has to be the collapse.
+  it.each([
+    [
+      '[data-hp-tooltip-content][data-state="closed"]',
+      "hp-collapse 1ms var(--hp-duration-fast) forwards",
+    ],
+    [
+      '[data-hp-tooltip-content][data-state="closed"][data-hp-unopened]',
+      "hp-collapse 1ms forwards",
+    ],
+    ['hp-hover-card-content[data-state="closed"]', "hp-collapse 1ms forwards"],
+    [
+      'hp-hover-card-content[data-state="closed"][data-side]',
+      "hp-collapse 1ms var(--hp-duration, 150ms) forwards",
+    ],
+  ])("collapses %s once its exit has ended", (selector, collapse) => {
+    const [animation, ...others] = declaredFor(baseCss, "animation", selector);
+
+    expect(others).toEqual([]);
+    expect(splitTopLevel(animation ?? "", ",").at(-1)).toBe(collapse);
+  });
+
+  // With a `scale` in the closed state, a consumer `transition: all` makes the panel grow from 0
+  // when it opens. With reduced motion there is no animation to collapse it and no transition.
+  it.each([
+    '[data-hp-tooltip-content][data-state="closed"]',
+    'hp-hover-card-content[data-state="closed"]',
+  ])("sets a scale on %s only when the user prefers reduced motion", (selector) => {
+    expect(declaredFor(readReducedMotionBlock(baseCss), "scale", selector)).toEqual(["0"]);
+    expect(declaredFor(baseCss, "scale", selector)).toHaveLength(1);
+  });
+
   // Overlay parts that are closed with a delayed `visibility`, or with `display` in the transition.
   // Before it is set up a part has no data-state: its definition has not loaded, or its root has
   // not reached it. If it were rendered then, the closed state it gets would be a change from

@@ -134,6 +134,7 @@ export class HeadlessTooltip extends HeadlessElement {
     document.addEventListener("keydown", this._handleDocumentKeyDown, true);
     const content = this._content;
     if (content) {
+      content.removeAttribute("data-hp-unopened");
       content.setAttribute("data-state", "open");
       content.setAttribute("aria-hidden", "false");
     }
@@ -199,6 +200,8 @@ export class HeadlessTooltipContent extends HeadlessElement {
     this.setAttribute("data-hp-tooltip-content", "");
     this.setAttribute("role", "tooltip");
     this.setAttribute("data-state", "closed");
+    // Tells base.css that there is no exit animation to wait for
+    this.setAttribute("data-hp-unopened", "");
     this.setAttribute("aria-hidden", "true");
     if (!this.id) this.id = `hp-tooltip-${this.hpId}`;
   }

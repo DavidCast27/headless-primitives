@@ -28,6 +28,15 @@ describe("HpTooltip", () => {
     expect(trigger.getAttribute("data-hp-component")).toBe("tooltip-trigger");
   });
 
+  // base.css waits for the exit animation of a closed tooltip, unless it was never shown.
+  it("marks the content as unopened until it is shown for the first time", () => {
+    expect(content.hasAttribute("data-hp-unopened")).toBe(true);
+    tooltip.show();
+    expect(content.hasAttribute("data-hp-unopened")).toBe(false);
+    tooltip.hide();
+    expect(content.hasAttribute("data-hp-unopened")).toBe(false);
+  });
+
   it("inicializa el content con role tooltip y data-state closed", () => {
     expect(content.getAttribute("role")).toBe("tooltip");
     expect(content.getAttribute("data-state")).toBe("closed");

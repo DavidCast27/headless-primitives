@@ -1671,7 +1671,7 @@ hp-menubar-sub-content:not([data-state="open"]) {
    or a scroll container scroll. `display` changes when the fade ends, so exit animations still
    run; a browser that does not transition `display` closes the panel at once.
    A consumer `transition` that wins over this one needs `display` with `allow-discrete` too.
-   The tooltip is not here: without `top` and `left` its box moves while `display` transitions. */
+   The tooltip and the hover card use the `hp-collapse` animation instead. */
 hp-select-content:not([data-state="open"]),
 hp-combobox-content:not([data-state="open"]),
 hp-dropdown-menu-content:not([data-state="open"]),
@@ -2482,9 +2482,28 @@ hp-hover-card-content[data-state="open"] {
   animation: hp-hover-card-in var(--hp-duration, 150ms) var(--hp-ease-out, ease-out) backwards;
 }
 
+/* Takes a closed tooltip or hover card out of the scrollable area: `visibility: hidden` keeps its
+   box there, and a box scaled to 0 has no area. They cannot use `display`: without `top` and `left`
+   the box of the tooltip moves while `display` transitions, and the hover card is measured before
+   it opens. It is an animation and not a `scale` of the closed state, because a consumer
+   `transition: all` would then make the panel grow from 0 when it opens. The delay lets the exit
+   end first. A consumer `animation` that wins in the closed state replaces it. */
+@keyframes hp-collapse {
+  from,
+  to {
+    scale: 0;
+  }
+}
+
+hp-hover-card-content[data-state="closed"] {
+  animation: hp-collapse 1ms forwards;
+}
+
 /* data-side solo existe tras abrirse: la salida no corre al cargar la página. */
 hp-hover-card-content[data-state="closed"][data-side] {
-  animation: hp-hover-card-out var(--hp-duration-fast, 100ms) var(--hp-ease, ease) both;
+  animation:
+    hp-hover-card-out var(--hp-duration-fast, 100ms) var(--hp-ease, ease) both,
+    hp-collapse 1ms var(--hp-duration, 150ms) forwards;
 }
 
 @keyframes hp-hover-card-in {
@@ -2517,7 +2536,14 @@ hp-hover-card-content[data-state="closed"][data-side] {
 }
 
 [data-hp-tooltip-content][data-state="closed"] {
-  animation: hp-tooltip-out var(--hp-duration-fast) var(--hp-ease) both;
+  animation:
+    hp-tooltip-out var(--hp-duration-fast) var(--hp-ease) both,
+    hp-collapse 1ms var(--hp-duration-fast) forwards;
+}
+
+/* Never shown: there is no exit to wait for */
+[data-hp-tooltip-content][data-state="closed"][data-hp-unopened] {
+  animation: hp-collapse 1ms forwards;
 }
 
 /* Toast */
@@ -2575,6 +2601,12 @@ hp-toast-container[data-position="bottom-center"] hp-toast {
   [data-hp-tooltip-content] {
     animation: none !important;
     transition: none !important;
+  }
+
+  /* No animation collapses them here. The library has no transition here that would make them grow */
+  [data-hp-tooltip-content][data-state="closed"],
+  hp-hover-card-content[data-state="closed"] {
+    scale: 0;
   }
 
   /* Paneles — sin fade */

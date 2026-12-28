@@ -205,6 +205,7 @@ Contenido flotante del tooltip.
 - `aria-hidden` — `"true"` cuando oculto, `"false"` cuando visible.
 - `data-state` — `"open"` | `"closed"`.
 - `data-hp-tooltip-content` — Presente siempre (usado por `base.css`).
+- `data-hp-unopened` — Presente hasta que el tooltip se muestra por primera vez (usado por `base.css`).
 - `id` — Generado automáticamente si no proporcionado.
 
 ## Accesibilidad
