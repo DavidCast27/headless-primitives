@@ -1,5 +1,31 @@
 # @headless-primitives/slider
 
+## 1.1.2
+
+### Patch Changes
+
+- d51941f: Keep an `hp-slider` drag on the pointer that started it, and end the drag when the slider is disabled.
+  - The moves, releases and cancels of any other pointer are ignored. Before, a second finger anywhere on the page, or a touch during a mouse drag, moved the value, and lifting it ended the drag with `hp-change`.
+  - Another pointer that presses the slider during a drag is ignored too: it does not move the value or take the drag over.
+  - Setting `disabled` during a drag, as a property or as an attribute, ends the drag: the pointer capture is released and the `document` listeners are removed. This also holds when a listener of the slider's own `hp-input` disables it, on the press or on a move. Before, the release emitted `hp-change` from the disabled slider, and enabling the slider before the release resumed the drag with no new press.
+  - The value the drag reached is committed with one `hp-change`, emitted when `disabled` is set and not on the later release. The slider emits it before it applies the change: in the listener `slider.disabled` is still `false` and `aria-disabled` is not set yet. When the slider is disabled through the attribute, `hasAttribute("disabled")` is already `true` in that listener.
+
+- Updated dependencies [f4a2ba4]
+- Updated dependencies [32e9c2c]
+- Updated dependencies [3fb69e9]
+- Updated dependencies [953fad1]
+- Updated dependencies [ace471e]
+- Updated dependencies [1f2b8ce]
+- Updated dependencies [ac0af5f]
+- Updated dependencies [c5f16bd]
+- Updated dependencies [e94a555]
+- Updated dependencies [f685abd]
+- Updated dependencies [8d75d95]
+- Updated dependencies [c7eb402]
+- Updated dependencies [b51da60]
+- Updated dependencies [bd4d96c]
+  - @headless-primitives/utils@1.2.1
+
 ## 1.1.1
 
 ### Patch Changes

@@ -1,5 +1,29 @@
 # @headless-primitives/radio-group
 
+## 1.1.2
+
+### Patch Changes
+
+- d579656: Fix two faults in the radios of `hp-radio-group`.
+  - A radio that arrives after the group is on the page is checked when its `value` is the value of the group, and the group keeps one tab stop when radios are added, replaced, moved or removed. Before, a list rendered later or rendered again by React or Vue could leave the group with no checked radio and no radio reachable with `Tab`.
+  - `Space` checks the focused radio and emits `hp-change`. The key is cancelled, so the page no longer scrolls.
+
+- Updated dependencies [f4a2ba4]
+- Updated dependencies [32e9c2c]
+- Updated dependencies [3fb69e9]
+- Updated dependencies [953fad1]
+- Updated dependencies [ace471e]
+- Updated dependencies [1f2b8ce]
+- Updated dependencies [ac0af5f]
+- Updated dependencies [c5f16bd]
+- Updated dependencies [e94a555]
+- Updated dependencies [f685abd]
+- Updated dependencies [8d75d95]
+- Updated dependencies [c7eb402]
+- Updated dependencies [b51da60]
+- Updated dependencies [bd4d96c]
+  - @headless-primitives/utils@1.2.1
+
 ## 1.1.1
 
 ### Patch Changes

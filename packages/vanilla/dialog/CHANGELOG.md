@@ -1,5 +1,91 @@
 # @headless-primitives/dialog
 
+## 1.2.2
+
+### Patch Changes
+
+- abc7257: Emit `hp-close` once when an `hp-dialog` is closed with `hp-dialog-close`, and `hp-hide` once when an `hp-drawer` is closed with `hp-drawer-close`. The close button emitted an event of its own with the same name, which bubbled to the listeners of the root after the one that the root emits, so a listener on the dialog or the drawer ran twice per close.
+
+  `hp-dialog-close` and `hp-drawer-close` no longer emit `hp-close` or `hp-hide`. Listen for the event on `hp-dialog` or `hp-drawer`, where it now arrives once whatever closes it, or for `click` and `keydown` on the button to react to the button alone. The button closes on the same clicks and key presses as before.
+
+  An `hp-close` that your own code dispatches on `hp-dialog-close` no longer closes the dialog. To close from code, call `close()` on `hp-dialog` and `hide()` on `hp-drawer` instead of dispatching `hp-close` or `hp-hide` on the close button.
+
+- 1f2b8ce: A click on plain text in an open dialog, alert dialog or drawer no longer moves the focus to `<body>`. Before, `Escape` stopped closing the dialog or drawer after that click, and the next `Tab` went to a dialog underneath or skipped the first control of a nested one.
+  - `FocusTrap` sets `tabindex="-1"` on its container while it is active, unless the container already has a `tabindex`, and removes it when it is deactivated. The click focuses the content, so `Escape` closes the dialog or drawer on top and `Tab` and `Shift+Tab` go to its first and last tab stop. `Tab` does not stop on the content.
+  - With the focus outside every open dialog, alert dialog and drawer, only the one on top handles `Tab`: the one that opened last or, when others are nested in it, the innermost of them. Before, the one that opened first took the focus, and with a nested one the same key press moved the focus twice.
+
+  What this changes for existing code:
+  - The content element has `tabindex="-1"` while it is open and can be `document.activeElement`.
+  - `base.css` draws no focus ring on that element while its `tabindex` is `-1`, also when the `tabindex="-1"` is yours. Without that, the ring of `[data-hp-component]:focus-visible` would appear around the whole dialog when Shift, an arrow key or a character key is pressed after a click on its text. To show it, add a `:focus-visible` rule for the content after `base.css` with a class or attribute selector, for example `[data-hp-component="dialog-content"]:focus-visible { outline: 2px solid; }`. A rule with only the tag name does not win, as it does not win over `[data-hp-component]:focus-visible` either.
+
+- c5f16bd: Give `<body>` back its inline `overflow` when an `hp-dialog`, `hp-alert-dialog` or `hp-drawer` closes. Before, closing one removed the value that the page had set, for example `<body style="overflow: clip">` or `<body style="overflow-y: scroll">`. With several of them open, nested or not, the value given back is the one from before the first one opened, in any closing order. The same value is given back when an open one is removed from the DOM.
+
+  An overflow that the page writes on `<body>` while one of them is open is kept when it closes. If the page writes only `overflow-x` or `overflow-y`, the other axis gets back the value it had. An overflow that comes from a stylesheet is not copied to the `style` attribute.
+
+- e94a555: Keep the focus in the outer dialog when a nested dialog, alert dialog or drawer closes and the element that opened it cannot take the focus back. Before, when that element was disabled, hidden or removed while the nested one was open, the focus went to `<body>`: `Escape` did not close the outer dialog or drawer until `Tab` brought the focus back in.
+
+  When `FocusTrap` is deactivated and no open trap or modal gets the focus, the focus now moves into the trap that is on top of the ones still active: to its first tab stop, to its first focusable element out of the Tab order when no tab stop takes focus, or to its container when nothing in it does. The page does not scroll to that element. This also covers a dialog that is opened from an outer one and is beside it in the document.
+
+  A trigger whose `disabled` property was set just before the nested dialog closes does not get the focus back either: it would take it and lose it once the attribute is set.
+
+  The element that opened the nested dialog still gets the focus back when it can take it, and the focus stays in a third dialog that is open on top when the one under it closes. A dialog that closes with no other dialog, alert dialog or drawer open is unchanged: if its trigger cannot take the focus back, the focus goes to `<body>`.
+
+- d7378ce: Close one layer at a time when an `hp-drawer` is nested with another component. An `hp-drawer` no longer closes on an Escape that a component in its content already used, such as an open `hp-select`, `hp-dropdown-menu`, `hp-dialog` or another `hp-drawer`. Escape with an `hp-alert-dialog` open in the drawer closes nothing. This holds for any Escape that is already cancelled, so an input of yours that calls `preventDefault()` on Escape now keeps the drawer open, as it already did in `hp-dialog`.
+
+  An `hp-hide` event now closes only the drawer it belongs to: the one it is dispatched on, or the closest one around the element that dispatches it. Before, the `hp-hide` of a nested drawer also closed the outer one.
+
+  The page stays locked while any `hp-drawer`, `hp-dialog` or `hp-alert-dialog` is open. Before, closing a drawer unlocked the page behind another open one, and so did closing a dialog or an alert dialog while a drawer was open.
+
+- f685abd: A click outside two nested `hp-dialog` or `hp-drawer` now closes the one on top. Before, it closed the outer one and left the inner one open and visible, with its focus trap, on a page that scrolled again. With an `hp-alert-dialog` on top the click closes nothing, as an alert dialog does not close on a click outside.
+
+  When an `hp-dialog`, `hp-alert-dialog` or `hp-drawer` closes, in any way, the dialogs, alert dialogs and drawers open in its content close first. Each one emits its own `hp-close` or `hp-hide`, and focus goes back to the element that opened the outer one. These events bubble: on `outer.close()` with an inner dialog open, a listener on the outer dialog now gets two `hp-close`, the one of the inner dialog and then its own (before: one), and a listener on the inner dialog gets one (before: none). A listener that must react only to its own dialog should check `event.target`.
+
+  Each of the three now finds its own trigger, content and backdrop when another one of the same kind is nested in its content, whatever their order in the markup. Before, with the backdrop written after the content, opening the outer one opened the backdrop of the nested one, and a click outside closed nothing.
+
+- 1f2d06b: Release the focus trap and the scroll lock when an open `hp-dialog`, `hp-alert-dialog` or `hp-drawer` is removed from the DOM. Before, Tab stopped working on the rest of the page and the page could not be scrolled, which is what happened when a framework unmounted an open dialog. The page stays locked while another dialog, alert dialog or drawer is open, and focus goes back to the element that had it before the removed one opened, if it is still in the document.
+
+  An open element that is moved in the DOM now stays open, with its focus trap and its scroll lock. Before, its content was marked closed while the page stayed locked and Tab stopped working.
+
+  A removed element keeps its open state and emits no close event: if it is inserted again, it is open, with its focus trap and its scroll lock.
+
+- b4fc832: Keep the trigger of `hp-dialog`, `hp-alert-dialog` and `hp-drawer` working after the element is moved in the DOM or copied with `cloneNode(true)`, and the backdrop of `hp-dialog` and `hp-drawer` closing them. Before, the trigger and the backdrop did nothing after a move, which is what reordering a keyed list or sending the element to a portal does, and they never worked in a copy.
+
+  A copy is now a component of its own. It starts closed, also when the original was open, and its generated ids are new, so `aria-controls`, `aria-labelledby` and `aria-describedby` point into the copy and no id is repeated in the document. An id set by the consumer is copied as it is.
+
+  The trigger now follows the element it is in: one added after the root or in place of the first one opens it, one taken out stops opening it, and one moved to another root opens that one.
+
+  `hp-dialog-trigger`, `hp-alert-dialog-trigger` and `hp-drawer-trigger` no longer get the `data-hp-setup` attribute, which was an internal mark and is not needed any more.
+
+- c7eb402: When an `hp-dialog`, `hp-alert-dialog` or `hp-drawer` closes, in any way, the panels open in its content now close first: `hp-popover`, `hp-select`, `hp-combobox`, `hp-dropdown-menu`, `hp-context-menu` and `hp-navigation-menu`. Before, one closed with `close()` or `hide()`, or with the keyboard on its close button, left them open, and they were visible the next time it opened.
+
+  Each panel emits its own `hp-close` before the one of the dialog (`hp-hide` for a drawer). The event bubbles, so a listener on the dialog also gets it: one that must react only to its own dialog should check `event.target`.
+
+  This matters most for a listener that opens the dialog again. Without that check it now runs in the middle of the close, for the event of a panel: the dialog emits an extra `hp-open` and two `hp-close`, and with `{ once: true }` it ends closed, where before it ended open.
+
+  After a click outside or on the close button with a select or a dropdown menu open, focus now goes back to the element that opened the dialog. Before, it was lost.
+
+  A dialog, alert dialog or drawer that closes no longer gives focus back to an element of its own hidden content. This happened when it was opened again while it was still closing, and an `hp-combobox` there opened its list.
+
+- bd4d96c: Keep the page locked while an `hp-dialog`, `hp-alert-dialog` or `hp-drawer` is open inside a shadow root. Before, closing another one unlocked the page although the first one was still open, because open ones were looked up from the document, which does not see into shadow roots. The open ones are now counted, so the page stays locked until the last one closes or is removed, with open and closed shadow roots.
+
+  An open one that is not on the page does not keep it locked: one inside another that is closed, also when it gets there through a slot, and one that the browser no longer renders because the slot it was in was removed.
+
+- Updated dependencies [f4a2ba4]
+- Updated dependencies [32e9c2c]
+- Updated dependencies [3fb69e9]
+- Updated dependencies [953fad1]
+- Updated dependencies [ace471e]
+- Updated dependencies [1f2b8ce]
+- Updated dependencies [ac0af5f]
+- Updated dependencies [c5f16bd]
+- Updated dependencies [e94a555]
+- Updated dependencies [f685abd]
+- Updated dependencies [8d75d95]
+- Updated dependencies [c7eb402]
+- Updated dependencies [b51da60]
+- Updated dependencies [bd4d96c]
+  - @headless-primitives/utils@1.2.1
+
 ## 1.2.1
 
 ### Patch Changes

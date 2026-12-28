@@ -1,5 +1,26 @@
 # @headless-primitives/styles
 
+## 1.2.1
+
+### Patch Changes
+
+- a51a28a: Fix focus and style edge cases of `hp-menubar`.
+  - A dialog opened while focus was on an item, for example with `Space` on a checkbox or radio item, returns focus to the trigger of the menu when it closes. This works with `hp-dialog`, with a native `<dialog>` and with any code that calls `focus()` on the item: `focus()` on an item of a closed menu now focuses the trigger of that menu.
+  - Setting `value` while focus is on the trigger of the menu that closes moves focus to the trigger of the menu that opens. This also covers an `hp-select` handler that sets `value`.
+  - An `hp-select` handler that replaces the trigger no longer loses focus: focus returns to the item when the handler keeps the menu open, and the menu closes onto the new trigger otherwise.
+  - In an iframe without focus, removing the focused item no longer takes focus from the parent page.
+  - `menubar.css`: checkbox and radio items inside up to two wrappers, such as `<div role="group">`, no longer overlap their mark.
+
+- 8954b73: Give the thumb of `hp-scroll-area` the size that the component computes. In `scroll-area.css` the thumb had `flex: 1`, so it filled the whole track whatever the amount of content, and minimum sizes of 20px that made it wider than the scrollbar. It is now as long as the visible share of the content, it fits between the 2px of padding on the two sides of the scrollbar, and it stays inside the scrollbar at every scroll position.
+
+  The scrollbar keeps its 2px of padding on its sides only, so the thumb reaches both ends of the scrollbar.
+
+- 64a5611: Fix sixteen `animation` and `transition` declarations that the browser dropped because they had two easing functions: a `--hp-transition*` token, which already contains one, followed by another. With the styles package loaded, the dialog and drawer backdrops, the popover and the toast lost the enter and exit animations of `base.css`, and the step indicator of the stepper had no transition unless `--hp-stepper-indicator-pop` was set to a duration.
+
+  The animations of `dialog.css`, `drawer.css`, `popover.css`, `toast.css` and `tooltip.css` now take their duration from `--hp-duration-fast`, `--hp-duration` and `--hp-duration-slow`, as `base.css` does.
+
+  The `scale` transition of `hp-stepper-item::before` defaults to `var(--hp-duration-slow) ease-out`, and `--hp-stepper-indicator-pop` now replaces that whole value, so it accepts `300ms` and `300ms ease-in` alike. If you set it to a duration only, the easing is now `ease` and no longer `ease-out`: add `ease-out` to the token to keep it.
+
 ## 1.2.0
 
 ### Minor Changes

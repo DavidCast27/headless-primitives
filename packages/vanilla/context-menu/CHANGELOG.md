@@ -1,5 +1,52 @@
 # @headless-primitives/context-menu
 
+## 1.1.2
+
+### Patch Changes
+
+- f4a2ba4: Make the trigger of `hp-popover`, `hp-select`, `hp-dropdown-menu` and `hp-context-menu` work when it connects after the root. With the element definitions loaded before the markup, for example from a `<script>` in `<head>`, or with the root appended to the document before its children, the trigger never opened the component, by pointer or by keyboard, and the keys of the content did nothing. The trigger and the content now report to the root when they connect and when they leave it: one that replaces the first is followed, and one that moves to another root stops acting on the root it left.
+
+  `hp-popover-content` is no longer shown as plain content in those cases, nor before its definition loads: `base.css` hides it until it is defined, as it does for `hp-hover-card-content`. A page that loads `base.css` and never loads the popover therefore never shows that content. A popover with content and no `hp-popover-trigger` now has its content hidden until `open()` or `toggle()` is called. A trigger or a content that arrives while the popover is open takes the open state.
+
+- 0c79b18: Give focus back to the element that had it before the right click when `hp-context-menu` closes. Before, a right click on an area that is not focusable left focus on the page after the menu closed, and inside `hp-dialog` a second Escape did not close the dialog.
+  - When a click outside the menu lands on a focusable element, focus stays on that element.
+  - Focus goes back before `hp-select` and `hp-close` are emitted. A listener that moves focus keeps it, and a dialog opened from a listener gives focus back to the element that had it before the menu.
+  - Giving focus back does not scroll the page.
+
+- ac0af5f: Mark the highlighted item of `hp-select`, `hp-combobox`, `hp-dropdown-menu` and `hp-context-menu` with `data-highlighted`, and make it visible. Before, the item that the arrow keys reach was only named by `aria-activedescendant` on the trigger, the input or the content: it had no attribute and no focus, so it looked like every other item and no selector could style it.
+  - The attribute is on the item that `aria-activedescendant` names while the list or the menu is open, and on no item while it is closed. It moves with the highlight, and leaves an item that is removed (in `hp-combobox`, at its next update: a key that filters, an open or a close).
+  - `base.css` draws the focus ring on `hp-select-item[data-highlighted]` and `hp-combobox-option[data-highlighted]`, and adds it to the background that `hp-dropdown-menu-item[data-highlighted]` and `hp-context-menu-item[data-highlighted]` already had. Those two rules never matched before, because nothing set the attribute.
+
+- 4a47707: Make the keyboard work in an open `hp-dropdown-menu` and `hp-context-menu`. Before, the arrow keys, Home, End, Enter and Space did nothing in a browser once the menu was open, and Tab did not close it, because the menu listened for them on an element that did not have focus.
+  - `hp-dropdown-menu`: focus stays on the trigger, as before, and the trigger now passes the keys to the open menu. Enter or Space on the trigger of an open menu chooses the highlighted item instead of opening the menu again.
+  - `hp-context-menu`: `hp-context-menu-content` gets `tabindex="-1"` and takes focus while the menu is open, however it was opened. When the menu closes, focus goes back to the element that had it before, also when the menu is closed with `toggle()` or `open = false`.
+  - Tab closes the menu and moves to the next element of the page. The items leave the tab order when the menu closes.
+  - Enter or Space held down acts once: the press that opens the menu does not choose an item as well, and the press that chooses an item does not open the menu again. Held arrow keys keep moving the highlight.
+  - `hp-dropdown-menu`: the keys that the open menu handles on its trigger, except Escape, no longer reach listeners around the menu. Inside `hp-toolbar`, the arrow keys, Home and End therefore move the highlight of the open menu and not the focus of the toolbar. With the menu closed, the toolbar works as before.
+  - `hp-context-menu` finds the focused element inside a shadow root, so focus also goes to the content and back there.
+
+- f766e25: Keep `hp-popover`, `hp-select`, `hp-dropdown-menu`, `hp-context-menu` and `hp-combobox` open on a click inside them when they are used in a shadow root. Before, every click inside the open panel counted as a click outside and closed it: a field in a popover could not be used, a click on `hp-combobox-input` opened the list and closed it at once, and a right-click inside an open context menu closed it. A click outside still closes them, both elsewhere in the same shadow root and in the page.
+
+  The components now read where the click happened from the path of the event, so a click on content that is slotted into the panel, or on an element that its own click handler removes from the panel, also counts as a click inside.
+
+  A closed shadow root (`attachShadow({ mode: "closed" })`) around the component still hides the path from the page, and a click inside the panel closes it there as before.
+
+- Updated dependencies [f4a2ba4]
+- Updated dependencies [32e9c2c]
+- Updated dependencies [3fb69e9]
+- Updated dependencies [953fad1]
+- Updated dependencies [ace471e]
+- Updated dependencies [1f2b8ce]
+- Updated dependencies [ac0af5f]
+- Updated dependencies [c5f16bd]
+- Updated dependencies [e94a555]
+- Updated dependencies [f685abd]
+- Updated dependencies [8d75d95]
+- Updated dependencies [c7eb402]
+- Updated dependencies [b51da60]
+- Updated dependencies [bd4d96c]
+  - @headless-primitives/utils@1.2.1
+
 ## 1.1.1
 
 ### Patch Changes

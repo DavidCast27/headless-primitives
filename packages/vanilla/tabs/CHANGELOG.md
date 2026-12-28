@@ -1,5 +1,26 @@
 # @headless-primitives/tabs
 
+## 1.1.2
+
+### Patch Changes
+
+- 2ade9d6: Make the arrow keys, `Home` and `End` skip the tabs that are not visible (`hidden`, `display: none` or `visibility: hidden`), as they skip disabled ones. A hidden tab was selected from the keyboard: `value` changed, `hp-change` was emitted and its panel was shown, while the focus stayed on the previous tab.
+- Updated dependencies [f4a2ba4]
+- Updated dependencies [32e9c2c]
+- Updated dependencies [3fb69e9]
+- Updated dependencies [953fad1]
+- Updated dependencies [ace471e]
+- Updated dependencies [1f2b8ce]
+- Updated dependencies [ac0af5f]
+- Updated dependencies [c5f16bd]
+- Updated dependencies [e94a555]
+- Updated dependencies [f685abd]
+- Updated dependencies [8d75d95]
+- Updated dependencies [c7eb402]
+- Updated dependencies [b51da60]
+- Updated dependencies [bd4d96c]
+  - @headless-primitives/utils@1.2.1
+
 ## 1.1.1
 
 ### Patch Changes

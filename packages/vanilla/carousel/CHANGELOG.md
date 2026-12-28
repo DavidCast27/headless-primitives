@@ -1,5 +1,47 @@
 # @headless-primitives/carousel
 
+## 1.1.2
+
+### Patch Changes
+
+- ef074d7: Fix the state of the dots, nested carousels and reconnection in `hp-carousel`.
+  - A dot is active when its `index` equals `activeIndex`. Before, the active dot was the one at that position among the dots, so a single dot, dots in another order or fewer dots than slides were marked wrong. A dot also follows its `index` when it changes.
+  - A carousel inside a slide of another carousel keeps its own slides, dots and keys. Before, the outer carousel counted the slides of the nested one, wrote `data-state` on them and pressed its dots, and an arrow key pressed in the nested carousel moved both.
+  - After the carousel or one of its parts is moved or removed and added again, as a framework does when it reorders nodes, a click or a key press moves one slide and emits `hp-change` once. Before, every connection added the listeners again.
+  - A slide or dot that is added or moved gets the state that matches `activeIndex` on the next frame, and a part that is moved keeps its state until then. Before, it was reset to inactive and stayed so until the next change of slide.
+
+- afe6c20: Make `goTo()` and `activeIndex` of `hp-carousel` accept only the index of a slide. A string, `null`, `true`, a fraction or a number out of range used to be stored as it came: no slide was active, no dot was pressed, `hp-change` reported the bad value and `next()` stopped working.
+
+  A numeric string such as `"1"`, as read from `dataset` or from an input, is now converted to a number. Any other value that is not an integer between `0` and the last slide is ignored: nothing changes and no event is emitted.
+
+  An index assigned to `activeIndex` before the slides exist is still kept and shown when they arrive, as frameworks need. If it names none of the slides that arrive, the carousel goes back to the first slide and emits `hp-change` with `0`.
+
+  `hp-change` is no longer emitted when the index does not change, for example `goTo(0)` on the first slide, or `next()` with `loop` on a carousel of one slide.
+
+  A value assigned to `activeIndex` before the element is defined is now applied when it is. It used to stay on the element as it came, and the carousel stopped following `next()` and `previous()`.
+
+- 334437b: Stop the six carousel elements (`hp-carousel`, `hp-carousel-content`, `hp-carousel-item`, `hp-carousel-previous`, `hp-carousel-next` and `hp-carousel-dot`) from adding a `<slot>` element to their own children after their first update. The elements render in the light DOM, where that `<slot>` projected nothing.
+
+  Inside the shadow root of your own component, the added `<slot>` was a real slot: the first one took the children of your host, which showed inside the first slide instead of in your own `<slot>`.
+
+  `:last-child`, `:only-child`, `:empty` and `lastElementChild` now give the same result before and after the first update: the last slide is the last child of `hp-carousel-content`, and a dot without content matches `:empty`.
+
+- Updated dependencies [f4a2ba4]
+- Updated dependencies [32e9c2c]
+- Updated dependencies [3fb69e9]
+- Updated dependencies [953fad1]
+- Updated dependencies [ace471e]
+- Updated dependencies [1f2b8ce]
+- Updated dependencies [ac0af5f]
+- Updated dependencies [c5f16bd]
+- Updated dependencies [e94a555]
+- Updated dependencies [f685abd]
+- Updated dependencies [8d75d95]
+- Updated dependencies [c7eb402]
+- Updated dependencies [b51da60]
+- Updated dependencies [bd4d96c]
+  - @headless-primitives/utils@1.2.1
+
 ## 1.1.1
 
 ### Patch Changes

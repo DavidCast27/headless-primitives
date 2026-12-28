@@ -1,5 +1,42 @@
 # @headless-primitives/select
 
+## 1.1.2
+
+### Patch Changes
+
+- f4a2ba4: Make the trigger of `hp-popover`, `hp-select`, `hp-dropdown-menu` and `hp-context-menu` work when it connects after the root. With the element definitions loaded before the markup, for example from a `<script>` in `<head>`, or with the root appended to the document before its children, the trigger never opened the component, by pointer or by keyboard, and the keys of the content did nothing. The trigger and the content now report to the root when they connect and when they leave it: one that replaces the first is followed, and one that moves to another root stops acting on the root it left.
+
+  `hp-popover-content` is no longer shown as plain content in those cases, nor before its definition loads: `base.css` hides it until it is defined, as it does for `hp-hover-card-content`. A page that loads `base.css` and never loads the popover therefore never shows that content. A popover with content and no `hp-popover-trigger` now has its content hidden until `open()` or `toggle()` is called. A trigger or a content that arrives while the popover is open takes the open state.
+
+- ac0af5f: Mark the highlighted item of `hp-select`, `hp-combobox`, `hp-dropdown-menu` and `hp-context-menu` with `data-highlighted`, and make it visible. Before, the item that the arrow keys reach was only named by `aria-activedescendant` on the trigger, the input or the content: it had no attribute and no focus, so it looked like every other item and no selector could style it.
+  - The attribute is on the item that `aria-activedescendant` names while the list or the menu is open, and on no item while it is closed. It moves with the highlight, and leaves an item that is removed (in `hp-combobox`, at its next update: a key that filters, an open or a close).
+  - `base.css` draws the focus ring on `hp-select-item[data-highlighted]` and `hp-combobox-option[data-highlighted]`, and adds it to the background that `hp-dropdown-menu-item[data-highlighted]` and `hp-context-menu-item[data-highlighted]` already had. Those two rules never matched before, because nothing set the attribute.
+
+- f766e25: Keep `hp-popover`, `hp-select`, `hp-dropdown-menu`, `hp-context-menu` and `hp-combobox` open on a click inside them when they are used in a shadow root. Before, every click inside the open panel counted as a click outside and closed it: a field in a popover could not be used, a click on `hp-combobox-input` opened the list and closed it at once, and a right-click inside an open context menu closed it. A click outside still closes them, both elsewhere in the same shadow root and in the page.
+
+  The components now read where the click happened from the path of the event, so a click on content that is slotted into the panel, or on an element that its own click handler removes from the panel, also counts as a click inside.
+
+  A closed shadow root (`attachShadow({ mode: "closed" })`) around the component still hides the path from the page, and a click inside the panel closes it there as before.
+
+- 4311139: Make the keyboard work in `hp-select` while focus is on the trigger, which is where it stays when the list opens. With the list open, `ArrowDown` and `ArrowUp` now move the highlight one option at a time, `Home` and `End` go to the first and the last option, and `Enter` or `Space` select the highlighted option, close the list and emit `hp-change`. Before, the arrows only reached the first or the last option, `Enter` put the highlight back on the first one, and nothing could be selected without pressing `Tab` first. `aria-activedescendant` on the trigger follows the highlight, and disabled options are skipped. `Enter` or `Space` held down on the trigger acts once: it does not select after it opened the list, and does not open the list again after it selected.
+- 7339236: Make `hp-select-value` follow the label of the selected `hp-select-item` when that label changes, for example when the page switches language or a framework renders the option text again. Before, the trigger kept the old text until the list was opened. A change of the text nodes or of the child elements of the selected item now reaches `hp-select-value` with the list open or closed, without an `hp-change`. A change in an item that is not selected changes nothing, and the placeholder is shown while no item is selected or the selected item has no text.
+- 044594d: The items of `hp-select` and `hp-dropdown-menu` leave the tab order when the panel closes. Before, the first enabled item kept `tabindex="0"`, so a Tab pressed while the closed panel was still fading out moved focus to that item instead of the next control of the page, and focus was lost when the panel was hidden. The first enabled item gets `tabindex="0"` again when the panel opens.
+- Updated dependencies [f4a2ba4]
+- Updated dependencies [32e9c2c]
+- Updated dependencies [3fb69e9]
+- Updated dependencies [953fad1]
+- Updated dependencies [ace471e]
+- Updated dependencies [1f2b8ce]
+- Updated dependencies [ac0af5f]
+- Updated dependencies [c5f16bd]
+- Updated dependencies [e94a555]
+- Updated dependencies [f685abd]
+- Updated dependencies [8d75d95]
+- Updated dependencies [c7eb402]
+- Updated dependencies [b51da60]
+- Updated dependencies [bd4d96c]
+  - @headless-primitives/utils@1.2.1
+
 ## 1.1.1
 
 ### Patch Changes
