@@ -1,12 +1,12 @@
 # Popover <span class="hp-badge">Nuevo</span>
 
-El componente `hp-popover` implementa un contenido flotante anclado a un trigger, con posicionamiento computado, focus trap y cierre automático. Sigue el patrón [WAI-ARIA Dialog (Non-modal)](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
+El componente `hp-popover` implementa un contenido flotante anclado a un trigger, con posicionamiento computado, devolución del foco al trigger y cierre automático. Sigue el patrón [WAI-ARIA Dialog (Non-modal)](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
 
 ## Demostración
 
 ### Sin estilos (solo base.css)
 
-Así se ve `hp-popover` usando únicamente `@headless-primitives/utils/base.css`. El click, focus trap, ESC y `aria-expanded` funcionan completamente.
+Así se ve `hp-popover` usando únicamente `@headless-primitives/utils/base.css`. El click, `Escape`, la devolución del foco al trigger y `aria-expanded` funcionan completamente.
 
 <div class="hp-demo-card">
   <hp-popover>
@@ -138,11 +138,11 @@ bun add @headless-primitives/popover
 
 ## Features
 
-- ⌨️ `Escape` cierra el popover y devuelve el foco al trigger.
+- ⌨️ `Escape` cierra el popover y, si el foco está en el contenido, lo devuelve al trigger.
 - ♿️ `role="dialog"`, `aria-expanded` y `aria-controls` gestionados automáticamente.
 - 🎨 Sin estilos visuales (Headless) — posicionamiento computado automático.
 - 📐 Alineamiento horizontal configurable (`start` / `end`) con flip vertical automático.
-- 🖱️ Click fuera cierra el popover.
+- 🖱️ Click fuera, hacer scroll en la página o en un contenedor del trigger, o cambiar el tamaño de la ventana cierran el popover.
 
 ## Anatomía
 
@@ -199,12 +199,11 @@ Elemento que abre/cierra el popover al hacer click.
 
 ### `hp-popover-content`
 
-Contenido flotante con focus trap y posicionamiento computado.
+Contenido flotante no modal con posicionamiento computado. No tiene focus trap: el foco puede salir del popover, que sigue abierto.
 
 #### Atributos ARIA gestionados automáticamente
 
 - `role="dialog"` — Siempre presente.
-- `aria-modal="false"` — No es modal (permite interacción fuera).
 - `aria-hidden` — `"true"` cerrado / `"false"` abierto.
 - `data-state` — `"open"` | `"closed"`.
 - `data-side` — `"bottom"` | `"top"` (calculado automáticamente).
@@ -235,8 +234,14 @@ Adhiere al [patrón WAI-ARIA APG para Dialog (Non-modal)](https://www.w3.org/WAI
 
 ### Navegación por teclado
 
-| Tecla             | Acción                                                             |
-| ----------------- | ------------------------------------------------------------------ |
-| `Enter` / `Space` | Abre/cierra el popover desde el trigger.                           |
-| `Escape`          | Cierra el popover y devuelve el foco al trigger.                   |
-| `Tab`             | Navega entre elementos focusables dentro del popover (focus trap). |
+| Tecla             | Acción                                                                                                                                                   |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Enter` / `Space` | Abre/cierra el popover desde el trigger.                                                                                                                 |
+| `Escape`          | Cierra el popover. Si el foco está en el contenido, lo devuelve al trigger.                                                                              |
+| `Tab`             | Recorre los elementos focusables del popover y continúa con el resto de la página. El popover sigue abierto, salvo que mover el foco desplace la página. |
+
+Al abrirse, el popover no mueve el foco. Desde el trigger, `Tab` lo lleva al contenido.
+
+`Escape` cierra un solo nivel. Si lo usa un componente abierto dentro del popover, como un `hp-select` o un `hp-dialog`, se cierra ese componente y el popover sigue abierto. Si el popover está dentro de un `hp-dialog`, el primer `Escape` cierra el popover y el siguiente, el diálogo.
+
+Mientras haya un `hp-dialog`, `hp-alert-dialog` o `hp-drawer` abierto dentro del popover, hacer scroll o cambiar el tamaño de la ventana no lo cierra.
