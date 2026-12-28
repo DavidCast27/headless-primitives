@@ -2,6 +2,11 @@
   "name": "@headless-primitives/utils",
   "version": "1.2.1",
   "description": "Shared utilities for Headless Primitives",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DavidCast27/headless-primitives.git",
+    "directory": "packages/vanilla/utils"
+  },
   "files": [
     "dist",
     "src/base.css"

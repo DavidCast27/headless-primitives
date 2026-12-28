@@ -2,6 +2,11 @@
   "name": "@headless-primitives/slider",
   "version": "1.1.2",
   "description": "Headless primitive de slider accesible con teclado, arrastrar y soltar, y soporte para orientación vertical.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DavidCast27/headless-primitives.git",
+    "directory": "packages/vanilla/slider"
+  },
   "files": [
     "dist"
   ],

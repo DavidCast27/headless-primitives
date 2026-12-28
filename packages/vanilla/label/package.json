@@ -11,6 +11,11 @@
   ],
   "license": "MIT",
   "author": "David Castrillón",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DavidCast27/headless-primitives.git",
+    "directory": "packages/vanilla/label"
+  },
   "files": [
     "dist"
   ],

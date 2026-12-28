@@ -2,6 +2,11 @@
   "name": "@headless-primitives/checkbox",
   "version": "1.1.2",
   "description": "Headless Checkbox primitive",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DavidCast27/headless-primitives.git",
+    "directory": "packages/vanilla/checkbox"
+  },
   "files": [
     "dist"
   ],

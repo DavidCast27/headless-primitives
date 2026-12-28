@@ -2,6 +2,11 @@
   "name": "@headless-primitives/toggle-group",
   "version": "1.2.1",
   "description": "Headless toggle-group primitive",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DavidCast27/headless-primitives.git",
+    "directory": "packages/vanilla/toggle-group"
+  },
   "files": [
     "dist"
   ],

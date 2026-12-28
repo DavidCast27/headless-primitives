@@ -2,6 +2,11 @@
   "name": "@headless-primitives/radio-group",
   "version": "1.1.2",
   "description": "Headless Radio Group primitive",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DavidCast27/headless-primitives.git",
+    "directory": "packages/vanilla/radio-group"
+  },
   "files": [
     "dist"
   ],

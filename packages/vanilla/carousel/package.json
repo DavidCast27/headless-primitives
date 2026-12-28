@@ -2,6 +2,11 @@
   "name": "@headless-primitives/carousel",
   "version": "1.1.2",
   "description": "Headless Carousel primitive for Lit",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DavidCast27/headless-primitives.git",
+    "directory": "packages/vanilla/carousel"
+  },
   "files": [
     "dist"
   ],
