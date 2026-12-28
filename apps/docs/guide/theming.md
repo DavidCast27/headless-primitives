@@ -398,7 +398,7 @@ Todos los selectores del paquete usan **un único selector de elemento** (`hp-bu
 }
 ```
 
-El paquete no usa `!important` en ninguna regla (excepto `.hp-visually-hidden` en `base.css` por accesibilidad). `base.css` también lo usa en la regla del atributo `hidden`: un elemento `hp-*` con `hidden` recibe `display: none !important`, porque esa regla tiene que ganar al `display` del componente y al de tu CSS.
+`!important` se reserva para las reglas que tienen que ganar a una declaración normal de tu CSS: ocultar los elementos con `hidden` y las partes filtradas de `hp-command`, iniciar el fundido de entrada de los paneles flotantes (`@starting-style`) y algunas de `prefers-reduced-motion` y `forced-colors`. `.hp-visually-hidden` no lo usa. Las reglas concretas están en [Uso de `!important`](./base-css.md#uso-de-important).
 
 <style>
 .token-grid {

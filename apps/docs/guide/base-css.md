@@ -374,6 +374,23 @@ Cada archivo de componente individual de `@styles` también tiene su propio bloq
 
 ---
 
+## Uso de `!important`
+
+Las reglas de `base.css` y de `@styles` están pensadas para que tu CSS tenga prioridad. `!important` se reserva para las que tienen que ganar a una declaración normal de tu CSS:
+
+| Caso                                                                                                                        | Archivo                    | Declaración                           | Motivo                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Elementos `hp-*` con `hidden`                                                                                               | `base.css`                 | `display: none`                       | El atributo tiene que ocultar el elemento aunque tu CSS le dé un `display`.                             |
+| Partes de `hp-command` con `data-hidden` o `hidden`                                                                         | `base.css`                 | `display: none`                       | Los ítems filtrados se verían si tu CSS les da un `display`.                                            |
+| Inicio del fundido de entrada de los paneles de select, combobox, popover, dropdown menu y context menu (`@starting-style`) | `base.css`                 | `opacity: 0`                          | Cualquier `opacity` posterior para el estado abierto lo reemplazaría. No se aplica al panel ya abierto. |
+| `prefers-reduced-motion`                                                                                                    | `base.css`                 | `animation: none`, `transition: none` | La preferencia del usuario tiene prioridad sobre las animaciones de tu CSS.                             |
+| `hp-progress-indicator` indeterminado con `prefers-reduced-motion`                                                          | `atoms.css` de `@styles`   | `width: 100%`                         | Sin animación, el indicador ocupa toda la barra.                                                        |
+| Contenido del `hp-command-item` activo con `forced-colors`                                                                  | `command.css` de `@styles` | `color: inherit`                      | El texto tiene que usar el color del ítem resaltado.                                                    |
+
+`.hp-visually-hidden` y `hp-visually-hidden` no usan `!important`: una regla tuya con prioridad sobre la de `base.css` que cambie `position`, `width` o `height` puede volver visible el contenido.
+
+---
+
 ## Uso sin `@styles`
 
 Si decides no cargar `@styles`, `base.css` por sí solo es suficiente para que los componentes sean completamente funcionales y razonablemente visibles. Los componentes usan colores del sistema del navegador, por lo que se adaptan automáticamente al modo oscuro/claro mediante el esquema de colores del sistema operativo.

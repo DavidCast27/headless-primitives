@@ -31,7 +31,8 @@ La accesibilidad es la prioridad número uno. Todos los componentes deben cumpli
 ## CSS de accesibilidad
 
 - Elementos disabled deben tener `pointer-events: none` en CSS
-- `.hp-visually-hidden` en `base.css` para contenido solo para lectores de pantalla (usa `!important`; la otra excepción permitida es la regla compartida `[hidden]` de `base.css`, que debe ganar a cualquier `display` para que el atributo `hidden` oculte el elemento)
+- `.hp-visually-hidden` en `base.css` para contenido solo para lectores de pantalla
+- `!important` se reserva para las reglas que tienen que ganar a una declaración normal del consumidor: ocultar los elementos con `hidden` y las partes filtradas de `hp-command`, iniciar el fundido de entrada de los paneles flotantes (`@starting-style`) y algunas de `prefers-reduced-motion` y `forced-colors`. `.hp-visually-hidden` no lo usa. Las reglas concretas están en `apps/docs/guide/base-css.md`.
 - `:focus-visible` siempre con `--hp-focus-outline-color` y `--hp-focus-outline-width`
 
 ## Atributos ARIA por patrón

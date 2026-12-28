@@ -37,7 +37,7 @@ Monorepo pnpm de una librería de Web Components headless (Lit 3 + HeadlessEleme
 
 ## Estrategia de especificidad
 
-Todos los selectores de la librería usan selectores de elemento único (especificidad 0,0,1). Las clases del consumidor siempre ganan. Sin `!important` excepto `.hp-visually-hidden` en base.css (necesidad a11y) y la regla compartida `[hidden]` de base.css, que debe ganar a cualquier `display` para que el atributo `hidden` oculte el elemento.
+Todos los selectores de la librería usan selectores de elemento único (especificidad 0,0,1). Las clases del consumidor siempre ganan. `!important` se reserva para las reglas que tienen que ganar a una declaración normal del consumidor: ocultar los elementos con `hidden` y las partes filtradas de `hp-command`, iniciar el fundido de entrada de los paneles flotantes (`@starting-style`) y algunas de `prefers-reduced-motion` y `forced-colors`. `.hp-visually-hidden` no lo usa. Las reglas concretas están en `apps/docs/guide/base-css.md`.
 
 ## Data attributes usados
 
