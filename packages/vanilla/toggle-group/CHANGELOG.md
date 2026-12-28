@@ -1,5 +1,27 @@
 # @headless-primitives/toggle-group
 
+## 1.2.1
+
+### Patch Changes
+
+- 11aa141: Keep the press of a toggle in a nested `hp-toggle-group` out of the outer group in two more cases: when a listener replaces or removes the toggle during the event, and when the toggle is in the shadow root of a wrapper inside the nested group. The outer group changed its `value` and emitted its own `hp-change` for those presses.
+- Updated dependencies [f4a2ba4]
+- Updated dependencies [32e9c2c]
+- Updated dependencies [3fb69e9]
+- Updated dependencies [953fad1]
+- Updated dependencies [ace471e]
+- Updated dependencies [1f2b8ce]
+- Updated dependencies [ac0af5f]
+- Updated dependencies [c5f16bd]
+- Updated dependencies [e94a555]
+- Updated dependencies [f685abd]
+- Updated dependencies [8d75d95]
+- Updated dependencies [c7eb402]
+- Updated dependencies [b51da60]
+- Updated dependencies [bd4d96c]
+  - @headless-primitives/utils@1.2.1
+  - @headless-primitives/toggle@1.1.1
+
 ## 1.2.0
 
 ### Minor Changes

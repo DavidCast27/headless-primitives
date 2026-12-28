@@ -1,5 +1,35 @@
 # @headless-primitives/combobox
 
+## 1.1.2
+
+### Patch Changes
+
+- ac0af5f: Mark the highlighted item of `hp-select`, `hp-combobox`, `hp-dropdown-menu` and `hp-context-menu` with `data-highlighted`, and make it visible. Before, the item that the arrow keys reach was only named by `aria-activedescendant` on the trigger, the input or the content: it had no attribute and no focus, so it looked like every other item and no selector could style it.
+  - The attribute is on the item that `aria-activedescendant` names while the list or the menu is open, and on no item while it is closed. It moves with the highlight, and leaves an item that is removed (in `hp-combobox`, at its next update: a key that filters, an open or a close).
+  - `base.css` draws the focus ring on `hp-select-item[data-highlighted]` and `hp-combobox-option[data-highlighted]`, and adds it to the background that `hp-dropdown-menu-item[data-highlighted]` and `hp-context-menu-item[data-highlighted]` already had. Those two rules never matched before, because nothing set the attribute.
+
+- f766e25: Keep `hp-popover`, `hp-select`, `hp-dropdown-menu`, `hp-context-menu` and `hp-combobox` open on a click inside them when they are used in a shadow root. Before, every click inside the open panel counted as a click outside and closed it: a field in a popover could not be used, a click on `hp-combobox-input` opened the list and closed it at once, and a right-click inside an open context menu closed it. A click outside still closes them, both elsewhere in the same shadow root and in the page.
+
+  The components now read where the click happened from the path of the event, so a click on content that is slotted into the panel, or on an element that its own click handler removes from the panel, also counts as a click inside.
+
+  A closed shadow root (`attachShadow({ mode: "closed" })`) around the component still hides the path from the page, and a click inside the panel closes it there as before.
+
+- Updated dependencies [f4a2ba4]
+- Updated dependencies [32e9c2c]
+- Updated dependencies [3fb69e9]
+- Updated dependencies [953fad1]
+- Updated dependencies [ace471e]
+- Updated dependencies [1f2b8ce]
+- Updated dependencies [ac0af5f]
+- Updated dependencies [c5f16bd]
+- Updated dependencies [e94a555]
+- Updated dependencies [f685abd]
+- Updated dependencies [8d75d95]
+- Updated dependencies [c7eb402]
+- Updated dependencies [b51da60]
+- Updated dependencies [bd4d96c]
+  - @headless-primitives/utils@1.2.1
+
 ## 1.1.1
 
 ### Patch Changes

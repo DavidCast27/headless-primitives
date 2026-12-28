@@ -1,5 +1,31 @@
 # @headless-primitives/scroll-area
 
+## 1.1.2
+
+### Patch Changes
+
+- b51da60: `hp-scroll-area` ends a thumb drag that is released over an `<iframe>`. Before, the release was lost: `data-dragging` stayed and the viewport kept following the mouse with no button pressed. The thumb now captures the pointer during a drag, and the drag also ends if the pointer is cancelled or that capture is lost.
+
+  The thumb is dragged with pointer events, so it also works with touch and pen. `base.css` gives `hp-scroll-area-thumb` `touch-action: none`, so that a touch on it drags the thumb instead of panning the page. Each drag also left a `mousemove` listener on `document` until the scrollbar was removed; the listeners are now removed when the drag ends.
+
+  `HeadlessScrollAreaScrollbar.startThumbDrag()` takes the id of the pointer as an optional third argument, and ignores a call during a drag.
+
+- Updated dependencies [f4a2ba4]
+- Updated dependencies [32e9c2c]
+- Updated dependencies [3fb69e9]
+- Updated dependencies [953fad1]
+- Updated dependencies [ace471e]
+- Updated dependencies [1f2b8ce]
+- Updated dependencies [ac0af5f]
+- Updated dependencies [c5f16bd]
+- Updated dependencies [e94a555]
+- Updated dependencies [f685abd]
+- Updated dependencies [8d75d95]
+- Updated dependencies [c7eb402]
+- Updated dependencies [b51da60]
+- Updated dependencies [bd4d96c]
+  - @headless-primitives/utils@1.2.1
+
 ## 1.1.1
 
 ### Patch Changes

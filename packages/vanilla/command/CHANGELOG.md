@@ -1,5 +1,29 @@
 # @headless-primitives/command
 
+## 1.1.1
+
+### Patch Changes
+
+- ace471e: Leave `hidden="until-found"` to the browser on the parts of `hp-command`, so that find in page can reveal them. `base.css` gave `display: none` to `hp-command-input`, `-list`, `-group`, `-item`, `-separator`, `-empty` and `-loading` with that value, and the palette also hid a group whose items had it.
+
+  A group now keeps its box, and its heading, while one of its items that match the search has `hidden="until-found"`. Those items are still skipped by the keyboard until the browser reveals them. A plain `hidden` and the search filter hide as before.
+
+- Updated dependencies [f4a2ba4]
+- Updated dependencies [32e9c2c]
+- Updated dependencies [3fb69e9]
+- Updated dependencies [953fad1]
+- Updated dependencies [ace471e]
+- Updated dependencies [1f2b8ce]
+- Updated dependencies [ac0af5f]
+- Updated dependencies [c5f16bd]
+- Updated dependencies [e94a555]
+- Updated dependencies [f685abd]
+- Updated dependencies [8d75d95]
+- Updated dependencies [c7eb402]
+- Updated dependencies [b51da60]
+- Updated dependencies [bd4d96c]
+  - @headless-primitives/utils@1.2.1
+
 ## 1.1.0
 
 ### Minor Changes

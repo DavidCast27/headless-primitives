@@ -1,5 +1,31 @@
 # @headless-primitives/toolbar
 
+## 1.1.2
+
+### Patch Changes
+
+- d09d36b: Make `hp-switch`, and any element with `role="switch"`, an item of `hp-toolbar`. Before, the toolbar ignored it: the arrow keys, `Home` and `End` skipped the switch and did nothing while it had focus, and the switch stayed a second tab stop of the toolbar.
+  - The switch now takes part in the roving tabindex like `hp-checkbox`: it gets `tabindex="-1"` while another item is the tab stop, and `Space` and `Enter` still toggle it.
+  - A disabled switch is skipped, and a switch that leaves the toolbar gets its tab stop back.
+
+  If your CSS or tests relied on the switch keeping `tabindex="0"` inside a toolbar, note that it is now `-1` unless it is the tab stop.
+
+- Updated dependencies [f4a2ba4]
+- Updated dependencies [32e9c2c]
+- Updated dependencies [3fb69e9]
+- Updated dependencies [953fad1]
+- Updated dependencies [ace471e]
+- Updated dependencies [1f2b8ce]
+- Updated dependencies [ac0af5f]
+- Updated dependencies [c5f16bd]
+- Updated dependencies [e94a555]
+- Updated dependencies [f685abd]
+- Updated dependencies [8d75d95]
+- Updated dependencies [c7eb402]
+- Updated dependencies [b51da60]
+- Updated dependencies [bd4d96c]
+  - @headless-primitives/utils@1.2.1
+
 ## 1.1.1
 
 ### Patch Changes

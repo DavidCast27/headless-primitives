@@ -1,5 +1,42 @@
 # @headless-primitives/popover
 
+## 1.1.2
+
+### Patch Changes
+
+- f4a2ba4: Make the trigger of `hp-popover`, `hp-select`, `hp-dropdown-menu` and `hp-context-menu` work when it connects after the root. With the element definitions loaded before the markup, for example from a `<script>` in `<head>`, or with the root appended to the document before its children, the trigger never opened the component, by pointer or by keyboard, and the keys of the content did nothing. The trigger and the content now report to the root when they connect and when they leave it: one that replaces the first is followed, and one that moves to another root stops acting on the root it left.
+
+  `hp-popover-content` is no longer shown as plain content in those cases, nor before its definition loads: `base.css` hides it until it is defined, as it does for `hp-hover-card-content`. A page that loads `base.css` and never loads the popover therefore never shows that content. A popover with content and no `hp-popover-trigger` now has its content hidden until `open()` or `toggle()` is called. A trigger or a content that arrives while the popover is open takes the open state.
+
+- f766e25: Keep `hp-popover`, `hp-select`, `hp-dropdown-menu`, `hp-context-menu` and `hp-combobox` open on a click inside them when they are used in a shadow root. Before, every click inside the open panel counted as a click outside and closed it: a field in a popover could not be used, a click on `hp-combobox-input` opened the list and closed it at once, and a right-click inside an open context menu closed it. A click outside still closes them, both elsewhere in the same shadow root and in the page.
+
+  The components now read where the click happened from the path of the event, so a click on content that is slotted into the panel, or on an element that its own click handler removes from the panel, also counts as a click inside.
+
+  A closed shadow root (`attachShadow({ mode: "closed" })`) around the component still hides the path from the page, and a click inside the panel closes it there as before.
+
+- f857746: `hp-popover` now takes into account a dialog around it or inside it.
+  - One `Escape` closes one level. With focus on the trigger or in the content, the popover cancels the `Escape` that closes it before an `hp-dialog` around it gets the key: the dialog stays open and the next `Escape` closes it. Before, both closed and focus went to the trigger of the dialog.
+  - The popover stays open on an `Escape` that something in its content already cancelled: an open `hp-select` or `hp-dropdown-menu`, an `hp-dialog` or `hp-drawer`, a nested `hp-popover`, or a `keydown` listener of the page that calls `preventDefault()`. Before, the popover closed as well. An `hp-alert-dialog` opened from the content cancels every `Escape`, so the popover no longer closes under it.
+  - Scrolling or resizing the window does not close the popover while an `hp-dialog`, `hp-alert-dialog` or `hp-drawer` opened from its content is open. Before, the popover closed and left the modal open inside its hidden content, with the focus trap and the scroll lock. Once the modal is closed, scroll and resize close the popover again.
+
+  With focus outside the popover, `Escape` closes it as before. An `hp-drawer` around the popover still closes on the same `Escape`, until the drawer ignores a cancelled `Escape` as `hp-dialog` does.
+
+- Updated dependencies [f4a2ba4]
+- Updated dependencies [32e9c2c]
+- Updated dependencies [3fb69e9]
+- Updated dependencies [953fad1]
+- Updated dependencies [ace471e]
+- Updated dependencies [1f2b8ce]
+- Updated dependencies [ac0af5f]
+- Updated dependencies [c5f16bd]
+- Updated dependencies [e94a555]
+- Updated dependencies [f685abd]
+- Updated dependencies [8d75d95]
+- Updated dependencies [c7eb402]
+- Updated dependencies [b51da60]
+- Updated dependencies [bd4d96c]
+  - @headless-primitives/utils@1.2.1
+
 ## 1.1.1
 
 ### Patch Changes

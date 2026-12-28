@@ -1,5 +1,49 @@
 # @headless-primitives/collapsible
 
+## 1.1.2
+
+### Patch Changes
+
+- 3af4f70: Point `aria-controls` of an `hp-collapsible-trigger` or an `hp-accordion-trigger` at the `id` that the content has. With an `id` of your own on the content, `aria-controls` still held the generated one, which no element had. An `id` that is set, changed or removed later is picked up the next time the component syncs, for example when it opens or closes.
+- 07b7838: Make a collapsible or an accordion nested in the content of another one independent of it. A click, Enter or Space on a nested trigger now toggles only the `hp-collapsible` or the `hp-accordion-item` that owns it. Before, the outer one toggled too, in the four combinations of the two components, so opening a nested panel closed the one around it. The outer one emits no `hp-open`, `hp-close` or `hp-change` for it.
+
+  A `single-panel` accordion closes only its own items. Opening an item of a nested accordion closes no outer item, and opening an outer item closes no nested one.
+
+  How the owner is found:
+  - An `hp-collapsible-trigger` belongs to the nearest `hp-collapsible` around it, and an `hp-accordion-trigger` to the nearest `hp-accordion-item`. Neither toggles a component of the other kind, also when one stands between the trigger and its owner.
+  - "Around it" means its ancestors in the light DOM, continued above the shadow root of a wrapper. A trigger with no such ancestor belongs to the nearest one that it reaches through a slot.
+  - An item belongs to an `hp-accordion` in the same way.
+  - From outside a closed shadow root the trigger cannot be seen, only the wrapper. Its event goes to the nearest `hp-collapsible` or `hp-accordion-item` around the wrapper, whichever comes first. So does an `hp-trigger-click` dispatched from code on an element that is not a trigger.
+  - The owner is decided when the event starts. A listener that replaces, moves or removes the trigger later does not change it.
+
+  Each package fixes its own components, so one of them can be updated alone: a collapsible stops reacting to nested triggers with this release of `@headless-primitives/collapsible`, and an accordion item with this release of `@headless-primitives/accordion`.
+
+  A change to know about: a trigger that is inside the content of an `hp-collapsible` and is also slotted into a second collapsible, in the shadow root of a wrapper, now toggles the first one only, the one around it in the light DOM. Before, it toggled both. The same holds for `hp-accordion-item`.
+
+  Not covered, both with a closed shadow root:
+  - A whole accordion in a closed shadow root inside a collapsible, or a whole collapsible in one inside an accordion item, still toggles the outer one.
+  - A second trigger of a collapsible that is in a closed shadow root inside a nested accordion item toggles that item and not its collapsible. Before, it toggled both. The same holds for a second trigger of an accordion item inside a nested collapsible.
+
+- dd4f730: Write `aria-expanded` and `aria-controls` to every trigger that an `hp-collapsible` or an `hp-accordion-item` owns, and to none that belongs to a component nested in it. Each of them looked up the first trigger and the first content among its descendants, so a second trigger got no ARIA state, and a trigger placed after a content that held a nested collapsible or accordion got none either: the nested trigger and content took the state of the outer one.
+
+  A trigger or a content now belongs to the nearest `hp-collapsible` (or `hp-accordion-item`) around it. The first trigger of each one labels its content through `aria-labelledby` and is the only one that gets a generated `id`. When another trigger becomes the first one, the generated `id` moves to it, so it is never repeated.
+
+- Updated dependencies [f4a2ba4]
+- Updated dependencies [32e9c2c]
+- Updated dependencies [3fb69e9]
+- Updated dependencies [953fad1]
+- Updated dependencies [ace471e]
+- Updated dependencies [1f2b8ce]
+- Updated dependencies [ac0af5f]
+- Updated dependencies [c5f16bd]
+- Updated dependencies [e94a555]
+- Updated dependencies [f685abd]
+- Updated dependencies [8d75d95]
+- Updated dependencies [c7eb402]
+- Updated dependencies [b51da60]
+- Updated dependencies [bd4d96c]
+  - @headless-primitives/utils@1.2.1
+
 ## 1.1.1
 
 ### Patch Changes

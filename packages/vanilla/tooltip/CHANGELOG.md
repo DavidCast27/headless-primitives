@@ -1,5 +1,46 @@
 # @headless-primitives/tooltip
 
+## 1.1.2
+
+### Patch Changes
+
+- 953fad1: A closed `hp-tooltip-content` no longer makes the page or a scroll container scroll, and neither does a closed `hp-hover-card-content` inside a transformed ancestor, such as an open dialog. `base.css` hid them with `visibility: hidden`, which keeps their box in the scrollable area. A new animation, `hp-collapse`, now scales the closed box to 0 when the exit ends. The position of the panels and their opening and closing animations do not change.
+
+  `hp-tooltip-content` has the attribute `data-hp-unopened` until it is shown for the first time, so that `base.css` does not wait for an exit animation when the page loads.
+
+  If you style these two panels:
+  - An `animation` of your own that wins over `base.css` in the closed state, `none` included, replaces the collapse, and the closed panel adds scroll as before. Add `hp-collapse 1ms <duration of your exit> forwards` at the end of its list.
+  - `hp-collapse` fires `animationend`, which bubbles, when the page loads and after each close. If you listen for `animationend` on the panel or an ancestor, check `event.animationName`.
+  - A `scale` of your own on the open panel applies at once: a `transition` no longer animates it from the closed state. Use `@keyframes` or `transform`.
+
+- 8cc4d9d: `Escape` now closes a visible `hp-tooltip`, whether it was shown by hover or by focus. Focus does not move. Before, the key did nothing to the tooltip, so there was no way to dismiss it without moving the pointer or the focus.
+
+  While a tooltip is visible it uses the key: the `keydown` event is cancelled and does not reach other listeners. Inside an `hp-dialog`, `hp-drawer` or `hp-popover`, the first `Escape` closes only the tooltip and the next one closes the container. The same goes for a tooltip around the trigger of an `hp-dropdown-menu`, `hp-popover` or `hp-select`: if the tooltip is still visible with the menu open, because the pointer has not moved since the click, the first `Escape` closes the tooltip and the second one closes the menu. Before, one press closed the menu. A `keydown` listener of the page sees the `Escape` that closes a tooltip only if it listens in the capture phase on `window` or `document`.
+
+  If the trigger is no longer rendered when the key is pressed, for example because its container was closed while the tooltip was open, the tooltip is reset and the key is left to the page.
+
+- dd66eec: `hp-tooltip` now shows when an element inside `hp-tooltip-trigger` gets focus, such as the native button that the trigger wraps, and hides when focus leaves the trigger. Before, only focus on the trigger itself counted: the tooltip closed when focus moved on to the button, and with `tabindex="-1"` on the trigger it never showed from the keyboard.
+
+  Focus that moves between the trigger and the elements inside it changes nothing: an open tooltip stays open, with no `hp-close` and `hp-open`, and one that was hidden meanwhile stays hidden until focus leaves the trigger and comes back. Any focus that enters the trigger counts, as it already did for the trigger itself: by `Tab`, by `focus()` or by a click that focuses the button. A disabled trigger still does not show the tooltip.
+
+  The trigger is still a tab stop of its own, and `aria-describedby` is still set on the trigger, not on the element inside it.
+
+- Updated dependencies [f4a2ba4]
+- Updated dependencies [32e9c2c]
+- Updated dependencies [3fb69e9]
+- Updated dependencies [953fad1]
+- Updated dependencies [ace471e]
+- Updated dependencies [1f2b8ce]
+- Updated dependencies [ac0af5f]
+- Updated dependencies [c5f16bd]
+- Updated dependencies [e94a555]
+- Updated dependencies [f685abd]
+- Updated dependencies [8d75d95]
+- Updated dependencies [c7eb402]
+- Updated dependencies [b51da60]
+- Updated dependencies [bd4d96c]
+  - @headless-primitives/utils@1.2.1
+
 ## 1.1.1
 
 ### Patch Changes

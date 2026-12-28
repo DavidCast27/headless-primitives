@@ -1,5 +1,98 @@
 # @headless-primitives/utils
 
+## 1.2.1
+
+### Patch Changes
+
+- f4a2ba4: Make the trigger of `hp-popover`, `hp-select`, `hp-dropdown-menu` and `hp-context-menu` work when it connects after the root. With the element definitions loaded before the markup, for example from a `<script>` in `<head>`, or with the root appended to the document before its children, the trigger never opened the component, by pointer or by keyboard, and the keys of the content did nothing. The trigger and the content now report to the root when they connect and when they leave it: one that replaces the first is followed, and one that moves to another root stops acting on the root it left.
+
+  `hp-popover-content` is no longer shown as plain content in those cases, nor before its definition loads: `base.css` hides it until it is defined, as it does for `hp-hover-card-content`. A page that loads `base.css` and never loads the popover therefore never shows that content. A popover with content and no `hp-popover-trigger` now has its content hidden until `open()` or `toggle()` is called. A trigger or a content that arrives while the popover is open takes the open state.
+
+- 32e9c2c: Keep the `tabindex` that the page sets on `hp-checkbox` and `hp-switch`. Before, both replaced it with `0` when they were connected and every time their state changed: on a click, and on a write to `checked`, `required` or `disabled`. For example, `tabindex="-1"` did not take them out of the tab sequence. Without a `tabindex`, both still get `tabindex="0"`.
+
+  While disabled they still have no `tabindex`. When they are enabled again they get back the one they had, instead of always `0`.
+
+  Inside `hp-toolbar`, both keep the `tabindex` that the toolbar wrote, so a change of their state no longer adds a second tab stop. One that is enabled inside the toolbar comes back with `-1`, because the toolbar chooses the tab stop, and gets back its own value when it leaves. For this, the internal `syncTriggerTabindex()` of `@headless-primitives/utils` now treats `role="checkbox"` and `role="switch"` like `role="button"` and `role="combobox"`.
+
+  With `hp-switch` inside `hp-toolbar`, this needs the `@headless-primitives/toolbar` of this release, which makes the switch a toolbar item: with an older one, a switch that is enabled inside the toolbar gets `-1` and neither Tab nor the arrow keys reach it.
+
+  What can change for existing code: a `tabindex` that the page removes from an enabled checkbox or switch is written again the next time the element is connected or enabled, not on its next change of state.
+
+- 3fb69e9: The closed panels of select, combobox, dropdown-menu, context-menu and popover no longer make the page or a scroll container scroll. `base.css` hid `hp-select-content`, `hp-combobox-content`, `hp-dropdown-menu-content` and `hp-context-menu-content` with `visibility: hidden`, which keeps their box in the layout; `hp-popover-content` had the same effect inside a transformed ancestor, such as an open dialog. They now get `display: none` when the closing fade ends, so exit animations still run.
+
+  If you style these panels: keep a `display` of your own to the open state, and give a `transition` of your own that applies to the closed panel `display` with `allow-discrete`, or the panel disappears before its exit animation. A panel that your CSS already hid with `display: none` now fades out before it closes. In browsers that do not transition `display` with `transition-behavior: allow-discrete` the panels close without the fade.
+
+  `hp-tooltip-content` and `hp-hover-card-content` are not changed: a closed tooltip can still add scroll, and a closed hover card can inside a transformed ancestor.
+
+- 953fad1: A closed `hp-tooltip-content` no longer makes the page or a scroll container scroll, and neither does a closed `hp-hover-card-content` inside a transformed ancestor, such as an open dialog. `base.css` hid them with `visibility: hidden`, which keeps their box in the scrollable area. A new animation, `hp-collapse`, now scales the closed box to 0 when the exit ends. The position of the panels and their opening and closing animations do not change.
+
+  `hp-tooltip-content` has the attribute `data-hp-unopened` until it is shown for the first time, so that `base.css` does not wait for an exit animation when the page loads.
+
+  If you style these two panels:
+  - An `animation` of your own that wins over `base.css` in the closed state, `none` included, replaces the collapse, and the closed panel adds scroll as before. Add `hp-collapse 1ms <duration of your exit> forwards` at the end of its list.
+  - `hp-collapse` fires `animationend`, which bubbles, when the page loads and after each close. If you listen for `animationend` on the panel or an ancestor, check `event.animationName`.
+  - A `scale` of your own on the open panel applies at once: a `transition` no longer animates it from the closed state. Use `@keyframes` or `transform`.
+
+- ace471e: Leave `hidden="until-found"` to the browser on the parts of `hp-command`, so that find in page can reveal them. `base.css` gave `display: none` to `hp-command-input`, `-list`, `-group`, `-item`, `-separator`, `-empty` and `-loading` with that value, and the palette also hid a group whose items had it.
+
+  A group now keeps its box, and its heading, while one of its items that match the search has `hidden="until-found"`. Those items are still skipped by the keyboard until the browser reveals them. A plain `hidden` and the search filter hide as before.
+
+- 1f2b8ce: A click on plain text in an open dialog, alert dialog or drawer no longer moves the focus to `<body>`. Before, `Escape` stopped closing the dialog or drawer after that click, and the next `Tab` went to a dialog underneath or skipped the first control of a nested one.
+  - `FocusTrap` sets `tabindex="-1"` on its container while it is active, unless the container already has a `tabindex`, and removes it when it is deactivated. The click focuses the content, so `Escape` closes the dialog or drawer on top and `Tab` and `Shift+Tab` go to its first and last tab stop. `Tab` does not stop on the content.
+  - With the focus outside every open dialog, alert dialog and drawer, only the one on top handles `Tab`: the one that opened last or, when others are nested in it, the innermost of them. Before, the one that opened first took the focus, and with a nested one the same key press moved the focus twice.
+
+  What this changes for existing code:
+  - The content element has `tabindex="-1"` while it is open and can be `document.activeElement`.
+  - `base.css` draws no focus ring on that element while its `tabindex` is `-1`, also when the `tabindex="-1"` is yours. Without that, the ring of `[data-hp-component]:focus-visible` would appear around the whole dialog when Shift, an arrow key or a character key is pressed after a click on its text. To show it, add a `:focus-visible` rule for the content after `base.css` with a class or attribute selector, for example `[data-hp-component="dialog-content"]:focus-visible { outline: 2px solid; }`. A rule with only the tag name does not win, as it does not win over `[data-hp-component]:focus-visible` either.
+
+- ac0af5f: Mark the highlighted item of `hp-select`, `hp-combobox`, `hp-dropdown-menu` and `hp-context-menu` with `data-highlighted`, and make it visible. Before, the item that the arrow keys reach was only named by `aria-activedescendant` on the trigger, the input or the content: it had no attribute and no focus, so it looked like every other item and no selector could style it.
+  - The attribute is on the item that `aria-activedescendant` names while the list or the menu is open, and on no item while it is closed. It moves with the highlight, and leaves an item that is removed (in `hp-combobox`, at its next update: a key that filters, an open or a close).
+  - `base.css` draws the focus ring on `hp-select-item[data-highlighted]` and `hp-combobox-option[data-highlighted]`, and adds it to the background that `hp-dropdown-menu-item[data-highlighted]` and `hp-context-menu-item[data-highlighted]` already had. Those two rules never matched before, because nothing set the attribute.
+
+- c5f16bd: Give `<body>` back its inline `overflow` when an `hp-dialog`, `hp-alert-dialog` or `hp-drawer` closes. Before, closing one removed the value that the page had set, for example `<body style="overflow: clip">` or `<body style="overflow-y: scroll">`. With several of them open, nested or not, the value given back is the one from before the first one opened, in any closing order. The same value is given back when an open one is removed from the DOM.
+
+  An overflow that the page writes on `<body>` while one of them is open is kept when it closes. If the page writes only `overflow-x` or `overflow-y`, the other axis gets back the value it had. An overflow that comes from a stylesheet is not copied to the `style` attribute.
+
+- e94a555: Keep the focus in the outer dialog when a nested dialog, alert dialog or drawer closes and the element that opened it cannot take the focus back. Before, when that element was disabled, hidden or removed while the nested one was open, the focus went to `<body>`: `Escape` did not close the outer dialog or drawer until `Tab` brought the focus back in.
+
+  When `FocusTrap` is deactivated and no open trap or modal gets the focus, the focus now moves into the trap that is on top of the ones still active: to its first tab stop, to its first focusable element out of the Tab order when no tab stop takes focus, or to its container when nothing in it does. The page does not scroll to that element. This also covers a dialog that is opened from an outer one and is beside it in the document.
+
+  A trigger whose `disabled` property was set just before the nested dialog closes does not get the focus back either: it would take it and lose it once the attribute is set.
+
+  The element that opened the nested dialog still gets the focus back when it can take it, and the focus stays in a third dialog that is open on top when the one under it closes. A dialog that closes with no other dialog, alert dialog or drawer open is unchanged: if its trigger cannot take the focus back, the focus goes to `<body>`.
+
+- f685abd: A click outside two nested `hp-dialog` or `hp-drawer` now closes the one on top. Before, it closed the outer one and left the inner one open and visible, with its focus trap, on a page that scrolled again. With an `hp-alert-dialog` on top the click closes nothing, as an alert dialog does not close on a click outside.
+
+  When an `hp-dialog`, `hp-alert-dialog` or `hp-drawer` closes, in any way, the dialogs, alert dialogs and drawers open in its content close first. Each one emits its own `hp-close` or `hp-hide`, and focus goes back to the element that opened the outer one. These events bubble: on `outer.close()` with an inner dialog open, a listener on the outer dialog now gets two `hp-close`, the one of the inner dialog and then its own (before: one), and a listener on the inner dialog gets one (before: none). A listener that must react only to its own dialog should check `event.target`.
+
+  Each of the three now finds its own trigger, content and backdrop when another one of the same kind is nested in its content, whatever their order in the markup. Before, with the backdrop written after the content, opening the outer one opened the backdrop of the nested one, and a click outside closed nothing.
+
+- 8d75d95: The closed content of `hp-dialog`, `hp-alert-dialog`, `hp-drawer`, `hp-popover` and `hp-tooltip` no longer stays visible and able to take focus for one transition after the components are set up. When the content had been rendered before it got its state, which happens when the page is shown before the definitions load, the closed state ran the closing transition: the content faded out for 150 ms (100 ms in the tooltip), a Tab in that time landed on a control inside it, and with the styles package the backdrop dimmed the page for as long.
+
+  `base.css` now gives `display: none` to the content and the backdrop of the dialog, the alert dialog and the drawer, and to the content of the popover and the tooltip, while they have no `data-state`. That content is no longer shown as plain content before its component is set up, and a page that loads `base.css` without the component never shows it.
+
+  If you give one of these elements a `display` of your own, keep it to the open state or use a selector that does not win over `hp-dialog-content:not([data-state])`, such as a single class.
+
+- c7eb402: When an `hp-dialog`, `hp-alert-dialog` or `hp-drawer` closes, in any way, the panels open in its content now close first: `hp-popover`, `hp-select`, `hp-combobox`, `hp-dropdown-menu`, `hp-context-menu` and `hp-navigation-menu`. Before, one closed with `close()` or `hide()`, or with the keyboard on its close button, left them open, and they were visible the next time it opened.
+
+  Each panel emits its own `hp-close` before the one of the dialog (`hp-hide` for a drawer). The event bubbles, so a listener on the dialog also gets it: one that must react only to its own dialog should check `event.target`.
+
+  This matters most for a listener that opens the dialog again. Without that check it now runs in the middle of the close, for the event of a panel: the dialog emits an extra `hp-open` and two `hp-close`, and with `{ once: true }` it ends closed, where before it ended open.
+
+  After a click outside or on the close button with a select or a dropdown menu open, focus now goes back to the element that opened the dialog. Before, it was lost.
+
+  A dialog, alert dialog or drawer that closes no longer gives focus back to an element of its own hidden content. This happened when it was opened again while it was still closing, and an `hp-combobox` there opened its list.
+
+- b51da60: `hp-scroll-area` ends a thumb drag that is released over an `<iframe>`. Before, the release was lost: `data-dragging` stayed and the viewport kept following the mouse with no button pressed. The thumb now captures the pointer during a drag, and the drag also ends if the pointer is cancelled or that capture is lost.
+
+  The thumb is dragged with pointer events, so it also works with touch and pen. `base.css` gives `hp-scroll-area-thumb` `touch-action: none`, so that a touch on it drags the thumb instead of panning the page. Each drag also left a `mousemove` listener on `document` until the scrollbar was removed; the listeners are now removed when the drag ends.
+
+  `HeadlessScrollAreaScrollbar.startThumbDrag()` takes the id of the pointer as an optional third argument, and ignores a call during a drag.
+
+- bd4d96c: Keep the page locked while an `hp-dialog`, `hp-alert-dialog` or `hp-drawer` is open inside a shadow root. Before, closing another one unlocked the page although the first one was still open, because open ones were looked up from the document, which does not see into shadow roots. The open ones are now counted, so the page stays locked until the last one closes or is removed, with open and closed shadow roots.
+
+  An open one that is not on the page does not keep it locked: one inside another that is closed, also when it gets there through a slot, and one that the browser no longer renders because the slot it was in was removed.
+
 ## 1.2.0
 
 ### Minor Changes
