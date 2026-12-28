@@ -182,6 +182,8 @@ La regla cubre el contenido y el backdrop de `hp-dialog`, `hp-alert-dialog` y `h
 }
 ```
 
+Cuando termina la animación de salida, el tooltip cerrado deja de ocupar área de scroll. Consulta [Paneles flotantes cerrados](#paneles-flotantes-cerrados).
+
 ---
 
 ### Paneles flotantes cerrados
@@ -208,6 +210,20 @@ Si personalizas uno de estos paneles:
 - La animación de salida dura como máximo `--hp-duration`. Cambia el token si la tuya es más larga.
 
 > En navegadores que no admiten `transition-behavior: allow-discrete`, o que lo admiten pero no aplican la transición a `display`, el panel se cierra sin animación.
+
+**Tooltip y hover card:** `hp-tooltip-content` y `hp-hover-card-content` tampoco añaden scroll cuando están cerrados, pero no usan `display: none`. Conservan su sitio en el layout y, cuando termina la salida, la animación `hp-collapse` los lleva a `scale: 0`: una caja sin área no amplía la zona de scroll.
+
+```css
+hp-hover-card-content[data-state="closed"][data-side] {
+  animation:
+    hp-hover-card-out var(--hp-duration-fast, 100ms) var(--hp-ease, ease) both,
+    hp-collapse 1ms var(--hp-duration, 150ms) forwards;
+}
+```
+
+- Si defines una `animation` que gane a esta en el estado cerrado, también `none`, añade `hp-collapse 1ms <duración> forwards` al final de la lista, con la duración de tu salida. Sin ella, el panel cerrado vuelve a añadir scroll.
+- Con `prefers-reduced-motion: reduce` no hay animaciones y `base.css` pone `scale: 0` directamente. Un `scale` tuyo que gane en el estado cerrado, por ejemplo en línea, vuelve a añadir scroll en ese caso.
+- Si das un `scale` propio al panel abierto, se aplica al instante: una `transition` no lo anima desde el estado cerrado. Para animarlo, usa `@keyframes` o `transform`.
 
 ---
 
@@ -345,6 +361,7 @@ Todas las definiciones de `@keyframes` viven en `base.css` porque son reglas de 
 | `hp-hover-card-in` / `hp-hover-card-out` | `hp-hover-card-content` (ambos lados)                    |
 | `hp-floating-in` / `hp-floating-out`     | Paneles de select, combobox y menús (con `@styles`)      |
 | `hp-tooltip-in` / `hp-tooltip-out`       | `hp-tooltip-content`                                     |
+| `hp-collapse`                            | `hp-tooltip-content` y `hp-hover-card-content` cerrados  |
 | `hp-toast-in` / `hp-toast-out`           | `hp-toast`                                               |
 | `hp-toast-in-center`                     | `hp-toast` (contenedor arriba/abajo centrado)            |
 | `hp-panel-in`                            | Paneles de accordion, collapsible y tabs (con `@styles`) |
