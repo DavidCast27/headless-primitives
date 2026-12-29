@@ -44,8 +44,8 @@ function createMenu(labels: string[], options: Partial<MenuControllerOptions> = 
 }
 
 /** File > [New, Share > [Email, Link], Export > [PDF], Quit] */
-function createNestedMenus() {
-  const root = createMenu(["New", "Share", "Export", "Quit"]);
+function createNestedMenus(options: Partial<MenuControllerOptions> = {}) {
+  const root = createMenu(["New", "Share", "Export", "Quit"], options);
   const [plain, shareTrigger, exportTrigger, quit] = root.items;
   const submenu = (trigger: HTMLElement, labels: string[]) =>
     createMenu(labels, {
@@ -267,6 +267,45 @@ describe("MenuController", () => {
         const { controller } = setup(getTarget);
         controller.close({ restoreFocus: true });
         expect(document.activeElement).toBe(document.body);
+      });
+
+      it("takes focus out of a submenu panel that is outside the panel of the menu", () => {
+        const { root, share } = createNestedMenus({ returnFocus: () => null });
+        document.body.append(share.content);
+        root.controller.open("first");
+        share.controller.open("first");
+        root.controller.close({ restoreFocus: true });
+        expect(document.activeElement).toBe(document.body);
+      });
+
+      it("keeps focus on a trigger that is the element to return to", () => {
+        const { controller, trigger } = createMenu(["A"], { returnFocus: () => trigger });
+        controller.open("first");
+        controller.close({ restoreFocus: true });
+        expect(document.activeElement).toBe(trigger);
+      });
+
+      it("reports each close once when a focus listener opens and closes the menu", () => {
+        const { controller, input, onOpenChange } = setup();
+        input.addEventListener(
+          "focus",
+          () => {
+            controller.open();
+            controller.close();
+          },
+          { once: true },
+        );
+        onOpenChange.mockClear();
+        controller.close({ restoreFocus: true });
+        expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
+      });
+
+      it("reports nothing after a focus listener destroys the menu", () => {
+        const { controller, input, onOpenChange } = setup();
+        input.addEventListener("focus", () => controller.destroy());
+        onOpenChange.mockClear();
+        controller.close({ restoreFocus: true });
+        expect(onOpenChange).not.toHaveBeenCalled();
       });
 
       it("takes focus out of a panel in a shadow root", () => {

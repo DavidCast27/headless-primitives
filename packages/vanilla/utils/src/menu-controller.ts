@@ -67,7 +67,10 @@ export interface MenuControllerOptions {
   placement: "bottom-start" | "inline-end";
   itemSelector: string;
   parent?: MenuController;
-  /** Runs before focus moves, so the caller can make the panel visible. */
+  /**
+   * On open, runs before focus moves, so the caller can make the panel visible. On close, runs
+   * before focus goes back to the trigger, but after `returnFocus` got it.
+   */
   onOpenChange(open: boolean): void;
   /** Never runs for the trigger of a submenu. Closing the menu is up to the caller. */
   onActivate(item: HTMLElement, source: "pointer" | "enter" | "space"): void;
@@ -156,9 +159,10 @@ export class MenuController {
     this._highlight(null);
     const options = this._options;
     if (restoreFocus && options.returnFocus) {
+      const scope = this._openScope;
       this._leaveFocusTo(options.returnFocus());
-      // A focus listener may have opened the panel again.
-      if (this._isOpen) return;
+      // A focus listener may have opened the panel again, or destroyed it.
+      if (this._openScope !== scope || this._lifetime.signal.aborted) return;
     }
     options.onOpenChange(false);
     // The callback may have opened the panel again.
@@ -169,9 +173,16 @@ export class MenuController {
     target?.focus({ preventScroll: true });
     if (this._isOpen) return;
     // The target may be missing, removed or disabled. Focus must not stay in a closed panel.
-    const { content } = this._options;
-    const { activeElement } = content.getRootNode() as Document | ShadowRoot;
-    if (content.contains(activeElement)) (activeElement as HTMLElement).blur();
+    const { activeElement } = this._options.content.getRootNode() as Document | ShadowRoot;
+    if (this._panelsContain(activeElement)) (activeElement as HTMLElement).blur();
+  }
+
+  /** Like `_contains`, without the triggers: they stay visible when the menu closes. */
+  private _panelsContain(element: Element | null): boolean {
+    return (
+      this._options.content.contains(element) ||
+      [...this._children].some((child) => child._panelsContain(element))
+    );
   }
 
   /** Detaches this panel and its submenus from the DOM and the chain. Runs no callback. */
