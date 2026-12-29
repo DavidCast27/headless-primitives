@@ -186,7 +186,8 @@ export class MenuController {
   }
 
   private _itemFrom(target: EventTarget | null): HTMLElement | null {
-    if (!(target instanceof Element)) return null;
+    // Inside a nested panel, the closest item can be the one of this panel around it.
+    if (!(target instanceof Element) || !this._owns(target)) return null;
     const item = target.closest<HTMLElement>(this._options.itemSelector);
     return item && this._isUsable(item) ? item : null;
   }

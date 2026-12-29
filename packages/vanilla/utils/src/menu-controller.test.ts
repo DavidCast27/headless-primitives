@@ -406,6 +406,31 @@ describe("MenuController", () => {
       expect(root.onActivate).not.toHaveBeenCalled();
     });
 
+    it("ignores what happens in an unrelated menu nested in one of its items", () => {
+      const outer = createMenu(["Outer"]);
+      const innerTrigger = el({ tabindex: "0" }, "Inner");
+      outer.items[0].append(innerTrigger);
+      const inner = createMenu(["X"], { trigger: innerTrigger });
+      const separator = el({ role: "separator" });
+      inner.content.append(separator);
+      inner.content.tabIndex = -1;
+      outer.controller.open("first");
+      inner.controller.open("none");
+
+      inner.items[0].click();
+      separator.click();
+      inner.content.click();
+      expect(inner.onActivate).toHaveBeenCalledExactlyOnceWith(inner.items[0], "pointer");
+      expect(outer.onActivate).not.toHaveBeenCalled();
+
+      inner.content.focus();
+      expect(highlighted()).toEqual([]);
+      expect(outer.controller.isOpen).toBe(true);
+
+      outer.items[0].click();
+      expect(outer.onActivate).toHaveBeenCalledExactlyOnceWith(outer.items[0], "pointer");
+    });
+
     it("opens a submenu instead of activating its trigger", () => {
       const { root, share, shareTrigger } = createNestedMenus();
       root.controller.open("first");
