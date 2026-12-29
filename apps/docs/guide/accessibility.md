@@ -112,13 +112,14 @@ Todos los componentes interactivos son completamente navegables sin ratón.
 
 ### Foco inicial al abrir overlays
 
-Los componentes `hp-dialog`, `hp-alert-dialog` y `hp-popover` mueven el foco automáticamente al abrirse:
+Los componentes `hp-dialog`, `hp-drawer` y `hp-alert-dialog` mueven el foco automáticamente al abrirse:
 
-- **Dialog**: el foco va al primer elemento enfocable dentro del contenido.
-- **Alert Dialog**: el foco va a `<hp-alert-dialog-cancel>` (W3C APG: opción reversible por defecto).
-- **Popover**: el foco va al primer elemento enfocable dentro del panel.
+- **Dialog** y **Drawer**: el foco va al primer elemento enfocable dentro del contenido.
+- **Alert Dialog**: el foco va a `<hp-alert-dialog-cancel>` (W3C APG: opción reversible por defecto). Si no hay uno, va al primer elemento enfocable dentro del contenido.
 
-Al cerrarse, el foco regresa al elemento que lo disparó (el trigger).
+Al cerrarse, el foco regresa al elemento que lo tenía antes de abrir, normalmente el trigger.
+
+`hp-popover` no mueve el foco al abrirse: queda en el trigger y `Tab` lo lleva al contenido. Al cerrarse, el foco regresa al trigger solo si estaba dentro del contenido.
 
 ### Focus ring
 
