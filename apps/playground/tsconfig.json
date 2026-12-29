@@ -6,6 +6,7 @@
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "baseUrl": ".",
     "paths": {
+      "@demo-styles/*": ["../docs/.vitepress/theme/component-styles/*"],
       "@headless-primitives/*": ["../../packages/vanilla/*/src"]
     }
   },

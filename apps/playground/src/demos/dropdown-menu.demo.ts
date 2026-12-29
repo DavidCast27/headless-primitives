@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/dropdown-menu.css";
+import "@demo-styles/dropdown-menu.css";
 
 export const dropdownMenuDemo: ComponentDemo = {
   title: "Dropdown Menu primitive",

@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/progress.css";
+import "@demo-styles/progress.css";
 
 export const progressDemo: ComponentDemo = {
   title: "Progress primitive",

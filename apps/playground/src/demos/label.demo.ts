@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/label.css";
+import "@demo-styles/label.css";
 
 export const labelDemo: ComponentDemo = {
   title: "Label primitive",

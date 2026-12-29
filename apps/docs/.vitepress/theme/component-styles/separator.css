@@ -1,5 +1,6 @@
 /**
- * Docs demo styles: separator
+ * Shared demo styles: separator
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 hp-separator[orientation="horizontal"],

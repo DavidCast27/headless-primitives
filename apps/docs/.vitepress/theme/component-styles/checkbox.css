@@ -1,5 +1,6 @@
 /**
- * Docs demo styles: checkbox
+ * Shared demo styles: checkbox
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 .demo-checkbox-group {

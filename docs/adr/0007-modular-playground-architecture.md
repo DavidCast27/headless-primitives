@@ -6,6 +6,8 @@ Aceptado
 
 > **Actualización (2026-12-24):** el CSS de las demos vive en `src/styles/`, no en `src/demos/`.
 
+> **Actualización (2026-12-29):** si la demo del playground y la de la documentación usan el mismo CSS, comparten un solo archivo en `apps/docs/.vitepress/theme/component-styles/`, importado con el alias `@demo-styles` ([#43](https://github.com/DavidCast27/headless-primitives/issues/43)). `src/styles/` queda para el CSS propio del playground.
+
 ## Contexto
 
 Originalmente, el Playground de `headless-primitives` era una lista única de componentes (Cards) en un solo archivo HTML y CSS. A medida que la librería crecía, el archivo `index.html` y los scripts de inicialización se estaban volviendo inmanejables (monolíticos) y difíciles de navegar.
@@ -33,5 +35,5 @@ Hemos decidido migrar el Playground hacia una **Arquitectura de Dashboard Modula
 Para añadir un nuevo componente al Playground:
 
 1.  Crear `src/demos/new-comp.demo.ts`.
-2.  Crear `src/styles/new-comp.css` e importarlo en el `.ts`.
+2.  Importar el CSS en el `.ts`: `@demo-styles/new-comp.css` si es el mismo que el de la documentación; si es distinto, crear `src/styles/new-comp.css`.
 3.  Registrar la demo en el objeto `ROUTES` de `src/main.ts`.

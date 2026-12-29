@@ -1,5 +1,6 @@
 /**
- * Docs demo styles: context-menu
+ * Shared demo styles: context-menu
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 .demo-context-menu {

@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/fieldset.css";
+import "@demo-styles/fieldset.css";
 
 export const fieldsetDemo: ComponentDemo = {
   title: "Fieldset primitive",

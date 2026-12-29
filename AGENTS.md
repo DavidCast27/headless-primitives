@@ -159,7 +159,9 @@ Ningún primitivo puede darse por concluido sin integrarse al `apps/playground` 
 
 1. Registrar como dependencia en `apps/playground/package.json`.
 2. Crear `apps/playground/src/demos/[nombre].demo.ts`.
-3. Crear `apps/playground/src/styles/[nombre].css` e importarlo en la demo con `import "../styles/[nombre].css"`.
+3. Añadir el CSS de la demo:
+   - **Si las demos del playground y de la documentación usan el mismo CSS**, compartir el archivo: una sola copia en `apps/docs/.vitepress/theme/component-styles/[nombre].css`, importada en la demo con `import "@demo-styles/[nombre].css"`. No crear una copia en el playground.
+   - **Si el CSS es distinto**, un archivo por app: el del playground va en `apps/playground/src/styles/[nombre].css` y se importa con `import "../styles/[nombre].css"`.
 4. Registrar en el objeto `ROUTES` de `apps/playground/src/main.ts`.
 5. Añadir botón de navegación en `apps/playground/index.html`.
 
@@ -249,7 +251,7 @@ Lo anterior se refiere a la visibilidad que gestiona el componente. El consumido
 - Sin líneas en blanco entre elementos custom dentro de `<div class="hp-demo-card">`.
 - Contenido en una sola línea cuando sea posible.
 - Usa variables CSS de VitePress: `--vp-c-divider`, `--vp-c-brand-1`, etc.
-- Los estilos de la demo van en `apps/docs/.vitepress/theme/component-styles/[nombre].css`, importado desde su `index.css`. No uses bloques `<style>` en el `.md`.
+- Los estilos de la demo van en `apps/docs/.vitepress/theme/component-styles/[nombre].css`, importado desde su `index.css`. No uses bloques `<style>` en el `.md`. Si el encabezado del archivo dice que es compartido, el playground también lo usa: revisa las dos demos al cambiarlo.
 - Esos archivos se cargan en todas las páginas: limita cada selector a una clase propia de la demo.
 
 ### Configuración de VitePress

@@ -1,5 +1,6 @@
 /**
- * Docs demo styles: badge
+ * Shared demo styles: badge
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 .badge {

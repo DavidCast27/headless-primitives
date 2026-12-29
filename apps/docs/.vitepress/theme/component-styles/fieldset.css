@@ -1,5 +1,6 @@
 /**
- * Docs demo styles: fieldset
+ * Shared demo styles: fieldset
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 .demo-fieldset {

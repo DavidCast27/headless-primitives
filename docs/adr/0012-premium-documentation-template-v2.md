@@ -6,6 +6,8 @@ Aceptado (Sustituye y expande las directrices del ADR 0008)
 
 > **Actualización (2026-12-24):** los estilos de las demos pasan del bloque `<style>` de cada página a `component-styles/` (sección 8).
 
+> **Actualización (2026-12-29):** un archivo de `component-styles/` puede ser compartido con el playground (ver el [ADR 0007](0007-modular-playground-architecture.md)).
+
 ## Contexto
 
 El estándar definido en el ADR 0008 abordaba únicamente la anatomía de la sección "API Reference". Para escalar la documentación al nivel de librerías de clase mundial (como Radix UI o Base UI), era necesario un manual rígido, "foolproof", para prevenir alucinaciones de Inteligencia Artificial y estandarizar Features, Demos, y WAI-ARIA.

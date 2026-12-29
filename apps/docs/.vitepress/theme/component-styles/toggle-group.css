@@ -1,5 +1,6 @@
 /**
- * Docs demo styles: toggle-group
+ * Shared demo styles: toggle-group
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 .toggle-group-demo {

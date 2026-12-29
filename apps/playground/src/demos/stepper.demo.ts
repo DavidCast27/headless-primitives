@@ -1,5 +1,5 @@
 import "@headless-primitives/stepper";
-import "../styles/stepper.css";
+import "@demo-styles/stepper.css";
 
 export const stepperDemo = {
   title: "Stepper",

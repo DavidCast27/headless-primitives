@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/separator.css";
+import "@demo-styles/separator.css";
 
 export const separatorDemo: ComponentDemo = {
   title: "Separator primitive",
