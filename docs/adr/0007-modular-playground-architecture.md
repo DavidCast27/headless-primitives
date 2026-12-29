@@ -19,7 +19,7 @@ Hemos decidido migrar el Playground hacia una **Arquitectura de Dashboard Modula
 ### Características Clave:
 
 1.  **Dashboard Layout**: Se ha implementado una interfaz con Sidebar (navegación) y un Viewport central.
-2.  **Demos Autónomas**: Cada componente tiene su propio módulo en `src/demos/[nombre].demo.ts`. Estos módulos encapsulan su HTML, su lógica de JS (`init`) y su propio archivo CSS (`import "../styles/[nombre].css"`).
+2.  **Demos Autónomas**: Cada componente tiene su propio módulo en `src/demos/[nombre].demo.ts`. Estos módulos encapsulan su HTML, su lógica de JS (`init`) y la importación de su CSS (compartido con la documentación o propio, ver [Patrón de Implementación](#patrón-de-implementación)).
 3.  **Registro de Rutas**: `main.ts` actúa como un orquestador ligero que asocia cada ID de componente con su configuración de demo.
 4.  **Shell Component**: Se ha creado un componente utilitario `Shell` que estandariza la renderización, incluyendo resaltado de sintaxis con Prism.js y botones de copiado al portapapeles.
 

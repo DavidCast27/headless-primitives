@@ -251,7 +251,7 @@ Lo anterior se refiere a la visibilidad que gestiona el componente. El consumido
 - Sin líneas en blanco entre elementos custom dentro de `<div class="hp-demo-card">`.
 - Contenido en una sola línea cuando sea posible.
 - Usa variables CSS de VitePress: `--vp-c-divider`, `--vp-c-brand-1`, etc.
-- Los estilos de la demo van en `apps/docs/.vitepress/theme/component-styles/[nombre].css`, importado desde su `index.css`. No uses bloques `<style>` en el `.md`. Si el encabezado del archivo dice que es compartido, el playground también lo usa: revisa las dos demos al cambiarlo.
+- Los estilos de la demo van en `apps/docs/.vitepress/theme/component-styles/[nombre].css`, importado desde su `index.css`. No uses bloques `<style>` en el `.md`. Si el encabezado del archivo dice que es compartido, el playground también lo usa: revisa las dos demos al cambiarlo y usa tokens `--hp-*`, o dale un valor de respaldo a cada `--vp-*`, que allí no existe.
 - Esos archivos se cargan en todas las páginas: limita cada selector a una clase propia de la demo.
 
 ### Configuración de VitePress
