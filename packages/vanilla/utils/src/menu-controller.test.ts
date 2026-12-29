@@ -200,6 +200,88 @@ describe("MenuController", () => {
       expect(document.activeElement).toBe(items[0]);
     });
 
+    describe("with returnFocus", () => {
+      function setup(getTarget?: (input: HTMLElement) => HTMLElement | null) {
+        const input = document.createElement("input");
+        document.body.append(input);
+        const menu = createMenu(["A"], {
+          returnFocus: () => (getTarget ? getTarget(input) : input),
+        });
+        menu.controller.open("first");
+        return { ...menu, input };
+      }
+
+      it.each(["Escape", "Tab"])("moves focus there with %s, without scrolling", (key) => {
+        const { controller, input } = setup();
+        const focus = vi.spyOn(input, "focus");
+        press(key);
+        expect(controller.isOpen).toBe(false);
+        expect(document.activeElement).toBe(input);
+        expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+      });
+
+      it("asks for the element on each restore", () => {
+        let target: HTMLElement | null = null;
+        const { controller, input, trigger } = setup(() => target);
+        target = input;
+        controller.close({ restoreFocus: true });
+        expect(document.activeElement).toBe(input);
+
+        controller.open("first");
+        target = trigger;
+        controller.close({ restoreFocus: true });
+        expect(document.activeElement).toBe(trigger);
+      });
+
+      it("leaves focus alone unless asked", () => {
+        const { controller, items } = setup();
+        controller.close();
+        expect(document.activeElement).toBe(items[0]);
+      });
+
+      it("has moved focus when the callback runs, and lets the callback move it", () => {
+        const { controller, input, trigger, onOpenChange } = setup();
+        let focused: Element | null = null;
+        onOpenChange.mockImplementation(() => {
+          focused = document.activeElement;
+          trigger.focus();
+        });
+        controller.close({ restoreFocus: true });
+        expect(focused).toBe(input);
+        expect(document.activeElement).toBe(trigger);
+      });
+
+      it("reports no close when a focus listener opens the menu again", () => {
+        const { controller, input, items, onOpenChange } = setup();
+        input.addEventListener("focus", () => controller.open("first"));
+        onOpenChange.mockClear();
+        controller.close({ restoreFocus: true });
+        expect(onOpenChange.mock.calls).toEqual([[true]]);
+        expect(document.activeElement).toBe(items[0]);
+      });
+
+      it.each([
+        ["is null", () => null],
+        ["was removed", (input: HTMLElement) => (input.remove(), input)],
+      ])("takes focus out of the panel when the element %s", (_, getTarget) => {
+        const { controller } = setup(getTarget);
+        controller.close({ restoreFocus: true });
+        expect(document.activeElement).toBe(document.body);
+      });
+
+      it("takes focus out of a panel in a shadow root", () => {
+        const { controller, trigger, content, items } = setup(() => null);
+        const host = el({});
+        document.body.append(host);
+        const shadow = host.attachShadow({ mode: "open" });
+        shadow.append(trigger, content);
+        items[0].focus();
+        expect(shadow.activeElement).toBe(items[0]);
+        controller.close({ restoreFocus: true });
+        expect(shadow.activeElement).toBeNull();
+      });
+    });
+
     it("closes descendants with their parent", () => {
       const { root, share } = createNestedMenus();
       root.controller.open("first");
@@ -845,6 +927,12 @@ describe("MenuController", () => {
         left: "700px",
         top: "10px",
       });
+    });
+
+    it("puts a corner of the panel at a point, without a gap", () => {
+      const at = (x: number, y: number) => open("inline-end", new DOMRect(x, y, 0, 0), size);
+      expect(at(300, 200)).toEqual({ left: "300px", top: "200px" });
+      expect(at(1000, 700)).toEqual({ left: "800px", top: "600px" });
     });
 
     it("aligns a submenu to the bottom of its anchor when only that fits", () => {

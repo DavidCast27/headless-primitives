@@ -53,7 +53,16 @@ export interface MenuControllerOptions {
   content: HTMLElement;
   /** Opens this panel. Counts as inside for dismissal and receives focus on restore. */
   trigger?: HTMLElement;
-  /** Defaults to the trigger's rectangle. */
+  /**
+   * Gets focus on restore instead of the trigger, for a menu that opens away from it. It is asked
+   * for on each restore, does not scroll into view, and has focus before `onOpenChange(false)`, so
+   * a callback that moves focus keeps it. With `null`, focus only leaves the panel.
+   */
+  returnFocus?(): HTMLElement | null;
+  /**
+   * Defaults to the trigger's rectangle. For a menu at the pointer, return a rectangle without
+   * size and use `inline-end`, which leaves no gap.
+   */
   anchor?: () => DOMRect;
   placement: "bottom-start" | "inline-end";
   itemSelector: string;
@@ -145,9 +154,24 @@ export class MenuController {
     this._openScope?.abort();
     this._typeahead.reset();
     this._highlight(null);
-    this._options.onOpenChange(false);
+    const options = this._options;
+    if (restoreFocus && options.returnFocus) {
+      this._leaveFocusTo(options.returnFocus());
+      // A focus listener may have opened the panel again.
+      if (this._isOpen) return;
+    }
+    options.onOpenChange(false);
     // The callback may have opened the panel again.
-    if (restoreFocus && !this._isOpen) this._options.trigger?.focus();
+    if (restoreFocus && !options.returnFocus && !this._isOpen) options.trigger?.focus();
+  }
+
+  private _leaveFocusTo(target: HTMLElement | null): void {
+    target?.focus({ preventScroll: true });
+    if (this._isOpen) return;
+    // The target may be missing, removed or disabled. Focus must not stay in a closed panel.
+    const { content } = this._options;
+    const { activeElement } = content.getRootNode() as Document | ShadowRoot;
+    if (content.contains(activeElement)) (activeElement as HTMLElement).blur();
   }
 
   /** Detaches this panel and its submenus from the DOM and the chain. Runs no callback. */
