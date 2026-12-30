@@ -2,6 +2,16 @@ import { customElement, property } from "lit/decorators.js";
 import { HeadlessElement } from "@headless-primitives/utils";
 
 /**
+ * `value` as a number, or null when it is not one. React clears a property with null or
+ * undefined, and frameworks assign the text of a static attribute. A blank string is not a
+ * number: `Number("")` is 0.
+ */
+function toNumber(value: unknown): number | null {
+  const number = typeof value === "string" && value.trim() === "" ? NaN : Number(value ?? NaN);
+  return Number.isFinite(number) ? number : null;
+}
+
+/**
  * Headless Progress Primitive
  *
  * Uses @property for attribute observation and public API surface.
@@ -21,7 +31,8 @@ export class HeadlessProgress extends HeadlessElement {
     return this._value;
   }
   set value(v: number | null) {
-    this._value = v ?? null;
+    this._value = toNumber(v);
+    this._mirror("value", this._value);
     this._sync();
   }
 
@@ -30,7 +41,7 @@ export class HeadlessProgress extends HeadlessElement {
     return this._min;
   }
   set min(v: number) {
-    this._min = v ?? 0;
+    this._min = toNumber(v) ?? 0;
     this._sync();
   }
 
@@ -39,7 +50,9 @@ export class HeadlessProgress extends HeadlessElement {
     return this._max;
   }
   set max(v: number) {
-    this._max = v ?? 100;
+    const max = toNumber(v);
+    this._max = max ?? 100;
+    this._mirror("max", max);
     this._sync();
   }
 
@@ -48,6 +61,22 @@ export class HeadlessProgress extends HeadlessElement {
     this.setAttribute("data-hp-component", "progress");
     if (!this.hasAttribute("role")) this.setAttribute("role", "progressbar");
     this._sync();
+  }
+
+  attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    // An empty attribute is not a number, but Lit reads it as 0.
+    super.attributeChangedCallback(name, old, next === "" ? null : next);
+  }
+
+  /**
+   * Keeps the attribute in step with a property whose default is not 0. Vue clears a bound
+   * number by assigning 0 and then removing the attribute: the removal is what tells that 0
+   * from a real one, so it has to find an attribute. Text that already holds the number stays.
+   */
+  private _mirror(name: "value" | "max", value: number | null) {
+    if (toNumber(this.getAttribute(name)) === value) return;
+    if (value === null) this.removeAttribute(name);
+    else this.setAttribute(name, String(value));
   }
 
   private _sync() {

@@ -122,6 +122,8 @@ bun add @headless-primitives/progress
 | `min`                | `number`         | `0`         | Límite inferior.                         |
 | `max`                | `number`         | `100`       | Límite superior.                         |
 
+Un valor que no es un número (`null`, `undefined`, `""`, `NaN`) restaura el valor por defecto. Los atributos `value` y `max` siguen a su propiedad: al asignarla se escribe el atributo y al vaciarla se quita.
+
 #### Propiedades de solo lectura
 
 | Propiedad    | Tipo     | Descripción                                          |
