@@ -887,6 +887,9 @@ describe("mouse press while the list is open", () => {
         <input id="input" />
         <a id="link" href="#more">More</a>
         <span id="focusable" tabindex="-1">Help</span>
+        <div id="draggable" draggable="true"><span id="handle">Move</span></div>
+        <hp-select-item id="draggable-option" value="c" draggable="true">C</hp-select-item>
+        <div id="not-draggable" draggable="false">Fixed</div>
       </hp-select-content>`;
     document.body.replaceChildren(select);
   });
@@ -913,6 +916,27 @@ describe("mouse press while the list is open", () => {
       expect(pressOn(id)).toBe(false);
     },
   );
+
+  // A cancelled press starts no drag. Focus then goes where the browser sends it, as it
+  // does for these elements outside a select.
+  it.each(["draggable", "handle", "draggable-option"])("lets a press on #%s start a drag", (id) => {
+    select.open = true;
+
+    expect(pressOn(id)).toBe(false);
+  });
+
+  it("lets a press on an option start the drag of a select that is draggable", () => {
+    select.setAttribute("draggable", "true");
+    select.open = true;
+
+    expect(pressOn("option")).toBe(false);
+  });
+
+  it('keeps focus where it is for a press on an element with draggable="false"', () => {
+    select.open = true;
+
+    expect(pressOn("not-draggable")).toBe(true);
+  });
 
   it.each(["option", "label", "trigger"])(
     "leaves a press on #%s alone while the list is closed",

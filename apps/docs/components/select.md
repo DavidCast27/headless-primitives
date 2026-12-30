@@ -258,7 +258,7 @@ Adhiere al [patrón WAI-ARIA APG para Select-only Combobox](https://www.w3.org/W
 
 ### Navegación por teclado
 
-Al abrir, el foco permanece en el trigger y `aria-activedescendant` indica el item activo: las teclas de la lista funcionan desde el trigger. Pulsar con el ratón un item u otra parte de la lista tampoco mueve el foco. Los items deshabilitados se omiten.
+Al abrir, el foco permanece en el trigger y `aria-activedescendant` indica el item activo: las teclas de la lista funcionan desde el trigger. Pulsar con el ratón un item u otra parte de la lista tampoco mueve el foco: mientras la lista está abierta, el select cancela ese `mousedown` (`defaultPrevented` es `true`), por lo que el texto de la lista no se puede seleccionar con el ratón. No se cancela la pulsación sobre el trigger, sobre un enlace, un botón o un campo dentro del select, ni sobre un elemento con `draggable="true"`. Los items deshabilitados se omiten.
 
 | Tecla               | Lista cerrada                         | Lista abierta                                                                                                                                                         |
 | ------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

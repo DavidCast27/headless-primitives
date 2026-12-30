@@ -313,11 +313,15 @@ export class HeadlessSelect extends HeadlessElement {
   // what is pressed takes no focus, and Tab would go on from there with the list open. So
   // the press is cancelled; the click still follows. The trigger and the controls of the
   // page inside the select take focus as usual.
+  // Cancelling is the only way to keep focus in place, and it has a cost: the press starts
+  // no selection of the text of the list, and no drag. A drag matters more than the focus,
+  // so the press on a draggable element of the select, or in one, is left alone.
   private _onMouseDown = (e: MouseEvent) => {
     if (!this._open) return;
     for (const node of e.composedPath()) {
-      if (node === this) break;
       if (!(node instanceof Element)) continue;
+      if (node.matches('[draggable="true"]')) return;
+      if (node === this) break;
       const isOwnOption = node.localName === "hp-select-item" && node.closest("hp-select") === this;
       if (!isOwnOption && takesFocus(node)) return;
     }
