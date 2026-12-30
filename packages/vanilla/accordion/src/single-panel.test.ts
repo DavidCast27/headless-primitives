@@ -133,19 +133,18 @@ describe("single-panel accordion when code opens an item", () => {
     expect(shown()).toEqual(["a"]);
   });
 
-  it("emits the close of the other item once, and nothing for the one that code opened", async () => {
+  it("emits nothing, also for the item that it closes", async () => {
     await mount(itemHtml("a") + itemHtml("b"));
     trigger("a").click();
     const seen = record();
 
     item("b").open = true;
-    expect(seen).toEqual(closed("a"));
-
     item("a").setAttribute("open", "");
-    expect(seen.slice(2)).toEqual(closed("b"));
+    item("b").toggleAttribute("open", true);
+    expect(open()).toEqual(["b"]);
 
     await settle();
-    expect(seen).toHaveLength(4);
+    expect(seen).toEqual([]);
   });
 
   it("emits nothing when the item was open already, or when no other one was", async () => {
@@ -205,19 +204,6 @@ describe("single-panel accordion when the user opens another item", () => {
     expect(open()).toEqual(["b"]);
   });
 
-  it("tells the accordion once about each item that opens", async () => {
-    await mount(itemHtml("a") + itemHtml("b"));
-    const seen = record(["hp-item-open"]);
-    trigger("a").click();
-    trigger("b").click();
-    item("a").open = true;
-    expect(seen).toEqual([
-      `hp-item-open a {"value":"a"}`,
-      `hp-item-open b {"value":"b"}`,
-      `hp-item-open a {"value":"a"}`,
-    ]);
-  });
-
   it("has every panel and trigger in its final state when the first event is emitted", async () => {
     await mount(itemHtml("a", "open") + itemHtml("b"));
     const states: unknown[] = [];
@@ -231,23 +217,252 @@ describe("single-panel accordion when the user opens another item", () => {
 
   it("emits nothing for a click on the trigger of the open item", async () => {
     await mount(itemHtml("a", "open") + itemHtml("b"));
-    const seen = record([...PUBLIC, "hp-item-open"]);
+    const seen = record();
     trigger("a").click();
     expect(seen).toEqual([]);
     expect(open()).toEqual(["a"]);
   });
 
-  it("emits no open for an item that a listener of the close shut again", async () => {
-    await mount(itemHtml("a", "open") + itemHtml("b"));
-    // Like a consumer that does not let this panel close
-    item("a").addEventListener("hp-close", () => (item("a").open = true));
+  it("emits the events of an item that a listener did not touch", async () => {
+    await mount(itemHtml("a", "open") + itemHtml("b") + itemHtml("c"));
+    group().addEventListener("hp-change", () => (item("c").open = false));
     const seen = record();
     trigger("b").click();
+    expect(open()).toEqual(["b"]);
+    expect(seen).toEqual([...closed("a"), ...opened("b")]);
+  });
+
+  it("emits no open for the item when a listener of the close shut it again", async () => {
+    await mount(itemHtml("a", "open") + itemHtml("b"));
+    group().addEventListener("hp-close", () => (item("b").open = false));
+    const seen = record();
+    trigger("b").click();
+    expect(open()).toEqual([]);
+    expect(marked()).toEqual([]);
+    expect(seen).toEqual(closed("a"));
+  });
+
+  it("emits no hp-open for the item when a listener of its hp-change shut it again", async () => {
+    await mount(itemHtml("a", "open") + itemHtml("b"));
+    item("b").addEventListener("hp-change", () => (item("b").open = false));
+    const seen = record();
+    trigger("b").click();
+    expect(open()).toEqual([]);
+    expect(seen).toEqual([...closed("a"), opened("b")[0]]);
+  });
+
+  it.each<[string, () => HTMLElement]>([
+    ["item", () => item("a")],
+    ["accordion", () => group()],
+  ])(
+    "leaves the last word to a listener on the %s that opens the closed item again",
+    async (_, target) => {
+      await mount(itemHtml("a", "open") + itemHtml("b") + itemHtml("c"));
+      let calls = 0;
+      // Like a consumer that does not let a panel close
+      target().addEventListener("hp-close", (event) => {
+        calls++;
+        (event.target as HeadlessAccordionItem).open = true;
+      });
+      const seen = record();
+
+      trigger("b").click();
+      expect(open()).toEqual(["a"]);
+      expect(shown()).toEqual(["a"]);
+      expect(marked()).toEqual(["a"]);
+      // Nothing for the item of the click: code shut it, and it was never announced as open.
+      expect(seen).toEqual(closed("a"));
+
+      trigger("c").click();
+      expect(open()).toEqual(["a"]);
+      expect(marked()).toEqual(["a"]);
+      expect(seen.slice(2)).toEqual(closed("a"));
+      expect(calls).toBe(2);
+    },
+  );
+});
+
+describe("single-panel accordion when a listener answers an event with a click", () => {
+  it("announces each change once", async () => {
+    await mount(itemHtml("a", "open") + itemHtml("b"));
+    let calls = 0;
+    // Opens again the item that closed, twice: the second time it is the item of the click.
+    group().addEventListener("hp-close", (event) => {
+      if (++calls <= 2) trigger((event.target as Element).id).click();
+    });
+    const seen = record();
+
+    trigger("b").click();
+    expect(open()).toEqual(["b"]);
+    expect(marked()).toEqual(["b"]);
+    expect(calls).toBe(3);
+    // The item of the click opened twice. The first time was undone before it was announced.
+    expect([...seen].sort()).toEqual(
+      [...closed("a"), ...closed("a"), ...closed("b"), ...opened("b")].sort(),
+    );
+    expect(seen.at(-1)).toBe(closed("a")[1]);
+  });
+});
+
+type Detail = { open: boolean; value: string };
+type NextState = (detail: Detail, state: string | null) => string | null;
+
+// What a consumer may do with an hp-change to keep the value of the open item.
+const handlers: Record<string, NextState> = {
+  "the value of an item that opened": (detail, state) => (detail.open ? detail.value : state),
+  "open ? value : null": (detail) => (detail.open ? detail.value : null),
+  "the value of every hp-change": (detail) => detail.value,
+};
+
+/**
+ * A consumer that keeps the value of the open item and writes `open` to every item from it,
+ * in document order: at once, or in a microtask as a framework that batches its renders.
+ * With `lazy`, only when the value changed.
+ */
+function controlled(initial: string | null, next: NextState, batched: boolean, lazy = false) {
+  let state = initial;
+  let queued = false;
+  const render = () => {
+    for (const el of group().querySelectorAll<HeadlessAccordionItem>("hp-accordion-item")) {
+      el.open = el.value === state;
+    }
+  };
+  const setState = (value: string | null) => {
+    if (lazy && value === state) return;
+    state = value;
+    if (!batched) return render();
+    if (queued) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      render();
+    });
+  };
+  group().addEventListener("hp-change", (event) => {
+    setState(next((event as CustomEvent<Detail>).detail, state));
+  });
+  return { setState, state: () => state };
+}
+
+describe("single-panel accordion that a consumer controls from its own state", () => {
+  const three = itemHtml("a") + itemHtml("b") + itemHtml("c", "open");
+  const names = Object.keys(handlers);
+  const renders: [string, boolean][] = [
+    ["batched", true],
+    ["synchronous", false],
+  ];
+  const cases = renders.flatMap(([how, batched]) => names.map((name) => [how, name, batched]));
+
+  it.each(cases)(
+    "follows a state that the consumer sets (%s render, handler: %s)",
+    async (_, name, batched) => {
+      await mount(three);
+      const app = controlled("c", handlers[name as string], batched as boolean);
+      const seen = record();
+
+      app.setState("a");
+      await settle();
+      expect(app.state()).toBe("a");
+      expect(open()).toEqual(["a"]);
+      expect(marked()).toEqual(["a"]);
+      expect(seen).toEqual([]);
+
+      app.setState("b");
+      await settle();
+      expect(app.state()).toBe("b");
+      expect(open()).toEqual(["b"]);
+      expect(seen).toEqual([]);
+    },
+  );
+
+  it.each(names)("follows the user with a batched render (handler: %s)", async (name) => {
+    await mount(three);
+    const app = controlled("c", handlers[name], true);
+    const seen = record();
+    trigger("a").click();
+    await settle();
+    expect(app.state()).toBe("a");
     expect(open()).toEqual(["a"]);
-    expect(locked()).toEqual(["a"]);
-    // The listener runs while the hp-close of the first item is on its way up.
-    const [change, close] = closed("a");
-    expect(seen).toEqual([change, ...closed("b"), close]);
+    expect(marked()).toEqual(["a"]);
+    expect(seen).toEqual([...closed("c"), ...opened("a")]);
+  });
+
+  describe("with a synchronous render", () => {
+    const opening = "the value of an item that opened";
+
+    it("follows the user when the handler takes the value of an item that opened", async () => {
+      await mount(three);
+      const app = controlled("c", handlers[opening], false, true);
+      const seen = record();
+      trigger("a").click();
+      expect(app.state()).toBe("a");
+      expect(open()).toEqual(["a"]);
+      expect(marked()).toEqual(["a"]);
+      expect(seen).toEqual([...closed("c"), ...opened("a")]);
+    });
+
+    // The close comes first, while the state still has the old value: a render at that
+    // point opens the old item again, which shuts the item of the click.
+    it("stays on the old item when that handler renders although its state did not change", async () => {
+      await mount(three);
+      const app = controlled("c", handlers[opening], false);
+      const seen = record();
+      trigger("a").click();
+      expect(app.state()).toBe("c");
+      expect(open()).toEqual(["c"]);
+      expect(marked()).toEqual(["c"]);
+      expect(seen).toEqual([closed("c")[0]]);
+    });
+
+    // The close comes first, so this handler empties the state and its render shuts the item
+    // of the click before it is announced. Everything ends closed, as the state says.
+    it("ends with every item closed when the handler is open ? value : null", async () => {
+      await mount(three);
+      const app = controlled("c", handlers["open ? value : null"], false);
+      const seen = record();
+      trigger("a").click();
+      expect(app.state()).toBe(null);
+      expect(open()).toEqual([]);
+      expect(marked()).toEqual([]);
+      expect(seen).toEqual(closed("c"));
+    });
+
+    // This handler takes the close of the old item for its open, and its render opens it again.
+    it("stays on the old item when the handler takes the value of every hp-change", async () => {
+      await mount(three);
+      const app = controlled("c", handlers["the value of every hp-change"], false);
+      const seen = record();
+      trigger("a").click();
+      expect(app.state()).toBe("c");
+      expect(open()).toEqual(["c"]);
+      expect(marked()).toEqual(["c"]);
+      expect(seen).toEqual([closed("c")[0]]);
+    });
+  });
+});
+
+describe("open attribute of the items of a single-panel accordion", () => {
+  it("follows the property when a listener of hp-close writes open", async () => {
+    await mount(itemHtml("a", "open") + itemHtml("b"));
+    item("a").addEventListener("hp-close", () => (item("b").open = false));
+    item("b").setAttribute("open", "");
+    await settle();
+    expect(open()).toEqual(["b"]);
+    expect(item("a").hasAttribute("open")).toBe(false);
+    expect(item("b").hasAttribute("open")).toBe(true);
+  });
+
+  // Only the event for the accordion is emitted while the attribute is read: nothing else
+  // lets a listener write the property at that point.
+  it("is removed when the item closes again while its attribute is read", async () => {
+    await mount(itemHtml("a", "open") + itemHtml("b"));
+    item("b").addEventListener("hp-item-open", () => (item("b").open = false));
+    item("b").setAttribute("open", "");
+    expect(item("b").open).toBe(false);
+    await settle();
+    expect(item("b").open).toBe(false);
+    expect(item("b").hasAttribute("open")).toBe(false);
+    expect(shown()).toEqual([]);
   });
 });
 
@@ -265,15 +480,18 @@ describe("single-panel accordion with more than one open item", () => {
     );
   });
 
-  it("emits the close of the ones that it shuts in the markup", async () => {
+  it("emits nothing for the ones that it shuts in the markup", async () => {
     const seen = record();
     await mount(itemHtml("a", "open") + itemHtml("b", "open"));
-    expect(seen).toEqual(closed("a"));
+    expect(open()).toEqual(["b"]);
+    expect(seen).toEqual([]);
   });
 
-  it("keeps the last one of a tree that is built before it is connected", async () => {
-    const root = document.createElement("hp-accordion") as HeadlessAccordion;
-    root.singlePanel = true;
+  // Inside one element, so that every item is in the accordion before the first one
+  // connects, as when a browser connects a tree.
+  it("keeps the last one of the items that are built apart and arrive together", async () => {
+    await mount(itemHtml("z"));
+    const wrapper = document.createElement("div");
     for (const id of ["a", "b", "c"]) {
       const part = document.createElement("hp-accordion-item") as HeadlessAccordionItem;
       part.id = id;
@@ -281,14 +499,16 @@ describe("single-panel accordion with more than one open item", () => {
       const button = document.createElement("hp-accordion-trigger");
       button.id = `${id}-trigger`;
       part.append(button, document.createElement("hp-accordion-content"));
-      root.append(part);
+      wrapper.append(part);
     }
-    document.body.append(root);
+    const seen = record();
+    group().append(wrapper);
     expect(open()).toEqual(["b"]);
     expect(locked()).toEqual(["b"]);
     await settle();
     expect(open()).toEqual(["b"]);
     expect(marked()).toEqual(["b"]);
+    expect(seen).toEqual([]);
   });
 
   it.each(["beforeend", "afterbegin"] as const)(
@@ -301,17 +521,16 @@ describe("single-panel accordion with more than one open item", () => {
       expect(shown()).toEqual(["new"]);
       expect(locked()).toEqual(["new"]);
       expect(marked()).toEqual(["new"]);
-      expect(seen).toEqual(closed("a"));
+      expect(seen).toEqual([]);
     },
   );
 
-  it("keeps the last one when both opened while the accordion was detached", async () => {
-    await mount(itemHtml("a", "open") + itemHtml("b"));
-    const root = group();
-    const b = item("b");
-    root.remove();
+  it("keeps the last one when both opened while they were detached", async () => {
+    await mount(`<div id="wrapper">${itemHtml("a", "open") + itemHtml("b")}</div>`);
+    const [wrapper, b] = [get("wrapper"), item("b")];
+    wrapper.remove();
     b.open = true;
-    document.body.append(root);
+    group().append(wrapper);
     expect(open()).toEqual(["b"]);
     expect(locked()).toEqual(["b"]);
     expect(marked()).toEqual(["b"]);
@@ -327,7 +546,7 @@ describe("single-panel accordion with more than one open item", () => {
     group().prepend(item("x"));
     expect(open()).toEqual(["x", "y"]);
     expect(locked()).toEqual(["x"]);
-    expect(seen).toEqual(closed("a"));
+    expect(seen).toEqual([]);
   });
 
   it.each<[string, () => void]>([
@@ -340,23 +559,16 @@ describe("single-panel accordion with more than one open item", () => {
     );
     expect(open()).toEqual(["a", "c", "d"]);
     const seen = record();
-    const states: unknown[] = [];
-    group().addEventListener("hp-close", () => states.push([open(), shown(), marked()]));
 
     switchOn();
     expect(open()).toEqual(["d"]);
     expect(shown()).toEqual(["d"]);
     expect(locked()).toEqual(["d"]);
     expect(marked()).toEqual(["d"]);
-    expect(seen).toEqual([...closed("a"), ...closed("c")]);
-    expect(states).toEqual([
-      [["d"], ["d"], ["d"]],
-      [["d"], ["d"], ["d"]],
-    ]);
 
     await settle();
     expect(open()).toEqual(["d"]);
-    expect(seen).toHaveLength(4);
+    expect(seen).toEqual([]);
   });
 
   it("emits nothing when single-panel is switched on with one open item, or switched off", async () => {
@@ -379,25 +591,40 @@ describe("single-panel in nested accordions", () => {
     await mount(itemHtml("a", "open", nested("single-panel")) + itemHtml("b"));
     expect(open()).toEqual(["a", "x"]);
     const seen = record();
-    const outer: string[] = [];
-    group().addEventListener("hp-close", (event) => outer.push((event.target as Element).id));
 
     item("y").open = true;
     expect(open()).toEqual(["a", "y"]);
     expect(locked()).toEqual(["a", "y"]);
     expect(marked()).toEqual(["a", "y"]);
-    expect(seen).toEqual(closed("x"));
+    expect(seen).toEqual([]);
+  });
+
+  it("leaves the items of the outer accordion when the user opens an inner one", async () => {
+    await mount(itemHtml("a", "open", nested("single-panel")) + itemHtml("b"));
+    const seen = record();
+    const outer: string[] = [];
+    group().addEventListener("hp-close", (event) => outer.push((event.target as Element).id));
+
+    trigger("y").click();
+    expect(open()).toEqual(["a", "y"]);
+    expect(locked()).toEqual(["a", "y"]);
+    expect(seen).toEqual([...closed("x"), ...opened("y")]);
     // The event of the inner item passes through the outer accordion, which does nothing.
     expect(outer).toEqual(["x"]);
   });
 
-  it("leaves the items of the inner accordion when code opens an outer one", async () => {
+  it("leaves the items of the inner accordion when an outer one opens", async () => {
     await mount(itemHtml("a", "open", nested("single-panel")) + itemHtml("b"));
     const seen = record();
     item("b").open = true;
     expect(open()).toEqual(["x", "b"]);
     expect(locked()).toEqual(["x", "b"]);
-    expect(seen).toEqual(closed("a"));
+    expect(seen).toEqual([]);
+
+    // The trigger of an item that is closed, and whose content is hidden with it
+    trigger("a").click();
+    expect(open()).toEqual(["a", "x"]);
+    expect(seen).toEqual([...closed("b"), ...opened("a")]);
   });
 
   it("does not take the single panel of the accordion around a regular one", async () => {
@@ -435,36 +662,38 @@ describe("single-panel in nested accordions", () => {
 
     group().singlePanel = true;
     expect(open()).toEqual(["x", "y", "b"]);
-    expect(seen).toEqual(closed("a"));
 
     group("inner").singlePanel = true;
     expect(open()).toEqual(["y", "b"]);
-    expect(seen.slice(2)).toEqual(closed("x"));
     expect(locked()).toEqual(["y", "b"]);
+    expect(seen).toEqual([]);
   });
 });
 
 describe("single-panel accordion with disabled items", () => {
   const ariaDisabled = (id: string) => trigger(id).getAttribute("aria-disabled");
 
-  it.each<[string, () => void]>([
-    ["click", () => trigger("b").click()],
-    ["code", () => void (item("b").open = true)],
-  ])("closes an open item that is disabled when another one opens (%s)", async (_, openB) => {
-    await mount(itemHtml("a", "open disabled") + itemHtml("b"));
-    expect(open()).toEqual(["a"]);
-    expect(locked()).toEqual([]);
-    const seen = record(["hp-close"]);
+  it.each<[string, () => void, string[]]>([
+    ["click", () => trigger("b").click(), [`hp-close a {"value":"a"}`]],
+    ["code", () => void (item("b").open = true), []],
+  ])(
+    "closes an open item that is disabled when another one opens (%s)",
+    async (_, openB, events) => {
+      await mount(itemHtml("a", "open disabled") + itemHtml("b"));
+      expect(open()).toEqual(["a"]);
+      expect(locked()).toEqual([]);
+      const seen = record(["hp-close"]);
 
-    openB();
-    expect(open()).toEqual(["b"]);
-    expect(shown()).toEqual(["b"]);
-    expect(seen).toEqual([`hp-close a {"value":"a"}`]);
-    // Disabled, which is not the lock of an open panel
-    expect(ariaDisabled("a")).toBe("true");
-    expect(trigger("a").hasAttribute("data-hp-locked")).toBe(false);
-    expect(locked()).toEqual(["b"]);
-  });
+      openB();
+      expect(open()).toEqual(["b"]);
+      expect(shown()).toEqual(["b"]);
+      expect(seen).toEqual(events);
+      // Disabled, which is not the lock of an open panel
+      expect(ariaDisabled("a")).toBe("true");
+      expect(trigger("a").hasAttribute("data-hp-locked")).toBe(false);
+      expect(locked()).toEqual(["b"]);
+    },
+  );
 
   it("gives the single panel to a disabled item that code opens", async () => {
     await mount(itemHtml("a", "open") + itemHtml("b", "disabled"));

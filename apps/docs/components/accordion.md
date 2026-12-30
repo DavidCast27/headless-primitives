@@ -260,9 +260,9 @@ Contenedor principal que coordina múltiples paneles de acordeón.
 
 #### Eventos
 
-| Evento      | Detalle                            | Descripción                                                             |
-| ----------- | ---------------------------------- | ----------------------------------------------------------------------- |
-| `hp-change` | `{ open: boolean, value: string }` | Llega desde cada `hp-accordion-item` cuando cambia su estado (bubbles). |
+| Evento      | Detalle                            | Descripción                                                                        |
+| ----------- | ---------------------------------- | ---------------------------------------------------------------------------------- |
+| `hp-change` | `{ open: boolean, value: string }` | Llega desde cada `hp-accordion-item` cuando el usuario cambia su estado (bubbles). |
 
 `hp-open` y `hp-close` llegan de la misma forma. Ver los eventos de [`hp-accordion-item`](#hp-accordion-item) para saber cuándo se emiten y en qué orden.
 
@@ -280,20 +280,32 @@ Panel individual dentro del acordeón.
 
 #### Eventos
 
-| Evento      | Detalle                            | Descripción                               |
-| ----------- | ---------------------------------- | ----------------------------------------- |
-| `hp-open`   | `{ value: string }`                | Se dispara cuando el panel se expande.    |
-| `hp-close`  | `{ value: string }`                | Se dispara cuando el panel se contrae.    |
-| `hp-change` | `{ open: boolean, value: string }` | Se dispara en cualquier cambio de estado. |
+| Evento      | Detalle                            | Descripción                                                                     |
+| ----------- | ---------------------------------- | ------------------------------------------------------------------------------- |
+| `hp-open`   | `{ value: string }`                | Se dispara cuando el usuario expande el panel.                                  |
+| `hp-close`  | `{ value: string }`                | Se dispara cuando el usuario contrae el panel o, con `single-panel`, abre otro. |
+| `hp-change` | `{ open: boolean, value: string }` | Se dispara antes de cada `hp-open` y de cada `hp-close`, con el estado nuevo.   |
 
-Un panel emite estos eventos cuando el usuario lo abre o lo cierra, y cuando el acordeón lo cierra por `single-panel`. Asignar `open` desde el código no emite eventos en ese panel.
+Estos eventos se emiten solo por una acción del usuario sobre un trigger: click, `Enter` o `Space`. Un cambio hecho desde el código no emite ninguno: ni en el panel al que se asigna `open`, por propiedad o por atributo, ni en los paneles que el acordeón cierra por ese cambio (ver [Modo de Panel Único](#modo-de-panel-unico)).
 
-Con `single-panel`, el orden al abrir un panel es:
+Con `single-panel`, cuando el usuario abre un panel el orden es:
 
 1. `hp-change` (`{ open: false }`) y `hp-close` del panel que se cierra.
-2. `hp-change` (`{ open: true }`) y `hp-open` del panel que se abre, solo si lo abrió el usuario.
+2. `hp-change` (`{ open: true }`) y `hp-open` del panel que abrió.
 
-Cuando se emite el primero, los dos paneles ya tienen su estado final. Cada evento se emite una vez.
+Cuando se emite el primero, la propiedad `open` de los dos paneles, `data-state` de su contenido y `aria-expanded` y `aria-disabled` de sus triggers ya tienen el valor final. El atributo `open` se actualiza después, como en cualquier cambio de la propiedad.
+
+Un listener de estos eventos puede volver a asignar `open` a un panel. Ese valor es el que queda, y los eventos de ese panel que faltaban por emitir no se emiten.
+
+Para guardar en un estado propio qué panel está abierto, actualízalo con los eventos que tienen `detail.open === true`. El cierre llega primero, cuando ese estado todavía tiene el valor anterior:
+
+```javascript
+accordion.addEventListener("hp-change", (e) => {
+  if (e.detail.open) setOpenPanel(e.detail.value);
+});
+```
+
+Si escribes `open` en los paneles dentro del propio listener, hazlo solo cuando el estado haya cambiado. Con el estado anterior volverías a abrir el panel que se acaba de cerrar, y el panel que abrió el usuario se cerraría.
 
 ### `hp-accordion-trigger`
 
@@ -347,9 +359,9 @@ Con `single-panel`, el panel abierto no se contrae con su propio trigger, ni con
 
 Mientras su panel está abierto, el trigger tiene `aria-disabled="true"`, como indica el patrón WAI-ARIA, para que las tecnologías de asistencia anuncien que no se puede contraer. Sigue recibiendo el foco.
 
-Abrir un panel desde el código, con la propiedad `open` o con el atributo, también cierra el que estaba abierto. El panel que cierra el acordeón emite `hp-change` y `hp-close`, igual que cuando lo cierra el usuario.
+Abrir un panel desde el código, con la propiedad `open` o con el atributo, también cierra el que estaba abierto. Ese cierre no emite eventos, como ningún cambio hecho desde el código.
 
-Si hay más de un panel abierto, queda abierto el último y los demás se cierran y emiten sus eventos:
+Si hay más de un panel abierto, queda abierto el último que se abrió y los demás se cierran sin emitir eventos:
 
 - En el HTML inicial con varios `open`, y al activar `single-panel` con varios abiertos, queda el último del documento.
 - Al añadir un panel con `open`, queda el panel añadido.
