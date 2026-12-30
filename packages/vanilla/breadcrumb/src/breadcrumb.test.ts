@@ -45,7 +45,7 @@ describe("Breadcrumb", () => {
   });
 });
 
-// React assigns null or undefined to clear a property.
+// React assigns null or undefined to clear a property, and Vue assigns "".
 describe("Breadcrumb label without a value", () => {
   let breadcrumb: HeadlessBreadcrumb;
 
@@ -58,15 +58,15 @@ describe("Breadcrumb label without a value", () => {
     breadcrumb.remove();
   });
 
-  it.each([null, undefined])("restores the default label when label is %s", (empty) => {
+  it.each([null, undefined, ""])("restores the default label when label is %j", (empty) => {
     expect(breadcrumb.getAttribute("aria-label")).toBe("Trail");
     Object.assign(breadcrumb, { label: empty });
     expect(breadcrumb.label).toBe("Breadcrumb");
     expect(breadcrumb.getAttribute("aria-label")).toBe("Breadcrumb");
   });
 
-  it.each([null, undefined])(
-    "keeps the default label when label is %s before connecting",
+  it.each([null, undefined, ""])(
+    "keeps the default label when label is %j before connecting",
     (empty) => {
       const other = document.createElement("hp-breadcrumb") as HeadlessBreadcrumb;
       Object.assign(other, { label: empty });
@@ -86,6 +86,40 @@ describe("Breadcrumb label without a value", () => {
     breadcrumb.label = "Breadcrumb";
     breadcrumb.removeAttribute("aria-label");
     expect(breadcrumb.getAttribute("aria-label")).toBe("Breadcrumb");
+  });
+
+  it("restores the default label the way Vue clears a text property", () => {
+    breadcrumb.label = "";
+    breadcrumb.removeAttribute("label");
+    expect(breadcrumb.label).toBe("Breadcrumb");
+    expect(breadcrumb.getAttribute("aria-label")).toBe("Breadcrumb");
+  });
+
+  it("restores the default label when aria-label is emptied", () => {
+    breadcrumb.setAttribute("aria-label", "");
+    expect(breadcrumb.label).toBe("Breadcrumb");
+    expect(breadcrumb.getAttribute("aria-label")).toBe("Breadcrumb");
+  });
+
+  it("writes the default label again when it is emptied", () => {
+    breadcrumb.label = "Breadcrumb";
+    breadcrumb.setAttribute("aria-label", "");
+    expect(breadcrumb.getAttribute("aria-label")).toBe("Breadcrumb");
+  });
+
+  it("writes the default label over an empty aria-label in the markup", () => {
+    document.body.innerHTML = '<hp-breadcrumb aria-label=""></hp-breadcrumb>';
+    breadcrumb = document.querySelector("hp-breadcrumb") as HeadlessBreadcrumb;
+    expect(breadcrumb.label).toBe("Breadcrumb");
+    expect(breadcrumb.getAttribute("aria-label")).toBe("Breadcrumb");
+  });
+
+  it("takes a new label after it was cleared", () => {
+    breadcrumb.label = "";
+    breadcrumb.label = "Path";
+    expect(breadcrumb.getAttribute("aria-label")).toBe("Path");
+    breadcrumb.setAttribute("aria-label", "Route");
+    expect(breadcrumb.label).toBe("Route");
   });
 });
 
@@ -111,6 +145,14 @@ describe("BreadcrumbLink", () => {
   });
 
   it("should not have tabindex if href is missing", () => {
+    expect(link.hasAttribute("tabindex")).toBe(false);
+  });
+
+  // React assigns null or undefined to clear a property.
+  it.each([null, undefined])("has no href and no tabindex when href is %s", (empty) => {
+    link.href = "/home";
+    Object.assign(link, { href: empty });
+    expect(link.href).toBe("");
     expect(link.hasAttribute("tabindex")).toBe(false);
   });
 });

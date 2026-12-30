@@ -14,7 +14,8 @@ export class HeadlessBreadcrumb extends HeadlessElement {
     return this._label;
   }
   set label(v: string) {
-    const next = v ?? "Breadcrumb";
+    // React clears a property with null or undefined, and Vue with "".
+    const next = v || "Breadcrumb";
     if (this._label === next) return;
     this._label = next;
     if (this.isConnected) this._sync();
@@ -30,13 +31,10 @@ export class HeadlessBreadcrumb extends HeadlessElement {
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
     super.attributeChangedCallback(name, old, next);
-    if (old === next) return;
-    if (name === "aria-label" && next !== null && next !== this._label) {
-      this._label = next;
-      if (this.isConnected) this._sync();
-    }
-    // The setter writes nothing when the removed label was already the default one.
-    if (name === "aria-label" && next === null && this.isConnected) this._sync();
+    // The setter writes nothing when the label does not change, as when the default one is
+    // removed or emptied.
+    const isStale = name === "aria-label" && this.getAttribute("aria-label") !== this._label;
+    if (isStale && this.isConnected) this._sync();
   }
 
   private _sync() {
@@ -81,8 +79,9 @@ export class HeadlessBreadcrumbLink extends HeadlessElement {
     return this._href;
   }
   set href(v: string) {
-    if (this._href === v) return;
-    this._href = v;
+    const next = v ?? "";
+    if (this._href === next) return;
+    this._href = next;
     if (this.isConnected) this._sync();
   }
 

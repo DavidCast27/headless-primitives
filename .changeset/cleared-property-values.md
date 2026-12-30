@@ -1,4 +1,5 @@
 ---
+"@headless-primitives/breadcrumb": patch
 "@headless-primitives/carousel": patch
 "@headless-primitives/stepper": patch
 "@headless-primitives/toolbar": patch
@@ -9,3 +10,4 @@ Restore the default state when a property is cleared the way React and Vue do it
 - `hp-toolbar`: clearing `label` (`null`, `undefined`, `""` or removing the attribute) brings back `aria-label="Toolbar"`, or no `aria-label` when `aria-labelledby` names the toolbar. Before, the previous label stayed. An `aria-label` written by the author is still kept.
 - `hp-stepper`: clearing `value` (`null`, `undefined`, `""` or removing the attribute) makes the first step the active one, and `hp-change` reports `value: 0`. Before, no step was active and the event carried the assigned value. A step given as text, such as `value="1"` in JSX or in a Vue template, now selects that step. Clearing `linear` no longer writes `aria-disabled="undefined"` on the steps. `steps` and the `index` of `hp-stepper-item` go back to 0.
 - `hp-carousel`: `orientation` goes back to `horizontal` with `null`, `undefined`, `""` or any value other than `vertical`. Before, the property kept the value and the arrow keys of the vertical carousel stayed in use. `interval` goes back to `5000` with `null`, `undefined`, `""`, `0` or any value that is not a number above 0. Before, autoplay ran with no pause between slides. A number given as text, such as `interval="3000"` in JSX, is now a number. A new `interval` now applies to the autoplay that is running, which restarts its timer.
+- `hp-breadcrumb`: an empty `label`, or an empty `aria-label` attribute, brings back `aria-label="Breadcrumb"`. Before, the navigation landmark was left with an empty name. `href` in `hp-breadcrumb-link` reads `""` right after it is cleared.
