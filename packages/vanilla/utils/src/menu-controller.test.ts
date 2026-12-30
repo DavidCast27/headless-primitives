@@ -1495,18 +1495,64 @@ describe("MenuController", () => {
       expect(content.style.maxHeight).toBe("");
     });
 
-    it("gives the inline limit of the page back when it opens again", () => {
-      const { controller, content } = openAt(200, 200, size);
-      controller.close();
-      content.style.maxHeight = "500px";
-      layOut(content, { width: 150, height: 800 });
-      controller.open("none");
-      expect(content.style.maxHeight).toBe("300px");
+    describe("the inline limit", () => {
+      const tall = { width: 150, height: 800 };
+      function openLimited(maxHeight = "") {
+        const menu = createMenu(["A"], {
+          placement: "inline-end",
+          anchor: () => new DOMRect(200, 200, 0, 0),
+          keepVisible: true,
+        });
+        layOut(menu.content, tall);
+        menu.content.style.maxHeight = maxHeight;
+        menu.controller.open("none");
+        expect(menu.content.style.maxHeight).toBe("300px");
+        return menu;
+      }
 
-      controller.close();
-      layOut(content, size);
-      controller.open("none");
-      expect(content.style.maxHeight).toBe("500px");
+      it.each(["close", "destroy"] as const)("is gone after %s()", (end) => {
+        const { controller, content } = openLimited();
+        controller[end]();
+        expect(content.style.maxHeight).toBe("");
+      });
+
+      it.each(["close", "destroy"] as const)("gives way to the one of the page on %s()", (end) => {
+        const { controller, content } = openLimited("500px");
+        controller[end]();
+        expect(content.style.maxHeight).toBe("500px");
+      });
+
+      it("does not replace what the page wrote while the menu was open", () => {
+        const { controller, content } = openLimited("500px");
+        content.style.maxHeight = "90px";
+        vi.advanceTimersToNextFrame();
+        controller.close();
+        expect(content.style.maxHeight).toBe("90px");
+      });
+
+      it("is written again over a larger one of the page, which comes back on close", () => {
+        const { controller, content } = openLimited();
+        content.style.maxHeight = "600px";
+        vi.advanceTimersToNextFrame();
+        expect(content.style.maxHeight).toBe("300px");
+        controller.close();
+        expect(content.style.maxHeight).toBe("600px");
+      });
+
+      it("of an earlier time does not come back", () => {
+        const { controller, content } = openLimited("500px");
+        controller.close();
+        content.style.maxHeight = "90px";
+        controller.open("none");
+        controller.close();
+        expect(content.style.maxHeight).toBe("90px");
+      });
+
+      it("is not written when no part of the container is visible", () => {
+        box.getBoundingClientRect = () => new DOMRect(99, 2000, 402, 302);
+        const { content } = openAt(200, 200, tall);
+        expect(content.style.maxHeight).toBe("");
+      });
     });
 
     it("keeps the panel visible when it grows while open", () => {
@@ -1548,6 +1594,167 @@ describe("MenuController", () => {
       root.style.overflowX = "";
       vi.restoreAllMocks();
       expect(placeOf(content)).toEqual([200, 100]);
+    });
+
+    it("ignores the overflow of a table row, which does not clip", () => {
+      box.style.display = "table-row";
+      expect(placeOf(openAt(450, 300, size).content)).toEqual([450, 300]);
+    });
+
+    it("counts an ancestor that contains its paint, whatever its overflow is", () => {
+      const getStyle = window.getComputedStyle.bind(window);
+      // happy-dom does not know `contain`.
+      const style = { overflowX: "visible", overflowY: "visible", contain: "paint" };
+      vi.spyOn(window, "getComputedStyle").mockImplementation((element) =>
+        element === box ? (style as CSSStyleDeclaration) : getStyle(element),
+      );
+      const { content } = openAt(450, 300, size);
+      vi.restoreAllMocks();
+      expect(placeOf(content)).toEqual([300, 180]);
+    });
+
+    it("leaves the scrollbars of the window out", () => {
+      box.style.overflowX = "visible";
+      box.style.overflowY = "visible";
+      const root = document.documentElement;
+      vi.spyOn(root, "clientWidth", "get").mockReturnValue(1009);
+      vi.spyOn(root, "clientHeight", "get").mockReturnValue(753);
+      const { content } = openAt(870, 640, size);
+      vi.restoreAllMocks();
+      expect(placeOf(content)).toEqual([720, 520]);
+    });
+
+    it("takes no more than the window when the root element is taller, as in quirks mode", () => {
+      box.style.overflowX = "visible";
+      box.style.overflowY = "visible";
+      vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(3000);
+      const { content } = openAt(200, 700, size);
+      vi.restoreAllMocks();
+      expect(placeOf(content)).toEqual([200, 580]);
+    });
+
+    it("counts a container in the shadow root that the menu is slotted into", () => {
+      const slot = el({});
+      box.append(slot);
+      const host = el({ style: "position: static" });
+      document.body.append(host);
+      Object.defineProperty(host, "assignedSlot", { value: slot });
+      const { content } = openAt(450, 300, size, {}, host);
+      host.getBoundingClientRect = () => new DOMRect(100, 50, 10, 10);
+      vi.advanceTimersToNextFrame();
+      expect(placeOf(content)).toEqual([300, 180]);
+    });
+
+    it("counts a container around the shadow root that the menu is in", () => {
+      const host = el({});
+      box.append(host);
+      const inner = el({ style: "position: static" });
+      host.attachShadow({ mode: "open" }).append(inner);
+      inner.getBoundingClientRect = () => new DOMRect(100, 50, 10, 10);
+      const { content } = openAt(450, 300, size, {}, inner);
+      expect(placeOf(content)).toEqual([300, 180]);
+    });
+
+    it("places and limits the panel in an ancestor with a scale or a zoom", () => {
+      // The container is drawn at half of its size: its padding box is 200 x 150.
+      box.getBoundingClientRect = () => new DOMRect(99.5, 49.5, 201, 151);
+      Object.defineProperties(box, { offsetWidth: { value: 402 }, offsetHeight: { value: 302 } });
+      const { content } = openAt(290, 190, { width: 150, height: 800 });
+      // 75px wide on the screen: it opens to the left, at 290 - 75 = 215.
+      expect([content.style.left, content.style.top]).toEqual(["230px", "0px"]);
+      expect(content.style.maxHeight).toBe("300px");
+    });
+
+    describe("focus on an item", () => {
+      const ITEM_HEIGHT = 50;
+
+      /** Items of 50px in a panel whose rects are `shift` px away, as in an entry animation. */
+      function openWithItems(count: number, { shift = 0, height = count * ITEM_HEIGHT } = {}) {
+        const menu = createMenu(
+          Array.from({ length: count }, (_, i) => `Item ${i}`),
+          {
+            placement: "inline-end",
+            anchor: () => new DOMRect(200, 60, 0, 0),
+            keepVisible: true,
+          },
+        );
+        const { content, items } = menu;
+        layOut(content, { width: 150, height });
+        Object.defineProperty(content, "clientHeight", { get: () => content.offsetHeight });
+        const top = () => placeOf(content)[1] + shift;
+        content.getBoundingClientRect = () => new DOMRect(200, top(), 150, content.offsetHeight);
+        items.forEach((item, i) => {
+          item.getBoundingClientRect = () =>
+            new DOMRect(200, top() + i * ITEM_HEIGHT - content.scrollTop, 150, ITEM_HEIGHT);
+        });
+        const focus = vi.spyOn(HTMLElement.prototype, "focus");
+        menu.controller.open("first");
+        return { ...menu, focus };
+      }
+      const scrolled = { preventScroll: false };
+      const still = { preventScroll: true };
+      afterEach(() => vi.restoreAllMocks());
+
+      it("scrolls the panel and nothing else", () => {
+        const { content, focus } = openWithItems(20);
+        expect(focus).toHaveBeenLastCalledWith(still);
+        expect(content.scrollTop).toBe(0);
+        press("End");
+        expect(focus).toHaveBeenLastCalledWith(still);
+        expect(content.scrollTop).toBe(700);
+        press("Home");
+        expect(focus).toHaveBeenLastCalledWith(still);
+        expect(content.scrollTop).toBe(0);
+      });
+
+      it("does not count an entry animation that moves the panel out of the container", () => {
+        Object.defineProperty(Element.prototype, "getAnimations", {
+          configurable: true,
+          value: () => [{}],
+        });
+        const near = openWithItems(20, { shift: -6 });
+        expect(near.focus).toHaveBeenLastCalledWith(still);
+        near.controller.close();
+        const far = openWithItems(20, { shift: -40 });
+        expect(far.focus).toHaveBeenLastCalledWith(scrolled);
+        Reflect.deleteProperty(Element.prototype, "getAnimations");
+      });
+
+      // As with a rotated ancestor, where the position is not right.
+      it("scrolls the ancestors when the panel is not where it was placed", () => {
+        const { focus } = openWithItems(20, { shift: -6 });
+        expect(focus).toHaveBeenLastCalledWith(scrolled);
+      });
+
+      // The menu must not stay open with the focused item out of view.
+      it("scrolls the ancestors when the panel cannot scroll to the item", () => {
+        const { content, focus } = openWithItems(20);
+        Object.defineProperty(content, "scrollTop", { get: () => 0, set: () => {} });
+        press("End");
+        expect(focus).toHaveBeenLastCalledWith(scrolled);
+      });
+
+      it("scrolls the ancestors when the panel does not fit in the container", () => {
+        const { content, focus } = openWithItems(20);
+        // As with a `max-height` that is `!important`.
+        Object.defineProperty(content, "offsetHeight", { value: 400 });
+        vi.advanceTimersToNextFrame();
+        press("ArrowDown");
+        expect(focus).toHaveBeenLastCalledWith(scrolled);
+      });
+
+      it("scrolls the ancestors when no part of the container is visible", () => {
+        box.getBoundingClientRect = () => new DOMRect(99, 2000, 402, 302);
+        const { focus } = openWithItems(3);
+        expect(focus).toHaveBeenLastCalledWith(scrolled);
+      });
+
+      it("leaves the scroll to the browser without the option", () => {
+        const { controller, items } = createMenu(["A", "B"]);
+        const focus = vi.spyOn(items[0], "focus");
+        controller.open("first");
+        expect(focus.mock.lastCall?.[0]?.preventScroll ?? false).toBe(false);
+      });
     });
 
     it("without it, only the viewport decides", () => {

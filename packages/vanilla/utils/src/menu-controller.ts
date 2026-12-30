@@ -4,6 +4,8 @@ const TYPEAHEAD_RESET_MS = 500;
 const SUBMENU_OPEN_DELAY_MS = 100;
 const SUBMENU_CLOSE_DELAY_MS = 300;
 const BOTTOM_START_GAP_PX = 4;
+/** Less than half of an item, so that one at the edge of the panel is still in view. */
+const ENTRY_ANIMATION_PX = 16;
 const inputs = (...types: string[]) => types.map((type) => `input[type="${type}"]`).join(", ");
 const TOGGLE_INPUT = inputs("checkbox", "radio");
 const BUTTON = `button, summary, [role="button"], ${inputs("button", "color", "file", "image", "reset", "submit")}`;
@@ -76,9 +78,9 @@ export interface MenuControllerOptions {
   anchor?: () => DOMRect;
   placement: "bottom-start" | "inline-end";
   /**
-   * Keeps the whole panel in the part of the viewport where no ancestor clips it, so that focus on
-   * an item scrolls no ancestor. A panel that is larger than that gets an inline `max-height` or
-   * `max-width`, and its CSS has to let it scroll. Ancestors with a `scale` are not supported.
+   * Keeps the panel where no ancestor clips it, and focus on an item scrolls only the panel. If it
+   * is too large, it has an inline `max-height` or `max-width` while it is open, and its CSS has to
+   * let it scroll. Its width must not depend on `left`: use `width: max-content`, or a fixed one.
    */
   keepVisible?: boolean;
   itemSelector: string;
@@ -109,8 +111,10 @@ export class MenuController {
   private _typeahead = new Typeahead();
   private _lifetime = new AbortController();
   private _openScope: AbortController | null = null;
-  /** The inline limits that the panel had before `_limit` wrote its own. */
-  private _pageLimits = new Map<"max-width" | "max-height", string>();
+  /** The inline limits that `_limit` wrote, and those of the page that they replaced. */
+  private _limits = new Map<"max-width" | "max-height", { own: string; page: string }>();
+  /** With `keepVisible`, where nothing clips the panel. */
+  private _visibleArea: Area | null = null;
   /** Pending hover change: an open while closed, a close while open. */
   private _hoverTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -156,19 +160,12 @@ export class MenuController {
       // The callback may have closed the panel again.
       if (scope.signal.aborted) return;
 
-      // Not on close: the panel would grow while it fades out.
-      const { style } = this._options.content;
-      this._pageLimits.forEach((value, name) => style.setProperty(name, value));
-      this._pageLimits.clear();
-
+      scope.signal.addEventListener("abort", this._removeLimits, { once: true });
       this._updatePosition();
       startPositionLoop(this._updatePosition, scope.signal);
     }
 
-    if (focus !== "none")
-      this._items()
-        .at(focus === "first" ? 0 : -1)
-        ?.focus();
+    if (focus !== "none") this._focusItem(this._items().at(focus === "first" ? 0 : -1));
   }
 
   /** Closes this panel and its submenus. Leaves focus alone unless `restoreFocus` is set. */
@@ -370,10 +367,39 @@ export class MenuController {
   /** Unlike the pointer, a key leaves no grace period to the submenu it moves away from. */
   private _moveTo(item: HTMLElement | null | undefined): void {
     if (!item) return;
-    item.focus();
+    this._focusItem(item);
     this._children.forEach((child) => {
       if (child._options.trigger !== item) child.close();
     });
+  }
+
+  /** The browser scrolls every ancestor to an item, unless scrolling the panel shows it. */
+  private _focusItem(item: HTMLElement | undefined): void {
+    item?.focus({ preventScroll: this._scrollPanelTo(item) });
+  }
+
+  /** Returns whether the item is in view then. */
+  private _scrollPanelTo(item: HTMLElement): boolean {
+    const visible = this._visibleArea;
+    if (!visible) return false;
+    const { content } = this._options;
+    const { left, top, right, bottom } = content.getBoundingClientRect();
+    // An entry animation still moves the panel. One that is further away is not where it should be.
+    const slack = content.getAnimations?.().length ? ENTRY_ANIMATION_PX : 1;
+    if (left < visible.left - slack || right > visible.right + slack) return false;
+    if (top < visible.top - slack || bottom > visible.bottom + slack) return false;
+
+    const scale = scaleOf(content);
+    const before = item.getBoundingClientRect();
+    const above = (before.top - top) / scale - content.clientTop;
+    const below = above + before.height / scale - content.clientHeight;
+    if (above < 0) content.scrollTop += above;
+    else if (below > 0) content.scrollTop += Math.min(above, below);
+
+    const after = item.getBoundingClientRect();
+    const area = { left, top, right, bottom };
+    clipArea(area, item, content);
+    return after.top >= area.top - 1 && after.bottom <= area.bottom + 1;
   }
 
   private _moveHorizontally(forward: boolean, current: HTMLElement | null): void {
@@ -512,12 +538,20 @@ export class MenuController {
     const anchor = this._options.anchor?.() ?? trigger?.getBoundingClientRect();
     if (!anchor) return;
 
-    const area = keepVisible ? visibleArea(content) : viewportArea();
+    const area = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    // Lengths in the panel are in its own pixels, which an ancestor can scale or zoom.
+    const scale = keepVisible ? scaleOf(content.offsetParent ?? content.parentElement) : 1;
     if (keepVisible) {
-      this._limit("max-width", content.offsetWidth, area.right - area.left);
-      this._limit("max-height", content.offsetHeight, area.bottom - area.top);
+      const { clientWidth, clientHeight } = document.documentElement;
+      // Without the scrollbars. In quirks mode, clientHeight is the height of the document.
+      area.right = Math.min(area.right, clientWidth || Infinity);
+      area.bottom = Math.min(area.bottom, clientHeight || Infinity);
+      clipArea(area, content);
+      this._limit("max-width", content.offsetWidth, (area.right - area.left) / scale);
+      this._limit("max-height", content.offsetHeight, (area.bottom - area.top) / scale);
     }
-    const { offsetWidth: width, offsetHeight: height } = content;
+    const width = content.offsetWidth * scale;
+    const height = content.offsetHeight * scale;
     const pickLeft = (preferred: number, opposite: number) =>
       pickSide(preferred, opposite, width, area.left, area.right);
     const pickTop = (preferred: number, opposite: number) =>
@@ -540,27 +574,42 @@ export class MenuController {
     if (keepVisible) {
       left = Math.max(area.left, Math.min(left, area.right - width));
       top = Math.max(area.top, Math.min(top, area.bottom - height));
+      this._visibleArea = area;
     }
 
-    const origin = this._containingBlockOrigin();
-    content.style.left = `${left - origin.x}px`;
-    content.style.top = `${top - origin.y}px`;
+    const origin = this._containingBlockOrigin(scale);
+    content.style.left = `${(left - origin.x) / scale}px`;
+    content.style.top = `${(top - origin.y) / scale}px`;
   };
 
-  /** Makes a panel of the given size fit. It stays limited until it opens again. */
+  /** Makes a panel of the given size fit. */
   private _limit(name: "max-width" | "max-height", size: number, available: number): void {
     // Without any visible part there is nothing to fit in.
     if (available <= 0 || size <= available) return;
     const { style } = this._options.content;
-    if (!this._pageLimits.has(name)) this._pageLimits.set(name, style.getPropertyValue(name));
+    const current = style.getPropertyValue(name);
+    const last = this._limits.get(name);
     // With `box-sizing: content-box`, the limit does not count the padding and the border.
     const { width, height } = getComputedStyle(this._options.content);
     const inner = parseFloat(name === "max-width" ? width : height) || size;
     style.setProperty(name, `${Math.floor(available - (size - inner))}px`);
+    this._limits.set(name, {
+      own: style.getPropertyValue(name),
+      page: current === last?.own ? last.page : current,
+    });
   }
 
+  private _removeLimits = (): void => {
+    const { style } = this._options.content;
+    this._limits.forEach(({ own, page }, name) => {
+      // The page may have written another one meanwhile.
+      if (style.getPropertyValue(name) === own) style.setProperty(name, page);
+    });
+    this._limits.clear();
+  };
+
   /** Where `left: 0; top: 0` puts the panel, in viewport coordinates. */
-  private _containingBlockOrigin(): { x: number; y: number } {
+  private _containingBlockOrigin(scale: number): { x: number; y: number } {
     const parent = this._options.content.offsetParent;
     if (!parent) return { x: 0, y: 0 };
     // A static body is reported as offsetParent, but the panel is placed from the document origin.
@@ -569,8 +618,8 @@ export class MenuController {
     }
     const rect = parent.getBoundingClientRect();
     return {
-      x: rect.left + parent.clientLeft - parent.scrollLeft,
-      y: rect.top + parent.clientTop - parent.scrollTop,
+      x: rect.left + (parent.clientLeft - parent.scrollLeft) * scale,
+      y: rect.top + (parent.clientTop - parent.scrollTop) * scale,
     };
   }
 }
@@ -608,42 +657,39 @@ function isEnabled(item: HTMLElement): boolean {
 }
 
 /** In viewport coordinates. */
-interface Area {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
+type Area = Record<"left" | "top" | "right" | "bottom", number>;
 
-function viewportArea(): Area {
-  return { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
-}
-
-/** The part of the viewport, without its scrollbars, where no ancestor clips `element`. */
-function visibleArea(element: HTMLElement): Area {
+/** Cuts `area` down to what the overflow of the ancestors of `element`, up to `last`, shows. */
+function clipArea(area: Area, element: Element, last?: Element): void {
   const { documentElement: root, body } = document;
-  const area = viewportArea();
-  area.right = root.clientWidth || area.right;
-  area.bottom = root.clientHeight || area.bottom;
-
   for (let box = clippingParent(element); box && box !== root; box = clippingParent(box)) {
+    const { overflowX, overflowY, display, contain, contentVisibility } = getComputedStyle(box);
+    const containsPaint = /paint|strict|content/.test(contain) || contentVisibility === "auto";
     // The overflow of the body applies to the viewport, unless the root element has its own.
-    if (box === body && getComputedStyle(root).overflowX === "visible") continue;
-    const { overflowX, overflowY } = getComputedStyle(box);
-    const rect = box.getBoundingClientRect();
-    const left = rect.left + box.clientLeft;
-    const top = rect.top + box.clientTop;
-    // An inline element has no client size and does not clip, whatever its overflow is.
-    if (overflowX !== "visible" && box.clientWidth > 0) {
-      area.left = Math.max(area.left, left);
-      area.right = Math.min(area.right, left + box.clientWidth);
+    const isOfViewport = box === body && getComputedStyle(root).overflowX === "visible";
+    // Overflow does not apply to the rows of a table, nor to groups of them.
+    if (!isOfViewport && !/^table-(row|header|footer)/.test(display)) {
+      const rect = box.getBoundingClientRect();
+      const scale = scaleOf(box);
+      // An inline element has no client size and does not clip, whatever its overflow is.
+      if ((containsPaint || overflowX !== "visible") && box.clientWidth > 0) {
+        area.left = Math.max(area.left, rect.left + box.clientLeft * scale);
+        area.right = Math.min(area.right, rect.left + (box.clientLeft + box.clientWidth) * scale);
+      }
+      if ((containsPaint || overflowY !== "visible") && box.clientHeight > 0) {
+        area.top = Math.max(area.top, rect.top + box.clientTop * scale);
+        area.bottom = Math.min(area.bottom, rect.top + (box.clientTop + box.clientHeight) * scale);
+      }
     }
-    if (overflowY !== "visible" && box.clientHeight > 0) {
-      area.top = Math.max(area.top, top);
-      area.bottom = Math.min(area.bottom, top + box.clientHeight);
-    }
+    if (box === last) return;
   }
-  return area;
+}
+
+/** How much `scale` and `zoom` enlarge `element`. A difference below 1px is rounding. */
+function scaleOf(element: Element | null): number {
+  const { offsetWidth = 0 } = (element ?? {}) as Partial<HTMLElement>;
+  const width = element?.getBoundingClientRect().width ?? 0;
+  return offsetWidth > 0 && Math.abs(width - offsetWidth) >= 1 ? width / offsetWidth : 1;
 }
 
 /** The next ancestor whose overflow applies to `element`. A positioned one skips static ones. */
@@ -655,13 +701,7 @@ function clippingParent(element: Element): Element | null {
 }
 
 /** Returns `preferred` unless it does not fit between `min` and `max`, and `opposite` does. */
-function pickSide(
-  preferred: number,
-  opposite: number,
-  size: number,
-  min: number,
-  max: number,
-): number {
+function pickSide(preferred: number, opposite: number, size: number, min: number, max: number) {
   const fits = (start: number) => start >= min && start + size <= max;
   return !fits(preferred) && fits(opposite) ? opposite : preferred;
 }
