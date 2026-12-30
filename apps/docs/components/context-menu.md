@@ -155,9 +155,9 @@ bun add @headless-primitives/context-menu
 
 ## Features
 
-- ⌨️ Soporte completo de navegación por teclado (`Shift+F10`, flechas, Enter, Escape, Home, End).
-- ♿️ Accesibilidad WAI-ARIA incorporada (`role="menu"`, `aria-activedescendant`).
-- 🎨 Sin estilos visuales (Headless) — posicionamiento dinámico en coordenadas del cursor.
+- ⌨️ Soporte completo de navegación por teclado (`Shift+F10`, flechas, Enter, Escape, Home, End) y búsqueda por tecleo.
+- ♿️ Accesibilidad WAI-ARIA incorporada (`role="menu"`, foco real en los ítems).
+- 🎨 Sin estilos visuales (Headless) — posicionamiento en las coordenadas del cursor, hacia el otro lado si no cabe en la ventana.
 - 📏 Soporte para separadores y etiquetas de sección para organizar opciones.
 - 🔒 Gestión de estados deshabilitados por ítem o para el menú completo.
 
@@ -192,18 +192,18 @@ Contenedor raíz del menú contextual.
 
 | Método            | Descripción                                                                  |
 | ----------------- | ---------------------------------------------------------------------------- |
-| `openMenu(edge?)` | Abre el menú. `edge`: `"first"` \| `"last"`.                                 |
+| `openMenu(edge?)` | Abre el menú con el foco en el primer ítem o, con `"last"`, en el último.    |
 | `close()`         | Cierra el menú y devuelve el foco al elemento que lo tenía antes de abrirlo. |
 | `toggle()`        | Alterna entre abierto y cerrado.                                             |
 
 #### Eventos
 
-| Evento         | Detalle                  | Descripción                                                                                                                                                         |
-| -------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hp-select`    | `{ value, label, item }` | Se emite al seleccionar una opción.                                                                                                                                 |
-| `hp-highlight` | `{ value, label, item }` | Se emite al destacar una opción: al abrir el menú, al navegar con el teclado o cuando un cambio en las opciones mueve el destacado (como máximo una vez por tarea). |
-| `hp-open`      | —                        | Se emite cuando el menú se abre.                                                                                                                                    |
-| `hp-close`     | —                        | Se emite cuando el menú se cierra.                                                                                                                                  |
+| Evento         | Detalle                  | Descripción                                                                                                                                                                                       |
+| -------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hp-select`    | `{ value, label, item }` | Se emite al seleccionar una opción.                                                                                                                                                               |
+| `hp-highlight` | `{ value, label, item }` | Se emite al destacar una opción: al abrir el menú, al navegar con el teclado, al pasar el puntero por ella o cuando un cambio en las opciones mueve el destacado (como máximo una vez por tarea). |
+| `hp-open`      | —                        | Se emite cuando el menú se abre.                                                                                                                                                                  |
+| `hp-close`     | —                        | Se emite cuando el menú se cierra.                                                                                                                                                                |
 
 ### `hp-context-menu-trigger`
 
@@ -211,15 +211,20 @@ Contenedor raíz del menú contextual.
 
 ### `hp-context-menu-content`
 
-Contenedor flotante que alberga los ítems del menú.
+Contenedor flotante que alberga los ítems del menú. Su esquina se coloca en el punto exacto del cursor. Se abre hacia la derecha y hacia abajo, o hacia la izquierda con `dir="rtl"`, y cambia de lado si no cabe en la ventana y sí cabe en el otro.
+
+El menú se cierra al presionar fuera de él (`pointerdown`), cuando el foco pasa a un elemento de fuera, al hacer scroll en la página o en un contenedor del trigger y al cambiar el tamaño de la ventana.
 
 #### Atributos ARIA gestionados automáticamente
 
 - `role="menu"` — Identifica el elemento como un menú de acciones.
 - `data-state` — `"open"` | `"closed"` para animaciones CSS.
 - `aria-hidden` — Sincronizado con el estado de visibilidad.
-- `aria-activedescendant` — ID del ítem que tiene el foco virtual.
-- `tabindex="-1"` — El contenedor recibe el foco mientras el menú está abierto, para que las teclas lleguen al menú. Al cerrar, el foco vuelve al elemento que lo tenía antes del clic derecho o de la tecla que abrió el menú, salvo que ya esté en otro elemento, por ejemplo un campo en el que se hizo clic fuera del menú o al que lo movió un listener de `hp-select`.
+- `tabindex="-1"` — El contenedor recibe el foco solo si ningún ítem puede tenerlo o si se presiona una etiqueta, para que las teclas sigan llegando al menú.
+
+#### Foco
+
+Mientras el menú está abierto, el foco está en el ítem destacado. Al cerrar, vuelve al elemento que lo tenía antes del clic derecho o de la tecla que abrió el menú, y ya está ahí cuando se emiten `hp-select` y `hp-close`. No vuelve si pasó a otro elemento, por ejemplo uno que se presionó fuera del menú o al que lo movió un listener de `hp-select`. Al presionar una zona vacía de la página, el foco queda en la página.
 
 ### `hp-context-menu-item`
 
@@ -236,7 +241,8 @@ Opción individual dentro del menú.
 
 - `role="menuitem"` — Identifica el elemento como un ítem de menú.
 - `aria-disabled` — Sincronizado con la propiedad `disabled`.
-- `data-highlighted` — Presente en el ítem activo, el que indica `aria-activedescendant` en `hp-context-menu-content`, mientras el menú está abierto. El foco no pasa a los ítems: usa `hp-context-menu-item[data-highlighted]` para estilizar el ítem que `Enter` activa. `base.css` le da un fondo y el anillo de foco.
+- `tabindex="-1"` — El menú le da el foco; nunca es una parada de tabulación.
+- `data-highlighted` — Presente en el ítem que tiene el foco, el que `Enter` activa, mientras el menú está abierto. Usa `hp-context-menu-item[data-highlighted]` para estilizarlo: también lo recibe el ítem que está bajo el puntero. `base.css` le da un fondo y el anillo de foco.
 
 ### `hp-context-menu-separator`
 
@@ -252,13 +258,14 @@ Adhiere al [patrón WAI-ARIA APG para Menu](https://www.w3.org/WAI/ARIA/apg/patt
 
 ### Navegación por teclado
 
-| Tecla                        | Acción                                                            |
-| ---------------------------- | ----------------------------------------------------------------- |
-| `Clic derecho` / `Shift+F10` | Abre el menú en la posición exacta del cursor.                    |
-| `ArrowDown` / `ArrowRight`   | Mueve el foco al siguiente ítem.                                  |
-| `ArrowUp` / `ArrowLeft`      | Mueve el foco al ítem anterior.                                   |
-| `Home`                       | Salta al primer ítem del menú.                                    |
-| `End`                        | Salta al último ítem del menú.                                    |
-| `Enter` / `Space`            | Selecciona el ítem destacado y cierra el menú.                    |
-| `Escape`                     | Cierra el menú y devuelve el foco al elemento que lo tenía antes. |
-| `Tab`                        | Cierra el menú inmediatamente.                                    |
+| Tecla                        | Acción                                                                                                                        |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `Clic derecho` / `Shift+F10` | Abre el menú en la posición exacta del cursor.                                                                                |
+| `ArrowDown`                  | Mueve el foco al siguiente ítem; del último pasa al primero.                                                                  |
+| `ArrowUp`                    | Mueve el foco al ítem anterior; del primero pasa al último.                                                                   |
+| `Home`                       | Salta al primer ítem del menú.                                                                                                |
+| `End`                        | Salta al último ítem del menú.                                                                                                |
+| Caracteres                   | Mueve el foco al siguiente ítem cuyo texto empieza por ellos. En un campo de texto dentro del panel, se escriben en el campo. |
+| `Enter` / `Space`            | Selecciona el ítem destacado y cierra el menú.                                                                                |
+| `Escape`                     | Cierra el menú y devuelve el foco al elemento que lo tenía antes.                                                             |
+| `Tab`                        | Cierra el menú y pasa al elemento siguiente al que tenía el foco.                                                             |
