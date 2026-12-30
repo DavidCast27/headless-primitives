@@ -59,6 +59,8 @@ const isUsable = (el: HTMLElement) =>
 export class HeadlessToolbar extends HeadlessElement {
   private _orientation: ToolbarOrientation = "horizontal";
   private _label = "";
+  // The aria-label that _sync() wrote last: any other one is the author's.
+  private _ownLabel: string | null = null;
   private _lastUsed: HTMLElement | null = null;
   private _observer: MutationObserver | null = null;
   private _checkPending = false;
@@ -82,7 +84,8 @@ export class HeadlessToolbar extends HeadlessElement {
     return this._label;
   }
   set label(v: string) {
-    this._label = v;
+    // React clears a property with null or undefined, and Vue with "".
+    this._label = v ?? "";
     this._sync();
   }
 
@@ -114,13 +117,14 @@ export class HeadlessToolbar extends HeadlessElement {
   private _sync() {
     this.setAttribute("orientation", this._orientation);
     this.setAttribute("aria-orientation", this._orientation);
-    if (this._label) {
-      this.setAttribute("aria-label", this._label);
-    } else if (!this.hasAttribute("aria-labelledby")) {
-      // Keep whatever aria-label was previously set, or set a default
-      if (!this.hasAttribute("aria-label")) {
-        this.setAttribute("aria-label", "Toolbar");
-      }
+    const current = this.getAttribute("aria-label");
+    const isAuthored = current !== null && current !== this._ownLabel;
+    // Without a label, the author's aria-label stays. A label that was cleared goes back to
+    // the default name, or to none when aria-labelledby gives the name.
+    if (this._label || !isAuthored) {
+      this._ownLabel = this._label || (this.hasAttribute("aria-labelledby") ? null : "Toolbar");
+      if (this._ownLabel === null) this.removeAttribute("aria-label");
+      else if (current !== this._ownLabel) this.setAttribute("aria-label", this._ownLabel);
     }
   }
 
