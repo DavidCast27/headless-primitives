@@ -9,9 +9,64 @@ function getItemValue(el: HTMLElement): string {
   return (el as TabTrigger | TabPanel).value ?? el.getAttribute("value") ?? "";
 }
 
-/** Updates the root when a tab or panel already on the page changes its value. */
+/** Updates the root of a tab or panel: the nearest one, so that nested tabs stay apart. */
 function syncTabs(el: HTMLElement) {
   el.closest<Tabs>("hp-tabs")?.["_sync"]?.();
+}
+
+// The root that each connected tab and panel belongs to. A part that leaves the page can
+// no longer find it, and the root still has to drop the references to that part.
+const partRoots = new WeakMap<HTMLElement, Tabs>();
+
+function partConnected(el: HTMLElement) {
+  const root = el.closest<Tabs>("hp-tabs");
+  if (root) partRoots.set(el, root);
+  root?.["_sync"]?.();
+}
+
+function partDisconnected(el: HTMLElement) {
+  const root = partRoots.get(el);
+  partRoots.delete(el);
+  if (root?.isConnected) root["_sync"]?.();
+}
+
+/**
+ * The id that a reference to a tab or panel can name: the one that the author wrote, or
+ * the one of the element itself, which does not depend on its value. A part that is not
+ * upgraded yet has neither, and reports to its root when it is.
+ */
+function referenceId(el: HTMLElement): string | undefined {
+  if (!el.id) {
+    const generated = (el as Partial<HeadlessElement>).hpId;
+    if (generated) el.id = generated;
+  }
+  return el.id || undefined;
+}
+
+// The reference that a root wrote on each tab and panel, to tell it from one of the author.
+const writtenReferences = new WeakMap<HTMLElement, string>();
+
+/** Points `attr` of a tab or panel at its partner, or removes it when there is none. */
+function setReference(el: HTMLElement, attr: string, partner: HTMLElement | undefined) {
+  const id = partner && referenceId(partner);
+  if (id) {
+    el.setAttribute(attr, id);
+    writtenReferences.set(el, id);
+    return;
+  }
+  // A reference written here would now name no element. One of the author stays.
+  if (el.getAttribute(attr) === writtenReferences.get(el)) el.removeAttribute(attr);
+  writtenReferences.delete(el);
+}
+
+/** The first tab or panel with each value, which is the one its partners refer to. */
+function byValue(parts: HTMLElement[]) {
+  const map = new Map<string, HTMLElement>();
+  for (const part of parts) {
+    const value = getItemValue(part);
+    if (value && !map.has(value)) map.set(value, part);
+  }
+  return map;
 }
 
 @customElement("hp-tabs")
@@ -34,6 +89,8 @@ export class Tabs extends HeadlessElement {
   // Store bound reference so we can properly remove it in disconnectedCallback
   private _boundOnSlotChange = this._onSlotChange.bind(this);
 
+  private _syncing = false;
+
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "tabs");
@@ -43,7 +100,7 @@ export class Tabs extends HeadlessElement {
 
     // Initial fallback only if author didn't set attribute
     if (!this._value && !this.hasAttribute("value")) {
-      const firstTab = this.querySelector<HTMLElement>("hp-tab");
+      const firstTab: HTMLElement | undefined = this._own("hp-tab")[0];
       if (firstTab) {
         this._value = getItemValue(firstTab);
       }
@@ -63,56 +120,49 @@ export class Tabs extends HeadlessElement {
     this._sync();
   }
 
-  private _sync() {
-    try {
-      const triggers = Array.from(this.querySelectorAll<HTMLElement>("hp-tab"));
-      const panels = Array.from(this.querySelectorAll<HTMLElement>("hp-tab-panel"));
+  // The tabs and panels in a root nested in this one belong to that one.
+  private _own(selector: string) {
+    return Array.from(this.querySelectorAll<HTMLElement>(selector)).filter(
+      (part) => part.closest("hp-tabs") === this,
+    );
+  }
 
-      triggers.forEach((trigger) => {
-        const tabValue = getItemValue(trigger);
-        const isSelected = tabValue === this._value;
+  private _sync() {
+    // A tab or panel reports here when its id changes, also when the id is written below.
+    if (this._syncing) return;
+    this._syncing = true;
+    try {
+      const triggers = this._own("hp-tab");
+      const panels = this._own("hp-tab-panel");
+
+      for (const trigger of triggers) {
+        const isSelected = getItemValue(trigger) === this._value;
         trigger.setAttribute("data-state", isSelected ? "selected" : "unselected");
         trigger.setAttribute("aria-selected", String(isSelected));
         trigger.setAttribute("tabindex", isSelected ? "0" : "-1");
+      }
 
-        if (!tabValue) return;
-
-        // Generate stable IDs based on hpId so tab/panel pairs are linked via ARIA.
-        const baseId = `${this.hpId}-${tabValue}`;
-        const tabId = `${baseId}-tab`;
-        const panelId = `${baseId}-panel`;
-        if (this._needsId(trigger)) trigger.id = tabId;
-        trigger.setAttribute("aria-controls", panelId);
-      });
-
-      panels.forEach((panel) => {
-        const panelValue = getItemValue(panel);
-        const isSelected = panelValue === this._value;
+      for (const panel of panels) {
+        const isSelected = getItemValue(panel) === this._value;
         panel.setAttribute("data-state", isSelected ? "selected" : "unselected");
         panel.setAttribute("aria-hidden", String(!isSelected));
+      }
 
-        if (!panelValue) return;
-
-        const baseId = `${this.hpId}-${panelValue}`;
-        const tabId = `${baseId}-tab`;
-        const panelId = `${baseId}-panel`;
-        if (this._needsId(panel)) panel.id = panelId;
-
-        // Only point aria-labelledby at a tab that actually exists.
-        const matchingTrigger = triggers.find((t) => getItemValue(t) === panelValue);
-        if (matchingTrigger) {
-          // Ensure the trigger has the expected ID even if author overrode trigger.id earlier.
-          panel.setAttribute("aria-labelledby", matchingTrigger.id || tabId);
-        }
-      });
+      // Each side names the id that its partner has now, so both references are written
+      // again on every sync. A part with no value has no partner.
+      const triggerByValue = byValue(triggers);
+      const panelByValue = byValue(panels);
+      for (const trigger of triggers) {
+        setReference(trigger, "aria-controls", panelByValue.get(getItemValue(trigger)));
+      }
+      for (const panel of panels) {
+        setReference(panel, "aria-labelledby", triggerByValue.get(getItemValue(panel)));
+      }
     } catch {
       // Defensive: prevent any DOM timing errors from aborting rendering
+    } finally {
+      this._syncing = false;
     }
-  }
-
-  // An ID generated here is replaced when the value it was built from changes.
-  private _needsId(el: HTMLElement) {
-    return !el.id || el.id.startsWith(`${this.hpId}-`);
   }
 
   activateByValue(value: string) {
@@ -223,6 +273,11 @@ export class TabTrigger extends HeadlessElement {
 
   private _boundHandleClick = this._handleClick.bind(this);
 
+  // The panel names the id of its tab in aria-labelledby.
+  static get observedAttributes() {
+    return [...super.observedAttributes, "id"];
+  }
+
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("role", "tab");
@@ -232,11 +287,13 @@ export class TabTrigger extends HeadlessElement {
     if (!this.hasAttribute("tabindex")) this.setAttribute("tabindex", "-1");
     this._sync();
     requestAnimationFrame(() => this._sync());
+    partConnected(this);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener("click", this._boundHandleClick);
+    partDisconnected(this);
   }
 
   private _sync() {
@@ -252,6 +309,7 @@ export class TabTrigger extends HeadlessElement {
       this._disabled = next !== null;
       this._sync();
     }
+    if (name === "id" && old !== next && this.isConnected) syncTabs(this);
   }
 
   private _handleClick() {
@@ -277,6 +335,11 @@ export class TabPanel extends HeadlessElement {
     if (this.hasUpdated) syncTabs(this);
   }
 
+  // The tab names the id of its panel in aria-controls.
+  static get observedAttributes() {
+    return [...super.observedAttributes, "id"];
+  }
+
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("role", "tabpanel");
@@ -285,5 +348,16 @@ export class TabPanel extends HeadlessElement {
     if (!this.hasAttribute("tabindex")) {
       this.setAttribute("tabindex", "0");
     }
+    partConnected(this);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    partDisconnected(this);
+  }
+
+  attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    super.attributeChangedCallback(name, old, next);
+    if (name === "id" && old !== next && this.isConnected) syncTabs(this);
   }
 }

@@ -366,3 +366,394 @@ describe("values assigned as properties", () => {
     expect(empty.hasAttribute("value")).toBe(false);
   });
 });
+
+describe("references between a tab and its panel", () => {
+  const TABS3 = `
+    <hp-tab-list>
+      <hp-tab value="a">A</hp-tab>
+      <hp-tab value="b">B</hp-tab>
+      <hp-tab value="c">C</hp-tab>
+    </hp-tab-list>
+    <hp-tab-panel value="a">Panel A</hp-tab-panel>
+    <hp-tab-panel value="b">Panel B</hp-tab-panel>
+    <hp-tab-panel value="c">Panel C</hp-tab-panel>
+  `;
+
+  function mount(html = TABS3, selected = "a") {
+    const root = document.createElement("hp-tabs") as Tabs;
+    root.setAttribute("value", selected);
+    root.innerHTML = html;
+    document.body.append(root);
+    return root;
+  }
+
+  function create(tag: "hp-tab" | "hp-tab-panel", value: string, id?: string) {
+    const element = document.createElement(tag);
+    element.setAttribute("value", value);
+    if (id) element.id = id;
+    return element;
+  }
+
+  const own = (root: HTMLElement, selector: string) =>
+    Array.from(root.querySelectorAll<HTMLElement>(selector)).filter(
+      (el) => el.closest("hp-tabs") === root,
+    );
+  const tab = (root: HTMLElement, value: string) =>
+    own(root, "hp-tab").find((el) => el.getAttribute("value") === value)!;
+  const panel = (root: HTMLElement, value: string) =>
+    own(root, "hp-tab-panel").find((el) => el.getAttribute("value") === value)!;
+
+  /**
+   * The reference names that element and no other. It is read like a browser does, as a
+   * list of ids, and the element is compared by identity: `toEqual` accepts a look-alike.
+   */
+  function expectTarget(
+    el: HTMLElement,
+    attr: "aria-controls" | "aria-labelledby",
+    expected: HTMLElement,
+  ) {
+    const ids = el.getAttribute(attr)?.split(/\s+/).filter(Boolean) ?? [];
+    expect(ids).toHaveLength(1);
+    expect(document.getElementById(ids[0])).toBe(expected);
+    expect(document.querySelectorAll(`[id="${ids[0]}"]`)).toHaveLength(1);
+  }
+
+  /** The tab and the panel name each other, with ids that only they have. */
+  function expectPair(tabEl: HTMLElement, panelEl: HTMLElement) {
+    expectTarget(tabEl, "aria-controls", panelEl);
+    expectTarget(panelEl, "aria-labelledby", tabEl);
+  }
+
+  function expectAllPairs(root: HTMLElement, values: string[]) {
+    for (const value of values) expectPair(tab(root, value), panel(root, value));
+  }
+
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("links every tab and panel that have no id", () => {
+    const root = mount();
+    expectAllPairs(root, ["a", "b", "c"]);
+  });
+
+  it("names the id that the author gave to the panel", () => {
+    const root = mount(`
+      <hp-tab-list><hp-tab value="a">A</hp-tab></hp-tab-list>
+      <hp-tab-panel value="a" id="mine">Content</hp-tab-panel>
+    `);
+    expect(panel(root, "a").id).toBe("mine");
+    expect(tab(root, "a").getAttribute("aria-controls")).toBe("mine");
+    expectPair(tab(root, "a"), panel(root, "a"));
+  });
+
+  it("names the id that the author gave to the tab", () => {
+    const root = mount(`
+      <hp-tab-list><hp-tab value="a" id="my-tab">A</hp-tab></hp-tab-list>
+      <hp-tab-panel value="a">Content</hp-tab-panel>
+    `);
+    expect(tab(root, "a").id).toBe("my-tab");
+    expect(panel(root, "a").getAttribute("aria-labelledby")).toBe("my-tab");
+    expectPair(tab(root, "a"), panel(root, "a"));
+  });
+
+  it("keeps the ids of the author when tabs are activated", async () => {
+    const root = mount(`
+      <hp-tab-list>
+        <hp-tab value="a" id="tab-a">A</hp-tab>
+        <hp-tab value="b">B</hp-tab>
+      </hp-tab-list>
+      <hp-tab-panel value="a">Panel A</hp-tab-panel>
+      <hp-tab-panel value="b" id="panel-b">Panel B</hp-tab-panel>
+    `);
+    await waitForUpdate(root);
+    tab(root, "b").click();
+    root.value = "a";
+    root.setAttribute("value", "b");
+    await waitForUpdate(root);
+
+    expect(tab(root, "a").id).toBe("tab-a");
+    expect(panel(root, "b").id).toBe("panel-b");
+    expectAllPairs(root, ["a", "b"]);
+  });
+
+  it("keeps a generated id for as long as the element has no other", () => {
+    const root = mount();
+    const before = [tab(root, "b").id, panel(root, "b").id];
+    tab(root, "b").click();
+    root.value = "c";
+    expect([tab(root, "b").id, panel(root, "b").id]).toEqual(before);
+  });
+
+  it("leaves a tab without a panel with no aria-controls", () => {
+    const root = mount(`
+      <hp-tab-list><hp-tab value="a">A</hp-tab><hp-tab value="lonely">Lonely</hp-tab></hp-tab-list>
+      <hp-tab-panel value="a">Panel A</hp-tab-panel>
+    `);
+    expect(tab(root, "lonely").hasAttribute("aria-controls")).toBe(false);
+    expectPair(tab(root, "a"), panel(root, "a"));
+  });
+
+  it("leaves a panel without a tab with no aria-labelledby", () => {
+    const root = mount(`
+      <hp-tab-list><hp-tab value="a">A</hp-tab></hp-tab-list>
+      <hp-tab-panel value="a">Panel A</hp-tab-panel>
+      <hp-tab-panel value="orphan">Orphan</hp-tab-panel>
+    `);
+    expect(panel(root, "orphan").hasAttribute("aria-labelledby")).toBe(false);
+    expectPair(tab(root, "a"), panel(root, "a"));
+  });
+
+  it("does not link a tab and a panel that have no value", () => {
+    const root = mount(`
+      <hp-tab-list><hp-tab>A</hp-tab></hp-tab-list>
+      <hp-tab-panel>Panel</hp-tab-panel>
+    `);
+    expect(root.querySelector("hp-tab")!.hasAttribute("aria-controls")).toBe(false);
+    expect(root.querySelector("hp-tab-panel")!.hasAttribute("aria-labelledby")).toBe(false);
+  });
+
+  it("keeps a reference of the author on a part that has no partner", () => {
+    const root = mount(`
+      <hp-tab-list><hp-tab value="a" aria-controls="region">A</hp-tab></hp-tab-list>
+      <hp-tab-panel value="b" aria-labelledby="heading">Panel</hp-tab-panel>
+    `);
+    root.value = "b";
+    expect(tab(root, "a").getAttribute("aria-controls")).toBe("region");
+    expect(panel(root, "b").getAttribute("aria-labelledby")).toBe("heading");
+  });
+
+  describe("when an id changes after connection", () => {
+    it("follows an id set on the panel", () => {
+      const root = mount();
+      panel(root, "a").id = "later";
+      expect(tab(root, "a").getAttribute("aria-controls")).toBe("later");
+      expectAllPairs(root, ["a", "b", "c"]);
+    });
+
+    it("follows an id set on the tab", () => {
+      const root = mount();
+      tab(root, "a").setAttribute("id", "later");
+      expect(panel(root, "a").getAttribute("aria-labelledby")).toBe("later");
+      expectAllPairs(root, ["a", "b", "c"]);
+    });
+
+    it("follows an id of the author that changes", () => {
+      const root = mount(`
+        <hp-tab-list><hp-tab value="a" id="tab-1">A</hp-tab></hp-tab-list>
+        <hp-tab-panel value="a" id="panel-1">Content</hp-tab-panel>
+      `);
+      tab(root, "a").id = "tab-2";
+      panel(root, "a").id = "panel-2";
+      expect(tab(root, "a").getAttribute("aria-controls")).toBe("panel-2");
+      expect(panel(root, "a").getAttribute("aria-labelledby")).toBe("tab-2");
+    });
+
+    it("gives an id back to a part that loses the one of the author", () => {
+      const root = mount(`
+        <hp-tab-list><hp-tab value="a" id="tab-1">A</hp-tab></hp-tab-list>
+        <hp-tab-panel value="a" id="panel-1">Content</hp-tab-panel>
+      `);
+      tab(root, "a").removeAttribute("id");
+      panel(root, "a").removeAttribute("id");
+      expect(tab(root, "a").id).toBeTruthy();
+      expect(panel(root, "a").id).toBeTruthy();
+      expectPair(tab(root, "a"), panel(root, "a"));
+    });
+  });
+
+  describe("when tabs and panels change after connection", () => {
+    it("links a panel that is added later", () => {
+      const root = mount(`<hp-tab-list><hp-tab value="a">A</hp-tab></hp-tab-list>`);
+      expect(tab(root, "a").hasAttribute("aria-controls")).toBe(false);
+
+      root.append(create("hp-tab-panel", "a", "added"));
+      expect(tab(root, "a").getAttribute("aria-controls")).toBe("added");
+      expectPair(tab(root, "a"), panel(root, "a"));
+      expect(panel(root, "a").getAttribute("data-state")).toBe("selected");
+    });
+
+    it("links a tab that is added later", () => {
+      const root = mount();
+      root.querySelector("hp-tab-list")!.append(create("hp-tab", "d"));
+      expect(tab(root, "d").hasAttribute("aria-controls")).toBe(false);
+      expect(tab(root, "d").getAttribute("aria-selected")).toBe("false");
+
+      root.append(create("hp-tab-panel", "d"));
+      expectAllPairs(root, ["a", "b", "c", "d"]);
+      expect(panel(root, "d").getAttribute("data-state")).toBe("unselected");
+    });
+
+    it("removes aria-controls when the panel is removed", () => {
+      const root = mount();
+      panel(root, "b").remove();
+      expect(tab(root, "b").hasAttribute("aria-controls")).toBe(false);
+      expectAllPairs(root, ["a", "c"]);
+    });
+
+    it("removes aria-labelledby when the tab is removed", () => {
+      const root = mount();
+      tab(root, "b").remove();
+      expect(panel(root, "b").hasAttribute("aria-labelledby")).toBe(false);
+      expectAllPairs(root, ["a", "c"]);
+    });
+
+    it("links again a panel that comes back", () => {
+      const root = mount();
+      const removed = panel(root, "b");
+      removed.remove();
+      root.append(removed);
+      expectAllPairs(root, ["a", "b", "c"]);
+    });
+
+    it("keeps the pairs when tabs and panels are reordered", () => {
+      const root = mount();
+      const list = root.querySelector("hp-tab-list")!;
+      list.prepend(tab(root, "c"));
+      root.append(panel(root, "a"));
+      list.append(tab(root, "a"));
+      expectAllPairs(root, ["a", "b", "c"]);
+    });
+
+    it("follows a tab and a panel that change their value", async () => {
+      const root = mount();
+      await waitForUpdate(root);
+      const tabC = tab(root, "c") as HTMLElement & { value: string };
+      const panelC = panel(root, "c") as HTMLElement & { value: string };
+
+      tabC.value = "z";
+      expect(tabC.hasAttribute("aria-controls")).toBe(false);
+      expect(panelC.hasAttribute("aria-labelledby")).toBe(false);
+
+      panelC.value = "z";
+      expectPair(tabC, panelC);
+      expectAllPairs(root, ["a", "b"]);
+    });
+
+    it("links a part to the root it is moved to", () => {
+      const first = mount();
+      const second = mount(`<hp-tab-list><hp-tab value="b">Other B</hp-tab></hp-tab-list>`, "b");
+      const moved = panel(first, "b");
+
+      second.append(moved);
+      expect(tab(first, "b").hasAttribute("aria-controls")).toBe(false);
+      expectPair(tab(second, "b"), moved);
+      expect(moved.getAttribute("data-state")).toBe("selected");
+
+      second.append(panel(first, "c"));
+      expect(panel(second, "c").hasAttribute("aria-labelledby")).toBe(false);
+      expect(tab(first, "c").hasAttribute("aria-controls")).toBe(false);
+    });
+  });
+
+  it("gives different ids to two tabs with the same value", () => {
+    const root = mount(`
+      <hp-tab-list><hp-tab value="a">A</hp-tab><hp-tab value="a">A again</hp-tab></hp-tab-list>
+      <hp-tab-panel value="a">Panel A</hp-tab-panel>
+    `);
+    const [first, second] = own(root, "hp-tab");
+    expectTarget(first, "aria-controls", panel(root, "a"));
+    expectTarget(second, "aria-controls", panel(root, "a"));
+    expectTarget(panel(root, "a"), "aria-labelledby", first);
+    expect(second.id).not.toBe(first.id);
+  });
+
+  it("links a tab and a panel whose value has a space", () => {
+    const root = mount(
+      `
+      <hp-tab-list><hp-tab value="my account">Account</hp-tab></hp-tab-list>
+      <hp-tab-panel value="my account">Panel</hp-tab-panel>
+    `,
+      "my account",
+    );
+    expectPair(tab(root, "my account"), panel(root, "my account"));
+  });
+
+  it("keeps two roots with the same values apart", () => {
+    const first = mount();
+    const second = mount(TABS3, "b");
+    expectAllPairs(first, ["a", "b", "c"]);
+    expectAllPairs(second, ["a", "b", "c"]);
+
+    tab(second, "c").click();
+    expectAllPairs(first, ["a", "b", "c"]);
+    expectAllPairs(second, ["a", "b", "c"]);
+    expect(first.value).toBe("a");
+  });
+
+  describe("with tabs nested in a panel", () => {
+    function mountNested() {
+      const outer = mount(`
+        <hp-tab-list><hp-tab value="a">Outer A</hp-tab><hp-tab value="b">Outer B</hp-tab></hp-tab-list>
+        <hp-tab-panel value="a">
+          <hp-tabs value="b">
+            <hp-tab-list>
+              <hp-tab value="a">Inner A</hp-tab>
+              <hp-tab value="b">Inner B</hp-tab>
+              <hp-tab value="inner-only">Inner only</hp-tab>
+            </hp-tab-list>
+            <hp-tab-panel value="a">Inner panel A</hp-tab-panel>
+            <hp-tab-panel value="b">Inner panel B</hp-tab-panel>
+            <hp-tab-panel value="inner-only">Inner only panel</hp-tab-panel>
+          </hp-tabs>
+        </hp-tab-panel>
+        <hp-tab-panel value="b">Outer panel B</hp-tab-panel>
+        <hp-tab-panel value="inner-only">Outer panel with no tab</hp-tab-panel>
+      `);
+      const inner = outer.querySelector<Tabs>("hp-tabs")!;
+      return { outer, inner };
+    }
+    const states = (root: HTMLElement, selector: string) =>
+      own(root, selector).map((el) => el.getAttribute("data-state"));
+
+    it("links each tab to the panel of its own root", async () => {
+      const { outer, inner } = mountNested();
+      await waitForUpdate(outer);
+      expectAllPairs(outer, ["a", "b"]);
+      expectAllPairs(inner, ["a", "b", "inner-only"]);
+      expect(panel(outer, "inner-only").hasAttribute("aria-labelledby")).toBe(false);
+    });
+
+    it("keeps the pairs and the selection of each root when the other changes", async () => {
+      const { outer, inner } = mountNested();
+      await waitForUpdate(outer);
+
+      tab(outer, "b").click();
+      await waitForUpdate(outer);
+      expect(inner.value).toBe("b");
+      expect(states(outer, "hp-tab")).toEqual(["unselected", "selected"]);
+
+      tab(inner, "inner-only").click();
+      await waitForUpdate(outer);
+      expect(outer.value).toBe("b");
+      expect(states(outer, "hp-tab-panel")).toEqual(["unselected", "selected", "unselected"]);
+      expect(states(inner, "hp-tab")).toEqual(["unselected", "unselected", "selected"]);
+
+      outer.value = "a";
+      await waitForUpdate(outer);
+      expect(states(outer, "hp-tab")).toEqual(["selected", "unselected"]);
+      expect(states(inner, "hp-tab")).toEqual(["unselected", "unselected", "selected"]);
+      expect(states(inner, "hp-tab-panel")).toEqual(["unselected", "unselected", "selected"]);
+      expect(own(inner, "hp-tab").map((el) => el.getAttribute("tabindex"))).toEqual([
+        "-1",
+        "-1",
+        "0",
+      ]);
+
+      expectAllPairs(outer, ["a", "b"]);
+      expectAllPairs(inner, ["a", "b", "inner-only"]);
+    });
+
+    it("selects its own first tab when it has no value", () => {
+      const outer = document.createElement("hp-tabs") as Tabs;
+      outer.innerHTML = `
+        <hp-tab-panel value="x">
+          <hp-tabs value="inner"><hp-tab-list><hp-tab value="inner">Inner</hp-tab></hp-tab-list></hp-tabs>
+        </hp-tab-panel>
+        <hp-tab-list><hp-tab value="x">X</hp-tab></hp-tab-list>
+      `;
+      document.body.append(outer);
+      expect(outer.value).toBe("x");
+    });
+  });
+});
