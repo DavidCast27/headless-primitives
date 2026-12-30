@@ -1,6 +1,6 @@
 # Select <span class="hp-badge">Nuevo</span>
 
-El componente `hp-select` implementa el patrón [WAI-ARIA Select-only Combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/), con popup anchored, navegación completa por teclado, roving tabindex y soporte nativo de formularios HTML.
+El componente `hp-select` implementa el patrón [WAI-ARIA Select-only Combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/), con popup anchored, navegación completa por teclado con `aria-activedescendant` y soporte nativo de formularios HTML.
 
 ## Demostración
 
@@ -250,6 +250,7 @@ Opción individual.
 - `aria-selected` — `"true"` | `"false"`.
 - `aria-disabled` — Sincronizado con `disabled`.
 - `data-highlighted` — Presente en el item activo, el que indica `aria-activedescendant` en el trigger, mientras la lista está abierta. El foco no pasa a los items: usa `hp-select-item[data-highlighted]` para estilizar el item que `Enter` selecciona, y también `Tab` cuando se llegó a él con las flechas, `Home` o `End`. `base.css` le dibuja el anillo de foco.
+- `tabindex="-1"` — Los items no son paradas de `Tab` y no reciben el foco al pulsarlos: el foco permanece en el trigger.
 
 ## Accesibilidad
 
@@ -257,7 +258,7 @@ Adhiere al [patrón WAI-ARIA APG para Select-only Combobox](https://www.w3.org/W
 
 ### Navegación por teclado
 
-Al abrir, el foco permanece en el trigger y `aria-activedescendant` indica el item activo: las teclas de la lista funcionan desde el trigger. Los items deshabilitados se omiten.
+Al abrir, el foco permanece en el trigger y `aria-activedescendant` indica el item activo: las teclas de la lista funcionan desde el trigger. Pulsar con el ratón un item u otra parte de la lista tampoco mueve el foco. Los items deshabilitados se omiten.
 
 | Tecla               | Lista cerrada                         | Lista abierta                                                                                                                                                         |
 | ------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

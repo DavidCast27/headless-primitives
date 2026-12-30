@@ -87,18 +87,32 @@ describe("HpSelect", () => {
     expect(closes).toBe(1);
   });
 
-  // A closed panel is still rendered while it fades out, so an item left with tabindex="0"
-  // would be the next tab stop after the trigger. happy-dom has no Tab key and applies no
-  // CSS: where focus goes is checked in a browser.
-  describe("tab order after the list closes", () => {
+  // Focus stays on the trigger, which names the highlighted option, so no option is ever a
+  // tab stop: not while the list is open, and not in a closed panel, which is still rendered
+  // while it fades out. happy-dom has no Tab key and applies no CSS: where focus goes is
+  // checked in a browser.
+  describe("tab order of the options", () => {
     const tabStops = () => root.querySelectorAll('hp-select-item[tabindex="0"]');
     const press = (target: Element, key: string) =>
       target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
 
-    it("has one item in the tab order while the list is open", () => {
+    it("has no item in the tab order while the list is open", () => {
       press(root.querySelector("hp-select-trigger")!, "Enter");
 
-      expect(Array.from(tabStops())).toEqual([root.querySelector('hp-select-item[value="a"]')]);
+      expect(root.open).toBe(true);
+      expect(tabStops().length).toBe(0);
+      for (const item of root.querySelectorAll("hp-select-item")) {
+        expect(item.getAttribute("tabindex")).toBe("-1");
+      }
+    });
+
+    it("has no item in the tab order after the arrow keys moved the highlight", () => {
+      const trigger = root.querySelector("hp-select-trigger")!;
+      press(trigger, "Enter");
+      press(trigger, "ArrowDown");
+      press(trigger, "End");
+
+      expect(tabStops().length).toBe(0);
     });
 
     it("leaves no item in the tab order when Escape closes the list", () => {
@@ -112,7 +126,7 @@ describe("HpSelect", () => {
 
     it("leaves no item in the tab order when Enter on an item closes the list", () => {
       press(root.querySelector("hp-select-trigger")!, "Enter");
-      press(tabStops()[0], "Enter");
+      press(root.querySelector('hp-select-item[value="a"]')!, "Enter");
 
       expect(root.value).toBe("a");
       expect(root.open).toBe(false);
@@ -156,28 +170,29 @@ describe("HpSelect", () => {
       expect(writes.lastIndexOf("tabindex")).toBeLessThan(writes.indexOf("data-state"));
     });
 
-    it("leaves the tab stop of a nested list that is still open", () => {
+    // The tabindex of the items of a nested hp-select is written by that select only. Here
+    // the page gave one of them a value of its own.
+    it("leaves the tabindex of the items of a nested select alone", () => {
       const nested = document.createElement("hp-select") as HeadlessSelect;
       nested.innerHTML = `
         <hp-select-trigger>Nested</hp-select-trigger>
         <hp-select-content>
-          <hp-select-item value="nested">Nested</hp-select-item>
+          <hp-select-item value="nested" tabindex="0">Nested</hp-select-item>
         </hp-select-content>
       `;
       root.querySelector("hp-select-content")!.appendChild(nested);
       root.open = true;
-      nested.open = true;
       root.open = false;
 
       expect(Array.from(tabStops())).toEqual([nested.querySelector("hp-select-item")]);
     });
 
-    it("puts an item back in the tab order when the list opens again", () => {
+    it("has no item in the tab order when the list opens again", () => {
       root.open = true;
       root.open = false;
       root.open = true;
 
-      expect(tabStops().length).toBe(1);
+      expect(tabStops().length).toBe(0);
     });
   });
 });
@@ -846,6 +861,89 @@ describe("Tab with focus on an option", () => {
   });
 });
 
+// A press moves focus before the click comes: to the option, or to the page when what is
+// pressed takes no focus. Tab would then go on from there, with the list open. So the press
+// is cancelled, which keeps focus on the trigger, and the click still follows. happy-dom
+// moves no focus on a press: where focus is afterwards is checked in a browser.
+describe("mouse press while the list is open", () => {
+  let select: any;
+
+  const pressOn = (id: string) => {
+    const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    select.querySelector(`#${id}`).dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  beforeEach(() => {
+    select = document.createElement("hp-select");
+    select.innerHTML = `
+      <span id="icon">v</span>
+      <hp-select-trigger id="trigger"><hp-select-value id="value"></hp-select-value></hp-select-trigger>
+      <hp-select-content id="content">
+        <div id="label">Fruits</div>
+        <hp-select-item id="option" value="a"><span id="text">A</span></hp-select-item>
+        <hp-select-item id="disabled-option" value="b" disabled>B</hp-select-item>
+        <button id="button" type="button">Clear</button>
+        <input id="input" />
+        <a id="link" href="#more">More</a>
+        <span id="focusable" tabindex="-1">Help</span>
+      </hp-select-content>`;
+    document.body.replaceChildren(select);
+  });
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it.each(["option", "text", "disabled-option", "label", "content", "icon"])(
+    "keeps focus where it is for a press on #%s",
+    (id) => {
+      select.open = true;
+
+      expect(pressOn(id)).toBe(true);
+    },
+  );
+
+  // The trigger, and the controls of the page that are inside the select.
+  it.each(["trigger", "value", "button", "input", "link", "focusable"])(
+    "lets a press on #%s move focus",
+    (id) => {
+      select.open = true;
+
+      expect(pressOn(id)).toBe(false);
+    },
+  );
+
+  it.each(["option", "label", "trigger"])(
+    "leaves a press on #%s alone while the list is closed",
+    (id) => {
+      expect(pressOn(id)).toBe(false);
+    },
+  );
+
+  it("still selects the option with the click that follows the press", () => {
+    select.open = true;
+    const option = select.querySelector("#option");
+
+    pressOn("option");
+    option.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    expect(select.value).toBe("a");
+    expect(select.open).toBe(false);
+  });
+
+  it("handles the press on an option that arrives while the list is open", async () => {
+    select.open = true;
+    const late = document.createElement("hp-select-item");
+    late.id = "late";
+    late.setAttribute("value", "late");
+    select.querySelector("#content").append(late);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    expect(pressOn("late")).toBe(true);
+  });
+});
+
 describe("items added or removed after connection", () => {
   let select: any;
   let content: HTMLElement;
@@ -1006,9 +1104,8 @@ describe("items added or removed after connection", () => {
     content.append(disabled, late, createItem("c"));
     await settle();
     expect(activeId()).toBe(late.id);
-    // The one tab stop of the list, as when it opens with its items in place.
-    expect(late.getAttribute("tabindex")).toBe("0");
-    expect(content.querySelectorAll('[tabindex="0"]').length).toBe(1);
+    // No tab stop in the list, as when it opens with its items in place.
+    expect(content.querySelectorAll('[tabindex="0"]').length).toBe(0);
   });
 
   it("keeps the highlight on its item when another one is added before it", async () => {

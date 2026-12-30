@@ -1,7 +1,6 @@
 import {
   HeadlessElement,
   customElement,
-  RovingTabindex,
   getScrollParents,
   startPositionLoop,
   syncTriggerTabindex,
@@ -11,6 +10,26 @@ import type { SelectChangeDetail, SelectHighlightDetail } from "./types.js";
 
 /** The keys that move the highlight in an open list. */
 const HIGHLIGHT_KEYS = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"];
+
+/** The elements that a press gives focus to: the controls of the page, and what has a tabindex. */
+const TAKES_FOCUS = [
+  "a[href]",
+  "area[href]",
+  "button",
+  "input",
+  "select",
+  "textarea",
+  "summary",
+  "iframe",
+  "audio[controls]",
+  "video[controls]",
+  "[tabindex]",
+  '[contenteditable]:not([contenteditable="false"])',
+].join(",");
+
+function takesFocus(element: Element): boolean {
+  return element.matches(TAKES_FOCUS) && !element.matches(":disabled");
+}
 
 @customElement("hp-select")
 export class HeadlessSelect extends HeadlessElement {
@@ -97,6 +116,7 @@ export class HeadlessSelect extends HeadlessElement {
     this._setupRefs();
     this._ensureHiddenInput();
     this._bind();
+    this.addEventListener("mousedown", this._onMouseDown);
     this._sync();
     requestAnimationFrame(() => this._sync());
     this._itemObserver.observe(this, { childList: true, characterData: true, subtree: true });
@@ -176,19 +196,6 @@ export class HeadlessSelect extends HeadlessElement {
       for (const item of left) {
         if (!this._boundItems.has(item)) item.removeEventListener("click", this._onItemClick);
       }
-    });
-  }
-
-  private _setupRoving() {
-    if (!this._content) return;
-    const focusables = this._items.filter((i) => !i.disabled);
-    new RovingTabindex(focusables as unknown as HTMLElement[], (el) => {
-      const idx = this._items.indexOf(el as unknown as HeadlessSelectItem);
-      this._setActiveIndex(idx);
-    });
-    // Initialize tabindexes
-    focusables.forEach((el, idx) => {
-      el.setAttribute("tabindex", idx === 0 ? "0" : "-1");
     });
   }
 
@@ -301,6 +308,22 @@ export class HeadlessSelect extends HeadlessElement {
     }
   }
 
+  // While the list is open, focus stays on the trigger, which names the highlighted option
+  // with aria-activedescendant. A press would move it to the option, or to the page when
+  // what is pressed takes no focus, and Tab would go on from there with the list open. So
+  // the press is cancelled; the click still follows. The trigger and the controls of the
+  // page inside the select take focus as usual.
+  private _onMouseDown = (e: MouseEvent) => {
+    if (!this._open) return;
+    for (const node of e.composedPath()) {
+      if (node === this) break;
+      if (!(node instanceof Element)) continue;
+      const isOwnOption = node.localName === "hp-select-item" && node.closest("hp-select") === this;
+      if (!isOwnOption && takesFocus(node)) return;
+    }
+    e.preventDefault();
+  };
+
   private _onItemClick = (e: Event) => {
     const item = e.currentTarget as HeadlessSelectItem;
     // A click inside a nested hp-select belongs to that select. The path is used
@@ -368,7 +391,6 @@ export class HeadlessSelect extends HeadlessElement {
       this._markHighlighted(null);
     }
     if (!this._open) return;
-    this._setupRoving();
     if (this._activeIndex !== -1) return;
 
     // The highlighted item left, or there was none. When the list was rendered
@@ -545,9 +567,8 @@ export class HeadlessSelect extends HeadlessElement {
       this._valueDisplay.textContent = label ?? placeholder;
     }
 
-    // roving setup when open
+    // highlight and page listeners when open
     if (this._open) {
-      this._setupRoving();
       const selected = this._currentItem();
       const startIndex = selected
         ? this._items.indexOf(selected)
@@ -752,7 +773,7 @@ export class HeadlessSelectItem extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "select-item");
     if (!this.id) this.id = `hp-select-item-${this.hpId}`;
-    // Ensure focusability for roving tabindex
+    // Focusable from code, never a tab stop: focus stays on the trigger while the list is open
     if (!this.hasAttribute("tabindex")) this.setAttribute("tabindex", "-1");
   }
 }

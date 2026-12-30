@@ -2,8 +2,10 @@
 "@headless-primitives/select": patch
 ---
 
-`hp-select`: Tab and Shift+Tab now leave an open list.
+`hp-select`: Tab and Shift+Tab now leave an open list, and the options are no longer tab stops.
 
 - Tab and Shift+Tab close the list, and focus goes to the control after the select, or before it. Before, Tab moved focus to the first option and the list stayed open, and Shift+Tab moved focus away from a list that stayed open. Inside `hp-dialog`, focus stays in the dialog. Option+Tab on macOS does the same as Tab.
 - They select the highlighted option, as Enter does, only when the arrow keys, Home or End took the highlight there since the list opened. Then `hp-change` is emitted when the value changes, and `hp-close` after it. Otherwise the list closes and the value stays: opening a list and leaving it with Tab selects nothing.
 - Tab also closes the list of a select that was disabled while the list was open, and selects nothing.
+- No option has `tabindex="0"` while the list is open. Before, the first enabled option had it.
+- A press on an option, or on a part of the select that takes no focus, such as a disabled option, a label or the padding of the list, leaves focus on the trigger. Before, focus went to the option or to the page, and Tab went on from there with the list open. The click still selects the option. Links, buttons and fields inside the select take focus as before.
