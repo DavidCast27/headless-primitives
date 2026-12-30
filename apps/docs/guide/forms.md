@@ -6,13 +6,15 @@ Estos componentes envían su valor con el formulario que los contiene cuando tie
 
 ## Navegadores
 
+La API está disponible desde estas versiones:
+
 | Navegador | Desde |
 | --------- | ----- |
 | Chrome    | 77    |
 | Firefox   | 98    |
 | Safari    | 16.4  |
 
-En un navegador anterior el componente funciona, pero no envía nada con el formulario.
+En un navegador sin la API, como Safari 16.3, el componente funciona, pero no envía nada con el formulario. La librería usa además sintaxis de JavaScript (ES2021) que necesita Chrome 85: en uno anterior no carga.
 
 ## Polyfill opcional
 

@@ -210,7 +210,7 @@ Para el navegador, un grupo con `disabled` es un control de formulario deshabili
 
 ### Navegadores
 
-El envío usa [`ElementInternals`](https://developer.mozilla.org/es/docs/Web/API/ElementInternals): Chrome 77, Firefox 98 y Safari 16.4, o posteriores. En un navegador anterior el grupo funciona, pero no envía nada. La [guía de formularios](/guide/forms) explica cómo añadir un polyfill.
+El envío usa [`ElementInternals`](https://developer.mozilla.org/es/docs/Web/API/ElementInternals): disponible desde Chrome 77, Firefox 98 y Safari 16.4. En un navegador sin esa API, como Safari 16.3, el grupo funciona, pero no envía nada. La [guía de formularios](/guide/forms) explica cómo añadir un polyfill.
 
 ## API Reference
 

@@ -19,4 +19,4 @@ Nothing is sent when the group has no `name`, when no radio is checked, or when 
 
 A subclass of `HeadlessRadioGroup` must use the protected `internals` getter and not call `attachInternals()`. Browsers allow only one call for each element, and the second one throws.
 
-Sending the value needs Chrome 77, Firefox 98 or Safari 16.4. In older browsers the group works and sends nothing.
+Sending the value needs `ElementInternals`, which Chrome 77, Firefox 98 and Safari 16.4 added. In a browser without it, such as Safari 16.3, the group works and sends nothing.
