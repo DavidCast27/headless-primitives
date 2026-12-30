@@ -11,8 +11,13 @@ import { FormAssociatedElement } from "./form-associated-element.js";
 @customElement("hp-test-form-control")
 class TestControl extends FormAssociatedElement {
   readonly disabledCalls = vi.fn();
-  override formDisabledCallback() {
-    this.disabledCalls();
+  // The name that a subclass is most likely to pick for itself.
+  private _internals = "own";
+  override formDisabledCallback(...args: unknown[]) {
+    this.disabledCalls(...args);
+  }
+  get shared() {
+    return [this.internals, this._internals];
   }
   send(...args: [string | null, (string | null)?]) {
     this.setFormValue(...args);
@@ -71,6 +76,16 @@ describe("FormAssociatedElement", () => {
     expect(control.form).toBeNull();
   });
 
+  it("gives a subclass the internals that it uses itself", () => {
+    const { form, control } = mount(`<form>${CONTROL}</form>`);
+    const [internals, own] = control.shared as [ElementInternals, string];
+    expect(own).toBe("own");
+    expect(internals.form).toBe(form);
+    control.send("a");
+    expect(entries(form)).toEqual([["plan", "a"]]);
+    expect(control.shared[0]).toBe(internals);
+  });
+
   it("writes the attribute when form is assigned, as React does", () => {
     const { form, control } = mount(`<form id="outside"></form>${CONTROL}`);
     control.form = "outside";
@@ -92,6 +107,10 @@ describe("FormAssociatedElement without the whole API", () => {
     const { control } = mount(`<form>${CONTROL}</form>`);
     expect(() => control.send("a")).not.toThrow();
     expect(control.form).toBeNull();
+  });
+
+  it("gives a subclass no internals", () => {
+    expect(mount(CONTROL).control.shared[0]).toBeUndefined();
   });
 
   it("does not count a <fieldset>, which nothing would report as enabled again", () => {
@@ -137,7 +156,8 @@ describe("FormAssociatedElement in a fieldset", () => {
       document.getElementById(id)!.dispatchEvent(new CustomEvent(type));
     fire("outer", "hp-disable");
     fire("inner", "hp-enable");
-    expect(control.disabledCalls).toHaveBeenCalledTimes(2);
+    // With no argument: the event does not say whether the control has its own `disabled`.
+    expect(control.disabledCalls.mock.calls).toEqual([[], []]);
     control.remove();
     fire("inner", "hp-disable");
     expect(control.disabledCalls).toHaveBeenCalledTimes(2);

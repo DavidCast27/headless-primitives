@@ -20,16 +20,21 @@ type Fieldset = Element & { disabled?: boolean };
 export class FormAssociatedElement extends HeadlessElement {
   static readonly formAssociated = true;
 
-  private _internals?: ElementInternals;
+  // Not a TypeScript `private`: a subclass with the same name would replace it.
+  #internals?: ElementInternals;
 
-  // Browsers let an element attach its internals only once.
-  private _getInternals(): Partial<ElementInternals> | undefined {
-    return (this._internals ??= this.attachInternals?.());
+  /**
+   * The internals of the element, or `undefined` without the API. Browsers attach them only
+   * once, so a subclass uses this and never calls `attachInternals()`. A browser can lack
+   * some of the members.
+   */
+  protected get internals(): Partial<ElementInternals> | undefined {
+    return (this.#internals ??= this.attachInternals?.());
   }
 
   /** The form that the element belongs to, or `null`. */
   get form(): HTMLFormElement | null {
-    return this._getInternals()?.form ?? null;
+    return this.internals?.form ?? null;
   }
   // React assigns `form="id"` as a property, which throws if there is only a getter.
   set form(id: string | null | undefined) {
@@ -42,7 +47,7 @@ export class FormAssociatedElement extends HeadlessElement {
    * browser gives `state` back to `formStateRestoreCallback()`, also when the value is `null`.
    */
   protected setFormValue(value: string | null, state: string | null = value) {
-    this._getInternals()?.setFormValue?.(value, state);
+    this.internals?.setFormValue?.(value, state);
   }
 
   /**
@@ -52,7 +57,7 @@ export class FormAssociatedElement extends HeadlessElement {
    * Without the API nothing reports when a `<fieldset>` is enabled again, so it does not count.
    */
   protected get isInDisabledFieldset(): boolean {
-    const fieldsets = this._getInternals()?.setFormValue ? "fieldset, hp-fieldset" : "hp-fieldset";
+    const fieldsets = this.internals?.setFormValue ? "fieldset, hp-fieldset" : "hp-fieldset";
     let fieldset = this.parentElement?.closest<Fieldset>(fieldsets);
     while (fieldset) {
       const legend = Array.from(fieldset.children).find((child) => child.localName === "legend");
@@ -65,15 +70,16 @@ export class FormAssociatedElement extends HeadlessElement {
   }
 
   /**
-   * Runs when the `disabled` attribute or a fieldset around the element disables or enables
-   * it. The browser does not say which one: read `isInDisabledFieldset`.
+   * Runs when the `disabled` attribute or a fieldset around the element may have disabled or
+   * enabled it. Read the state from the own `disabled` and `isInDisabledFieldset`: the browser
+   * passes an argument, but it does not count `hp-fieldset`.
    */
-  formDisabledCallback(_disabled: boolean) {}
+  formDisabledCallback() {}
 
   override connectedCallback() {
     super.connectedCallback();
     // The browser only reports the native fieldset.
-    const onChange = () => this.formDisabledCallback(this.isInDisabledFieldset);
+    const onChange = () => this.formDisabledCallback();
     let fieldset = this.closest("hp-fieldset");
     while (fieldset) {
       fieldset.addEventListener("hp-disable", onChange, { signal: this.signal });
