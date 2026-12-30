@@ -1523,6 +1523,46 @@ describe("MenuController", () => {
         expect(content.style.maxHeight).toBe("500px");
       });
 
+      describe("while the panel fades out", () => {
+        function openAnimated() {
+          const menu = openLimited("500px");
+          let finish!: () => void;
+          const finished = new Promise<void>((resolve) => (finish = resolve));
+          menu.content.getAnimations = () => [{ finished } as unknown as Animation];
+          const end = async () => {
+            finish();
+            for (let i = 0; i < 5; i++) await Promise.resolve();
+          };
+          return { ...menu, end };
+        }
+
+        it("stays until the end", async () => {
+          const { controller, content, end } = openAnimated();
+          controller.close();
+          expect(content.style.maxHeight).toBe("300px");
+          await end();
+          expect(content.style.maxHeight).toBe("500px");
+        });
+
+        it("stays when the menu opens again, and is gone after the next time", async () => {
+          const { controller, content, end } = openAnimated();
+          controller.close();
+          controller.open("none");
+          await end();
+          expect(content.style.maxHeight).toBe("300px");
+          controller.close();
+          await end();
+          expect(content.style.maxHeight).toBe("500px");
+        });
+
+        it("is gone at once after destroy()", () => {
+          const { controller, content } = openAnimated();
+          controller.close();
+          controller.destroy();
+          expect(content.style.maxHeight).toBe("500px");
+        });
+      });
+
       it("does not replace what the page wrote while the menu was open", () => {
         const { controller, content } = openLimited("500px");
         content.style.maxHeight = "90px";

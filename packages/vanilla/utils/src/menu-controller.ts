@@ -113,8 +113,8 @@ export class MenuController {
   private _typeahead = new Typeahead();
   private _lifetime = new AbortController();
   private _openScope: AbortController | null = null;
-  /** The inline limits that `_limit` wrote, and those of the page that they replaced. */
-  private _limits = new Map<"max-width" | "max-height", { own: string; page: string }>();
+  /** The inline styles that this wrote, and those of the page that they replaced. */
+  private _ownStyles = new Map<string, { own: string; page: string }>();
   /** With `keepVisible`, where nothing clips the panel. */
   private _visibleArea: Area | null = null;
   /** Pending hover change: an open while closed, a close while open. */
@@ -162,7 +162,6 @@ export class MenuController {
       // The callback may have closed the panel again.
       if (scope.signal.aborted) return;
 
-      scope.signal.addEventListener("abort", this._removeLimits, { once: true });
       this._updatePosition();
       startPositionLoop(this._updatePosition, scope.signal);
     }
@@ -188,6 +187,7 @@ export class MenuController {
       if (this._openScope !== scope || this._lifetime.signal.aborted) return;
     }
     options.onOpenChange(false);
+    void this._restoreAfterExit();
     // The callback may have opened the panel again.
     if (restoreFocus && !options.returnFocus && !this._isOpen) options.trigger?.focus();
   }
@@ -219,6 +219,7 @@ export class MenuController {
     this._highlighted?.removeAttribute("data-highlighted");
     this._highlighted = null;
     this._isOpen = false;
+    this._restoreStyles();
   }
 
   // Items
@@ -591,27 +592,39 @@ export class MenuController {
   private _limit(name: "max-width" | "max-height", size: number, available: number): void {
     // Without any visible part there is nothing to fit in.
     if (available <= 0 || size <= available) return;
-    const { style } = this._options.content;
-    const current = style.getPropertyValue(name);
-    const last = this._limits.get(name);
     // With `box-sizing: content-box`, the limit does not count the padding and the border.
     const { width, height } = getComputedStyle(this._options.content);
     const inner = parseFloat(name === "max-width" ? width : height) || size;
-    style.setProperty(name, `${Math.floor(available - (size - inner))}px`);
-    this._limits.set(name, {
+    this._writeStyle(name, `${Math.floor(available - (size - inner))}px`);
+  }
+
+  private _writeStyle(name: string, value: string): void {
+    const { style } = this._options.content;
+    const current = style.getPropertyValue(name);
+    const last = this._ownStyles.get(name);
+    style.setProperty(name, value);
+    this._ownStyles.set(name, {
       own: style.getPropertyValue(name),
       page: current === last?.own ? last.page : current,
     });
   }
 
-  private _removeLimits = (): void => {
+  /** The panel would change its size while it fades out. */
+  private async _restoreAfterExit(): Promise<void> {
+    const { content } = this._options;
+    const animations = (this._ownStyles.size && content.getAnimations?.()) || [];
+    if (animations.length) await Promise.allSettled(animations.map(({ finished }) => finished));
+    if (!this._isOpen) this._restoreStyles();
+  }
+
+  private _restoreStyles(): void {
     const { style } = this._options.content;
-    this._limits.forEach(({ own, page }, name) => {
+    this._ownStyles.forEach(({ own, page }, name) => {
       // The page may have written another one meanwhile.
       if (style.getPropertyValue(name) === own) style.setProperty(name, page);
     });
-    this._limits.clear();
-  };
+    this._ownStyles.clear();
+  }
 
   /** Where `left: 0; top: 0` puts the panel, in viewport coordinates. */
   private _containingBlockOrigin(): { x: number; y: number } {
