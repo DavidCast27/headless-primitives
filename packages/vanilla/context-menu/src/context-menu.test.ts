@@ -1280,6 +1280,17 @@ describe("items added or removed after connection", () => {
     expect(menu.open).toBe(false);
   });
 
+  // Otherwise the browser scrolls the container for a `scroll-padding`, and the menu closes.
+  it("scrolls no ancestor to the item that takes over from a removed one", async () => {
+    await mount(TWO_ITEMS);
+    menu.open = true;
+    key("End");
+    const focus = vi.spyOn(content.querySelector<HTMLElement>('[value="a"]')!, "focus");
+    content.querySelector('[value="c"]')!.remove();
+    await settle();
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+  });
+
   it("leaves the click on an item of a nested menu to that menu", async () => {
     await mount();
     const inner = document.createElement("hp-context-menu") as any;

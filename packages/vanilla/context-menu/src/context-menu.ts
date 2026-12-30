@@ -261,7 +261,7 @@ export class HeadlessContextMenu extends HeadlessElement {
       usable.find((item) => item === last) ??
       same.find((item) => items.indexOf(item) === this._lastIndex);
     this._isListChange = true;
-    (next ?? same[0] ?? usable[0] ?? this._content).focus();
+    this._controller.focusItem(next ?? same[0] ?? usable[0] ?? this._content);
     this._isListChange = false;
   }
 
