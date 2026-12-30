@@ -55,6 +55,8 @@ Never use `updated()` or `willUpdate()` for ARIA/state sync.
 
 **Registration:** Use `@customElement("hp-name")` decorator from utils. Never call `customElements.define()` manually.
 
+**Attribute order:** Write `data-hp-component` before the component's default `tabindex`, and do not write the `tabindex` of a part before it connects. `hp-toolbar` tells a component's own `tabindex` from one the author chose by that order; `utils/src/tabindex-order.test.ts` checks every component.
+
 **Events:** Use `this.emit("name", detail)` — it auto-adds the `hp-` prefix. Never use `new CustomEvent(...)` directly. `hp-*` events bubble, so containers must ignore the ones from nested components.
 
 **Visibility:** Always use `data-state="open|closed"` + CSS. Never use inline `style.display`, `style.visibility`, or `style.opacity`.

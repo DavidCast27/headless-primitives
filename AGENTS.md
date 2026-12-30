@@ -11,6 +11,7 @@
 - **Usa `@property()` de `lit/decorators.js`** para propiedades reactivas observadas desde atributos HTML.
 - **Usa `this.emit("nombre", detail?)`** de `HeadlessElement` para emitir eventos. El prefijo `hp-` se añade automáticamente. No uses `new CustomEvent(...)` directamente.
 - **Usa `this.hpId`** para IDs únicos por instancia (basado en `uuid`). No uses `Math.random()`.
+- **Escribe `data-hp-component` antes que el `tabindex` por defecto** del componente, y no escribas el `tabindex` de una parte antes de que esta se conecte. `hp-toolbar` distingue por ese orden el `tabindex` propio de un componente del que eligió el autor. Lo comprueba `packages/vanilla/utils/src/tabindex-order.test.ts`.
 - **Sin frameworks de UI:** React, Vue, Svelte, Angular, Astro siguen prohibidos en el código fuente de los primitivos.
 
 ### Patrón de un componente nuevo
