@@ -131,6 +131,7 @@ bun add @headless-primitives/radio-group
 - 🎨 Sin estilos visuales (Headless).
 - 🔒 Soporte para items individuales deshabilitados y grupo completo deshabilitado.
 - 📐 Orientación configurable (`horizontal` / `vertical`).
+- 📋 Participa en formularios HTML mediante `name`, sin añadir elementos a la página.
 
 ## Anatomía
 
@@ -141,6 +142,74 @@ bun add @headless-primitives/radio-group
 </hp-radio-group>
 ```
 
+## Formularios
+
+Con `name`, el grupo participa en su formulario como un grupo de `<input type="radio">` nativos: se envía el `name` del grupo con el `value` del radio seleccionado.
+
+::: code-group
+
+```html [index.html]
+<form id="signup">
+  <hp-radio-group name="plan" value="pro" aria-label="Plan">
+    <hp-radio value="free" id="plan-free"></hp-radio>
+    <hp-label for="plan-free">Gratis</hp-label>
+    <hp-radio value="pro" id="plan-pro"></hp-radio>
+    <hp-label for="plan-pro">Pro</hp-label>
+  </hp-radio-group>
+  <button type="submit">Continuar</button>
+</form>
+```
+
+```js [main.js]
+const form = document.querySelector("#signup");
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  new FormData(form).get("plan"); // "pro"
+});
+```
+
+:::
+
+La entrada sigue los cambios de `value`, `name` y `disabled`. No se envía nada cuando:
+
+- el grupo no tiene `name`;
+- no hay ningún radio seleccionado;
+- el radio seleccionado está deshabilitado;
+- el grupo está deshabilitado, por su propio `disabled` o por un `<fieldset disabled>` o un `hp-fieldset` deshabilitado que lo contiene.
+
+El grupo también aparece en `form.elements`, y el atributo `form="id"` lo asocia con un formulario que no lo contiene. La propiedad `form` devuelve ese formulario.
+
+### `required` y validación
+
+`required` solo escribe `aria-required="true"`, para que las tecnologías de asistencia anuncien el grupo como obligatorio. **No valida nada**: un formulario con un grupo `required` sin selección se envía igualmente, y `form.checkValidity()` devuelve `true`. Comprueba la selección en tu código:
+
+```js
+form.addEventListener("submit", (event) => {
+  if (!new FormData(form).has("plan")) {
+    event.preventDefault();
+    // Muestra el error y mueve el foco al grupo.
+  }
+});
+```
+
+### Restablecer el formulario
+
+`form.reset()` devuelve el grupo al `value` que tenía cuando se añadió al documento por primera vez, aunque no tenga `name`. Al volver atrás en el historial, el navegador restaura la última selección. Como en los radios nativos, ninguno de los dos casos emite un evento de cambio: si guardas el valor en el estado de tu aplicación, actualízalo en el evento `reset` del formulario.
+
+React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
+
+### Grupo deshabilitado
+
+Para el navegador, un grupo con `disabled` es un control de formulario deshabilitado:
+
+- Coincide con `:disabled`, y uno habilitado con `:enabled`.
+- En Chromium, los eventos `click`, `mousedown` y `mouseup` del ratón que ocurren dentro del grupo no llegan al grupo ni al resto de la página, igual que con un `<button disabled>`. No pongas dentro contenido que dependa de ellos, como un botón de ayuda con un `onClick` de React.
+
+### Navegadores
+
+El envío usa [`ElementInternals`](https://developer.mozilla.org/es/docs/Web/API/ElementInternals): Chrome 77, Firefox 98 y Safari 16.4, o posteriores. En un navegador anterior el grupo funciona, pero no envía nada.
+
 ## API Reference
 
 ### `hp-radio-group`
@@ -149,12 +218,13 @@ Contenedor raíz con roving tabindex. Un grupo anidado en otro conserva su propi
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo                           | Por Defecto  | Descripción                                                       |
-| -------------------- | ------------------------------ | ------------ | ----------------------------------------------------------------- |
-| `value`              | `string`                       | `""`         | Valor de la opción seleccionada.                                  |
-| `disabled`           | `boolean`                      | `false`      | Deshabilita todo el grupo, también los radios de grupos anidados. |
-| `required`           | `boolean`                      | `false`      | Marca el grupo como requerido.                                    |
-| `orientation`        | `"horizontal"` \| `"vertical"` | `"vertical"` | Orientación del grupo.                                            |
+| Atributo / Propiedad | Tipo                           | Por Defecto  | Descripción                                                                                         |
+| -------------------- | ------------------------------ | ------------ | --------------------------------------------------------------------------------------------------- |
+| `value`              | `string`                       | `""`         | Valor de la opción seleccionada.                                                                    |
+| `name`               | `string`                       | `""`         | Nombre con el que se envía el valor. Sin `name`, no se envía nada. Ver [Formularios](#formularios). |
+| `disabled`           | `boolean`                      | `false`      | Deshabilita todo el grupo, también los radios de grupos anidados. No se envía nada.                 |
+| `required`           | `boolean`                      | `false`      | Escribe `aria-required="true"`. No valida el formulario.                                            |
+| `orientation`        | `"horizontal"` \| `"vertical"` | `"vertical"` | Orientación del grupo.                                                                              |
 
 #### Eventos
 

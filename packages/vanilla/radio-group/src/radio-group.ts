@@ -1,4 +1,4 @@
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import { FormAssociatedElement, HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
 // The outer group also disables the radios of the ones nested in it.
@@ -6,15 +6,17 @@ function isInDisabledGroup(radio: Element): boolean {
   let group = radio.parentElement?.closest<HeadlessRadioGroup>("hp-radio-group");
   while (group) {
     // Before the upgrade there is only the attribute.
-    if (group.disabled ?? group.hasAttribute("disabled")) return true;
+    if (group["_isDisabled"] ?? group.hasAttribute("disabled")) return true;
     group = group.parentElement?.closest<HeadlessRadioGroup>("hp-radio-group");
   }
   return false;
 }
 
 @customElement("hp-radio-group")
-export class HeadlessRadioGroup extends HeadlessElement {
+export class HeadlessRadioGroup extends FormAssociatedElement {
   private _value = "";
+  private _defaultValue: string | null = null;
+  private _name = "";
   private _disabled = false;
   private _required = false;
   private _orientation: "horizontal" | "vertical" = "vertical";
@@ -28,13 +30,30 @@ export class HeadlessRadioGroup extends HeadlessElement {
     if (this.isConnected) this._syncRadios();
   }
 
+  @property({ type: String, reflect: true, useDefault: true })
+  get name(): string {
+    return this._name;
+  }
+  set name(v: string) {
+    this._name = v ?? "";
+    // Now, and not when Lit reflects it: the form reads the attribute.
+    if ((this.getAttribute("name") ?? "") !== this._name) this.setAttribute("name", this._name);
+  }
+
+  /** The state of the group itself. A disabled fieldset around it does not change it. */
   @property({ type: Boolean, reflect: true })
   get disabled(): boolean {
     return this._disabled;
   }
   set disabled(v: boolean) {
     this._disabled = Boolean(v);
+    // As in name.
+    this.toggleAttribute("disabled", this._disabled);
     if (this.isConnected) this._updateRadios();
+  }
+
+  private get _isDisabled(): boolean {
+    return this._disabled || this.isInDisabledFieldset;
   }
 
   @property({ type: Boolean, reflect: true })
@@ -58,6 +77,8 @@ export class HeadlessRadioGroup extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "radio-group");
+    // The attribute follows the selection, so it does not keep the default.
+    this._defaultValue ??= this._value;
     if (!this.hasAttribute("role")) this.setAttribute("role", "radiogroup");
     this.addEventListener("hp-radio-select", this._handleRadioSelect as EventListener, {
       signal: this.signal,
@@ -67,6 +88,19 @@ export class HeadlessRadioGroup extends HeadlessElement {
     this._sync();
     this._updateRadios();
     requestAnimationFrame(() => this._updateRadios());
+  }
+
+  override formDisabledCallback() {
+    if (this.isConnected) this._updateRadios();
+  }
+
+  // As with native radios, neither of these reports a change.
+  formResetCallback() {
+    this.value = this._defaultValue ?? "";
+  }
+
+  formStateRestoreCallback(state: string) {
+    this.value = state;
   }
 
   private _sync() {
@@ -114,6 +148,9 @@ export class HeadlessRadioGroup extends HeadlessElement {
     });
     // APG: with nothing checked, the group is entered through its first usable radio.
     if (!hasTabStop) radios.find((radio) => !isDisabled(radio))?.setAttribute("tabindex", "0");
+    // As with native radios, a checked radio that is disabled is not sent. In a disabled
+    // group, all of them are.
+    this.setFormValue(hasTabStop ? this._value : null, this._value);
   }
 
   private _handleRadioSelect = (event: CustomEvent) => {
@@ -127,7 +164,7 @@ export class HeadlessRadioGroup extends HeadlessElement {
   };
 
   private _handleKeyDown = (event: KeyboardEvent) => {
-    if (this.disabled) return;
+    if (this._isDisabled) return;
     const radios = this._getRadios().filter((r) => !r.disabled);
     const currentIndex = radios.indexOf(event.target as HeadlessRadio);
     if (currentIndex === -1) return;
