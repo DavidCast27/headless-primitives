@@ -299,7 +299,8 @@ Botón que controla la visibilidad del contenido del panel.
 - `role="button"` — Asignado automáticamente si no se especifica.
 - `aria-expanded` — Sincronizado con el estado `open` del panel.
 - `aria-controls` — Referencia al ID del contenido.
-- `aria-disabled` — Sincronizado con el estado `disabled`.
+- `aria-disabled` — `"true"` mientras el trigger está deshabilitado y, con `single-panel`, también en el trigger del panel abierto, que no se puede contraer. En ese segundo caso el trigger no está deshabilitado: conserva el foco, el `tabindex` y la navegación con flechas, y un `aria-disabled` propio no se sobrescribe.
+- `data-hp-locked` — Presente solo en ese segundo caso, cuando el componente añadió `aria-disabled`. Para dar estilo a los triggers deshabilitados usa `[disabled]`, o excluye este atributo: `[aria-disabled="true"]:not([data-hp-locked])`.
 - `tabindex="0"` — Valor por defecto cuando no está deshabilitado y no hay otro. Un `tabindex` propio o gestionado por un contenedor (por ejemplo `hp-toolbar`) no se sobrescribe. Al deshabilitar se retira; al habilitar vuelve el valor propio o, dentro de `hp-toolbar`, `-1`: la toolbar elige su tab stop.
 
 ### `hp-accordion-content`
@@ -332,6 +333,8 @@ Adhiere al [patrón WAI-ARIA APG para Accordion](https://www.w3.org/WAI/ARIA/apg
 ### Modo de Panel Único
 
 Con `single-panel`, el panel abierto no se contrae con su propio trigger, ni con click ni con `Enter` o `Space`: solo se cierra al abrir otro. Al inicio todos pueden estar cerrados, pero después de abrir uno el usuario ya no puede cerrarlos todos. Desde el código se puede cerrar con `item.open = false`.
+
+Mientras su panel está abierto, el trigger tiene `aria-disabled="true"`, como indica el patrón WAI-ARIA, para que las tecnologías de asistencia anuncien que no se puede contraer. Sigue recibiendo el foco.
 
 ```html
 <hp-accordion single-panel>

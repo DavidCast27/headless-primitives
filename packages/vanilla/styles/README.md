@@ -176,11 +176,12 @@ Cada componente gestiona internamente ciertos atributos ARIA de estado (**ARIA_S
 
 ### hp-accordion-trigger
 
-| Atributo        | Tipo    | Valores              | Condición    | Descripción               |
-| --------------- | ------- | -------------------- | ------------ | ------------------------- |
-| `aria-expanded` | State   | `"true"` / `"false"` | Según estado | Gestionado internamente   |
-| `aria-controls` | State   | id del content       | Siempre      | Gestionado internamente   |
-| `aria-label`    | Context | string               | Libre        | Libre uso por el Consumer |
+| Atributo        | Tipo    | Valores              | Condición                                     | Descripción               |
+| --------------- | ------- | -------------------- | --------------------------------------------- | ------------------------- |
+| `aria-expanded` | State   | `"true"` / `"false"` | Según estado                                  | Gestionado internamente   |
+| `aria-controls` | State   | id del content       | Siempre                                       | Gestionado internamente   |
+| `aria-disabled` | State   | `"true"` / ausente   | Cuando disabled, o abierto con `single-panel` | Gestionado internamente   |
+| `aria-label`    | Context | string               | Libre                                         | Libre uso por el Consumer |
 
 ### hp-tab / hp-tab-list / hp-tab-panel
 

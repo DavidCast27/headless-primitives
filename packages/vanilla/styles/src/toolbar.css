@@ -71,7 +71,10 @@ hp-toolbar [role="radio"] {
 /* ─── Hover ───────────────────────────────────────────────────────────────── */
 hp-toolbar button:hover:not([disabled]):not([aria-disabled="true"]):not([aria-pressed="true"]),
 hp-toolbar a[href]:hover:not([aria-disabled="true"]):not([aria-pressed="true"]),
-hp-toolbar [role="button"]:hover:not([aria-disabled="true"]):not([aria-pressed="true"]),
+hp-toolbar
+  [role="button"]:hover:not([aria-disabled="true"]:where(:not([data-hp-locked]))):not(
+    [aria-pressed="true"]
+  ),
 hp-toolbar [role="checkbox"]:hover:not([aria-disabled="true"]):not([aria-pressed="true"]),
 hp-toolbar [role="radio"]:hover:not([aria-disabled="true"]):not([aria-pressed="true"]) {
   background-color: var(--hp-bg-muted);
@@ -100,10 +103,12 @@ hp-toolbar [role="radio"][data-variant="accent"][aria-pressed="true"] {
 }
 
 /* ─── Disabled state ─────────────────────────────────────────────────────── */
+/* data-hp-locked: the trigger of an open accordion panel that cannot be collapsed. It has
+   aria-disabled but is not disabled. :where() keeps the specificity as it was. */
 hp-toolbar button[disabled],
 hp-toolbar button[aria-disabled="true"],
 hp-toolbar a[href][aria-disabled="true"],
-hp-toolbar [role="button"][aria-disabled="true"],
+hp-toolbar [role="button"][aria-disabled="true"]:where(:not([data-hp-locked])),
 hp-toolbar [role="checkbox"][aria-disabled="true"],
 hp-toolbar [role="radio"][aria-disabled="true"] {
   opacity: var(--hp-opacity-disabled);

@@ -461,6 +461,35 @@ describe("hp-toolbar tab stop — triggers enabled inside the toolbar", () => {
   });
 });
 
+// The trigger of an open accordion panel that cannot be collapsed: aria-disabled, but focusable
+describe("hp-toolbar tab stop — a locked accordion trigger", () => {
+  const lock = (id: string) => {
+    get(id).setAttribute("data-hp-locked", "");
+    get(id).setAttribute("aria-disabled", "true");
+  };
+
+  it("keeps the tab stop and the arrow keys", async () => {
+    await mount(`<div id="x" role="button" tabindex="0"></div>${buttons("b")}`);
+    get("x").focus();
+    lock("x");
+    await settle();
+    expect(stops()).toEqual(["x"]);
+    press("ArrowRight", get("x"));
+    expect(document.activeElement).toBe(get("b"));
+    press("ArrowLeft", get("b"));
+    expect(document.activeElement).toBe(get("x"));
+  });
+
+  it("gets 0 back when it leaves", async () => {
+    await mount(`${buttons("a")}<div id="x" role="button"></div>`);
+    expect(get("x").getAttribute("tabindex")).toBe("-1");
+    lock("x");
+    container.append(get("x"));
+    await settle();
+    expect(get("x").getAttribute("tabindex")).toBe("0");
+  });
+});
+
 describe("hp-toolbar tab stop — nested toolbars", () => {
   const nested = (html: string) => `<hp-toolbar id="inner">${html}</hp-toolbar>`;
 
