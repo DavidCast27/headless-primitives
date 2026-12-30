@@ -45,6 +45,7 @@ mkdir -p packages/vanilla/<nombre>/src
       },
       "require": {
         "types": "./dist/index.d.cts",
+        "module-sync": "./dist/index.js",
         "default": "./dist/index.umd.cjs"
       }
     }
@@ -60,7 +61,7 @@ mkdir -p packages/vanilla/<nombre>/src
   "homepage": "https://davidcast27.github.io/headless-primitives/",
   "bugs": { "url": "https://github.com/DavidCast27/headless-primitives/issues" },
   "scripts": {
-    "build": "vite build && tsc -p tsconfig.build.json && node ../../../scripts/emit-cjs-declarations.mjs",
+    "build": "vite build && vite build --mode umd && tsc -p tsconfig.build.json && node ../../../scripts/emit-cjs-declarations.mjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit"
@@ -83,6 +84,8 @@ mkdir -p packages/vanilla/<nombre>/src
 **Nota:** `sideEffects` debe ser `true` en los componentes: importar el paquete registra el custom element, y con `false` los bundlers pueden eliminar `import "@headless-primitives/<nombre>"`.
 
 **Nota:** `import` y `require` llevan cada uno su código y sus declaraciones. TypeScript deduce el formato de una declaración por su extensión: los `.d.ts` describen el módulo ES y los `.d.cts`, que `build` genera con `scripts/emit-cjs-declarations.mjs`, describen el bundle UMD. No apuntes `require.types` a un `.d.ts` (error `TS1471` con `node16`), ni uses una condición `types` fuera de `import` y `require`: Node la ignora, y sin `require` el paquete no carga con `require()`. `pnpm check:packages` rechaza ambos casos.
+
+**Nota:** `require["module-sync"]` apunta al mismo archivo que `import`. Node lo usa desde la versión 22.12, y en la línea 20 desde la 20.19, que cargan módulos ES con `require()`: así `require()` funciona en Node sin DOM y devuelve las mismas clases que `import`. El bundle UMD de `default` incluye la versión de Lit para navegador y necesita un DOM; lo siguen usando los entornos que no cargan módulos ES con `require()`. Va antes de `default`, porque las condiciones se evalúan en orden.
 
 **Nota:** un `.d.cts` no puede cargar un paquete externo que sea módulo ES, como `lit`; solo puede leer sus tipos. Por eso `build` falla, y explica cómo reescribir el código, si un archivo de `src/` reexporta valores de un paquete externo (`export { html } from "lit"`), lo importa solo por sus efectos (`import "lit"`) o le añade tipos (`declare module "lit"`).
 
@@ -123,22 +126,12 @@ Usado solo por `build` para emitir las declaraciones.
 
 ```typescript
 import { defineConfig } from "vitest/config";
-import { resolve } from "path";
+import { libraryConfig } from "../../../scripts/vite-library.mjs";
 
-export default defineConfig({
-  build: {
-    lib: {
-      entry: resolve(__dirname, "src/index.ts"),
-      name: "HeadlessPrimitives<Nombre>",
-      fileName: "index",
-    },
-    target: "esnext",
-  },
-  test: {
-    environment: "happy-dom",
-  },
-});
+export default defineConfig(libraryConfig(__dirname, "HeadlessPrimitives<Nombre>"));
 ```
+
+**Nota:** `build` ejecuta Vite dos veces con esta configuración. `vite build` genera `dist/index.js`, el módulo ES, que importa `lit` y los otros paquetes `@headless-primitives/*` en lugar de incluirlos: todo lo que importe debe estar en `dependencies`. `vite build --mode umd` genera `dist/index.umd.cjs`, que lo incluye todo porque lo carga una etiqueta `<script>`. `pnpm check:packages` comprueba ambas reglas, y que el paquete se puede importar en Node sin DOM.
 
 ---
 

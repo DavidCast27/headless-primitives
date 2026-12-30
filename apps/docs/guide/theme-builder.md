@@ -66,7 +66,7 @@ import "@headless-primitives/mi-componente";
 
 Si no está, añade la línea, declara `"@headless-primitives/mi-componente": "workspace:*"` en `apps/docs/package.json` y ejecuta `pnpm install` desde la raíz.
 
-No importes el paquete en `theme/index.ts`: los primitivos necesitan el DOM y un import estático rompe el build SSR. `index.ts` ya carga `register-primitives.ts` solo en el navegador.
+No importes el paquete en `theme/index.ts`: `index.ts` ya carga `register-primitives.ts` solo en el navegador, que es donde se registran los elementos.
 
 ### Paso 2 — Agregar una sección en `ThemeBuilder.vue`
 
