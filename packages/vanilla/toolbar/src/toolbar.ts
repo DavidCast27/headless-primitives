@@ -63,6 +63,8 @@ function setTabindex(el: Element, value: "0" | "-1") {
 const isUsable = (el: HTMLElement) =>
   !el.matches(":disabled") && (el.checkVisibility?.({ checkVisibilityCSS: true }) ?? true);
 
+const isEnabled = (el: HTMLElement) => !el.matches(":disabled");
+
 /**
  * hp-toolbar
  *
@@ -188,7 +190,7 @@ export class HeadlessToolbar extends HeadlessElement {
       (el) => hasTabStop(el) && !defaults.has(el) && el !== this._fallback && !this._isInPopup(el),
     );
     if (chosen.length === 0) {
-      if (!this._keepsFallback(items, arrived)) this._moveFallback(items[0]);
+      this._placeFallback(items, arrived, this._isShown() ? isUsable : isEnabled);
     } else if (chosen.some((el) => authorStops.has(el))) {
       this._moveFallback(null);
     }
@@ -211,20 +213,45 @@ export class HeadlessToolbar extends HeadlessElement {
   // Whether the tab stop that the toolbar gave stays where it is. It does while its item
   // can be used, like the one that the user left. Until the toolbar is used, an item that
   // arrives before it takes it, so that the first item has the tab stop.
-  private _keepsFallback(items: HTMLElement[], arrived: HTMLElement[]): boolean {
+  private _keepsFallback(
+    items: HTMLElement[],
+    arrived: HTMLElement[],
+    canUse: (el: HTMLElement) => boolean,
+  ): boolean {
     const given = this._fallback;
-    if (!given || !hasTabStop(given) || !isUsable(given) || !items.includes(given)) return false;
+    if (!given || !hasTabStop(given) || !items.includes(given)) return false;
+    if (!canUse(given) || this._isInPopup(given)) return false;
     if (this._used) return true;
     const before = items.slice(0, items.indexOf(given));
-    return !before.some((el) => arrived.includes(el) && isUsable(el) && !this._isInPopup(el));
+    return !before.some((el) => arrived.includes(el) && canUse(el) && !this._isInPopup(el));
+  }
+
+  // Nothing in a toolbar that is hidden can be used, and the toolbar is not told when it
+  // is shown: the tab stop has to be in place by then, on an item that is enabled.
+  private _isShown(): boolean {
+    return this.checkVisibility?.({ checkVisibilityCSS: true }) ?? true;
+  }
+
+  // Puts the tab stop that nothing chose on the first item that can take it. Not in a
+  // popup: its content cannot be reached while it is closed.
+  private _placeFallback(
+    items: HTMLElement[],
+    arrived: HTMLElement[],
+    canUse: (el: HTMLElement) => boolean,
+  ) {
+    if (this._keepsFallback(items, arrived, canUse)) return;
+    const outside = items.filter((el) => !this._isInPopup(el));
+    this._moveFallback(outside.find(canUse) ?? outside[0] ?? items[0]);
   }
 
   // Gives the tab stop to `item` because nothing chose one, and takes it from the item
-  // that had it for that reason.
+  // that had it for that reason. Unless that one turned out to be in a popup, where the
+  // tabindex belongs to the popup.
   private _moveFallback(item: HTMLElement | null) {
     const previous = this._fallback;
     this._fallback = item;
-    if (previous && previous !== item && hasTabStop(previous) && this.contains(previous)) {
+    const isStop = previous && previous !== item && hasTabStop(previous);
+    if (isStop && this.contains(previous) && !this._isInPopup(previous)) {
       setTabindex(previous, "-1");
     }
     if (!item) return;
@@ -255,6 +282,13 @@ export class HeadlessToolbar extends HeadlessElement {
 
     const items = this._getItems();
     const arrived = this._takeArrived(items);
+    if (!this._isShown()) {
+      this._remember(items.filter(hasTabStop));
+      const isChosen = (el: HTMLElement) =>
+        hasTabStop(el) && !this._isOwnDefault(el) && el !== this._fallback && !this._isInPopup(el);
+      if (!items.some(isChosen)) this._placeFallback(items, arrived, isEnabled);
+      return;
+    }
     const stops = items.filter((el) => hasTabStop(el) && isUsable(el));
     // Only the ones that may lose their "0" here. The tabindex of the others can still
     // change before the toolbar takes them as items.
@@ -262,7 +296,7 @@ export class HeadlessToolbar extends HeadlessElement {
     const defaults = stops.filter((el) => this._isOwnDefault(el));
     const chosen = stops.filter((el) => !defaults.includes(el) && el !== this._fallback);
 
-    if (chosen.length === 0 && !this._keepsFallback(items, arrived)) {
+    if (chosen.length === 0 && !this._keepsFallback(items, arrived, isUsable)) {
       const usable = items.filter(isUsable);
       // A stop inside a popup is lost when it closes
       const outside = usable.filter((el) => !this._isInPopup(el));

@@ -383,6 +383,119 @@ describe("hp-toolbar first tab stop — the open panel of a single-panel accordi
   });
 });
 
+// Nothing in a toolbar that is hidden can be used, and the toolbar is not told when
+// it is shown: the tab stop has to be in place before, for the initial focus of the dialog.
+describe("hp-toolbar that is hidden", () => {
+  const DISABLED: Record<string, string> = {
+    "hp-dropdown-menu": `<hp-dropdown-menu>
+      <hp-dropdown-menu-trigger id="off" disabled>More</hp-dropdown-menu-trigger>
+      <hp-dropdown-menu-content>
+        <hp-dropdown-menu-item id="inside" value="a">A</hp-dropdown-menu-item>
+      </hp-dropdown-menu-content>
+    </hp-dropdown-menu>`,
+    "hp-dialog": `<hp-dialog>
+      <hp-dialog-trigger id="off" disabled>Open</hp-dialog-trigger>
+      <hp-dialog-content><hp-dialog-close id="inside">Close</hp-dialog-close></hp-dialog-content>
+    </hp-dialog>`,
+    "hp-select": `<hp-select>
+      <hp-select-trigger id="off" disabled><hp-select-value></hp-select-value></hp-select-trigger>
+      <hp-select-content><hp-select-item id="inside" value="a">A</hp-select-item></hp-select-content>
+    </hp-select>`,
+    "hp-popover": `<hp-popover>
+      <hp-popover-trigger id="off" role="button" disabled>Open</hp-popover-trigger>
+      <hp-popover-content><button id="inside">Inside</button></hp-popover-content>
+    </hp-popover>`,
+  };
+  const inDialog = (items: string) => `<hp-dialog>
+    <hp-dialog-trigger id="open">Open</hp-dialog-trigger>
+    <hp-dialog-content>
+      <hp-toolbar>${items}</hp-toolbar>
+      <button id="after">After</button>
+    </hp-dialog-content>
+  </hp-dialog>`;
+  // The orders in which the toolbar and its items connect
+  const ORDERS = {
+    "the items after the toolbar": (html: string) => {
+      container.innerHTML = html;
+    },
+    "the items before the toolbar": (html: string) => {
+      const template = document.createElement("template");
+      template.innerHTML = html;
+      container.append(template.content);
+    },
+  };
+  const cases = Object.keys(DISABLED).flatMap((name) =>
+    (Object.keys(ORDERS) as (keyof typeof ORDERS)[]).map((order) => [name, order] as const),
+  );
+  const tabindexOf = (...ids: string[]) => ids.map((id) => get(id).getAttribute("tabindex"));
+
+  it.each(cases)(
+    "keeps a tab stop when it starts with a disabled %s, with %s",
+    async (name, order) => {
+      ORDERS[order](inDialog(DISABLED[name] + button("b1") + button("b2")));
+      await settle();
+      expect(tabindexOf("b1", "b2")).toEqual(["0", "-1"]);
+
+      get("open").click();
+      await settle();
+      expect(stops()).toEqual(["b1"]);
+      // happy-dom applies no styles, so the focus trap of the dialog finds the close button
+      // of the closed dialog, which keeps its own tabindex="0"
+      if (name !== "hp-dialog") expect(document.activeElement?.id).toBe("b1");
+    },
+  );
+
+  it.each(Object.keys(ORDERS) as (keyof typeof ORDERS)[])(
+    "gives the initial focus to the first button and not to a later trigger, with %s",
+    async (order) => {
+      const later = COMPONENTS["hp-dropdown-menu"];
+      ORDERS[order](inDialog(DISABLED["hp-dropdown-menu"] + button("b1") + button("b2") + later));
+      await settle();
+      get("open").click();
+      await settle();
+      expect(document.activeElement?.id).toBe("b1");
+      expect(stops()).toEqual(["b1"]);
+    },
+  );
+
+  it.each([
+    ["a disabled button", `<button id="off" disabled>Off</button>`],
+    ["a disabled hp-button", `<hp-button id="off" disabled>Off</hp-button>`],
+    [
+      "a button in a disabled fieldset",
+      `<fieldset disabled><button id="off">Off</button></fieldset>`,
+    ],
+  ])("gives the tab stop to the first item that is not disabled after %s", async (_, first) => {
+    // happy-dom does not apply fieldset[disabled] to :disabled
+    const matches = HTMLElement.prototype.matches;
+    const spy = vi.spyOn(HTMLElement.prototype, "matches").mockImplementation(function (
+      this: HTMLElement,
+      selector: string,
+    ) {
+      if (selector === ":disabled") return this.closest("fieldset[disabled], [disabled]") !== null;
+      return matches.call(this, selector);
+    });
+    container.innerHTML = inDialog(first + button("b1") + button("b2"));
+    await settle();
+    spy.mockRestore();
+    expect(tabindexOf("b1", "b2")).toEqual(["0", "-1"]);
+    get("open").click();
+    await settle();
+    expect(document.activeElement?.id).toBe("b1");
+  });
+
+  it("has a tab stop once it is shown, when its first item is hidden", async () => {
+    container.hidden = true;
+    container.innerHTML = `<hp-toolbar>
+      <button id="a" hidden></button>${button("b1")}${COMPONENTS["hp-dialog"]}
+    </hp-toolbar>`;
+    await settle();
+    container.hidden = false;
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    expect(stops()).toEqual(["b1"]);
+  });
+});
+
 describe("hp-dialog that starts with a toolbar", () => {
   it.each([
     ["the first button", "last", "b1"],
