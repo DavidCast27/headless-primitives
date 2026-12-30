@@ -230,10 +230,23 @@ hp-hover-card-content[data-state="closed"][data-side] {
 ### Área de scroll — `hp-scroll-area`
 
 ```css
-/* base.css ajusta el viewport al alto de la raíz y le da scroll */
-hp-scroll-area {
+/* base.css ajusta el viewport al alto de la raíz, si la raíz solo contiene sus propias partes */
+hp-scroll-area:where(
+  :not(
+    :has(
+      > :not(
+        hp-scroll-area-viewport,
+        hp-scroll-area-scrollbar,
+        hp-scroll-area-corner,
+        style,
+        script,
+        template
+      )
+    )
+  )
+) {
   display: grid;
-  grid-template-rows: 1fr;
+  grid-template: 1fr / minmax(0, 1fr);
 }
 
 hp-scroll-area-viewport {
@@ -241,7 +254,7 @@ hp-scroll-area-viewport {
 }
 ```
 
-Basta con dar `height` o `max-height` a `hp-scroll-area`. El scrollbar nativo sigue visible: el thumb personalizado no tiene color en `base.css`. `@styles` lo oculta, coloca los scrollbars personalizados y les da su aspecto. Consulta [`hp-scroll-area-viewport`](../components/scroll-area.md#hp-scroll-area-viewport).
+Basta con dar `height` o `max-height` a `hp-scroll-area`. Si añades otros elementos a la raíz, como un encabezado, conserva `display: block` y el alto del viewport lo defines tú. El scrollbar nativo sigue visible: el thumb personalizado no tiene color en `base.css`. `@styles` lo oculta, coloca los scrollbars personalizados y les da su aspecto. Consulta [`hp-scroll-area-viewport`](../components/scroll-area.md#hp-scroll-area-viewport).
 
 ---
 

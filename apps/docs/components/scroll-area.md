@@ -112,7 +112,6 @@ Con `base.css`, basta con dar un alto al área para que tenga scroll. Se ve el s
 ```
 
 ```css [style.css]
-/* base.css hace que el viewport tenga scroll y lo ajusta al alto del área */
 .scroll-area {
   position: relative;
   overflow: hidden;
@@ -122,8 +121,9 @@ Con `base.css`, basta con dar un alto al área para que tenga scroll. Se ve el s
   border-radius: 8px;
 }
 
-/* Oculta el scrollbar nativo: lo reemplaza el personalizado */
+/* base.css le da el overflow. Aquí se oculta el scrollbar nativo: lo reemplaza el personalizado */
 .viewport {
+  height: 100%;
   scrollbar-width: none;
 }
 .viewport::-webkit-scrollbar {
@@ -187,7 +187,7 @@ Con `base.css`, basta con dar un alto al área para que tenga scroll. Se ve el s
 
 ```html [index.html]
 <hp-scroll-area class="group relative overflow-hidden w-72 h-48 rounded-lg border border-gray-200">
-  <hp-scroll-area-viewport class="[scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+  <hp-scroll-area-viewport class="h-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
     <hp-scroll-area-content>
       <!-- contenido -->
     </hp-scroll-area-content>
@@ -239,7 +239,9 @@ El contenedor scrollable real. `base.css` le da `overflow: auto` y lo ajusta al 
 
 - **Scrollbar nativo:** `base.css` no lo oculta, porque en esa capa el thumb no tiene color y no quedaría ningún scrollbar visible. Lo oculta `@headless-primitives/styles`. Si escribes tus propios estilos para `hp-scroll-area-scrollbar`, ocúltalo como en el ejemplo de CSS.
 - **Solo con el scrollbar nativo:** omite `hp-scroll-area-scrollbar`. Sin estilos es invisible, pero recibe el foco con Tab, y el vertical ocupa 20px debajo del viewport.
-- **`display` propio en `hp-scroll-area`:** el ajuste al alto depende del `display: grid` de `base.css`. Si lo cambias, da al viewport `height: 100%`.
+- **Elementos propios en `hp-scroll-area`:** si añades un encabezado, un pie u otro elemento junto al viewport, `base.css` deja de ajustarlo y tienes que darle el alto: por ejemplo, `height: calc(100% - 40px)` con un encabezado de 40px, o `height: 100%` si el elemento tiene `position: absolute`. Sin un alto, el área pierde el scroll y vuelve al inicio, también si añades el elemento más tarde.
+- **`display` propio en `hp-scroll-area`:** el ajuste depende del `display: grid` de `base.css`. Si lo cambias, da al viewport `height: 100%`.
+- **Viewport centrado con `margin: 0 auto`:** añade `width: 100%` junto a su `max-width`. Sin él, se reduce al ancho del contenido.
 - **Otro `overflow`:** una clase en el viewport tiene prioridad sobre `base.css`. Si está dentro de un `@layer`, como las utilidades de Tailwind v4, necesita `!important`: por ejemplo, `overflow-x-hidden!`.
 
 #### CSS Custom Properties expuestas

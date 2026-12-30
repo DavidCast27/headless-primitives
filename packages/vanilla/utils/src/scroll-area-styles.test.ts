@@ -50,6 +50,7 @@ const stylesRules = readRules(scrollAreaCss);
 /** The element that a selector styles: the type selector of its last compound. */
 const subjectOf = (selector: string) =>
   selector
+    .replace(/:where\(.*\)/, "") // it can name other elements
     .split(/[\s>+~]+/)
     .at(-1)!
     .match(/^[a-z-]+/)?.[0];
@@ -147,16 +148,41 @@ describe("base.css scroll-area", () => {
 
   // The grid of the root fits the viewport to its height or `max-height`. A size on the viewport
   // would win over one that the consumer sets in a layer, such as the utilities of Tailwind v4.
+  // `minmax(0, 1fr)` lets the column get narrower than an in-flow thumb.
   it("fits the viewport to the root and sets no size on it", () => {
     expect(valuesFor("hp-scroll-area", baseRules)).toMatchObject({
       display: "grid",
-      "grid-template-rows": "1fr",
+      "grid-template": "1fr / minmax(0, 1fr)",
     });
     expect(
       Object.keys(valuesFor("hp-scroll-area-viewport", baseRules)).filter((property) =>
         /^(min-|max-)?(width|height|inline-size|block-size)$/.test(property),
       ),
     ).toEqual([]);
+  });
+
+  // The `1fr` row goes to the first child in the flow. A header would take it instead of the
+  // viewport, so a root with children of the consumer keeps its block layout.
+  it("uses the grid only when the root has no rendered children of the consumer", () => {
+    const [grid, ...others] = baseRules.filter(
+      ({ selectors, declarations }) =>
+        selectors.some((selector) => subjectOf(selector) === "hp-scroll-area") &&
+        declarations.some(({ property, value }) => property === "display" && value === "grid"),
+    );
+    expect(others).toEqual([]);
+
+    const allowed = grid.selectors[0]
+      .replace(/\s/g, "")
+      .match(/^hp-scroll-area:where\(:not\(:has\(>:not\(([^()]*)\)\)\)\)$/)?.[1];
+
+    expect(allowed?.split(",")).toEqual([
+      "hp-scroll-area-viewport",
+      "hp-scroll-area-scrollbar",
+      "hp-scroll-area-corner",
+      "style",
+      "script",
+      "template",
+    ]);
   });
 
   // The thumb has no color here, so the native scrollbar is the only one that can be seen.
