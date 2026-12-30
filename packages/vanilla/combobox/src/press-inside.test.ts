@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "./index.js";
 import type { HeadlessCombobox } from "./combobox.js";
 
@@ -49,6 +49,7 @@ describe("hp-combobox and a click whose press began inside it", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     // happy-dom keeps the listeners of a combobox that is removed while it is open
     combobox.open = false;
     document.body.replaceChildren();
@@ -141,5 +142,86 @@ describe("hp-combobox and a click whose press began inside it", () => {
     combobox.open = true;
     clickOn(document.body);
     expect(combobox.open).toBe(false);
+  });
+
+  // The page may stop the event before it reaches the document.
+  it("stays open when a listener of the page stops the press on the input", () => {
+    input.addEventListener("pointerdown", (event) => event.stopPropagation());
+    pressInput();
+    clickOn(document.body);
+    expect(combobox.open).toBe(true);
+  });
+
+  it("leaves no press listener on the document when it is removed", () => {
+    const add = vi.spyOn(document, "addEventListener");
+    const remove = vi.spyOn(document, "removeEventListener");
+    combobox.remove();
+    document.body.prepend(combobox);
+    const added = add.mock.calls.filter(([type]) => type === "pointerdown");
+    expect(added).toHaveLength(1);
+    expect(remove.mock.calls).toContainEqual(added[0]);
+  });
+
+  // A popover, for example, closes on the click that the combobox ignores, before or after the
+  // combobox gets it.
+  describe("when the same click closes what contains it", () => {
+    const task = () => new Promise((resolve) => setTimeout(resolve));
+    let panel: HTMLElement;
+
+    beforeEach(() => {
+      panel = document.createElement("div");
+      panel.dataset.state = "open";
+      document.body.append(panel);
+    });
+
+    const closePanel = () => {
+      panel.dataset.state = "closed";
+    };
+
+    it.each([
+      ["before", true],
+      ["after", false],
+    ])("closes with a panel that closes %s it gets the click", async (_name, capture) => {
+      panel.append(combobox);
+      pressInput();
+      document.addEventListener("click", closePanel, { capture, once: true });
+      clickOn(document.body);
+      await task();
+      expect(combobox.open).toBe(false);
+      expect(input.getAttribute("aria-expanded")).toBe("false");
+      expect(events).toEqual(["hp-open", "hp-close"]);
+    });
+
+    it("closes with a panel around the shadow root that it is in", async () => {
+      const host = document.createElement("div");
+      host.attachShadow({ mode: "open" }).append(combobox);
+      panel.append(host);
+      pressInput();
+      document.addEventListener("click", closePanel, { once: true });
+      clickOn(document.body);
+      await task();
+      expect(combobox.open).toBe(false);
+    });
+
+    // A panel of the page has no data-state. happy-dom has no checkVisibility(), so the test
+    // answers for the browser.
+    it("closes when its input is no longer visible", async () => {
+      panel.append(combobox);
+      pressInput();
+      input.checkVisibility = () => false;
+      clickOn(document.body);
+      await task();
+      expect(combobox.open).toBe(false);
+    });
+
+    it("stays open in a panel that stays open", async () => {
+      panel.append(combobox);
+      pressInput();
+      input.checkVisibility = () => true;
+      clickOn(document.body);
+      await task();
+      expect(combobox.open).toBe(true);
+      expect(events).toEqual(["hp-open"]);
+    });
   });
 });

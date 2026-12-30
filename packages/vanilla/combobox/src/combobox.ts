@@ -99,8 +99,8 @@ export class HeadlessCombobox extends HeadlessElement {
   private _prevOpen = false;
   /** Pending while a scroll that the list caused may still be reported. */
   private _ownScrollFrame: number | null = null;
-  /** Whether the last press in the page began in the combobox and had no click yet. */
-  private _isPressInside = false;
+  /** The path of a press that began in the combobox and had no click yet, from the root up. */
+  private _pressPath: EventTarget[] | null = null;
 
   private _disabled = false;
   private _placeholder = "";
@@ -164,7 +164,7 @@ export class HeadlessCombobox extends HeadlessElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     document.removeEventListener("pointerdown", this._onPress, { capture: true });
-    this._isPressInside = false;
+    this._pressPath = null;
     this._removeGlobalListeners();
     if (this._ownScrollFrame !== null) cancelAnimationFrame(this._ownScrollFrame);
     this._ownScrollFrame = null;
@@ -505,8 +505,8 @@ export class HeadlessCombobox extends HeadlessElement {
   }
 
   private _onClickOutside = (event: MouseEvent) => {
-    const isPressInside = this._isPressInside;
-    this._isPressInside = false;
+    const pressPath = this._pressPath;
+    this._pressPath = null;
     if (!this._open || !this._content) return;
     // Ignore clicks inside the combobox itself (input, content, options). The path, not
     // `target`: in a shadow root the target seen from the document is the host
@@ -515,7 +515,14 @@ export class HeadlessCombobox extends HeadlessElement {
     // list, which may scroll the page and leave the pointer over another element by the time
     // the button is released. A click from the keyboard or from code has no press, and counts
     // no clicks in `detail`.
-    if (isPressInside && event.detail > 0) return;
+    if (pressPath && event.detail > 0) {
+      // The same click may close a popover, or a panel of the page, around the combobox. The
+      // list closes with it, once every listener of the click has run.
+      setTimeout(() => {
+        if (this._open && this._isContainerClosed(pressPath)) this._closeWithoutFocus();
+      });
+      return;
+    }
     // Close without stealing focus back — the user clicked somewhere else
     this._closeWithoutFocus();
   };
@@ -523,8 +530,18 @@ export class HeadlessCombobox extends HeadlessElement {
   // Every press, so that the one of a click is always the last one recorded: no click follows
   // a press that ends in a drag or that the browser cancels.
   private _onPress = (event: Event) => {
-    this._isPressInside = event.composedPath().includes(this);
+    const path = event.composedPath();
+    const index = path.indexOf(this);
+    this._pressPath = index < 0 ? null : path.slice(index);
   };
+
+  // `data-state` first: a panel of the library is still visible while it fades out.
+  private _isContainerClosed(path: EventTarget[]): boolean {
+    return (
+      path.some((node) => node instanceof Element && node.matches('[data-state="closed"]')) ||
+      this._inputElement?.checkVisibility?.({ checkVisibilityCSS: true }) === false
+    );
+  }
 
   private _onGlobalKeydown = (event: KeyboardEvent) => {
     if (event.key === "Escape" && this._open) {
