@@ -751,7 +751,26 @@ const dialogRef = useTemplateRef<HeadlessDialog>("dialogRef");
 No. Al importar el paquete `@headless-primitives/...`, el Custom Element queda registrado globalmente. Vue y Angular necesitan además la configuración descrita arriba.
 
 **¿Funciona con SSR (Next.js, Nuxt, Angular Universal)?**
-Los paquetes se pueden importar en el servidor, y el servidor emite el marcado `<hp-*>` tal como lo escribes. Los componentes no se renderizan allí: se activan en el navegador (ver [Renderizado en servidor](/guide/quick-start#renderizado-en-servidor-ssr)). Si prefieres que una parte de la página se cargue solo en el cliente, en Next.js:
+Los paquetes se pueden importar en el servidor (Node), y el servidor emite el marcado `<hp-*>` tal como lo escribes. Los componentes no se renderizan allí: se activan en el navegador (ver [Renderizado en servidor](/guide/quick-start#renderizado-en-servidor-ssr)). Los entornos edge y worker no están cubiertos.
+
+Con React, registra los elementos después de la hidratación. Si un `import` estático los registra antes, React informa en desarrollo de que los atributos que añaden los elementos no coinciden con el HTML del servidor:
+
+```tsx
+"use client";
+
+import { useEffect } from "react";
+
+export function SaveButton() {
+  // Un efecto se ejecuta después de la hidratación, y nunca en el servidor.
+  useEffect(() => {
+    import("@headless-primitives/button");
+  }, []);
+
+  return <hp-button>Guardar</hp-button>;
+}
+```
+
+La otra opción es que esa parte de la página no se renderice en el servidor: el componente que se carga así puede usar un `import` estático. En Next.js:
 
 ```tsx
 // next.js — `ssr: false` requiere un Client Component
@@ -766,4 +785,4 @@ const MyForm = dynamic(() => import("../components/MyForm"), { ssr: false });
 El nombre del evento no determina el tipo de `detail`. Indícalo tú: `(e as CustomEvent<{ checked: boolean }>).detail.checked`.
 
 **¿Se puede usar con React Server Components?**
-No directamente. Los `hp-*` elementos son interactivos y necesitan JavaScript del cliente. Marca los componentes que los usen con `"use client"` y cárgalos con `ssr: false`, como en el ejemplo anterior.
+No directamente. Los `hp-*` elementos son interactivos y necesitan JavaScript del cliente. Marca los componentes que los usen con `"use client"` y registra los elementos de una de las dos formas de la respuesta anterior.

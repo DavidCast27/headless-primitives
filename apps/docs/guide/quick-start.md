@@ -44,14 +44,44 @@ En tu marcado (HTML):
 
 ## Renderizado en servidor (SSR)
 
-Los paquetes se pueden importar en el servidor. En Node, sin DOM, la importación no falla y no registra ningún elemento: los elementos se registran cuando el mismo módulo se carga en el navegador. Con un framework que renderiza en el servidor, como Next o VitePress, no necesitas un `import()` dinámico ni comprobar `window`.
+Los paquetes se pueden importar en el servidor. En Node, sin DOM, la importación no falla y no registra ningún elemento: los elementos se registran cuando el mismo módulo se carga en el navegador. No hace falta comprobar `window` antes de importar.
 
-| En el servidor                      | Soportado                     |
-| ----------------------------------- | ----------------------------- |
-| Importar un paquete con `import`    | Sí                            |
-| Importar un paquete con `require()` | Sí, en Node 22.12 o posterior |
-| Renderizar un componente            | No                            |
+Aquí «servidor» significa Node. Los entornos edge y worker, como Cloudflare Workers o el runtime Edge de Vercel, no están cubiertos: si la resolución de módulos no usa la condición `node`, se carga la versión de Lit para navegador, que necesita un DOM.
+
+| En el servidor (Node)               | Soportado                                                  |
+| ----------------------------------- | ---------------------------------------------------------- |
+| Importar un paquete con `import`    | Sí                                                         |
+| Importar un paquete con `require()` | Sí, en Node 22.12 o posterior, y en Node 20 desde la 20.19 |
+| Renderizar un componente            | No                                                         |
+
+En las demás versiones (Node 20.18 y anteriores, Node 21, y de la 22.0 a la 22.11), `require()` carga el bundle UMD (`dist/index.umd.cjs`). Ese archivo incluye la versión de Lit para navegador y necesita un DOM: usa `import`. Node 22.12 y Node 23.0 cargan el módulo ES e imprimen un `ExperimentalWarning`; Node 20.19 y Node 22.13 no lo imprimen.
 
 Los componentes no se renderizan en el servidor. El servidor emite el marcado `<hp-*>` tal como lo escribes, y cada componente añade su `role`, sus atributos ARIA y su `data-state` en el navegador, cuando el elemento se registra. Hasta entonces los elementos no responden, y [`base.css`](/guide/base-css) mantiene oculto el contenido de diálogos, popovers y tooltips.
 
-En versiones anteriores de Node, `require()` carga el bundle UMD (`dist/index.umd.cjs`). Ese archivo incluye la versión de Lit para navegador y necesita un DOM: usa `import`.
+### Hidratación con React
+
+Si el servidor renderiza el marcado `<hp-*>` y React lo hidrata en el navegador, como hace Next.js, registra los elementos después de la hidratación. Un `import` estático en un Client Component los registra antes: los elementos añaden sus atributos (`role`, `tabindex`, `data-state`, `aria-*`, `data-hp-component`) al HTML del servidor, y React, en desarrollo, informa de que ese HTML ya no coincide:
+
+```text
+A tree hydrated but some attributes of the server rendered HTML didn't match the client properties.
+```
+
+Un efecto se ejecuta después de la hidratación, y nunca en el servidor:
+
+```tsx
+"use client";
+
+import { useEffect } from "react";
+
+export function SaveButton() {
+  useEffect(() => {
+    import("@headless-primitives/button");
+  }, []);
+
+  return <hp-button>Guardar</hp-button>;
+}
+```
+
+El aviso solo aparece en desarrollo (`next dev`): los componentes funcionan igual con las dos formas, y la compilación de producción no lo muestra. La otra opción es no renderizar esa parte en el servidor, con [`ssr: false`](/guide/frameworks#preguntas-frecuentes): el componente que se carga así puede usar un `import` estático.
+
+Con Vue 3.5 (`createSSRApp`), en una prueba con button, dialog y tabs, la hidratación no mostró avisos con los elementos registrados antes ni después de montar la aplicación. Nuxt, SvelteKit y Angular no se han probado: si ves avisos de hidratación, registra los elementos cuando el componente ya esté montado.
