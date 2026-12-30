@@ -123,9 +123,12 @@ export class HeadlessToolbar extends HeadlessElement {
     // may not all be there, and the aria-label of the author is one of them.
     if (!this.isConnected) return;
     const current = this.getAttribute("aria-label");
+    // A copy of a toolbar brings the aria-label that the label wrote in the original: with
+    // nothing written here yet, the text of the label is not the author's.
+    const isCopied = this._ownLabel === null && this._label !== "" && current === this._label;
     // Also when the author removed it. One that reads the same as the last one written here
     // cannot be told apart, and is not taken as the author's.
-    if (current !== this._ownLabel) this._authorLabel = current;
+    if (current !== this._ownLabel && !isCopied) this._authorLabel = current;
     // The label is the name while it has a value. Without one, the name is the author's
     // aria-label, then the one that aria-labelledby gives, then the default one.
     const unlabelled =

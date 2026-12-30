@@ -262,9 +262,11 @@ describe("hp-toolbar — label over an aria-label of the author", () => {
     expect(el.getAttribute("aria-label")).toBe("Review");
   });
 
-  it("keeps the label as the name while it has a value", () => {
+  // Nothing tells the toolbar that the author wrote it, so it shows until the next sync.
+  it("writes the label over it the next time a property is assigned", () => {
     const el = mount('aria-label="Text formatting" label="Editing"');
     el.setAttribute("aria-label", "Review");
+    expect(el.getAttribute("aria-label")).toBe("Review");
     el.orientation = "vertical";
     expect(el.getAttribute("aria-label")).toBe("Editing");
     el.label = "";
@@ -285,6 +287,55 @@ describe("hp-toolbar — label over an aria-label of the author", () => {
     el.label = "Editing";
     el.label = "";
     expect(el.hasAttribute("aria-label")).toBe(false);
+  });
+
+  // A copy brings the label and the aria-label that the label wrote in the original.
+  describe("in a copy of a toolbar", () => {
+    const copies: [string, (original: HeadlessToolbar) => HeadlessToolbar][] = [
+      ["cloneNode", (original) => original.cloneNode(true) as HeadlessToolbar],
+      [
+        "innerHTML",
+        (original) => {
+          const host = document.createElement("div");
+          host.innerHTML = original.outerHTML;
+          return host.firstElementChild as HeadlessToolbar;
+        },
+      ],
+    ];
+    const clears: [string, (copy: HeadlessToolbar) => void][] = [
+      ['label = ""', (copy) => (copy.label = "")],
+      ["label = null", (copy) => Object.assign(copy, { label: null })],
+      ["removing the label attribute", (copy) => copy.removeAttribute("label")],
+    ];
+    const cases = copies.flatMap(([how, copy]) =>
+      clears.map(([way, clear]) => [how, way, copy, clear] as const),
+    );
+
+    it.each(cases)("made with %s, %s restores the default name", (_how, _way, copy, clear) => {
+      const el = copy(mount('label="Formatting"'));
+      expect(el.getAttribute("aria-label")).toBe("Formatting");
+      container.appendChild(el);
+      expect(el.getAttribute("aria-label")).toBe("Formatting");
+      clear(el);
+      expect(el.getAttribute("aria-label")).toBe("Toolbar");
+    });
+
+    it.each(copies)("made with %s, a new label is the name", (_how, copy) => {
+      const el = copy(mount('label="Formatting"'));
+      container.appendChild(el);
+      el.label = "Editing";
+      expect(el.getAttribute("aria-label")).toBe("Editing");
+      el.label = "";
+      expect(el.getAttribute("aria-label")).toBe("Toolbar");
+    });
+
+    it.each(copies)("made with %s, keeps an aria-label of the author", (_how, copy) => {
+      const el = copy(mount('aria-label="Text formatting"'));
+      container.appendChild(el);
+      el.label = "Editing";
+      el.label = "";
+      expect(el.getAttribute("aria-label")).toBe("Text formatting");
+    });
   });
 });
 

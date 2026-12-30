@@ -148,6 +148,14 @@ describe("BreadcrumbLink", () => {
     expect(link.hasAttribute("tabindex")).toBe(false);
   });
 
+  // So that `hp-breadcrumb-link:not([href])` matches it.
+  it("has no href attribute when it never had an href", async () => {
+    await link.updateComplete;
+    await new Promise(requestAnimationFrame);
+    expect(link.href).toBe("");
+    expect(link.hasAttribute("href")).toBe(false);
+  });
+
   it("writes href as an attribute", async () => {
     link.href = "/home";
     await link.updateComplete;
