@@ -286,11 +286,17 @@ describe.each(["fieldset", "hp-fieldset"] as const)("hp-checkbox in a disabled %
 
   it("is disabled with it and enabled with it, and keeps its own disabled", async () => {
     const { form, checkbox, disable } = await mountIn();
+    const changes = changesOf(checkbox);
     disable(true);
+    // One by one: two that work would cancel out.
     checkbox.click();
-    press(checkbox, " ");
+    expect(checkbox.checked).toBe(true);
     checkbox.toggle();
     expect(checkbox.checked).toBe(true);
+    // The key keeps what it does in the page, such as scrolling.
+    expect(press(checkbox, " ").defaultPrevented).toBe(false);
+    expect(checkbox.checked).toBe(true);
+    expect(changes).toEqual([]);
     expect(look(checkbox)).toEqual(["true", null]);
     expect(entries(form)).toEqual([]);
     expect([checkbox.disabled, checkbox.hasAttribute("disabled")]).toEqual([false, false]);
@@ -300,6 +306,7 @@ describe.each(["fieldset", "hp-fieldset"] as const)("hp-checkbox in a disabled %
     expect(entries(form)).toEqual([["terms", "yes"]]);
     checkbox.click();
     expect(checkbox.checked).toBe(false);
+    expect(changes).toEqual([{ checked: false }]);
   });
 
   it("follows it when the markup has it disabled", async () => {
@@ -332,6 +339,40 @@ describe.each(["fieldset", "hp-fieldset"] as const)("hp-checkbox in a disabled %
     disable(true);
     form.append(checkbox);
     expect(look(checkbox)).toEqual([null, "-1"]);
+  });
+});
+
+describe("formDisabledCallback of hp-checkbox", () => {
+  it("does not give back a tabindex that the page removed", async () => {
+    const { checkbox } = await mount();
+    checkbox.removeAttribute("tabindex");
+    checkbox.formDisabledCallback();
+    checkbox.disabled = false;
+    expect(checkbox.hasAttribute("tabindex")).toBe(false);
+  });
+
+  // The browser also calls it on an element that is not in the document.
+  it("waits for the checkbox to connect, and then takes it out of the tab sequence", async () => {
+    const { other } = await mount();
+    const checkbox = document.createElement("hp-checkbox") as HeadlessCheckbox;
+    checkbox.disabled = true;
+    checkbox.formDisabledCallback();
+    expect(checkbox.hasAttribute("aria-checked")).toBe(false);
+    checkbox.setAttribute("tabindex", "2");
+    other.append(checkbox);
+    expect(checkbox.hasAttribute("tabindex")).toBe(false);
+    checkbox.disabled = false;
+    expect(checkbox.getAttribute("tabindex")).toBe("2");
+  });
+});
+
+// Without this, a link around it is followed.
+describe("click on hp-checkbox", () => {
+  it("has its default action prevented", async () => {
+    const { checkbox } = await mount();
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    checkbox.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
   });
 });
 
