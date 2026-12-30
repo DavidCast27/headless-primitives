@@ -197,6 +197,8 @@ form.addEventListener("submit", (event) => {
 
 `form.reset()` devuelve el grupo al `value` que tenía cuando se añadió al documento por primera vez, aunque no tenga `name`. Al volver atrás en el historial, el navegador restaura la última selección. Como en los radios nativos, ninguno de los dos casos emite un evento de cambio: si guardas el valor en el estado de tu aplicación, actualízalo en el evento `reset` del formulario.
 
+Hay dos diferencias con los radios nativos: cambiar después el atributo `value` no cambia el valor inicial, y una copia hecha con `cloneNode()` toma como valor inicial la selección que tenía el grupo al copiarlo. Dentro del evento `reset`, `group.value` todavía contiene el valor anterior.
+
 React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
 
 ### Grupo deshabilitado
@@ -204,7 +206,7 @@ React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
 Para el navegador, un grupo con `disabled` es un control de formulario deshabilitado:
 
 - Coincide con `:disabled`, y uno habilitado con `:enabled`.
-- En Chromium, los eventos `click`, `mousedown` y `mouseup` del ratón que ocurren dentro del grupo no llegan al grupo ni al resto de la página, igual que con un `<button disabled>`. No pongas dentro contenido que dependa de ellos, como un botón de ayuda con un `onClick` de React.
+- En Chromium, los eventos `click`, `dblclick`, `mousedown` y `mouseup` del ratón que ocurren dentro del grupo no llegan al grupo ni al resto de la página, igual que con un `<button disabled>`. No pongas dentro contenido que dependa de ellos, como un botón de ayuda con un `onClick` de React.
 
 ### Navegadores
 
@@ -222,6 +224,7 @@ Contenedor raíz con roving tabindex. Un grupo anidado en otro conserva su propi
 | -------------------- | ------------------------------ | ------------ | --------------------------------------------------------------------------------------------------- |
 | `value`              | `string`                       | `""`         | Valor de la opción seleccionada.                                                                    |
 | `name`               | `string`                       | `""`         | Nombre con el que se envía el valor. Sin `name`, no se envía nada. Ver [Formularios](#formularios). |
+| `form`               | `HTMLFormElement \| null`      | `null`       | Formulario del grupo. El atributo `form="id"` elige uno que no lo contiene.                         |
 | `disabled`           | `boolean`                      | `false`      | Deshabilita todo el grupo, también los radios de grupos anidados. No se envía nada.                 |
 | `required`           | `boolean`                      | `false`      | Escribe `aria-required="true"`. No valida el formulario.                                            |
 | `orientation`        | `"horizontal"` \| `"vertical"` | `"vertical"` | Orientación del grupo.                                                                              |

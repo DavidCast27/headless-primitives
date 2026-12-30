@@ -46,7 +46,7 @@ Si el valor no es el texto de un solo input, pertenece al componente y se aplica
 
 - ❌ El envío necesita Chrome 77, Firefox 98 o Safari 16.4.
 - ❌ El elemento pasa a ser etiquetable: un clic en su `<label>` nativo también genera un `click` en el componente.
-- ❌ `disabled` pasa a significar algo para el navegador: el elemento coincide con `:disabled` y, en Chromium, los `click`, `mousedown` y `mouseup` del ratón que ocurren dentro no llegan al elemento ni a la página. Un `hp-select` abierto no se cierra con un clic ahí, igual que con un `<button disabled>`.
+- ❌ `disabled` pasa a significar algo para el navegador: el elemento coincide con `:disabled` y, en Chromium, los `click`, `dblclick`, `mousedown` y `mouseup` del ratón que ocurren dentro no llegan al elemento ni a la página. Un `hp-select` abierto no se cierra con un clic ahí, igual que con un `<button disabled>`.
 - ❌ happy-dom no tiene `attachInternals`: los tests usan `packages/vanilla/utils/test/fake-internals.ts`, y el comportamiento real se comprueba en un navegador.
 - ❌ Conviven dos mecanismos hasta que `hp-select` y `hp-color-picker` migren, cada uno en su propio issue.
 

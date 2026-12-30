@@ -1,8 +1,8 @@
 # Formularios
 
-Los componentes que guardan un valor lo envían con el formulario que los contiene cuando tienen `name`. La página de cada componente dice qué envía y cuándo.
+Estos componentes envían su valor con el formulario que los contiene cuando tienen `name`: `hp-radio-group`, `hp-select` y `hp-color-picker`. La página de cada componente dice qué envía y cuándo.
 
-`hp-radio-group` lo hace con [`ElementInternals`](https://developer.mozilla.org/es/docs/Web/API/ElementInternals), la API del navegador para que un elemento propio participe en formularios. El componente no añade ningún `<input>` a la página.
+`hp-radio-group` lo hace con [`ElementInternals`](https://developer.mozilla.org/es/docs/Web/API/ElementInternals), la API del navegador para que un elemento propio participe en formularios. El componente no añade ningún `<input>` a la página. `hp-select` y `hp-color-picker` usan un `<input type="hidden">`, así que lo que sigue no los afecta.
 
 ## Navegadores
 
