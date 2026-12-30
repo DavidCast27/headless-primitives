@@ -97,8 +97,8 @@ export class HeadlessCombobox extends HeadlessElement {
   private _isGlobalListenerBound = false;
   private _suppressFocusOpen = false;
   private _prevOpen = false;
-  /** Pending while the scroll to the highlighted option has not been reported yet. */
-  private _highlightScrollFrame: number | null = null;
+  /** Pending while a scroll that the list caused may still be reported. */
+  private _ownScrollFrame: number | null = null;
 
   private _disabled = false;
   private _placeholder = "";
@@ -219,6 +219,8 @@ export class HeadlessCombobox extends HeadlessElement {
     if (!this._open) {
       this.open = true;
     } else {
+      // With fewer options the page may not be as tall, and scrolls back.
+      this._ignoreOwnScroll();
       this._sync();
     }
   };
@@ -350,15 +352,26 @@ export class HeadlessCombobox extends HeadlessElement {
     this._emitHighlight();
   }
 
-  // The scroll may reach the page or a container of the input, which report it before the
-  // next frame: until then a scroll does not close the list. It is instant so that it is over
-  // by that frame, also where the page sets `scroll-behavior: smooth`.
+  // The scroll may reach the page or a container of the input. It is instant so that it does
+  // not last longer than the frames in which a scroll is ignored, also where the page sets
+  // `scroll-behavior: smooth`.
   private _scrollToHighlighted(option: HeadlessComboboxOption) {
-    if (this._highlightScrollFrame !== null) cancelAnimationFrame(this._highlightScrollFrame);
-    this._highlightScrollFrame = requestAnimationFrame(() => {
-      this._highlightScrollFrame = null;
-    });
+    this._ignoreOwnScroll();
     option.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }
+
+  // For the next two frames, a scroll of the page or of a container of the input does not
+  // close the list. The browser reports the scroll that the list causes in the next frame, or
+  // in the one after it: when the highlight changes between the scroll events and the
+  // callbacks of a frame, as in a listener of `transitionend`, or when the page scrolls back
+  // because the list got shorter.
+  private _ignoreOwnScroll() {
+    if (this._ownScrollFrame !== null) cancelAnimationFrame(this._ownScrollFrame);
+    this._ownScrollFrame = requestAnimationFrame(() => {
+      this._ownScrollFrame = requestAnimationFrame(() => {
+        this._ownScrollFrame = null;
+      });
+    });
   }
 
   private _moveActive(delta: number) {
@@ -500,7 +513,7 @@ export class HeadlessCombobox extends HeadlessElement {
   };
 
   private _onScroll = () => {
-    if (this._highlightScrollFrame === null) this._dismiss();
+    if (this._ownScrollFrame === null) this._dismiss();
   };
 
   private _dismiss = () => {

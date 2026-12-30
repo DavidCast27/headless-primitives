@@ -4,8 +4,8 @@ import type { HeadlessCombobox } from "./combobox.js";
 
 // The list closes when the page or a container of the input scrolls, but not on the scroll that
 // brings its own highlighted option into view. happy-dom has no layout and never scrolls, so the
-// tests send the events that a browser sends: the `scroll` of a call to scrollIntoView() arrives
-// before the next frame.
+// tests send the events that a browser sends. The `scroll` of a call to scrollIntoView() arrives
+// in the next frame, or in the one after it.
 describe("hp-combobox and the scroll around it", () => {
   let combobox: HeadlessCombobox;
   let input: HTMLInputElement;
@@ -13,6 +13,7 @@ describe("hp-combobox and the scroll around it", () => {
   let events: string[];
 
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const twoFrames = () => nextFrame().then(nextFrame);
   const press = (key: string) =>
     input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
   const type = (text: string) => {
@@ -68,7 +69,7 @@ describe("hp-combobox and the scroll around it", () => {
     "stays open when %s scrolls to the option it highlights",
     async (key) => {
       open();
-      await nextFrame();
+      await twoFrames();
       press(key);
       scrollPage();
       scrollContainer();
@@ -86,9 +87,42 @@ describe("hp-combobox and the scroll around it", () => {
     expect(combobox.open).toBe(true);
   });
 
+  // The page scrolls back when the list gets shorter and the page is not as tall as before,
+  // also when the highlight stays on its option or no option is left.
+  it.each([
+    ["keeps the highlighted option", "a"],
+    ["leaves no option", "zzz"],
+  ])("stays open when typing makes the list shorter and %s", async (_name, text) => {
+    open();
+    await twoFrames();
+    type(text);
+    await nextFrame();
+    scrollPage();
+    expect(combobox.open).toBe(true);
+    expect(events).toEqual(["hp-open"]);
+
+    await twoFrames();
+    scrollPage();
+    expect(combobox.open).toBe(false);
+  });
+
   it("stays open when openCombobox() scrolls to the last option", () => {
     combobox.openCombobox("last");
     scrollPage();
+    expect(combobox.open).toBe(true);
+    expect(events).toEqual(["hp-open"]);
+  });
+
+  // The scroll is reported one frame later when the highlight changes after the scroll events of
+  // a frame and before its callbacks, as in a listener of `transitionend`, and when the page
+  // scrolls back because the list got shorter.
+  it.each([
+    ["the page", scrollPage],
+    ["a container of the input", scrollContainer],
+  ])("stays open when the scroll of %s is reported a frame late", async (_name, scroll) => {
+    open();
+    await nextFrame();
+    scroll();
     expect(combobox.open).toBe(true);
     expect(events).toEqual(["hp-open"]);
   });
@@ -97,19 +131,19 @@ describe("hp-combobox and the scroll around it", () => {
     ["the page scrolls", scrollPage],
     ["a container of the input scrolls", scrollContainer],
     ["the window is resized", () => window.dispatchEvent(new Event("resize"))],
-  ])("closes when %s after the frame of the highlight", async (_name, act) => {
+  ])("closes when %s two frames after the highlight", async (_name, act) => {
     open();
-    await nextFrame();
+    await twoFrames();
     act();
     expect(combobox.open).toBe(false);
     expect(events).toEqual(["hp-open", "hp-close"]);
   });
 
-  it("closes on a scroll in the frame after a key moved the highlight", async () => {
+  it("closes on a scroll two frames after a key moved the highlight", async () => {
     open();
-    await nextFrame();
+    await twoFrames();
     press("ArrowDown");
-    await nextFrame();
+    await twoFrames();
     scrollPage();
     expect(combobox.open).toBe(false);
   });

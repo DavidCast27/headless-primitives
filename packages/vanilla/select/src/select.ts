@@ -44,6 +44,8 @@ export class HeadlessSelect extends HeadlessElement {
   private _activeIndex: number = -1;
   private _highlighted: HeadlessSelectItem | null = null;
   private _scrollParents: EventTarget[] = [];
+  /** Pending while the scroll to the highlighted item may still be reported. */
+  private _highlightScrollFrame: number | null = null;
   private _openController: AbortController | null = null;
   // Never disconnected: an item removed while the select is out of the document
   // must lose its click listener too.
@@ -56,8 +58,6 @@ export class HeadlessSelect extends HeadlessElement {
   // the one that Tab selects. The option that is highlighted when the list opens is not a
   // choice of the user.
   private _keyChoice: string | null = null;
-  /** Pending while the scroll to the highlighted item has not been reported yet. */
-  private _highlightScrollFrame: number | null = null;
 
   private _disabled = false;
   private _name = "";
@@ -440,13 +440,18 @@ export class HeadlessSelect extends HeadlessElement {
     this.emit("change", detail);
   }
 
-  // The scroll may reach the page or a container of the trigger, which report it before the
-  // next frame: until then a scroll does not close the list. It is instant so that it is over
-  // by that frame, also where the page sets `scroll-behavior: smooth`.
+  // The scroll may reach the page or a container of the trigger, and for the next two frames
+  // a scroll there does not close the list. The browser reports this one in the next frame,
+  // or in the one after it: when the highlight changes between the scroll events and the
+  // callbacks of a frame, as in a listener of `transitionend`, or when the page scrolls back
+  // because the list got shorter. It is instant so that it does not last longer than that,
+  // also where the page sets `scroll-behavior: smooth`.
   private _scrollToHighlighted(item: HeadlessSelectItem) {
     if (this._highlightScrollFrame !== null) cancelAnimationFrame(this._highlightScrollFrame);
     this._highlightScrollFrame = requestAnimationFrame(() => {
-      this._highlightScrollFrame = null;
+      this._highlightScrollFrame = requestAnimationFrame(() => {
+        this._highlightScrollFrame = null;
+      });
     });
     item.scrollIntoView({ block: "nearest", behavior: "instant" });
   }

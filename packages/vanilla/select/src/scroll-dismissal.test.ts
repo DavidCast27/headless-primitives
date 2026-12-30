@@ -4,8 +4,8 @@ import type { HeadlessSelect } from "./select.js";
 
 // The list closes when the page or a container of the trigger scrolls, but not on the scroll that
 // brings its own highlighted option into view. happy-dom has no layout and never scrolls, so the
-// tests send the events that a browser sends: the `scroll` of a call to scrollIntoView() arrives
-// before the next frame.
+// tests send the events that a browser sends. The `scroll` of a call to scrollIntoView() arrives
+// in the next frame, or in the one after it.
 describe("hp-select and the scroll around it", () => {
   let select: HeadlessSelect;
   let trigger: HTMLElement;
@@ -13,6 +13,7 @@ describe("hp-select and the scroll around it", () => {
   let events: string[];
 
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const twoFrames = () => nextFrame().then(nextFrame);
   const press = (key: string) =>
     trigger.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
   const scrollPage = () => window.dispatchEvent(new Event("scroll"));
@@ -63,7 +64,7 @@ describe("hp-select and the scroll around it", () => {
     "stays open when %s scrolls to the option it highlights",
     async (key) => {
       trigger.click();
-      await nextFrame();
+      await twoFrames();
       press(key);
       scrollPage();
       scrollContainer();
@@ -79,23 +80,37 @@ describe("hp-select and the scroll around it", () => {
     expect(events).toEqual(["hp-open"]);
   });
 
+  // The scroll is reported one frame later when the highlight changes after the scroll events of
+  // a frame and before its callbacks, as in a listener of `transitionend`, and when the page
+  // scrolls back because the list got shorter.
+  it.each([
+    ["the page", scrollPage],
+    ["a container of the trigger", scrollContainer],
+  ])("stays open when the scroll of %s is reported a frame late", async (_name, scroll) => {
+    trigger.click();
+    await nextFrame();
+    scroll();
+    expect(select.open).toBe(true);
+    expect(events).toEqual(["hp-open"]);
+  });
+
   it.each([
     ["the page scrolls", scrollPage],
     ["a container of the trigger scrolls", scrollContainer],
     ["the window is resized", () => window.dispatchEvent(new Event("resize"))],
-  ])("closes when %s after the frame of the highlight", async (_name, act) => {
+  ])("closes when %s two frames after the highlight", async (_name, act) => {
     trigger.click();
-    await nextFrame();
+    await twoFrames();
     act();
     expect(select.open).toBe(false);
     expect(events).toEqual(["hp-open", "hp-close"]);
   });
 
-  it("closes on a scroll in the frame after a key moved the highlight", async () => {
+  it("closes on a scroll two frames after a key moved the highlight", async () => {
     trigger.click();
-    await nextFrame();
+    await twoFrames();
     press("ArrowDown");
-    await nextFrame();
+    await twoFrames();
     scrollPage();
     expect(select.open).toBe(false);
   });
