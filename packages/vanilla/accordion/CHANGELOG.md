@@ -1,5 +1,34 @@
 # @headless-primitives/accordion
 
+## 1.2.0
+
+### Minor Changes
+
+- 0a38c97: `hp-accordion`: with `single-panel`, the trigger of the open panel now has `aria-disabled="true"`, because the user cannot collapse that panel. This is what the WAI-ARIA Accordion pattern asks for. The trigger works as before: it takes focus, and a click on it does nothing. An `aria-disabled` that you wrote on the trigger before its panel opened is kept.
+  - That trigger also has `data-hp-locked`. If your CSS styles disabled triggers with `[aria-disabled="true"]`, use `[disabled]` or add `:not([data-hp-locked])`, so that the open trigger does not look disabled.
+  - An `aria-disabled="true"` that you write while the panel is open cannot be told apart from the one of the component, and is removed when the panel closes. To disable a trigger, use `disabled`.
+  - When `singlePanel` changes as a property, the triggers now update at once, and the `single-panel` attribute still follows in the next Lit update. `null`, `undefined` and `""` now read back as `false`.
+  - `hp-toolbar` and its styles still treat that trigger as an enabled item. If you use an accordion inside a toolbar, update both packages, and `@headless-primitives/styles` if you use it.
+  - Testing tools that wait for an element to be enabled, such as `click()` of Playwright, treat that trigger as disabled.
+
+### Patch Changes
+
+- 32ae948: `hp-accordion`: with `single-panel`, only one panel stays open however it was opened, and a user who opens a panel also gets the events of the panel that closes.
+  - Several open items in single-panel mode are now reduced to one. Opening an item from code, with the `open` property or attribute, closes the item that was open. Before, both stayed open. The last item to open stays: the last one in the document for the initial HTML and when `single-panel` is switched on, and the new item when one is added with `open`.
+  - When the user opens a panel (click, `Enter` or `Space`), the panel that closes now emits `hp-change` with `{ open: false, value }` and `hp-close`, before the `hp-change` and `hp-open` of the panel that opens. Before, it emitted nothing. A listener that takes every `hp-change` as "this is the open panel" must now read `detail.open`.
+  - Changes from code still emit nothing. That includes the items that the accordion closes because code opened another one, because `single-panel` was switched on, or because the initial HTML had several open.
+  - If you keep the open panel in your own state, set it from the events that have `detail.open === true`. The close comes first, while your state still has the old value.
+    - A handler like `setState(detail.open ? detail.value : null)` works when the render is batched and runs after the events, in a microtask or later. With a render that runs inside the listener, it empties the state and every panel ends closed.
+    - A listener that writes `open` to the items on every event, also when its state did not change, opens the old panel again and the click has no effect. Write only when the state changes.
+  - A listener of these events can write `open` again. Its value stays, and the events of that item that were still to come are not emitted.
+
+- Updated dependencies [7b84c32]
+- Updated dependencies [65d8c34]
+- Updated dependencies [65d8c34]
+- Updated dependencies [b859c96]
+- Updated dependencies [5fece64]
+  - @headless-primitives/utils@1.3.0
+
 ## 1.1.2
 
 ### Patch Changes

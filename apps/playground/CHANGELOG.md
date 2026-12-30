@@ -1,5 +1,76 @@
 # @headless-primitives/playground
 
+## 0.0.6
+
+### Patch Changes
+
+- Updated dependencies [0a38c97]
+- Updated dependencies [32ae948]
+- Updated dependencies [b8ebd82]
+- Updated dependencies [b8ebd82]
+- Updated dependencies [4867856]
+- Updated dependencies [2d20b21]
+- Updated dependencies [e4301ce]
+- Updated dependencies [7b84c32]
+- Updated dependencies [65d8c34]
+- Updated dependencies [65d8c34]
+- Updated dependencies [b859c96]
+- Updated dependencies [5fece64]
+- Updated dependencies [de53a05]
+- Updated dependencies [7313906]
+- Updated dependencies [4867856]
+- Updated dependencies [7b84c32]
+- Updated dependencies [e829fff]
+- Updated dependencies [7313906]
+  - @headless-primitives/accordion@1.2.0
+  - @headless-primitives/toolbar@1.1.3
+  - @headless-primitives/styles@1.2.2
+  - @headless-primitives/progress@1.2.0
+  - @headless-primitives/slider@1.2.0
+  - @headless-primitives/breadcrumb@1.1.3
+  - @headless-primitives/carousel@1.1.3
+  - @headless-primitives/stepper@1.1.3
+  - @headless-primitives/color-picker@1.1.2
+  - @headless-primitives/combobox@1.1.3
+  - @headless-primitives/context-menu@1.2.0
+  - @headless-primitives/dropdown-menu@1.2.0
+  - @headless-primitives/utils@1.3.0
+  - @headless-primitives/menubar@1.1.2
+  - @headless-primitives/select@1.1.3
+  - @headless-primitives/tabs@1.1.3
+  - @headless-primitives/tooltip@1.1.3
+  - @headless-primitives/alert-dialog@1.1.3
+  - @headless-primitives/aspect-ratio@1.1.2
+  - @headless-primitives/avatar@1.1.3
+  - @headless-primitives/badge@1.1.3
+  - @headless-primitives/button@1.1.3
+  - @headless-primitives/callout@1.1.2
+  - @headless-primitives/checkbox@1.1.3
+  - @headless-primitives/collapsible@1.1.3
+  - @headless-primitives/command@1.1.2
+  - @headless-primitives/dialog@1.2.3
+  - @headless-primitives/drawer@1.1.3
+  - @headless-primitives/field@1.1.3
+  - @headless-primitives/fieldset@1.1.3
+  - @headless-primitives/hover-card@1.1.2
+  - @headless-primitives/label@1.1.3
+  - @headless-primitives/meter@1.1.2
+  - @headless-primitives/navigation-menu@1.1.3
+  - @headless-primitives/pin-input@1.1.3
+  - @headless-primitives/popover@1.1.3
+  - @headless-primitives/radio-group@1.1.3
+  - @headless-primitives/resizable@1.1.2
+  - @headless-primitives/scroll-area@1.1.3
+  - @headless-primitives/separator@1.1.3
+  - @headless-primitives/skeleton@1.1.2
+  - @headless-primitives/switch@1.1.3
+  - @headless-primitives/tag-group@1.1.2
+  - @headless-primitives/toast@1.1.3
+  - @headless-primitives/toggle@1.1.2
+  - @headless-primitives/toggle-group@1.2.2
+  - @headless-primitives/tree@1.1.3
+  - @headless-primitives/visually-hidden@1.1.2
+
 ## 0.0.5
 
 ### Patch Changes

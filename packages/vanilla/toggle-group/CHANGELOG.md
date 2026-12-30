@@ -1,5 +1,17 @@
 # @headless-primitives/toggle-group
 
+## 1.2.2
+
+### Patch Changes
+
+- Updated dependencies [7b84c32]
+- Updated dependencies [65d8c34]
+- Updated dependencies [65d8c34]
+- Updated dependencies [b859c96]
+- Updated dependencies [5fece64]
+  - @headless-primitives/utils@1.3.0
+  - @headless-primitives/toggle@1.1.2
+
 ## 1.2.1
 
 ### Patch Changes
