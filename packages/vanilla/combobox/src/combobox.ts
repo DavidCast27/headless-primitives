@@ -270,7 +270,14 @@ export class HeadlessCombobox extends HeadlessElement {
       "hp-combobox-option",
     ) as HeadlessComboboxOption | null;
     if (!target || target.disabled) return;
-    this._selectOption(target);
+    // The press on an option took focus out of the input. It goes back before
+    // hp-change, so that a listener can send it out of the combobox.
+    try {
+      this._focusInput();
+    } finally {
+      // Also when the input fails to take focus.
+      this._selectOption(target);
+    }
   };
 
   private _filterOptions() {
@@ -361,9 +368,7 @@ export class HeadlessCombobox extends HeadlessElement {
     this._inputValue = label;
     this._syncSelection();
     this._emitChange();
-    this._suppressFocusOpen = true;
     this.close();
-    this._suppressFocusOpen = false;
   }
 
   private _syncSelection() {
@@ -491,9 +496,34 @@ export class HeadlessCombobox extends HeadlessElement {
     if (edge) this._moveToEdge(edge);
   }
 
+  /**
+   * Closes the list. Focus goes back to the input when it is inside the combobox, and
+   * stays where it is when it is anywhere else: a call from code never takes it.
+   */
   close() {
-    this.open = false;
-    this._inputElement?.focus();
+    try {
+      // Before hp-close, so that a listener can send focus somewhere else.
+      if (this._hasFocus()) this._focusInput();
+    } finally {
+      // The list closes also when the input fails to take focus.
+      this.open = false;
+    }
+  }
+
+  private _hasFocus(): boolean {
+    // Inside a shadow root, document.activeElement is only the host.
+    const root = this.getRootNode() as Document | ShadowRoot;
+    return this.contains(root.activeElement ?? null);
+  }
+
+  private _focusInput() {
+    // The input opens the list when it takes focus.
+    this._suppressFocusOpen = true;
+    try {
+      this._inputElement?.focus();
+    } finally {
+      this._suppressFocusOpen = false;
+    }
   }
 
   private _closeWithoutFocus() {

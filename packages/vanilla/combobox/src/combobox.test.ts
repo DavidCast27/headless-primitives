@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./index.js";
 import type { HeadlessCombobox } from "./combobox.js";
 
@@ -200,7 +200,7 @@ describe("data-highlighted", () => {
     input.value = text;
     input.dispatchEvent(new Event("input", { bubbles: true }));
   };
-  // Focus opens the list, and keeps close() from opening it again.
+  // Focus opens the list.
   const open = () => input.focus();
   const option = (value: string) => combobox.querySelector(`[value="${value}"]`) as HTMLElement;
   const highlighted = () => Array.from(combobox.querySelectorAll("[data-highlighted]"));
@@ -361,5 +361,354 @@ describe("properties changed after connection", () => {
     await new Promise(requestAnimationFrame);
     (document.querySelector("hp-combobox") as any).placeholder = empty;
     expect(document.querySelector("input")!.placeholder).toBe("");
+  });
+});
+
+describe("closing and focus", () => {
+  let combobox: HeadlessCombobox;
+  let input: HTMLInputElement;
+  let content: HTMLElement;
+  let inside: HTMLButtonElement;
+  let outside: HTMLButtonElement;
+  let events: string[];
+
+  const option = (value: string) => combobox.querySelector(`[value="${value}"]`) as HTMLElement;
+  const key = (target: EventTarget, name: string) =>
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+  // Opens the list from code, with focus where the test left it.
+  const openFromCode = () => {
+    combobox.open = true;
+    events.length = 0;
+  };
+  const expectClosed = () => {
+    expect(combobox.open).toBe(false);
+    expect(content.getAttribute("data-state")).toBe("closed");
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+  };
+
+  beforeEach(async () => {
+    document.body.innerHTML = `
+      <hp-combobox>
+        <hp-combobox-input></hp-combobox-input>
+        <button type="button">Clear</button>
+        <hp-combobox-content>
+          <hp-combobox-option value="apple">Apple</hp-combobox-option>
+          <hp-combobox-option value="banana">Banana</hp-combobox-option>
+        </hp-combobox-content>
+      </hp-combobox>
+      <button type="button" id="outside">Outside</button>`;
+    // happy-dom connects the root before its children exist.
+    await new Promise(requestAnimationFrame);
+    combobox = document.querySelector("hp-combobox") as HeadlessCombobox;
+    input = combobox.querySelector("input")!;
+    content = combobox.querySelector("hp-combobox-content")!;
+    inside = combobox.querySelector("button")!;
+    outside = document.querySelector("#outside")!;
+    events = [];
+    for (const type of ["hp-open", "hp-close", "hp-change"]) {
+      combobox.addEventListener(type, () => events.push(type));
+    }
+  });
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  describe("close()", () => {
+    it("closes the list and leaves focus on a control outside the combobox", () => {
+      outside.focus();
+      openFromCode();
+      combobox.close();
+      expectClosed();
+      expect(events).toEqual(["hp-close"]);
+      expect(document.activeElement).toBe(outside);
+    });
+
+    it("closes the list and leaves the page without focus when nothing had it", () => {
+      openFromCode();
+      combobox.close();
+      expectClosed();
+      expect(events).toEqual(["hp-close"]);
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it("closes the list and keeps focus in the input", () => {
+      input.focus();
+      events.length = 0;
+      combobox.close();
+      expectClosed();
+      expect(events).toEqual(["hp-close"]);
+      expect(document.activeElement).toBe(input);
+    });
+
+    it("returns focus to the input from a control inside the combobox", () => {
+      inside.focus();
+      openFromCode();
+      combobox.close();
+      expectClosed();
+      expect(events).toEqual(["hp-close"]);
+      expect(document.activeElement).toBe(input);
+    });
+
+    it("has focus in the input by the time hp-close is reported", () => {
+      inside.focus();
+      openFromCode();
+      let active: Element | null = null;
+      combobox.addEventListener("hp-close", () => (active = document.activeElement));
+      combobox.close();
+      expect(active).toBe(input);
+    });
+
+    it("leaves focus where a listener of hp-close sends it", () => {
+      inside.focus();
+      openFromCode();
+      combobox.addEventListener("hp-close", () => outside.focus());
+      combobox.close();
+      expectClosed();
+      expect(document.activeElement).toBe(outside);
+    });
+
+    it("does nothing to a closed list with focus outside the combobox", () => {
+      outside.focus();
+      combobox.close();
+      expectClosed();
+      expect(events).toEqual([]);
+      expect(document.activeElement).toBe(outside);
+    });
+
+    it("keeps a closed list closed when it returns focus to the input", () => {
+      inside.focus();
+      combobox.close();
+      expectClosed();
+      expect(events).toEqual([]);
+      expect(document.activeElement).toBe(input);
+    });
+
+    it("reports hp-close once when it is called twice", () => {
+      outside.focus();
+      openFromCode();
+      combobox.close();
+      combobox.close();
+      expectClosed();
+      expect(events).toEqual(["hp-close"]);
+    });
+
+    it("still closes the list, and opens it on the next focus, when the input fails to take focus", () => {
+      inside.focus();
+      openFromCode();
+      const focus = vi.spyOn(input, "focus").mockImplementation(() => {
+        throw new Error("no focus");
+      });
+      expect(() => combobox.close()).toThrow("no focus");
+      expectClosed();
+      expect(events).toEqual(["hp-close"]);
+
+      focus.mockRestore();
+      input.focus();
+      expect(combobox.open).toBe(true);
+    });
+
+    it("leaves focus on a control beside the combobox in a shadow root", () => {
+      const host = document.createElement("div");
+      const shadow = host.attachShadow({ mode: "open" });
+      const sibling = document.createElement("button");
+      shadow.append(combobox, sibling);
+      document.body.append(host);
+      sibling.focus();
+      openFromCode();
+      combobox.close();
+      expectClosed();
+      expect(events).toEqual(["hp-close"]);
+      expect(shadow.activeElement).toBe(sibling);
+    });
+
+    it("returns focus to the input from a control inside the combobox in a shadow root", () => {
+      const host = document.createElement("div");
+      const shadow = host.attachShadow({ mode: "open" });
+      shadow.append(combobox);
+      document.body.append(host);
+      inside.focus();
+      openFromCode();
+      combobox.close();
+      expectClosed();
+      expect(events).toEqual(["hp-close"]);
+      expect(shadow.activeElement).toBe(input);
+    });
+  });
+
+  describe("the keys and the pointer", () => {
+    it("Escape in the input closes the list and keeps focus there", () => {
+      input.focus();
+      events.length = 0;
+      key(input, "Escape");
+      expectClosed();
+      expect(events).toEqual(["hp-close"]);
+      expect(document.activeElement).toBe(input);
+    });
+
+    it("Escape closes the list and leaves focus on a control outside the combobox", () => {
+      outside.focus();
+      openFromCode();
+      key(outside, "Escape");
+      expectClosed();
+      expect(events).toEqual(["hp-close"]);
+      expect(document.activeElement).toBe(outside);
+    });
+
+    it("Escape returns focus to the input from a control inside the combobox", () => {
+      inside.focus();
+      openFromCode();
+      key(inside, "Escape");
+      expectClosed();
+      expect(events).toEqual(["hp-close"]);
+      expect(document.activeElement).toBe(input);
+    });
+
+    it("Enter selects, closes the list and keeps focus in the input", () => {
+      input.focus();
+      events.length = 0;
+      key(input, "Enter");
+      expectClosed();
+      expect(combobox.value).toBe("apple");
+      expect(events).toEqual(["hp-change", "hp-close"]);
+      expect(document.activeElement).toBe(input);
+    });
+
+    it("a click on an option closes the list and returns focus to the input", () => {
+      input.focus();
+      events.length = 0;
+      // The press on an option takes focus out of the input.
+      input.blur();
+      option("banana").click();
+      expectClosed();
+      expect(combobox.value).toBe("banana");
+      expect(events).toEqual(["hp-change", "hp-close"]);
+      expect(document.activeElement).toBe(input);
+    });
+
+    it("a click on an option leaves focus where a listener of hp-change sends it", () => {
+      input.focus();
+      combobox.addEventListener("hp-change", () => outside.focus());
+      option("banana").click();
+      expectClosed();
+      expect(document.activeElement).toBe(outside);
+    });
+
+    it("a click on an option returns focus to the input from where a listener of hp-change put it in the combobox", () => {
+      input.focus();
+      combobox.addEventListener("hp-change", () => inside.focus());
+      option("banana").click();
+      expectClosed();
+      expect(document.activeElement).toBe(input);
+    });
+
+    it("a click on an option still selects it and closes the list when the input fails to take focus", () => {
+      input.focus();
+      events.length = 0;
+      input.blur();
+      const focus = vi.spyOn(input, "focus").mockImplementation(() => {
+        throw new Error("no focus");
+      });
+      // happy-dom throws what a listener throws; a browser reports it and goes on.
+      expect(() => option("banana").click()).toThrow("no focus");
+      expect(combobox.value).toBe("banana");
+      expectClosed();
+      expect(events).toEqual(["hp-change", "hp-close"]);
+
+      focus.mockRestore();
+      input.focus();
+      expect(combobox.open).toBe(true);
+    });
+
+    it("a click outside closes the list and leaves focus where the click put it", () => {
+      input.focus();
+      events.length = 0;
+      outside.focus();
+      outside.click();
+      expectClosed();
+      expect(events).toEqual(["hp-close"]);
+      expect(document.activeElement).toBe(outside);
+    });
+
+    it("a resize closes the list and leaves focus on a control outside the combobox", () => {
+      outside.focus();
+      openFromCode();
+      window.dispatchEvent(new Event("resize"));
+      expectClosed();
+      expect(events).toEqual(["hp-close"]);
+      expect(document.activeElement).toBe(outside);
+    });
+  });
+
+  describe("from code", () => {
+    it.each([
+      ["open = false", () => (combobox.open = false)],
+      ["toggle()", () => combobox.toggle()],
+    ])("%s closes the list and moves focus nowhere", (_how, close) => {
+      inside.focus();
+      openFromCode();
+      close();
+      expectClosed();
+      expect(events).toEqual(["hp-close"]);
+      expect(document.activeElement).toBe(inside);
+    });
+
+    it("select() closes the list and leaves focus on a control outside the combobox", () => {
+      outside.focus();
+      openFromCode();
+      combobox.select("banana");
+      expectClosed();
+      expect(combobox.value).toBe("banana");
+      expect(events).toEqual(["hp-change", "hp-close"]);
+      expect(document.activeElement).toBe(outside);
+    });
+
+    it("select() on a closed list leaves focus on a control outside the combobox", () => {
+      outside.focus();
+      combobox.select("banana");
+      expectClosed();
+      expect(events).toEqual(["hp-change"]);
+      expect(document.activeElement).toBe(outside);
+    });
+
+    it("select() after input.focus() ends with focus in the input and the list closed", () => {
+      outside.focus();
+      input.focus();
+      combobox.select("banana");
+      expectClosed();
+      expect(events).toEqual(["hp-open", "hp-change", "hp-close"]);
+      expect(document.activeElement).toBe(input);
+    });
+  });
+
+  describe("focus on the input opens the list", () => {
+    it("after close() left focus outside the combobox", () => {
+      outside.focus();
+      openFromCode();
+      combobox.close();
+      input.focus();
+      expect(combobox.open).toBe(true);
+      expect(events).toEqual(["hp-close", "hp-open"]);
+    });
+
+    it("after close() returned focus to the input and focus left it", () => {
+      inside.focus();
+      openFromCode();
+      combobox.close();
+      outside.focus();
+      input.focus();
+      expect(combobox.open).toBe(true);
+      expect(events).toEqual(["hp-close", "hp-open"]);
+    });
+
+    it("after a selection with the pointer and focus left it", () => {
+      input.focus();
+      option("banana").click();
+      events.length = 0;
+      outside.focus();
+      input.focus();
+      expect(combobox.open).toBe(true);
+      expect(events).toEqual(["hp-open"]);
+    });
   });
 });
