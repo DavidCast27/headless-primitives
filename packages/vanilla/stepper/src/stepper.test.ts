@@ -449,6 +449,130 @@ describe("Stepper Components", () => {
     });
   });
 
+  // --- value without a value: React assigns null or undefined to clear a property ---
+
+  describe("value without a value", () => {
+    const states = (root: Stepper, selector: string, attribute = "data-state") =>
+      Array.from(root.querySelectorAll(selector), (el) => el.getAttribute(attribute));
+
+    function expectFirstStep(root: Stepper) {
+      expect(root.value).toBe(0);
+      expect(states(root, "hp-stepper-item")).toEqual(["active", "pending", "pending"]);
+      expect(states(root, "hp-stepper-item", "aria-selected")).toEqual(["true", "false", "false"]);
+      expect(states(root, "hp-stepper-item", "tabindex")).toEqual(["0", "-1", "-1"]);
+      expect(states(root, "hp-stepper-item", "aria-current")).toEqual(["step", null, null]);
+      expect(states(root, "hp-stepper-panel")).toEqual(["active", "hidden", "hidden"]);
+      expect(root.querySelector("hp-stepper-prev")!.getAttribute("aria-disabled")).toBe("true");
+    }
+
+    function recordChanges(root: Stepper) {
+      const details: unknown[] = [];
+      root.addEventListener("hp-change", (e) => details.push((e as CustomEvent).detail));
+      return details;
+    }
+
+    it.each([null, undefined, "", NaN, "abc"])(
+      "goes back to the first step when value is %j",
+      async (empty) => {
+        const root = createStepper(1);
+        await waitForUpdate(root);
+        const changes = recordChanges(root);
+        Object.assign(root, { value: empty });
+        expectFirstStep(root);
+        expect(changes).toEqual([{ value: 0, prev: 1 }]);
+      },
+    );
+
+    it("goes back to the first step when the value attribute is removed", async () => {
+      const root = createStepper(1);
+      await waitForUpdate(root);
+      const changes = recordChanges(root);
+      root.removeAttribute("value");
+      expectFirstStep(root);
+      expect(changes).toEqual([{ value: 0, prev: 1 }]);
+    });
+
+    it.each([null, undefined, ""])(
+      "does not emit hp-change when value is %j on the first step",
+      async (empty) => {
+        const root = createStepper(0);
+        await waitForUpdate(root);
+        const changes = recordChanges(root);
+        Object.assign(root, { value: empty });
+        expectFirstStep(root);
+        expect(changes).toEqual([]);
+      },
+    );
+
+    // React and Vue assign the text of a static attribute as a property.
+    it("takes the index as text", async () => {
+      const root = createStepper(0);
+      await waitForUpdate(root);
+      const changes = recordChanges(root);
+      Object.assign(root, { value: "2" });
+      expect(root.value).toBe(2);
+      expect(states(root, "hp-stepper-item")).toEqual(["completed", "completed", "active"]);
+      expect(states(root, "hp-stepper-item", "aria-selected")).toEqual(["false", "false", "true"]);
+      expect(states(root, "hp-stepper-panel")).toEqual(["hidden", "hidden", "active"]);
+      expect(changes).toEqual([{ value: 2, prev: 0 }]);
+    });
+  });
+
+  // --- steps, linear and index without a value ---
+
+  describe("steps without a value", () => {
+    it.each([null, undefined, "", NaN])("goes back to no steps when steps is %j", async (empty) => {
+      const root = document.createElement("hp-stepper") as Stepper;
+      root.innerHTML = "<hp-stepper-next>Next</hp-stepper-next>";
+      root.steps = 3;
+      document.body.appendChild(root);
+      await waitForUpdate(root);
+      const next = root.querySelector("hp-stepper-next")!;
+      expect(next.getAttribute("aria-disabled")).toBe("false");
+
+      Object.assign(root, { steps: empty });
+      expect(root.steps).toBe(0);
+      expect(next.getAttribute("aria-disabled")).toBe("true");
+    });
+
+    it("takes the number of steps as text", () => {
+      const root = document.createElement("hp-stepper") as Stepper;
+      Object.assign(root, { steps: "3" });
+      expect(root.steps).toBe(3);
+    });
+  });
+
+  describe("linear without a value", () => {
+    it.each([null, undefined])("lets every step be reached when linear is %j", async (empty) => {
+      const root = createStepper(0, true);
+      await waitForUpdate(root);
+      const disabled = () =>
+        Array.from(root.querySelectorAll("hp-stepper-item"), (el) =>
+          el.getAttribute("aria-disabled"),
+        );
+      expect(disabled()).toEqual(["false", "false", "true"]);
+
+      Object.assign(root, { linear: empty });
+      expect(root.linear).toBe(false);
+      expect(disabled()).toEqual(["false", "false", "false"]);
+    });
+  });
+
+  describe("hp-stepper-item index without a value", () => {
+    it.each([null, undefined, "", NaN])("goes back to 0 when index is %j", async (empty) => {
+      const root = createStepper();
+      const item = root.querySelector("hp-stepper-item") as HTMLElement & { index: number };
+      item.index = 2;
+      await waitForUpdate(item);
+      expect(item.getAttribute("index")).toBe("2");
+
+      Object.assign(item, { index: empty });
+      await waitForUpdate(item);
+      expect(item.index).toBe(0);
+      expect(item.getAttribute("index")).toBe("0");
+    });
+  });
+
   // --- data-index attribute ---
 
   it("sets data-index on items and panels", async () => {
