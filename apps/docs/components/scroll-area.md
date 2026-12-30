@@ -49,9 +49,11 @@ bun add @headless-primitives/scroll-area
 
 ### Sin estilos (solo base.css)
 
+Con `base.css`, basta con dar un alto al área para que tenga scroll. Se ve el scrollbar nativo del navegador.
+
 <div class="hp-demo-card">
   <hp-scroll-area class="demo-sa-bare">
-    <hp-scroll-area-viewport class="demo-sa-viewport">
+    <hp-scroll-area-viewport>
       <hp-scroll-area-content>
         <p class="demo-sa-row">Línea 1</p>
         <p class="demo-sa-row">Línea 2</p>
@@ -61,9 +63,6 @@ bun add @headless-primitives/scroll-area
         <p class="demo-sa-row demo-sa-row--last">Línea 6</p>
       </hp-scroll-area-content>
     </hp-scroll-area-viewport>
-    <hp-scroll-area-scrollbar orientation="vertical" class="demo-sa-scrollbar">
-      <hp-scroll-area-thumb class="demo-sa-thumb"></hp-scroll-area-thumb>
-    </hp-scroll-area-scrollbar>
   </hp-scroll-area>
 </div>
 
@@ -113,15 +112,7 @@ bun add @headless-primitives/scroll-area
 ```
 
 ```css [style.css]
-hp-scroll-area,
-hp-scroll-area-viewport,
-hp-scroll-area-content,
-hp-scroll-area-scrollbar,
-hp-scroll-area-thumb,
-hp-scroll-area-corner {
-  display: block;
-}
-
+/* base.css hace que el viewport tenga scroll y lo ajusta al alto del área */
 .scroll-area {
   position: relative;
   overflow: hidden;
@@ -131,10 +122,8 @@ hp-scroll-area-corner {
   border-radius: 8px;
 }
 
+/* Oculta el scrollbar nativo: lo reemplaza el personalizado */
 .viewport {
-  width: 100%;
-  height: 100%;
-  overflow: scroll;
   scrollbar-width: none;
 }
 .viewport::-webkit-scrollbar {
@@ -197,10 +186,8 @@ hp-scroll-area-corner {
 ::: code-group
 
 ```html [index.html]
-<hp-scroll-area class="relative overflow-hidden w-72 h-48 rounded-lg border border-gray-200">
-  <hp-scroll-area-viewport
-    class="w-full h-full overflow-scroll [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-  >
+<hp-scroll-area class="group relative overflow-hidden w-72 h-48 rounded-lg border border-gray-200">
+  <hp-scroll-area-viewport class="[scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
     <hp-scroll-area-content>
       <!-- contenido -->
     </hp-scroll-area-content>
@@ -248,7 +235,12 @@ Contenedor raíz que agrupa todas las partes del scroll area.
 
 ### `hp-scroll-area-viewport`
 
-El contenedor scrollable real. Oculta los scrollbars nativos del navegador.
+El contenedor scrollable real. `base.css` le da `overflow: auto` y lo ajusta al `height` o al `max-height` de `hp-scroll-area`. También puedes dar el alto al propio viewport.
+
+- **Scrollbar nativo:** `base.css` no lo oculta, porque en esa capa el thumb no tiene color y no quedaría ningún scrollbar visible. Lo oculta `@headless-primitives/styles`. Si escribes tus propios estilos para `hp-scroll-area-scrollbar`, ocúltalo como en el ejemplo de CSS.
+- **Solo con el scrollbar nativo:** omite `hp-scroll-area-scrollbar`. Sin estilos es invisible, pero recibe el foco con Tab, y el vertical ocupa 20px debajo del viewport.
+- **`display` propio en `hp-scroll-area`:** el ajuste al alto depende del `display: grid` de `base.css`. Si lo cambias, da al viewport `height: 100%`.
+- **Otro `overflow`:** una clase en el viewport tiene prioridad sobre `base.css`. Si está dentro de un `@layer`, como las utilidades de Tailwind v4, necesita `!important`: por ejemplo, `overflow-x-hidden!`.
 
 #### CSS Custom Properties expuestas
 

@@ -227,6 +227,24 @@ hp-hover-card-content[data-state="closed"][data-side] {
 
 ---
 
+### Área de scroll — `hp-scroll-area`
+
+```css
+/* base.css ajusta el viewport al alto de la raíz y le da scroll */
+hp-scroll-area {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+hp-scroll-area-viewport {
+  overflow: auto;
+}
+```
+
+Basta con dar `height` o `max-height` a `hp-scroll-area`. El scrollbar nativo sigue visible: el thumb personalizado no tiene color en `base.css`. `@styles` lo oculta, coloca los scrollbars personalizados y les da su aspecto. Consulta [`hp-scroll-area-viewport`](../components/scroll-area.md#hp-scroll-area-viewport).
+
+---
+
 ### Contenedor de toast — `hp-toast-container`
 
 **Mecanismo:** el atributo `data-position` controla el posicionamiento en la esquina.

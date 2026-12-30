@@ -1,8 +1,11 @@
 /**
  * @headless-primitives/styles — hp-scroll-area
  *
- * Capa 2: propiedades decorativas (colores, radius, sombras).
- * La capa estructural (overflow, posicionamiento, display) vive en base.css.
+ * Capa 2: el aspecto (colores, radius) y los scrollbars superpuestos (posición, grosor).
+ * Lo que hace que el área tenga scroll vive en base.css: el overflow del viewport y su ajuste
+ * al alto de la raíz. Sin base.css, el área no tiene scroll.
+ *
+ * El scrollbar nativo se oculta aquí y no en base.css: solo aquí el thumb tiene color.
  */
 
 /* Contenedor raíz */
@@ -13,11 +16,11 @@ hp-scroll-area {
   border-radius: var(--hp-radius, 6px);
 }
 
-/* Viewport — el contenedor scrollable real */
+/* Viewport — el contenedor scrollable real. El tamaño solo hace falta cuando el consumidor cambia
+   el `display: grid` que base.css da a la raíz. */
 hp-scroll-area-viewport {
   width: 100%;
   height: 100%;
-  overflow: scroll;
   scrollbar-width: none; /* Firefox */
   -ms-overflow-style: none; /* IE/Edge */
   border-radius: inherit;
@@ -29,7 +32,6 @@ hp-scroll-area-viewport::-webkit-scrollbar {
 
 /* Content — wrapper del contenido */
 hp-scroll-area-content {
-  display: block;
   min-width: 100%;
 }
 
@@ -91,7 +93,6 @@ hp-scroll-area-scrollbar:focus-visible {
 
 /* Thumb. Its length is the inline size that the component writes: the flex layout must keep it. */
 hp-scroll-area-thumb {
-  display: block;
   position: relative;
   flex: none;
   background-color: var(--hp-border-strong, color-mix(in srgb, currentColor 35%, transparent));
@@ -111,7 +112,6 @@ hp-scroll-area-scrollbar[data-dragging] hp-scroll-area-thumb {
 
 /* Corner */
 hp-scroll-area-corner {
-  display: block;
   position: absolute;
   right: 0;
   bottom: 0;
