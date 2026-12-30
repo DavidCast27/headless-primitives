@@ -2,6 +2,9 @@ import { HeadlessElement } from "./headless-element.js";
 
 type Fieldset = Element & { disabled?: boolean };
 
+// Not a field: a subclass with one of the same name would replace it.
+const attached = new WeakMap<Element, ElementInternals>();
+
 /**
  * Base of the components that send a value with a form. It uses `ElementInternals`, so the
  * component adds no element of its own to the page. The browser supplies the rest: the
@@ -18,10 +21,11 @@ type Fieldset = Element & { disabled?: boolean };
  * sends nothing.
  */
 export class FormAssociatedElement extends HeadlessElement {
-  static readonly formAssociated = true;
-
-  // Not a TypeScript `private`: a subclass with the same name would replace it.
-  #internals?: ElementInternals;
+  // A getter: the build turns a static field into a static block, and Safari before 16.4
+  // then rejects the whole file.
+  static get formAssociated(): boolean {
+    return true;
+  }
 
   /**
    * The internals of the element, or `undefined` without the API. Browsers attach them only
@@ -29,7 +33,9 @@ export class FormAssociatedElement extends HeadlessElement {
    * some of the members.
    */
   protected get internals(): Partial<ElementInternals> | undefined {
-    return (this.#internals ??= this.attachInternals?.());
+    const internals = attached.get(this) ?? this.attachInternals?.();
+    if (internals) attached.set(this, internals);
+    return internals;
   }
 
   /** The form that the element belongs to, or `null`. */
