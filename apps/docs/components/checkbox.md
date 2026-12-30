@@ -189,6 +189,11 @@ El envío usa `ElementInternals`. La [guía de formularios](/guide/forms) indica
 
 Usa solo una de las dos opciones, y no alternes el checkbox desde un listener de `click` de su `<label>`: en ambos casos cada clic lo alternaría dos veces.
 
+Dentro de un `<label>` nativo, pon solo el checkbox y su texto:
+
+- Si el `<label>` rodea también otro control, pertenece solo al primero. El otro se queda sin nombre accesible.
+- Un clic en un `hp-button` también alterna el checkbox: el navegador solo excluye los botones y enlaces nativos.
+
 ### `required` y validación
 
 `required` solo escribe `aria-required="true"`, para que las tecnologías de asistencia anuncien el checkbox como obligatorio. **No valida nada**: un formulario con un checkbox `required` sin marcar se envía igualmente, y `form.checkValidity()` devuelve `true`. Compruébalo en tu código:
@@ -206,6 +211,12 @@ form.addEventListener("submit", (event) => {
 
 `form.reset()` devuelve el checkbox al estado que tenía cuando se añadió al documento por primera vez, también si era `"mixed"`, aunque no tenga `name`. Al volver atrás en el historial, el navegador restaura el último estado. Ninguno de los dos casos emite `hp-change`: si guardas el estado en tu aplicación, actualízalo en el evento `reset` del formulario. React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
 
+Hay dos diferencias con un checkbox nativo: cambiar después el atributo `checked` no cambia el estado inicial, y una copia hecha con `cloneNode()` toma como estado inicial el que tenía el checkbox al copiarlo. Dentro del evento `reset`, `checked` todavía contiene el estado anterior.
+
+### Checkbox deshabilitado
+
+Para el navegador, es un control de formulario deshabilitado: coincide con `:disabled` y, en Chromium, los eventos `click`, `dblclick`, `mousedown` y `mouseup` del ratón no llegan al checkbox ni al resto de la página. Con `base.css`, eso solo ocurre dentro de un `<fieldset disabled>`: si el checkbox tiene su propio `disabled`, los eventos llegan al elemento que está detrás. Cuando no llegan, un popup abierto, como el de `hp-select`, no se cierra con ese clic.
+
 ## API Reference
 
 ### `hp-checkbox`
@@ -214,13 +225,14 @@ Control con `role="checkbox"`, soporte para estados `true`, `false` y `mixed`, a
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo                 | Por Defecto | Descripción                                                                                                                                          |
-| -------------------- | -------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `checked`            | `boolean \| "mixed"` | `false`     | Estado del checkbox. Puede ser `"mixed"` para indeterminado. A diferencia de un checkbox nativo, el atributo `checked="false"` significa sin marcar. |
-| `name`               | `string`             | `""`        | Nombre con el que se envía el checkbox. Sin `name`, no se envía nada. Ver [Formularios](#formularios).                                               |
-| `value`              | `string`             | `""`        | Lo que se envía mientras el checkbox está marcado. Si está vacío, se envía `on`.                                                                     |
-| `disabled`           | `boolean`            | `false`     | Quita `tabindex`, añade `aria-disabled`. No se envía nada.                                                                                           |
-| `required`           | `boolean`            | `false`     | Escribe `aria-required="true"`. No valida el formulario.                                                                                             |
+| Atributo / Propiedad | Tipo                      | Por Defecto | Descripción                                                                                                                                          |
+| -------------------- | ------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checked`            | `boolean \| "mixed"`      | `false`     | Estado del checkbox. Puede ser `"mixed"` para indeterminado. A diferencia de un checkbox nativo, el atributo `checked="false"` significa sin marcar. |
+| `name`               | `string`                  | `""`        | Nombre con el que se envía el checkbox. Sin `name`, no se envía nada. Ver [Formularios](#formularios).                                               |
+| `value`              | `string`                  | `""`        | Lo que se envía mientras el checkbox está marcado. Si está vacío, se envía `on`.                                                                     |
+| `form`               | `HTMLFormElement \| null` | `null`      | Formulario del checkbox. El atributo `form="id"` elige uno que no lo contiene.                                                                       |
+| `disabled`           | `boolean`                 | `false`     | Quita `tabindex`, añade `aria-disabled`. No se envía nada.                                                                                           |
+| `required`           | `boolean`                 | `false`     | Escribe `aria-required="true"`. No valida el formulario.                                                                                             |
 
 #### Métodos
 

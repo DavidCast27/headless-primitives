@@ -245,7 +245,7 @@ export function SettingsForm() {
 
 > **`type="button"` es necesario** en los botones del diálogo: están dentro del `<form>` y, sin él, volverían a enviarlo.
 
-> **Booleanos en React:** el ejemplo usa React 19, que asigna `checked` como propiedad y acepta `true` o `false`. React 18 lo escribe como atributo, así que `checked={false}` generaría `checked="false"`, que cuenta como activo. En React 18 usa `checked={notifications ? "" : undefined}`.
+> **Booleanos en React:** el ejemplo usa React 19, que asigna `checked` como propiedad y acepta `true` o `false`. React 18 lo escribe como atributo: `checked={false}` genera `checked="false"`, que `hp-checkbox` y `hp-switch` leen como `false`. Los demás atributos booleanos, como `disabled="false"`, cuentan como activos. En React 18 usa `disabled={locked ? "" : undefined}`.
 
 ---
 
@@ -680,7 +680,7 @@ export class SettingsFormComponent {
 
 ### Atributos booleanos
 
-En HTML, un atributo booleano existe o no existe: `checked="false"` cuenta como activo.
+En HTML, un atributo booleano existe o no existe: `disabled="false"` cuenta como activo. La excepción es `checked="false"` en `hp-checkbox` y `hp-switch`, que significa `false`. Estos enlaces sirven para cualquier atributo booleano:
 
 | Framework | Enlace                             |
 | --------- | ---------------------------------- |
