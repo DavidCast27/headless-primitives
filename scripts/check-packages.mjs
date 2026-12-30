@@ -7,6 +7,7 @@ import ts from "typescript";
 const root = resolve(import.meta.dirname, "..");
 const TEST_FILE = /\.(test|spec)\.(d\.)?[cm]?[jt]sx?$/;
 const DECLARATION_FILE = /\.d\.[cm]?ts$/;
+const SCRIPT_FILE = /\.[cm]?js$/;
 // Both patterns are anchored to the line start so that mentions inside comments do not count.
 const REGISTERS_ELEMENT = [
   /^\s*@customElement\(/m,
@@ -98,6 +99,13 @@ function checkDeclaration(dir, file, files) {
     });
 }
 
+/** The build turns a static field into a static block, and Safari before 16.4 rejects the file. */
+function hasStaticBlock(dir, file) {
+  const source = readFileSync(join(root, dir, file), "utf8");
+  const visit = (node) => ts.isClassStaticBlockDeclaration(node) || ts.forEachChild(node, visit);
+  return Boolean(visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest)));
+}
+
 /** The declaration file TypeScript would pick up for a published target. */
 function declarationFor(target) {
   return posix.normalize(target).replace(/(\.d)?\.([cm]?)[jt]s$/, ".d.$2ts");
@@ -144,6 +152,14 @@ function checkPackage({ dir, manifest }) {
 
   for (const file of files.filter((path) => DECLARATION_FILE.test(path))) {
     errors.push(...checkDeclaration(dir, file, files));
+  }
+
+  for (const file of files.filter((path) => SCRIPT_FILE.test(path))) {
+    if (!hasStaticBlock(dir, file)) continue;
+    errors.push(
+      `${file} has a class static block, which Safari before 16.4 cannot parse. ` +
+        "In the source, write a static getter instead of a static field",
+    );
   }
 
   for (const file of files.filter((path) => TEST_FILE.test(path))) {
