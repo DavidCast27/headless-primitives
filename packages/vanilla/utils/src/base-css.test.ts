@@ -354,3 +354,16 @@ describe("base.css content that is not defined yet", () => {
     expect(values).toEqual(["none"]);
   });
 });
+
+describe("base.css width of the context menu panel", () => {
+  // With an automatic width, the panel gets narrower as it moves to the right in its narrow root,
+  // and the width decides the side it opens on: the two would change each other in every frame.
+  it("does not depend on the position, and gives way to any selector of the consumer", () => {
+    const widths = readDeclarations(baseCss, ["width"]).filter(({ selector }) =>
+      /hp-context-menu-content(?![:-])/.test(selector),
+    );
+    expect(widths).toEqual([
+      { selector: ":where(hp-context-menu-content)", property: "width", value: "max-content" },
+    ]);
+  });
+});

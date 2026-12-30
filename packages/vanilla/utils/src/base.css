@@ -2010,6 +2010,12 @@ hp-context-menu-trigger {
   cursor: context-menu;
 }
 
+/* The width must not depend on the position of the panel in the narrow root: the two would change
+   each other in every frame. In :where(), so any selector of the consumer replaces it. */
+:where(hp-context-menu-content) {
+  width: max-content;
+}
+
 hp-context-menu-content {
   position: absolute;
   z-index: var(--hp-z-index-popover);
