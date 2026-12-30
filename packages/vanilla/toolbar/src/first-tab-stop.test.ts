@@ -24,28 +24,36 @@ class StrongRef<T> {
 }
 
 let container: HTMLDivElement;
+let styles: HTMLStyleElement;
 
 // base.css hides the content of a popup that is not open
 const CLOSED = ["dialog", "popover", "dropdown-menu", "select"]
   .map((name) => `hp-${name}-content:not([data-state='open'])`)
   .join(", ");
 
+// What gives `display: none` in these tests. happy-dom has no style for `hidden`.
+const HIDDEN = `[hidden], [style*="display: none"], .off`;
+
 beforeEach(() => {
   vi.stubGlobal("WeakRef", StrongRef);
   // Not implemented by happy-dom
   Object.assign(HTMLElement.prototype, {
     checkVisibility(this: HTMLElement) {
-      return this.isConnected && !this.closest(`[hidden], ${CLOSED}`);
+      return this.isConnected && !this.closest(`${HIDDEN}, ${CLOSED}`);
     },
   });
   container = document.createElement("div");
   document.body.appendChild(container);
+  styles = document.createElement("style");
+  styles.textContent = `${HIDDEN} { display: none }`;
+  document.head.appendChild(styles);
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
   Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility");
   container.remove();
+  styles.remove();
 });
 
 // Longer than a frame, so observers and requestAnimationFrame have run
@@ -913,6 +921,69 @@ describe("hp-toolbar that is hidden", () => {
     await settle();
     expect(stops()).toEqual(["t"]);
     expect(document.activeElement?.id).toBe("t");
+  });
+
+  // The dialog looks for its first tab stop in the call that opens it, before the toolbar
+  // can check anything. The tab stop has to be on an item that will be shown by then.
+  describe("with an item that the page hides while the dialog is closed", () => {
+    const HIDE: Record<string, (el: HTMLElement) => void> = {
+      "the hidden attribute": (el) => (el.hidden = true),
+      "display: none": (el) => (el.style.display = "none"),
+      "a class that hides it": (el) => el.classList.add("off"),
+    };
+    const NEXT: Record<string, string> = {
+      "hp-button": COMPONENTS["hp-button"],
+      "the trigger of hp-dropdown-menu": COMPONENTS["hp-dropdown-menu"],
+    };
+    const cases = Object.keys(HIDE).flatMap((how) => Object.keys(NEXT).map((next) => [how, next]));
+    const dialog = () => container.querySelector("hp-dialog") as HTMLElement & { close(): void };
+
+    it.each(cases)("with %s, moves the tab stop to %s, the next item", async (how, next) => {
+      container.innerHTML = inDialog(button("b1") + NEXT[next] + button("b2"));
+      await settle();
+      get("open").click();
+      await settle();
+      expect(stops()).toEqual(["b1"]);
+      dialog().close();
+      await settle();
+
+      HIDE[how](get("b1"));
+      await settle();
+      expect(tabindexOf("b1", "t", "b2")).toEqual(["-1", "0", "-1"]);
+      get("open").click();
+      expect(document.activeElement?.id).toBe("t");
+      await settle();
+      expect(stops()).toEqual(["t"]);
+    });
+
+    it.each(Object.keys(HIDE))("with %s on an element around the item", async (how) => {
+      const group = `<div id="group">${button("b1")}${button("b2")}</div>`;
+      container.innerHTML = inDialog(group + COMPONENTS["hp-button"] + button("b3"));
+      await settle();
+      expect(tabindexOf("b1", "b2", "b3")).toEqual(["0", "-1", "-1"]);
+      HIDE[how](get("group"));
+      await settle();
+      expect(tabindexOf("b1", "b2", "t", "b3")).toEqual(["-1", "-1", "0", "-1"]);
+    });
+
+    it.each(Object.keys(HIDE))(
+      "with %s, starts on the first item that is not hidden",
+      async (how) => {
+        container.innerHTML = inDialog(button("b1") + COMPONENTS["hp-switch"] + button("b2"));
+        HIDE[how](get("b1"));
+        await settle();
+        expect(tabindexOf("b1", "t", "b2")).toEqual(["-1", "0", "-1"]);
+      },
+    );
+
+    it("gives it back to no item that is hidden when the one that has it is disabled", async () => {
+      container.innerHTML = inDialog(button("b1") + button("b2") + button("b3"));
+      await settle();
+      get("b2").hidden = true;
+      (get("b1") as HTMLButtonElement).disabled = true;
+      await settle();
+      expect(tabindexOf("b2", "b3")).toEqual(["-1", "0"]);
+    });
   });
 
   it("has a tab stop once it is shown, when its first item is hidden", async () => {

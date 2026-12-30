@@ -208,7 +208,7 @@ export class HeadlessToolbar extends HeadlessElement {
       (el) => hasTabStop(el) && !defaults.has(el) && el !== this._fallback && !this._isInPopup(el),
     );
     if (chosen.length === 0) {
-      this._placeFallback(items, arrived, this._isShown() ? isUsable : isEnabled);
+      this._placeFallback(items, arrived, this._isShown() ? isUsable : this._canShow);
     } else if (chosen.some((el) => authorStops.has(el))) {
       this._moveFallback(null);
     }
@@ -257,6 +257,17 @@ export class HeadlessToolbar extends HeadlessElement {
   private _isShown(): boolean {
     return this.checkVisibility?.({ checkVisibilityCSS: true }) ?? true;
   }
+
+  // What can be told of an item while the toolbar is not shown: it is enabled, and neither
+  // it nor an element around it, inside the toolbar, has `display: none`. The `hidden`
+  // attribute gives that value. Visibility is inherited from what hides the toolbar.
+  private _canShow = (el: HTMLElement): boolean => {
+    if (!isEnabled(el)) return false;
+    for (let node: HTMLElement | null = el; node && node !== this; node = node.parentElement) {
+      if (getComputedStyle(node).display === "none") return false;
+    }
+    return true;
+  };
 
   // Puts the tab stop that nothing chose on the first item that can take it. Not in a
   // popup: its content cannot be reached while it is closed.
@@ -325,10 +336,12 @@ export class HeadlessToolbar extends HeadlessElement {
   private _check(items: HTMLElement[], arrived: HTMLElement[]) {
     if (!this._isShown()) {
       this._remember(items.filter(hasTabStop));
-      const outside = items.filter((el) => hasTabStop(el) && !this._isInPopup(el));
-      this._adoptMovedStop(items, outside.filter(isEnabled), arrived, isEnabled);
+      const isStop = (el: HTMLElement) =>
+        hasTabStop(el) && !this._isInPopup(el) && this._canShow(el);
+      const outside = items.filter(isStop);
+      this._adoptMovedStop(items, outside, arrived, this._canShow);
       const isChosen = (el: HTMLElement) => !this._isOwnDefault(el) && el !== this._fallback;
-      if (!outside.some(isChosen)) this._placeFallback(items, arrived, isEnabled);
+      if (!outside.some(isChosen)) this._placeFallback(items, arrived, this._canShow);
       return;
     }
     const stops = items.filter((el) => hasTabStop(el) && isUsable(el));
