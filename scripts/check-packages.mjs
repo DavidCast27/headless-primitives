@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, globSync, readFileSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
 import ts from "typescript";
+import { EXTERNAL } from "./vite-library.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const TEST_FILE = /\.(test|spec)\.(d\.)?[cm]?[jt]sx?$/;
@@ -115,26 +116,70 @@ function importedPackage(specifier) {
 }
 
 /**
+ * Whether an import or export statement loads nothing when the code runs. A name that is used
+ * only as a type must be imported with `type`: TypeScript drops the import either way, and
+ * without the keyword this script cannot tell.
+ */
+function isTypeOnly(statement) {
+  const isExport = ts.isExportDeclaration(statement);
+  const clause = isExport ? statement : statement.importClause;
+  // `import "package"` has no clause and runs the package.
+  if (!clause) return false;
+  if (clause.isTypeOnly) return true;
+  const names = isExport ? statement.exportClause : clause.namedBindings;
+  if (clause.name || !names || ts.isNamespaceImport(names) || ts.isNamespaceExport(names)) {
+    return false;
+  }
+  return names.elements.every((element) => element.isTypeOnly);
+}
+
+/** The packages that the sources load and that the build must leave out of the ES module. */
+function externalSourceImports(dir) {
+  const names = new Set();
+  for (const file of sourceFiles(dir, "src/**/*.ts")) {
+    const source = readFileSync(join(root, file), "utf8");
+    for (const statement of ts.createSourceFile(file, source, ts.ScriptTarget.Latest).statements) {
+      if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue;
+      const specifier = statement.moduleSpecifier?.text;
+      if (!specifier || isTypeOnly(statement)) continue;
+      if (!EXTERNAL.some((pattern) => pattern.test(specifier))) continue;
+      names.add(importedPackage(specifier));
+    }
+  }
+  return names;
+}
+
+/**
  * The ES module leaves `lit` and the other packages of the workspace as imports, and a consumer
  * installs only `dependencies` and `peerDependencies`. A `<script>` tag loads the UMD bundle
  * and resolves nothing, so that file must contain all of its code.
  */
 function checkCodeImports(dir, manifest, files) {
   const installed = { ...manifest.dependencies, ...manifest.peerDependencies };
-  return files
-    .filter((file) => CODE_FILE.test(file))
-    .flatMap((file) => {
-      const source = readFileSync(join(root, dir, file), "utf8");
-      const imported = ts.preProcessFile(source, true, true).importedFiles;
-      const names = new Set(imported.map(({ fileName }) => importedPackage(fileName)));
-      names.delete(null);
+  const errors = [];
+  const importedByEsModule = new Set();
+  for (const file of files.filter((path) => CODE_FILE.test(path))) {
+    const source = readFileSync(join(root, dir, file), "utf8");
+    const imported = ts.preProcessFile(source, true, true).importedFiles;
+    const names = new Set(imported.map(({ fileName }) => importedPackage(fileName)));
+    names.delete(null);
+    for (const name of names) {
       if (file.endsWith(".umd.cjs")) {
-        return [...names].map((name) => `${file} loads "${name}" instead of containing it`);
+        errors.push(`${file} loads "${name}" instead of containing it`);
+        continue;
       }
-      return [...names]
-        .filter((name) => !(name in installed))
-        .map((name) => `${file} imports "${name}", which is not in "dependencies"`);
-    });
+      importedByEsModule.add(name);
+      if (!(name in installed)) {
+        errors.push(`${file} imports "${name}", which is not in "dependencies"`);
+      }
+    }
+  }
+  // An app would get a second copy of the package, and Node the browser build of Lit.
+  for (const name of externalSourceImports(dir)) {
+    if (importedByEsModule.has(name)) continue;
+    errors.push(`the ES module contains "${name}" instead of importing it`);
+  }
+  return errors;
 }
 
 /** TypeScript accepts a `types` that names JavaScript, and then the package has no types. */

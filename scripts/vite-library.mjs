@@ -8,8 +8,11 @@
 //   where nothing resolves an import, so it keeps everything inside.
 import { resolve } from "node:path";
 
-/** What the ES module imports and does not contain. Each one must be in `dependencies`. */
-const EXTERNAL = [/^lit($|\/)/, /^@lit\//, /^@headless-primitives\//];
+/**
+ * What the ES module imports and does not contain. Each one must be in `dependencies`.
+ * `scripts/check-packages.mjs` reads this list to check both.
+ */
+export const EXTERNAL = [/^lit($|\/)/, /^@lit\//, /^@headless-primitives\//];
 
 /**
  * @param {string} dir The directory of the package.
