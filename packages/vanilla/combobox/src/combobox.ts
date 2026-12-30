@@ -99,6 +99,8 @@ export class HeadlessCombobox extends HeadlessElement {
   private _prevOpen = false;
   /** Pending while a scroll that the list caused may still be reported. */
   private _ownScrollFrame: number | null = null;
+  /** Whether the last press in the page began in the combobox and had no click yet. */
+  private _isPressInside = false;
 
   private _disabled = false;
   private _placeholder = "";
@@ -147,6 +149,7 @@ export class HeadlessCombobox extends HeadlessElement {
 
   connectedCallback() {
     super.connectedCallback();
+    document.addEventListener("pointerdown", this._onPress, { capture: true });
     this.setAttribute("data-hp-component", "combobox");
     this._setupRefs();
     this._bind();
@@ -160,6 +163,8 @@ export class HeadlessCombobox extends HeadlessElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    document.removeEventListener("pointerdown", this._onPress, { capture: true });
+    this._isPressInside = false;
     this._removeGlobalListeners();
     if (this._ownScrollFrame !== null) cancelAnimationFrame(this._ownScrollFrame);
     this._ownScrollFrame = null;
@@ -500,12 +505,25 @@ export class HeadlessCombobox extends HeadlessElement {
   }
 
   private _onClickOutside = (event: MouseEvent) => {
+    const isPressInside = this._isPressInside;
+    this._isPressInside = false;
     if (!this._open || !this._content) return;
     // Ignore clicks inside the combobox itself (input, content, options). The path, not
     // `target`: in a shadow root the target seen from the document is the host
     if (event.composedPath().includes(this)) return;
+    // Nor the click of a press that began in the combobox: the press on the input opens the
+    // list, which may scroll the page and leave the pointer over another element by the time
+    // the button is released. A click from the keyboard or from code has no press, and counts
+    // no clicks in `detail`.
+    if (isPressInside && event.detail > 0) return;
     // Close without stealing focus back — the user clicked somewhere else
     this._closeWithoutFocus();
+  };
+
+  // Every press, so that the one of a click is always the last one recorded: no click follows
+  // a press that ends in a drag or that the browser cancels.
+  private _onPress = (event: Event) => {
+    this._isPressInside = event.composedPath().includes(this);
   };
 
   private _onGlobalKeydown = (event: KeyboardEvent) => {

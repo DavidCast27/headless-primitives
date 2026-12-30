@@ -188,11 +188,13 @@ Contenedor raíz con filtrado y gestión de estado.
 | `hp-open`      | —                        | Cuando el popup se abre.                  |
 | `hp-close`     | —                        | Cuando el popup se cierra.                |
 
-#### Cierre al hacer scroll
+#### Cierre al hacer scroll o pulsar fuera
 
 La lista se cierra al hacer scroll en la página o en un contenedor del input, y al cambiar el tamaño de la ventana. El scroll dentro de la lista no la cierra.
 
 La excepción es el scroll que causa el propio combobox, al mostrar la opción destacada o al acortarse la lista mientras se escribe. Para no confundirlo con el del usuario, el combobox ignora cualquier scroll durante los dos frames siguientes (unos 33 ms a 60 Hz). El scroll hasta la opción destacada es instantáneo, también en una página con `scroll-behavior: smooth`.
+
+Un clic fuera del combobox también cierra la lista, salvo que la pulsación haya empezado dentro: por ejemplo, al seleccionar con el ratón el texto del input y soltar el botón fuera.
 
 ### `hp-combobox-input`
 

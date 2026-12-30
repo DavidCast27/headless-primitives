@@ -11,3 +11,4 @@
 - A resize of the window closes the list at once, as before.
 - The scroll to the highlighted option is now instant, also in a page with `scroll-behavior: smooth`.
 - The list is in its final position before that scroll, so the first option is fully visible when the list opens near the bottom edge.
+- `hp-combobox`: a click outside no longer closes the list when its press began inside the combobox. A press on the input near an edge opens the list, which can scroll the page and move the input from under the pointer before the button is released. This also applies when the pointer is dragged out on purpose, for example to select the text of the input: the list stays open, and the next click outside closes it. A click from the keyboard or from code outside still closes it.
