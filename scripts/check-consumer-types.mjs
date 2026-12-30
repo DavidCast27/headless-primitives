@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 // index.ts resolves through the `import` condition and index.cts through `require`. Both run in
 // strict mode, which rejects a package that resolves without declarations.
@@ -91,6 +91,8 @@ try {
 
   // Node resolves `require` by itself here, so this does not depend on how a manifest is read.
   const requireFromConsumer = createRequire(join(consumer, "index.cjs"));
+  // The temporary folder can be a symbolic link, and Node answers with the real path.
+  const installed = realpathSync(modules);
   for (const { manifest } of packages) {
     let resolved;
     try {
@@ -98,10 +100,14 @@ try {
     } catch (error) {
       resolved = error.code;
     }
-    // Node takes the ES module, through `module-sync`. Other runtimes get the CommonJS file.
-    if (isAbsolute(resolved)) continue;
+    // Node takes the ES module where it sets `module-sync`, and the UMD bundle elsewhere.
+    const { "module-sync": esModule, default: umdBundle } = manifest.exports?.["."]?.require ?? {};
+    const targets = [esModule, umdBundle].filter(Boolean);
+    if (targets.some((target) => resolved === join(installed, manifest.name, target))) continue;
     failed = true;
-    process.stderr.write(`require("${manifest.name}") should resolve to a file, got ${resolved}\n`);
+    process.stderr.write(
+      `require("${manifest.name}") should resolve to ${targets.join(" or ")}, got ${resolved}\n`,
+    );
   }
 
   for (const { manifest } of packages) {
