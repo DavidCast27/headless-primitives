@@ -67,7 +67,10 @@ Esta capa es **opcional** y proporciona el tema "Premium" (estilo Radix/Base UI)
 
 ## 3. Estilos de Demos (Playground)
 
-Ubicación: `apps/playground/src/styles/<nombre>.css`, importado en la demo con `import "../styles/<nombre>.css"`
+Ubicación:
+
+- **Si la demo usa el mismo CSS que la de la documentación**, no crees una copia: importa el archivo de la documentación con `import "@demo-styles/<nombre>.css"` (ver sección 4).
+- **Si el CSS es distinto**, va en `apps/playground/src/styles/<nombre>.css`, importado en la demo con `import "../styles/<nombre>.css"`.
 
 Los estilos de la demo deben servir como ejemplo de cómo un usuario final estilizaría el componente.
 
@@ -80,6 +83,8 @@ Los estilos de la demo deben servir como ejemplo de cómo un usuario final estil
 ## 4. Estilos en Documentación
 
 Ubicación: `apps/docs/.vitepress/theme/component-styles/<nombre>.css`, importado desde `component-styles/index.css`. No uses bloques `<style>` en el `.md`.
+
+Si el encabezado del archivo dice que es compartido, el playground también lo usa: revisa las dos demos al cambiarlo.
 
 - Usa las variables de VitePress para que el componente combine con el tema claro/oscuro de la doc:
   - `--vp-c-brand-1` (Color principal)

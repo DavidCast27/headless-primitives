@@ -14,8 +14,8 @@ Monorepo pnpm de una librería de Web Components headless (Lit 3 + HeadlessEleme
 - `packages/vanilla/styles/src/*.css` — CSS por componente del paquete `@styles`
 - `packages/vanilla/styles/src/index.css` — Barrel import de todos los `@styles`
 - `apps/playground/src/style.css` — Override completo dark theme (demuestra uso de tokens)
-- `apps/playground/src/styles/*.css` — CSS de demo por componente
-- `apps/docs/.vitepress/theme/component-styles/*.css` — CSS de las demos de la documentación
+- `apps/docs/.vitepress/theme/component-styles/*.css` — CSS de las demos de la documentación. Los que dicen ser compartidos en su encabezado también los usa el playground, con el alias `@demo-styles`
+- `apps/playground/src/styles/*.css` — CSS de demo propio del playground, solo cuando difiere del de la documentación
 - `apps/docs/components/*.md` — Docs de API por componente
 - `apps/docs/guide/*.md` — Guías de usuario
 

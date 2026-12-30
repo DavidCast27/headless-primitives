@@ -132,7 +132,7 @@ import type { Headless<Name> } from "./<name>"; // import solo de tipo
 
 1. Registrar como dependencia en `apps/playground/package.json`
 2. Crear `apps/playground/src/demos/<name>.demo.ts`
-3. Crear `apps/playground/src/styles/<name>.css` e importarlo en la demo con `import "../styles/<name>.css"`
+3. Estilos de la demo: si usa el mismo CSS que la demo de la documentación, importar ese archivo con `import "@demo-styles/<name>.css"`, sin copiarlo. Solo si el CSS es distinto, crear `apps/playground/src/styles/<name>.css` e importarlo con `import "../styles/<name>.css"`
 4. Registrar en `ROUTES` de `apps/playground/src/main.ts`
 5. Añadir botón en `apps/playground/index.html`
 6. Registrar también en `apps/docs/package.json`
