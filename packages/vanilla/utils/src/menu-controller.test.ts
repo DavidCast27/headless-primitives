@@ -1432,6 +1432,7 @@ describe("MenuController", () => {
         offsetParent: { configurable: true, value: parent },
       });
       content.style.position = "absolute";
+      parent.append(content);
     }
 
     function openAt(
@@ -1548,6 +1549,15 @@ describe("MenuController", () => {
         expect(content.style.maxHeight).toBe("90px");
       });
 
+      it("of an earlier time is not taken for the same value from the page", () => {
+        const { controller, content } = openLimited();
+        controller.close();
+        content.style.maxHeight = "300px";
+        controller.open("none");
+        controller.close();
+        expect(content.style.maxHeight).toBe("300px");
+      });
+
       it("is not written when no part of the container is visible", () => {
         box.getBoundingClientRect = () => new DOMRect(99, 2000, 402, 302);
         const { content } = openAt(200, 200, tall);
@@ -1580,6 +1590,21 @@ describe("MenuController", () => {
       expect(placeOf(content)).toEqual([200, 80]);
     });
 
+    it("ignores the overflow of a static ancestor that the panel is not positioned in", () => {
+      const clipping = el({ style: "overflow: hidden" });
+      clipping.getBoundingClientRect = () => new DOMRect(100, 50, 60, 60);
+      Object.defineProperties(clipping, {
+        clientWidth: { value: 60 },
+        clientHeight: { value: 60 },
+      });
+      const inner = el({ style: "position: absolute" });
+      Object.defineProperty(inner, "offsetParent", { value: box });
+      inner.getBoundingClientRect = () => new DOMRect(100, 50, 10, 10);
+      box.append(clipping);
+      clipping.append(inner);
+      expect(placeOf(openAt(200, 100, size, {}, inner).content)).toEqual([200, 100]);
+    });
+
     it("ignores the overflow of the body, which belongs to the viewport", () => {
       const root = document.documentElement;
       // happy-dom has no default computed overflow.
@@ -1601,13 +1626,25 @@ describe("MenuController", () => {
       expect(placeOf(openAt(450, 300, size).content)).toEqual([450, 300]);
     });
 
-    // What it leaves visible is not known, and the browser does not scroll an item out of it.
-    it("does nothing inside an ancestor with a clip-path", () => {
+    /** happy-dom does not know every property, nor resolves a transform to a matrix. */
+    function computeStyle(element: Element, style: object) {
       const getStyle = window.getComputedStyle.bind(window);
-      const style = { overflowX: "auto", overflowY: "auto", clipPath: "inset(0px)" };
-      vi.spyOn(window, "getComputedStyle").mockImplementation((element) =>
-        element === box ? (style as CSSStyleDeclaration) : getStyle(element),
+      vi.spyOn(window, "getComputedStyle").mockImplementation((target) =>
+        target === element ? (style as CSSStyleDeclaration) : getStyle(target),
       );
+    }
+
+    // The visible part is not a rectangle of the viewport there, or its size is another one.
+    it.each([
+      { clipPath: "inset(0px)" },
+      { transform: "matrix(0.5, 0, 0, 0.5, 0, 0)" },
+      { transform: "matrix(-1, 0, 0, -1, 0, 0)" },
+      { transform: "matrix(1, 0, 0.2, 1, 0, 0)" },
+      { rotate: "8deg" },
+      { scale: "1 0.7" },
+      { zoom: "1.5" },
+    ])("does nothing inside an ancestor with %o", (style) => {
+      computeStyle(box, { overflowX: "auto", overflowY: "auto", ...style });
       const { content, items } = openAt(450, 300, { width: 150, height: 800 });
       const focus = vi.spyOn(items[0], "focus");
       press("Home");
@@ -1617,17 +1654,46 @@ describe("MenuController", () => {
       expect(focus.mock.lastCall?.[0]?.preventScroll ?? false).toBe(false);
     });
 
-    it("counts an ancestor that contains its paint, whatever its overflow is", () => {
-      const getStyle = window.getComputedStyle.bind(window);
-      // happy-dom does not know `contain`.
-      const style = { overflowX: "visible", overflowY: "visible", contain: "paint" };
-      vi.spyOn(window, "getComputedStyle").mockImplementation((element) =>
-        element === box ? (style as CSSStyleDeclaration) : getStyle(element),
-      );
+    it("does nothing inside a zoomed root element", () => {
+      computeStyle(document.documentElement, { overflowX: "visible", zoom: "1.5" });
+      const { content } = openAt(450, 300, size);
+      vi.restoreAllMocks();
+      expect(placeOf(content)).toEqual([450, 300]);
+    });
+
+    it("does nothing when a static ancestor of a positioned one has a clip-path", () => {
+      const clipped = el({ style: "clip-path: inset(0px)" });
+      const inner = el({ style: "position: absolute" });
+      box.append(clipped);
+      clipped.append(inner);
+      Object.defineProperty(inner, "offsetParent", { value: box });
+      inner.getBoundingClientRect = () => new DOMRect(100, 50, 10, 10);
+      computeStyle(clipped, { clipPath: "inset(0px)" });
+      const { content } = openAt(450, 300, size, {}, inner);
+      vi.restoreAllMocks();
+      expect(placeOf(content)).toEqual([450, 300]);
+    });
+
+    it.each([
+      { transform: "matrix(1, 0, 0, 1, -20, 10.5)" },
+      { transform: "none", rotate: "none", scale: "none", zoom: "1", clipPath: "none" },
+      { rotate: "0deg", scale: "1" },
+    ])("still counts an ancestor with %o", (style) => {
+      computeStyle(box, { overflowX: "auto", overflowY: "auto", ...style });
       const { content } = openAt(450, 300, size);
       vi.restoreAllMocks();
       expect(placeOf(content)).toEqual([300, 180]);
     });
+
+    it.each([{ contain: "paint" }, { contentVisibility: "auto" }])(
+      "counts an ancestor with %o, whatever its overflow is",
+      (style) => {
+        computeStyle(box, { overflowX: "visible", overflowY: "visible", ...style });
+        const { content } = openAt(450, 300, size);
+        vi.restoreAllMocks();
+        expect(placeOf(content)).toEqual([300, 180]);
+      },
+    );
 
     it("leaves the scrollbars of the window out", () => {
       box.style.overflowX = "visible";
@@ -1669,16 +1735,6 @@ describe("MenuController", () => {
       inner.getBoundingClientRect = () => new DOMRect(100, 50, 10, 10);
       const { content } = openAt(450, 300, size, {}, inner);
       expect(placeOf(content)).toEqual([300, 180]);
-    });
-
-    it("places and limits the panel in an ancestor with a scale or a zoom", () => {
-      // The container is drawn at half of its size: its padding box is 200 x 150.
-      box.getBoundingClientRect = () => new DOMRect(99.5, 49.5, 201, 151);
-      Object.defineProperties(box, { offsetWidth: { value: 402 }, offsetHeight: { value: 302 } });
-      const { content } = openAt(290, 190, { width: 150, height: 800 });
-      // 75px wide on the screen: it opens to the left, at 290 - 75 = 215.
-      expect([content.style.left, content.style.top]).toEqual(["230px", "0px"]);
-      expect(content.style.maxHeight).toBe("300px");
     });
 
     describe("focus on an item", () => {
@@ -1723,12 +1779,59 @@ describe("MenuController", () => {
         expect(content.scrollTop).toBe(0);
       });
 
+      // As the browser does. A sticky label or footer covers that part of the panel.
+      it.each(["scroll-padding of the panel", "scroll-margin of the item"])(
+        "leaves room for the %s",
+        (kind) => {
+          const { content, items } = openWithItems(20);
+          expect(content.scrollTop).toBe(0);
+          const isPadding = kind.startsWith("scroll-padding");
+          const names = isPadding
+            ? ["scrollPaddingTop", "scrollPaddingBottom"]
+            : ["scrollMarginTop", "scrollMarginBottom"];
+          const getStyle = window.getComputedStyle.bind(window);
+          vi.spyOn(window, "getComputedStyle").mockImplementation((target) => {
+            const style = getStyle(target);
+            if (!(isPadding ? target === content : items.includes(target as HTMLElement)))
+              return style;
+            return new Proxy(style, {
+              get: (_, key) =>
+                key === names[0] ? "32px" : key === names[1] ? "42px" : Reflect.get(style, key),
+            });
+          });
+          // The panel is 300px high: items 0 to 5.
+          for (let i = 0; i < 5; i++) press("ArrowDown");
+          expect(content.scrollTop).toBe(42);
+          press("End");
+          expect(content.scrollTop).toBe(742);
+          for (let i = 0; i < 5; i++) press("ArrowUp");
+          expect(content.scrollTop).toBe(668);
+        },
+      );
+
+      it("leaves a scroll-padding in percent to the browser", () => {
+        const { content, focus } = openWithItems(20);
+        const getStyle = window.getComputedStyle.bind(window);
+        vi.spyOn(window, "getComputedStyle").mockImplementation((target) => {
+          const style = getStyle(target);
+          if (target !== content) return style;
+          return new Proxy(style, {
+            get: (_, key) => (key === "scrollPaddingTop" ? "10%" : Reflect.get(style, key)),
+          });
+        });
+        press("End");
+        expect(focus).toHaveBeenLastCalledWith(scrolled);
+      });
+
       it("does not count an entry animation that moves the panel out of the container", () => {
         Object.defineProperty(Element.prototype, "getAnimations", {
           configurable: true,
           value: () => [{}],
         });
         const near = openWithItems(20, { shift: -6 });
+        expect(near.focus).toHaveBeenLastCalledWith(still);
+        computeStyle(near.content, { overflowX: "auto", overflowY: "auto", scale: "0.97" });
+        press("End");
         expect(near.focus).toHaveBeenLastCalledWith(still);
         near.controller.close();
         const far = openWithItems(20, { shift: -40 });
