@@ -219,13 +219,13 @@ El panel se coloca en la parte visible de la ventana y de los contenedores que l
 
 - Si no cabe en ninguno de los dos lados, se aparta del cursor lo necesario.
 - Si es más grande que esa parte visible, tiene un `max-height` o un `max-width` en línea mientras está abierto. Para llegar a todos los ítems necesita `overflow-y: auto`, que `base.css` ya incluye.
-- Sin un ancho propio, es tan ancho como necesita su contenido, también cerca de un borde. Si las etiquetas pueden ser largas, defina un `max-width`: sin él, una sola etiqueta puede hacer el panel tan ancho como la ventana.
-- Para que ese ancho no dependa de la posición, tiene también un `margin-right` y un `right` en línea mientras está abierto. Al cerrarse recupera los que usted haya definido en línea.
+- Sin un ancho propio, es tan ancho como necesita su contenido, también cerca de un borde. Si las etiquetas pueden ser largas, define un `max-width`: sin él, una sola etiqueta puede hacer el panel tan ancho como la ventana.
+- Para que ese ancho no dependa de la posición, tiene también un `margin-right` y un `right` en línea mientras está abierto. Al cerrarse recupera los que hayas definido en línea.
 - Si no cabe ni encima ni debajo del cursor, un encabezado o un pie fijo de la página que se pinte por encima del panel puede cubrir el primer o el último ítem.
 
 Cuando el panel no puede mostrar el ítem que recibe el foco, el navegador desplaza los contenedores y eso cierra el menú. Ocurre si el panel no tiene `overflow-y: auto` o si su propio CSS le impide caber.
 
-Nada de esto se aplica dentro de un elemento con `clip-path`, escalado, con `zoom`, rotado o inclinado: ahí el panel solo tiene en cuenta la ventana. Un elemento que solo se traslada no cambia nada.
+Nada de esto se aplica dentro de un elemento con `clip-path`, escalado, con `zoom`, rotado o inclinado: ahí el panel solo tiene en cuenta la ventana. Un elemento que solo se traslada en 2D no cambia nada.
 
 El menú se cierra al presionar fuera de él (`pointerdown`), cuando el foco pasa a un elemento de fuera, al hacer scroll en la página o en un contenedor del trigger y al cambiar el tamaño de la ventana.
 

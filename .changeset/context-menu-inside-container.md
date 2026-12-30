@@ -10,13 +10,13 @@
 - The panel opens on the other side of the pointer when it does not fit in the container, and not only when it does not fit in the window. An ancestor counts when its `overflow` is not `visible`, or when it has `contain: paint` or `content-visibility: auto`.
 - When it fits on neither side, it moves away from the pointer as far as it needs. Before, it went out of view. This also applies to a menu opened from code, which could open outside the container.
 - The panel no longer goes under the scrollbars of the window.
-- None of this applies inside an ancestor that has a `clip-path`, or that is scaled, zoomed, rotated or skewed. The menu behaves as before there. An ancestor that is only translated is fine.
+- None of this applies inside an ancestor that has a `clip-path`, or that is scaled, zoomed, rotated or skewed. The menu behaves as before there. An ancestor that is only translated in 2D is fine.
 
 **Size**
 
-- The panel is as wide as its content needs, up to the visible width. Before, its automatic width depended on its position, so near an edge the labels wrapped in a panel as narrow as its `min-width`, and in a narrow window the panel could move in every frame. Set a `max-width` if your labels can be long. A `width` of yours applies as before.
+- The panel is as wide as its content needs, up to the visible width. Before, its automatic width depended on its position, so near an edge the labels wrapped in a panel as narrow as its `min-width`, and in a narrow window the panel could move in every frame. Set a `max-width` if your labels can be long. A fixed `width` of yours applies as before; `stretch` and `fit-content` now count the whole window as the available room.
 - A panel that is larger than the visible part has an inline `max-height` or `max-width` while it is open. It needs `overflow-y: auto` to reach every item, which `base.css` has. If you wrote your own styles for the panel, add it.
-- While it is open, the panel also has an inline `margin-right` and `right`. The inline values of your own come back when it closes, after its exit animation.
+- While it is open, the panel also has an inline `margin-right` and `right`. Your own inline values come back when it closes, after its exit animation, except an inline `margin` written with `var()` or `!important`.
 
 **Closing**
 
