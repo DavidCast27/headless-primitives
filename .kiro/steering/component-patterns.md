@@ -87,7 +87,7 @@ set value(v: string) {
 - **Eventos**: `this.emit("change", { value })` → dispara `hp-change` (prefijo `hp-` automático)
 - **IDs únicos**: `this.hpId` (UUID) — nunca usar `Math.random()`
 - **Visibilidad**: SIEMPRE usar `data-state="open|closed"` + CSS. NUNCA `style.display`, `style.visibility`, `style.opacity` para show/hide
-- **Inline styles permitidos SOLO para**: `top`, `left`, `transform` (valores de posicionamiento computado)
+- **Inline styles permitidos SOLO para**: `top`, `left`, `transform` y, para que un panel quepa donde se coloca, `max-width`, `max-height`, `right`, `margin-right` (valores de posicionamiento computado; estos últimos se quitan al cerrar)
 
 ## Convenciones de nombres
 

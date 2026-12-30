@@ -226,7 +226,7 @@ export class Headless<Nombre> extends HeadlessElement {
 | Eventos       | `this.emit("change")` → emite `hp-change` | `new CustomEvent("hp-change", ...)`      |
 | IDs únicos    | `this.hpId`                               | `Math.random().toString(36)`             |
 | Visibilidad   | `data-state="open/closed"` + CSS          | `style.display`, `style.visibility`      |
-| Inline styles | Solo `top`/`left` para coordenadas        | `zIndex`, `position`, `opacity`          |
+| Inline styles | Solo valores de posición calculados       | `zIndex`, `position`, `opacity`          |
 | Propiedades   | `@property` con getter/setter             | `@property() value = ""`                 |
 | Super calls   | `super.connectedCallback()` siempre       | Omitir el super                          |
 

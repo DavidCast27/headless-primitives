@@ -89,7 +89,7 @@ export class Headless<Name> extends HeadlessElement {
 - **Instance IDs**: `this.hpId` (UUID) — never use `Math.random()`
 - **Required attributes**: `data-hp-component`, `data-state`, `role`, `aria-*`
 - **Visibility**: ALWAYS use `data-state="open|closed"` + CSS. NEVER use inline `style.display`, `style.visibility`, `style.opacity` for show/hide.
-- **Inline styles allowed ONLY for**: `top`, `left`, `transform` (computed positioning values)
+- **Inline styles allowed ONLY for**: `top`, `left`, `transform` and, to fit a panel where it is placed, `max-width`, `max-height`, `right`, `margin-right` (computed positioning values; the latter are removed on close)
 
 ---
 
