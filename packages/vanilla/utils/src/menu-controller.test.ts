@@ -1496,6 +1496,56 @@ describe("MenuController", () => {
       expect(content.style.maxHeight).toBe("");
     });
 
+    // In a narrow root, the automatic width of the panel would depend on its position.
+    describe("the room for the automatic width", () => {
+      const ROOM = { marginRight: "-99999px", right: "auto" };
+      const roomOf = ({ style }: HTMLElement) => ({
+        marginRight: style.marginRight,
+        right: style.right,
+      });
+
+      it.each(["close", "destroy"] as const)("is there while open, and gone after %s()", (end) => {
+        const { controller, content } = openAt(200, 100, size);
+        expect(roomOf(content)).toEqual(ROOM);
+        controller[end]();
+        expect(roomOf(content)).toEqual({ marginRight: "", right: "" });
+      });
+
+      it("gives way to the styles of the page on close", () => {
+        const { controller, content } = openAt(200, 100, size);
+        controller.close();
+        content.style.margin = "8px";
+        content.style.right = "0px";
+        controller.open("none");
+        expect(roomOf(content)).toEqual(ROOM);
+        expect(content.style.marginLeft).toBe("8px");
+        controller.close();
+        expect(roomOf(content)).toEqual({ marginRight: "8px", right: "0px" });
+      });
+
+      it("comes back over what the page writes while open, which stays on close", () => {
+        const { controller, content } = openAt(200, 100, size);
+        content.style.margin = "8px";
+        vi.advanceTimersToNextFrame();
+        expect(roomOf(content)).toEqual(ROOM);
+        controller.close();
+        expect(roomOf(content)).toEqual({ marginRight: "8px", right: "" });
+      });
+
+      it("goes away when an ancestor gets a transform", () => {
+        const { content } = openAt(200, 100, size);
+        computeStyle(box, { overflowX: "auto", overflowY: "auto", scale: "0.5" });
+        vi.advanceTimersToNextFrame();
+        vi.restoreAllMocks();
+        expect(roomOf(content)).toEqual({ marginRight: "", right: "" });
+      });
+
+      it("is not there without the option", () => {
+        const { content } = openAt(200, 100, size, { keepVisible: false });
+        expect(roomOf(content)).toEqual({ marginRight: "", right: "" });
+      });
+    });
+
     describe("the inline limit", () => {
       const tall = { width: 150, height: 800 };
       function openLimited(maxHeight = "") {

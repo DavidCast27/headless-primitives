@@ -79,8 +79,9 @@ export interface MenuControllerOptions {
   placement: "bottom-start" | "inline-end";
   /**
    * Keeps the panel where no ancestor clips it, and focus on an item scrolls only the panel. If it
-   * is too large, it has an inline `max-height` or `max-width` while it is open, and its CSS has to
-   * let it scroll. Its width must not depend on `left`: use `width: max-content`, or a fixed one.
+   * is too large, it has an inline `max-height` or `max-width`, and its CSS has to let it scroll.
+   * An inline `margin-right` and `right` keep its automatic width the same in every position. The
+   * page gets its own values of these properties back when the panel closes.
    * It has no effect inside an ancestor that has a `clip-path`, or that is scaled, zoomed, rotated
    * or skewed.
    */
@@ -555,6 +556,10 @@ export class MenuController {
     const visible = keepVisible ? clipArea({ ...viewport, right, bottom }, content) : null;
     const area = visible ?? viewport;
     if (visible) {
+      // In a narrow root, the automatic width depends on `left`, and `left` on the width. This
+      // leaves room for all of it. With a `right` of the page, the panel would fill that room.
+      this._writeStyle("margin-right", "-99999px");
+      this._writeStyle("right", "auto");
       this._limit("max-width", content.offsetWidth, area.right - area.left);
       this._limit("max-height", content.offsetHeight, area.bottom - area.top);
     }
@@ -580,6 +585,8 @@ export class MenuController {
     if (visible) {
       left = Math.max(area.left, Math.min(left, area.right - width));
       top = Math.max(area.top, Math.min(top, area.bottom - height));
+    } else {
+      this._restoreStyles();
     }
     this._visibleArea = visible;
 
