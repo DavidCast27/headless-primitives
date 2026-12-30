@@ -570,6 +570,188 @@ describe("hp-carousel label without a value", () => {
   });
 });
 
+// React assigns null or undefined to clear a property. Vue assigns "" to a text property and 0 to
+// a number property, and then removes the attribute.
+describe("hp-carousel orientation without a value", () => {
+  function mountVertical(): HpCarousel {
+    document.body.innerHTML = `
+      <hp-carousel orientation="vertical">
+        <hp-carousel-content>
+          <hp-carousel-item>A</hp-carousel-item>
+          <hp-carousel-item>B</hp-carousel-item>
+        </hp-carousel-content>
+      </hp-carousel>
+    `;
+    return document.querySelector("hp-carousel") as HpCarousel;
+  }
+
+  function press(carousel: HpCarousel, key: string): number {
+    carousel.activeIndex = 0;
+    carousel.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    return carousel.activeIndex;
+  }
+
+  test("uses the vertical keys while it is vertical", () => {
+    const carousel = mountVertical();
+    expect(press(carousel, "ArrowDown")).toBe(1);
+    expect(press(carousel, "ArrowRight")).toBe(0);
+  });
+
+  test.each([null, undefined, "", "diagonal"])(
+    "goes back to horizontal when orientation is %j",
+    async (empty) => {
+      const carousel = mountVertical();
+      Object.assign(carousel, { orientation: empty });
+      expect(carousel.orientation).toBe("horizontal");
+      expect(press(carousel, "ArrowRight")).toBe(1);
+      expect(press(carousel, "ArrowDown")).toBe(0);
+      await carousel.updateComplete;
+      expect(carousel.getAttribute("orientation")).toBe("horizontal");
+    },
+  );
+
+  test("goes back to horizontal when the orientation attribute is removed", async () => {
+    const carousel = mountVertical();
+    carousel.removeAttribute("orientation");
+    expect(carousel.orientation).toBe("horizontal");
+    expect(press(carousel, "ArrowRight")).toBe(1);
+    expect(press(carousel, "ArrowDown")).toBe(0);
+  });
+
+  test("goes back to horizontal the way Vue clears a text property", async () => {
+    const carousel = mountVertical();
+    await carousel.updateComplete;
+    carousel.orientation = "" as HpCarousel["orientation"];
+    carousel.removeAttribute("orientation");
+    await carousel.updateComplete;
+    expect(carousel.orientation).toBe("horizontal");
+    expect(carousel.getAttribute("orientation")).toBe("horizontal");
+  });
+
+  test("writes no orientation or interval attribute that the author did not set", async () => {
+    document.body.innerHTML = "<hp-carousel></hp-carousel>";
+    const carousel = document.querySelector("hp-carousel") as HpCarousel;
+    await carousel.updateComplete;
+    expect(carousel.orientation).toBe("horizontal");
+    expect(carousel.interval).toBe(5000);
+    expect(carousel.hasAttribute("orientation")).toBe(false);
+    expect(carousel.hasAttribute("interval")).toBe(false);
+  });
+});
+
+describe("hp-carousel interval without a value", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  let changes: number[];
+
+  function mountAutoplay(): HpCarousel {
+    document.body.innerHTML = `
+      <hp-carousel autoplay loop interval="3000">
+        <hp-carousel-content>
+          <hp-carousel-item>A</hp-carousel-item>
+          <hp-carousel-item>B</hp-carousel-item>
+          <hp-carousel-item>C</hp-carousel-item>
+        </hp-carousel-content>
+      </hp-carousel>
+    `;
+    const carousel = document.querySelector("hp-carousel") as HpCarousel;
+    changes = [];
+    carousel.addEventListener("hp-change", (event) => {
+      changes.push((event as CustomEvent).detail.activeIndex);
+    });
+    return carousel;
+  }
+
+  test("changes the slide once per interval", () => {
+    mountAutoplay();
+    vi.advanceTimersByTime(2999);
+    expect(changes).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(changes).toEqual([1]);
+  });
+
+  test.each([null, undefined, "", 0, -5, NaN, Infinity, "abc"])(
+    "goes back to 5000 ms when interval is %j",
+    async (empty) => {
+      const carousel = mountAutoplay();
+      Object.assign(carousel, { interval: empty });
+      expect(carousel.interval).toBe(5000);
+      vi.advanceTimersByTime(4999);
+      expect(changes).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(changes).toEqual([1]);
+      await carousel.updateComplete;
+      expect(carousel.getAttribute("interval")).toBe("5000");
+    },
+  );
+
+  test("goes back to 5000 ms when the interval attribute is removed", () => {
+    const carousel = mountAutoplay();
+    carousel.removeAttribute("interval");
+    expect(carousel.interval).toBe(5000);
+    vi.advanceTimersByTime(4999);
+    expect(changes).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(changes).toEqual([1]);
+  });
+
+  test.each([null, undefined, "", 0])(
+    "starts autoplay at 5000 ms when interval was %j before it started",
+    (empty) => {
+      const carousel = mountAutoplay();
+      carousel.autoplay = false;
+      Object.assign(carousel, { interval: empty });
+      carousel.autoplay = true;
+      vi.advanceTimersByTime(4999);
+      expect(changes).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(changes).toEqual([1]);
+    },
+  );
+
+  // React and Vue assign the text of a static attribute as a property.
+  test("takes the interval as text", () => {
+    const carousel = mountAutoplay();
+    Object.assign(carousel, { interval: "1000" });
+    expect(carousel.interval).toBe(1000);
+    vi.advanceTimersByTime(1000);
+    expect(changes).toEqual([1]);
+  });
+
+  test("a new interval applies to the autoplay that is running", () => {
+    const carousel = mountAutoplay();
+    vi.advanceTimersByTime(2000);
+    carousel.interval = 1000;
+    vi.advanceTimersByTime(999);
+    expect(changes).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(changes).toEqual([1]);
+    vi.advanceTimersByTime(1000);
+    expect(changes).toEqual([1, 2]);
+  });
+
+  test("the same interval does not restart the autoplay that is running", () => {
+    const carousel = mountAutoplay();
+    vi.advanceTimersByTime(2000);
+    carousel.interval = 3000;
+    vi.advanceTimersByTime(1000);
+    expect(changes).toEqual([1]);
+  });
+
+  test("a new interval does not start an autoplay that is stopped", () => {
+    const carousel = mountAutoplay();
+    carousel.stop();
+    carousel.interval = 1000;
+    vi.advanceTimersByTime(5000);
+    expect(changes).toEqual([]);
+  });
+});
+
 /**
  * Bug Condition: item discovery and data-state
  *

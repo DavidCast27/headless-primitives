@@ -166,6 +166,8 @@ Contenedor raíz del carrusel.
 | `interval`           | `number`                       | `5000`         | Tiempo de espera entre slides en ms.          |
 | `label`              | `string`                       | `"Carousel"`   | Etiqueta accesible para el área del carrusel. |
 
+`interval` debe ser un número mayor que 0: con cualquier otro valor se usa `5000`. Si cambia mientras el autoplay está en marcha, el temporizador se reinicia con el nuevo valor. Un `orientation` distinto de `"vertical"` equivale a `"horizontal"`.
+
 #### Propiedades
 
 | Propiedad     | Tipo     | Descripción                                     |
