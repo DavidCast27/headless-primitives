@@ -366,4 +366,11 @@ describe("base.css width of the context menu panel", () => {
       { selector: ":where(hp-context-menu-content)", property: "width", value: "max-content" },
     ]);
   });
+
+  // Outside a layer, it would win over the width utilities of Tailwind, which are in one.
+  it("is in a cascade layer", () => {
+    expect(withoutComments(baseCss)).toMatch(
+      /@layer hp-base\s*\{\s*:where\(hp-context-menu-content\)\s*\{\s*width: max-content;\s*\}\s*\}/,
+    );
+  });
 });

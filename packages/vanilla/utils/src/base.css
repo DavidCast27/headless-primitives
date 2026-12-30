@@ -2011,9 +2011,12 @@ hp-context-menu-trigger {
 }
 
 /* The width must not depend on the position of the panel in the narrow root: the two would change
-   each other in every frame. In :where(), so any selector of the consumer replaces it. */
-:where(hp-context-menu-content) {
-  width: max-content;
+   each other in every frame. In a layer, unlike the rest of this file: a width utility of Tailwind
+   is in a layer too, and would lose to a rule outside of one. It wins when Tailwind loads later. */
+@layer hp-base {
+  :where(hp-context-menu-content) {
+    width: max-content;
+  }
 }
 
 hp-context-menu-content {
