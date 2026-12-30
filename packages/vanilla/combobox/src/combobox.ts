@@ -271,9 +271,13 @@ export class HeadlessCombobox extends HeadlessElement {
     ) as HeadlessComboboxOption | null;
     if (!target || target.disabled) return;
     // The press on an option took focus out of the input. It goes back before
-    // hp-change, so that a listener can send it somewhere else.
-    this._focusInput();
-    this._selectOption(target);
+    // hp-change, so that a listener can send it out of the combobox.
+    try {
+      this._focusInput();
+    } finally {
+      // Also when the input fails to take focus.
+      this._selectOption(target);
+    }
   };
 
   private _filterOptions() {
@@ -497,9 +501,13 @@ export class HeadlessCombobox extends HeadlessElement {
    * stays where it is when it is anywhere else: a call from code never takes it.
    */
   close() {
-    // Before hp-close, so that a listener can send focus somewhere else.
-    if (this._hasFocus()) this._focusInput();
-    this.open = false;
+    try {
+      // Before hp-close, so that a listener can send focus somewhere else.
+      if (this._hasFocus()) this._focusInput();
+    } finally {
+      // The list closes also when the input fails to take focus.
+      this.open = false;
+    }
   }
 
   private _hasFocus(): boolean {
@@ -511,8 +519,11 @@ export class HeadlessCombobox extends HeadlessElement {
   private _focusInput() {
     // The input opens the list when it takes focus.
     this._suppressFocusOpen = true;
-    this._inputElement?.focus();
-    this._suppressFocusOpen = false;
+    try {
+      this._inputElement?.focus();
+    } finally {
+      this._suppressFocusOpen = false;
+    }
   }
 
   private _closeWithoutFocus() {
