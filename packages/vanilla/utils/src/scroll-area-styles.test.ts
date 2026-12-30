@@ -193,7 +193,13 @@ describe("base.css scroll-area", () => {
     ).toEqual([]);
   });
 
-  it.each(PARTS)("shares no declaration of %s with the styles package", (tag) => {
+  // The two packages are versioned apart. Without its own `overflow`, a new styles package next to
+  // an older base.css would leave an area that does not scroll and has no native scrollbar.
+  const SHARED: Record<string, string[]> = {
+    "hp-scroll-area-viewport": ["vertical overflow: auto", "horizontal overflow: auto"],
+  };
+
+  it.each(PARTS)("shares only the known declarations of %s with the styles package", (tag) => {
     const shared = (["vertical", "horizontal"] as const).flatMap((orientation) => {
       const base = valuesFor(tag, baseRules, orientation);
       return declarationsFor(tag, orientation)
@@ -201,6 +207,6 @@ describe("base.css scroll-area", () => {
         .map(({ property, value }) => `${orientation} ${property}: ${value}`);
     });
 
-    expect(shared).toEqual([]);
+    expect(shared).toEqual(SHARED[tag] ?? []);
   });
 });

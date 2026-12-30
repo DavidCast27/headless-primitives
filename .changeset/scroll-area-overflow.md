@@ -14,4 +14,4 @@ What changes on screen:
 - **If you rely on `overflow: visible`** on the viewport, set it with a class or a later rule. From an `@layer`, such as the utilities of Tailwind v4, any `overflow` on the viewport now needs `!important`.
 - **If you put your own elements in the root**, they are now grid items: their margins do not collapse, and a percentage height on the viewport is relative to the space that they leave.
 
-`@headless-primitives/styles` no longer sets the `overflow` of the viewport. Update both packages together: with an older `base.css` the area does not scroll.
+`@headless-primitives/styles` still sets the `overflow` of the viewport, so it also works with an older `base.css`. It is now `auto` and not `scroll`, which looks the same because the native scrollbar is hidden.

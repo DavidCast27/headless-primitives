@@ -3,7 +3,7 @@
  *
  * Capa 2: el aspecto (colores, radius) y los scrollbars superpuestos (posición, grosor).
  * Lo que hace que el área tenga scroll vive en base.css: el overflow del viewport y su ajuste
- * al alto de la raíz. Sin base.css, el área no tiene scroll.
+ * al alto de la raíz. El overflow se repite aquí: ver el viewport.
  *
  * El scrollbar nativo se oculta aquí y no en base.css: solo aquí el thumb tiene color.
  */
@@ -17,10 +17,13 @@ hp-scroll-area {
 }
 
 /* Viewport — el contenedor scrollable real. El tamaño solo hace falta cuando el consumidor cambia
-   el `display: grid` que base.css da a la raíz. */
+   el `display: grid` que base.css da a la raíz, o añade elementos propios a la raíz.
+   El overflow repite el de base.css: los dos paquetes tienen versiones independientes y, con un
+   base.css anterior, el área se quedaría sin scroll. */
 hp-scroll-area-viewport {
   width: 100%;
   height: 100%;
+  overflow: auto;
   scrollbar-width: none; /* Firefox */
   -ms-overflow-style: none; /* IE/Edge */
   border-radius: inherit;
