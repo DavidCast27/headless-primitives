@@ -28,6 +28,17 @@ const COMPOSITES =
   "[role='toolbar'], [role='tablist'], [role='radiogroup'], [role='menubar'], [role='menu'], " +
   "[role='listbox'], [role='tree'], [role='grid'], [role='treegrid'], hp-toggle-group";
 
+/**
+ * What a composite takes for one of its items: a native control, or an element with the
+ * role of one. Arrow keys do not reach any other element with a negative tabindex.
+ */
+const COMPOSITE_ITEMS =
+  `${NATIVE_CONTROLS}, ` +
+  ["button", "checkbox", "radio", "switch", "combobox", "tab", "option", "treeitem", "gridcell"]
+    .concat(["menuitem", "menuitemcheckbox", "menuitemradio", "link", "slider", "spinbutton"])
+    .map((role) => `[role='${role}']`)
+    .join(", ");
+
 /** Content that opens over the page. What is inside it is not what the trigger wraps. */
 const POPUPS =
   "[role='menu'], [role='listbox'], [role='dialog'], [role='alertdialog'], [role='tooltip'], " +
@@ -45,8 +56,10 @@ function isKeyboardStop(el: HTMLElement) {
   if (el.matches(DISABLED)) return false;
   const tabindex = tabindexOf(el);
   if (Number.isNaN(tabindex)) return el.matches(NATIVE_CONTROLS);
-  // Without a composite around it, only code can focus an element with a negative tabindex.
-  return tabindex >= 0 || !!el.parentElement?.closest(COMPOSITES);
+  // Only code can focus an element with a negative tabindex, unless it is an item of a
+  // composite around it.
+  if (tabindex >= 0) return true;
+  return el.matches(COMPOSITE_ITEMS) && !!el.parentElement?.closest(COMPOSITES);
 }
 
 /**
@@ -114,6 +127,9 @@ export class HeadlessTooltip extends HeadlessElement {
     super.disconnectedCallback();
     this._clearTimeouts();
     document.removeEventListener("keydown", this._handleDocumentKeyDown, true);
+    // The content leaves with the tooltip: no element is left pointing at its id, wherever
+    // the element is by now.
+    this._describe([]);
     this._triggerEl = null;
   }
 
@@ -192,14 +208,25 @@ export class HeadlessTooltip extends HeadlessElement {
    * Points `aria-describedby` at the content while the tooltip is visible: from every
    * control that the trigger wraps, and from the trigger if it wraps none or is a tab stop
    * itself. It does not follow the focus, which can move on into a menu that a control
-   * opened. Only the id of the content is added and removed, so what the author wrote in
-   * the attribute stays.
+   * opened.
+   *
+   * @internal The trigger calls it when what it wraps changes.
    */
-  private _syncDescription() {
+  _syncDescription() {
     const trigger = this._triggerEl;
-    const id = this._isVisible ? this._content?.id : undefined;
-    const targets = trigger && id ? this._elementsToDescribe(trigger) : [];
+    const content = this._content;
+    // A tooltip that left the document while it was visible comes back closed.
+    const isOpen = this._isVisible && content?.getAttribute("data-state") === "open";
+    if (trigger && content && isOpen) this._describe(this._elementsToDescribe(trigger), content.id);
+    else this._describe([]);
+  }
 
+  /**
+   * Leaves the id of the content on `targets` and takes it from every other element that
+   * got it from this tooltip. Only that id is added and removed, so what the author wrote
+   * in the attribute stays.
+   */
+  private _describe(targets: HTMLElement[], id?: string) {
     this._described = this._described.filter((entry) => {
       if (entry.id === id && targets.includes(entry.el)) return true;
       setDescribedBy(
@@ -327,6 +354,8 @@ export class HeadlessTooltipTrigger extends HeadlessElement {
       this._observer = new MutationObserver((records) => {
         this._readTabindexRecords(records);
         this._syncTabindex();
+        // An open tooltip describes what the trigger wraps now.
+        this.closest<HeadlessTooltip>("hp-tooltip")?._syncDescription?.();
       });
       this._observer.observe(this, {
         subtree: true,

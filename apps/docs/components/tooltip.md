@@ -227,19 +227,19 @@ Ocurre lo mismo cuando el tooltip envuelve el trigger de un `hp-dropdown-menu`, 
 
 ### Un control dentro del trigger
 
-Cuando el trigger envuelve un control, el control es la única parada de `Tab` y es el elemento que recibe `aria-describedby`, de modo que el texto del tooltip es la descripción accesible del control. Con dos controles en el mismo trigger, los dos reciben `aria-describedby`.
+Cuando el trigger envuelve un control, el control es la única parada de `Tab` y es el elemento que recibe `aria-describedby`, de modo que el texto del tooltip es la descripción accesible del control. Con dos controles en el mismo trigger, los dos reciben `aria-describedby`. Si un control se añade, se quita o deja de serlo mientras el tooltip está visible, la referencia se actualiza al momento. Al eliminar el `hp-tooltip` del documento, la referencia se retira de todos los elementos que la recibieron.
 
 Cuenta como control un elemento dentro del trigger al que llega el teclado:
 
 - Un botón, un enlace con `href`, un campo de formulario u otro elemento enfocable de HTML, o cualquier elemento con `tabindex` igual o mayor que `0`.
-- Un elemento con `tabindex="-1"` solo si está dentro de un widget compuesto, como `hp-toolbar`, `hp-tabs` o un `role="radiogroup"`. Ahí las flechas llegan a él.
+- Un elemento con `tabindex="-1"` solo si es un elemento de un widget compuesto, como `hp-toolbar`, `hp-tabs` o un `role="radiogroup"`: un control nativo, o un elemento con el rol de un control (`button`, `tab`, `radio`, `menuitem` y similares). Las flechas del widget llegan a él.
 
 No cuenta, y el trigger es entonces la parada de `Tab` para que el tooltip siga siendo accesible desde el teclado:
 
 - Un control deshabilitado, también por un `<fieldset disabled>`.
 - Un control con `hidden` o `inert`, o dentro de un elemento que los tiene.
 - Un control que los estilos no muestran (`display: none`, `visibility: hidden`).
-- Un elemento con `tabindex="-1"` fuera de un widget compuesto.
+- Un elemento con `tabindex="-1"` fuera de un widget compuesto, o dentro de uno sin ser un elemento suyo, como un `<span tabindex="-1">`.
 - Lo que hay dentro de un menú, un listbox, un diálogo o un popover anidados en el trigger. Esos elementos tampoco reciben `aria-describedby`.
 
 El trigger vuelve a comprobar qué envuelve en estos momentos:

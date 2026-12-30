@@ -702,6 +702,42 @@ describe("tab stop of hp-tooltip-trigger", () => {
     },
   );
 
+  it.each([
+    ["an element with the role of a tab", "tablist", `<span role="tab" tabindex="-1">Files</span>`],
+    [
+      "an element with the role of a button",
+      "toolbar",
+      `<span role="button" tabindex="-1">B</span>`,
+    ],
+  ])("is not one around %s that has tabindex=-1 in a %s", async (_, role, inner) => {
+    document.body.innerHTML = `
+      <div role="${role}">
+        <hp-tooltip>
+          <hp-tooltip-trigger>${inner}</hp-tooltip-trigger>
+          <hp-tooltip-content>Saves the file</hp-tooltip-content>
+        </hp-tooltip>
+      </div>`;
+    await settle();
+    expect(document.querySelector("hp-tooltip-trigger")!.hasAttribute("tabindex")).toBe(false);
+  });
+
+  // Only code can focus it: the composite does not take it for one of its items.
+  it.each([
+    ["an element with no role", `<span tabindex="-1">Info</span>`],
+    ["an image", `<span role="img" tabindex="-1">i</span>`],
+  ])("is one in a toolbar around %s that has tabindex=-1", async (_, inner) => {
+    document.body.innerHTML = `
+      <div role="toolbar">
+        <button>Bold</button>
+        <hp-tooltip>
+          <hp-tooltip-trigger>${inner}</hp-tooltip-trigger>
+          <hp-tooltip-content>Saves the file</hp-tooltip-content>
+        </hp-tooltip>
+      </div>`;
+    await settle();
+    expect(document.querySelector("hp-tooltip-trigger")!.getAttribute("tabindex")).toBe("0");
+  });
+
   it("does not take the menu of a control for an item of the toolbar around it", async () => {
     document.body.innerHTML = `
       <div role="toolbar">
@@ -854,6 +890,105 @@ describe("tab stop of hp-tooltip-trigger", () => {
     });
   });
 
+  describe("aria-describedby while the tooltip is open", () => {
+    const open = async (inner: string) => {
+      const trigger = await mount(inner);
+      const tooltip = trigger.closest("hp-tooltip") as HeadlessTooltip;
+      const content = tooltip.querySelector("hp-tooltip-content")!;
+      tooltip.show();
+      return { trigger, tooltip, content };
+    };
+
+    it("is set on a control that arrives in the trigger", async () => {
+      const { trigger, content } = await open(`<button>Save</button>`);
+      const late = document.createElement("button");
+      trigger.append(late);
+      await settle();
+      expect(late.getAttribute("aria-describedby")).toBe(content.id);
+      expect(content.getAttribute("data-state")).toBe("open");
+    });
+
+    it("moves from the trigger to the first control that arrives", async () => {
+      const { trigger, content } = await open("Info");
+      expect(trigger.getAttribute("aria-describedby")).toBe(content.id);
+
+      const late = document.createElement("button");
+      trigger.append(late);
+      await settle();
+      expect(late.getAttribute("aria-describedby")).toBe(content.id);
+      expect(trigger.hasAttribute("aria-describedby")).toBe(false);
+    });
+
+    it("is taken from a control that is moved out of the trigger", async () => {
+      const { trigger, content } = await open(`<button>Save</button><button>Copy</button>`);
+      const [save, copy] = trigger.querySelectorAll("button");
+      // happy-dom reports no mutation for an element that append() takes from its parent.
+      save.remove();
+      document.body.append(save);
+      await settle();
+      expect(save.hasAttribute("aria-describedby")).toBe(false);
+      expect(copy.getAttribute("aria-describedby")).toBe(content.id);
+      expect(content.getAttribute("data-state")).toBe("open");
+    });
+
+    it("is taken from a control that stops being one", async () => {
+      const { trigger, content } = await open(`<button>Save</button>`);
+      const button = trigger.querySelector("button")!;
+      button.disabled = true;
+      await settle();
+      expect(button.hasAttribute("aria-describedby")).toBe(false);
+      expect(trigger.getAttribute("aria-describedby")).toBe(content.id);
+    });
+
+    it("is taken from a control that was moved out, when the tooltip is removed", async () => {
+      const { trigger, tooltip, content } = await open(`<button>Save</button>`);
+      const button = trigger.querySelector("button")!;
+      // No time for the trigger to see the move: the tooltip goes in the same task.
+      document.body.append(button);
+      expect(button.getAttribute("aria-describedby")).toBe(content.id);
+
+      tooltip.remove();
+      expect(button.hasAttribute("aria-describedby")).toBe(false);
+    });
+
+    it("is taken from the controls and from the trigger when the tooltip is removed", async () => {
+      const { trigger, tooltip } = await open(`<button>Save</button>`);
+      const button = trigger.querySelector("button")!;
+      tooltip.remove();
+      expect(button.hasAttribute("aria-describedby")).toBe(false);
+
+      const plain = await open("Info");
+      plain.tooltip.remove();
+      expect(plain.trigger.hasAttribute("aria-describedby")).toBe(false);
+    });
+
+    it("leaves what the author wrote when the tooltip is removed", async () => {
+      const { trigger, tooltip, content } = await open(
+        `<button aria-describedby="hint">Save</button>`,
+      );
+      const button = trigger.querySelector("button")!;
+      expect(button.getAttribute("aria-describedby")).toBe(`hint ${content.id}`);
+
+      tooltip.remove();
+      expect(button.getAttribute("aria-describedby")).toBe("hint");
+    });
+
+    it("is not set again for a tooltip that came back to the document closed", async () => {
+      const { trigger, tooltip, content } = await open(`<button>Save</button>`);
+      const parent = tooltip.parentElement!;
+      tooltip.remove();
+      parent.append(tooltip);
+      await settle();
+      expect(content.getAttribute("data-state")).toBe("closed");
+
+      const late = document.createElement("button");
+      trigger.append(late);
+      await settle();
+      expect(late.hasAttribute("aria-describedby")).toBe(false);
+      expect(trigger.querySelector("button")!.hasAttribute("aria-describedby")).toBe(false);
+    });
+  });
+
   describe("while the trigger has focus", () => {
     it("keeps its tabindex when the button inside becomes usable, so that focus is not lost", async () => {
       const trigger = await mount(`<button disabled>Save</button>`);
@@ -993,6 +1128,19 @@ describe("hp-tooltip around a button of hp-toolbar", () => {
     await settle();
   });
   afterEach(() => (document.body.innerHTML = ""));
+
+  it("stays a tab stop around an element that the toolbar does not take for an item", async () => {
+    document.body.innerHTML = `
+      <hp-toolbar>
+        <button id="a">A</button>
+        <hp-tooltip>
+          <hp-tooltip-trigger id="trigger"><span tabindex="-1">Info</span></hp-tooltip-trigger>
+          <hp-tooltip-content id="tip">Explains</hp-tooltip-content>
+        </hp-tooltip>
+      </hp-toolbar>`;
+    await settle();
+    expect(get("trigger").getAttribute("tabindex")).toBe("0");
+  });
 
   it("leaves the toolbar with a single tab stop", () => {
     expect(get("trigger").hasAttribute("tabindex")).toBe(false);
