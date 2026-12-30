@@ -43,6 +43,10 @@ const originalTabindex = new WeakMap<Element, string | null>();
 // Items that had tabindex="0" then, written by the author.
 const authorStops = new WeakSet<Element>();
 
+// Elements whose tabindex attribute a toolbar added. It can do so before the component of
+// the element connects, and the attribute stays in that place when its value changes.
+const addedTabindex = new WeakSet<Element>();
+
 // Whether the tabindex of the item is one that the author did not write. A component that
 // makes itself focusable writes `data-hp-component` first and its tabindex after it, so a
 // tabindex that comes before was already there. A group writes the one of its items.
@@ -50,13 +54,14 @@ function isComponentTabindex(el: Element): boolean {
   const names = el.getAttributeNames();
   const component = names.indexOf("data-hp-component");
   const isOwn = component !== -1 && component < names.indexOf("tabindex");
-  return isOwn || el.closest(GROUP) !== null;
+  return isOwn || addedTabindex.has(el) || el.closest(GROUP) !== null;
 }
 
 const hasTabStop = (el: Element) => el.getAttribute("tabindex") === "0";
 
 // Writes only a change: the observers get a record of every write.
 function setTabindex(el: Element, value: "0" | "-1") {
+  if (!el.hasAttribute("tabindex")) addedTabindex.add(el);
   if (el.getAttribute("tabindex") !== value) el.setAttribute("tabindex", value);
 }
 
@@ -345,9 +350,12 @@ export class HeadlessToolbar extends HeadlessElement {
       authorStops.delete(el);
       if (el.getAttribute("tabindex") !== "-1") continue;
 
-      if (original !== null) el.setAttribute("tabindex", original);
-      else if (el.matches("button, input, select, a[href]")) el.removeAttribute("tabindex");
-      else if (!el.matches("[disabled], [aria-disabled='true']:not([data-hp-locked])"))
+      if (original !== null) {
+        el.setAttribute("tabindex", original);
+      } else if (el.matches("button, input, select, a[href]")) {
+        el.removeAttribute("tabindex");
+        addedTabindex.delete(el);
+      } else if (!el.matches("[disabled], [aria-disabled='true']:not([data-hp-locked])"))
         el.setAttribute("tabindex", "0");
     }
   }
@@ -416,7 +424,7 @@ export class HeadlessToolbar extends HeadlessElement {
     this._used = true;
 
     // When an item receives focus (e.g. via click), update roving tabindex state
-    items.forEach((el) => el.setAttribute("tabindex", "-1"));
-    target.setAttribute("tabindex", "0");
+    for (const el of items) if (el !== target) setTabindex(el, "-1");
+    setTabindex(target, "0");
   };
 }

@@ -9,6 +9,7 @@ import "../../dropdown-menu/src/index.js";
 import "../../popover/src/index.js";
 import "../../select/src/index.js";
 import "../../switch/src/index.js";
+import "../../toggle/src/index.js";
 import "../../toggle-group/src/index.js";
 import "../../tooltip/src/index.js";
 import type { HeadlessToolbar } from "./toolbar.js";
@@ -268,6 +269,58 @@ describe("hp-toolbar first tab stop — items that change later", () => {
     container.append(get("t").closest("hp-dialog")!);
     await settle();
     expect(get("t").getAttribute("tabindex")).toBe("0");
+  });
+});
+
+describe("hp-toolbar first tab stop — a component that leaves and comes back", () => {
+  const MOVED: Record<string, string> = {
+    "hp-toggle": `<hp-toggle id="t">Toggle</hp-toggle>`,
+    "hp-popover": COMPONENTS["hp-popover"],
+    "hp-dialog": COMPONENTS["hp-dialog"],
+    "hp-button": COMPONENTS["hp-button"],
+  };
+
+  it.each(Object.keys(MOVED))("does not take the tab stop: %s", async (name) => {
+    const toolbar = await mount(MOVED[name], "last", "with the toolbar");
+    const moved = get("t").closest(name)!;
+    container.append(moved);
+    await settle();
+    toolbar.append(moved);
+    await settle();
+    expect(stops()).toEqual(["b1"]);
+  });
+
+  // The toolbar takes hp-toggle by its tag and a trigger by the role in its markup, so it
+  // can write their tabindex before the component connects: when the toolbar is defined
+  // first, or a framework appends the whole tree. happy-dom connects the items first, so
+  // this plays the part of the component.
+  it("does not take it when the toolbar wrote its tabindex before the component did", async () => {
+    const toolbar = await mount(`<div id="t" role="button">Late</div>`, "last", "with the toolbar");
+    const late = get("t");
+    expect(late.getAttribute("tabindex")).toBe("-1");
+    late.setAttribute("data-hp-component", "late");
+    expect(late.getAttributeNames()).toEqual(["id", "role", "tabindex", "data-hp-component"]);
+
+    container.append(late);
+    await settle();
+    expect(late.getAttribute("tabindex")).toBe("0");
+    toolbar.append(late);
+    await settle();
+    expect(stops()).toEqual(["b1"]);
+  });
+
+  it("keeps the tab stop that the author gave it before it first entered", async () => {
+    const toolbar = await mount(
+      `<hp-toggle id="t" tabindex="0">Toggle</hp-toggle>`,
+      "last",
+      "right after the toolbar connects",
+    );
+    expect(stops()).toEqual(["t"]);
+    container.append(get("t"));
+    await settle();
+    toolbar.append(get("t"));
+    await settle();
+    expect(stops()).toEqual(["t"]);
   });
 });
 
