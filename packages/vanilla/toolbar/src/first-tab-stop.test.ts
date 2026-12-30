@@ -501,6 +501,21 @@ describe("hp-toolbar first tab stop — a page that moves it to a component", ()
     expect(stops()).toEqual(["other"]);
   });
 
+  it.each([
+    ["a button", button("a").replace("<button", `<button tabindex="0"`), "hp-button"],
+    ["hp-button", `<hp-button id="a" tabindex="0">a</hp-button>`, "hp-button"],
+    ["hp-button", `<hp-button id="a" tabindex="0">a</hp-button>`, "hp-dialog"],
+  ])(
+    "stays on the component when the page takes it from %s that the author chose",
+    async (_, chosen, name) => {
+      await mount(chosen + COMPONENTS[name], "last", "with the toolbar");
+      expect(stops()).toEqual(["a"]);
+      move("a", "t");
+      await settle();
+      expect(stops()).toEqual(["t"]);
+    },
+  );
+
   it("is checked when Tab is pressed, before the next frame", async () => {
     await mount(COMPONENTS["hp-button"], "last", "with the toolbar");
     move("b1", "t");
@@ -521,6 +536,198 @@ describe("hp-toolbar first tab stop — a page that moves it to a component", ()
     toolbar.insertAdjacentHTML("beforeend", COMPONENTS["hp-button"]);
     await settle();
     expect(stops()).toEqual(["b1"]);
+  });
+});
+
+// An application that disables its toolbar during a request and enables it again. Enabled
+// again inside a toolbar, a trigger comes back with tabindex="-1" and hp-button with "0".
+describe("hp-toolbar first tab stop — items that are disabled and enabled again", () => {
+  const hpButton = (id: string) => `<hp-button id="${id}">${id}</hp-button>`;
+  const FIRST: Record<string, string> = {
+    ...COMPONENTS,
+    "hp-toggle": `<hp-toggle id="t">Toggle</hp-toggle>`,
+    button: button("t"),
+  };
+  const setDisabled = (ids: string[], value: boolean) =>
+    ids.forEach((id) => get(id).toggleAttribute("disabled", value));
+  const WAYS = {
+    "and later enabled": async (ids: string[]) => {
+      setDisabled(ids, true);
+      await settle();
+      setDisabled(ids, false);
+    },
+    "and enabled in the same task": (ids: string[]) => {
+      setDisabled(ids, true);
+      setDisabled(ids, false);
+    },
+    "and later enabled, with the property": async (ids: string[]) => {
+      const set = (value: boolean) =>
+        ids.forEach((id) => ((get(id) as HTMLButtonElement).disabled = value));
+      set(true);
+      await settle();
+      set(false);
+    },
+  };
+  type Way = keyof typeof WAYS;
+  const WAY_NAMES = Object.keys(WAYS) as Way[];
+  const toolbarOf = async (html: string) => {
+    container.innerHTML = `<hp-toolbar>${html}</hp-toolbar>`;
+    await settle();
+  };
+
+  it.each(Object.keys(FIRST).flatMap((name) => WAY_NAMES.map((way) => [name, way] as const)))(
+    "goes back to %s, the first item, when all the items are disabled %s",
+    async (name, way) => {
+      await toolbarOf(FIRST[name] + hpButton("x") + hpButton("y"));
+      expect(stops()).toEqual(["t"]);
+      await WAYS[way](["t", "x", "y"]);
+      await settle();
+      expect(stops()).toEqual(["t"]);
+    },
+  );
+
+  it.each(WAY_NAMES)(
+    "stays on the first item when the components after it are disabled %s",
+    async (way) => {
+      await toolbarOf(button("b1") + hpButton("x") + COMPONENTS["hp-switch"] + hpButton("y"));
+      await WAYS[way](["x", "t", "y"]);
+      await settle();
+      expect(stops()).toEqual(["b1"]);
+    },
+  );
+
+  // Disabled for a while, the tab stop moves to the first item, and stays there
+  it.each([
+    ["and later enabled", "b1"],
+    ["and enabled in the same task", "t"],
+    ["and later enabled, with the property", "b1"],
+  ] as const)(
+    "has one tab stop when the trigger that the user left and a component are disabled %s",
+    async (way, expected) => {
+      await toolbarOf(button("b1") + COMPONENTS["hp-dialog"] + hpButton("x"));
+      get("t").focus();
+      get("t").blur();
+      await WAYS[way](["t", "x"]);
+      await settle();
+      expect(stops()).toEqual([expected]);
+    },
+  );
+
+  it.each([
+    ["a button", button("u")],
+    ["hp-button", hpButton("u")],
+    ["a trigger", COMPONENTS["hp-dialog"].replace(`id="t"`, `id="u"`)],
+  ])("adds no second tab stop when %s that the user left is enabled again", async (_, item) => {
+    await toolbarOf(button("b1") + item + hpButton("x"));
+    get("u").focus();
+    get("u").blur();
+    setDisabled(["u"], true);
+    await settle();
+    expect(stops().filter((id) => id !== "u")).toEqual(["b1"]);
+    setDisabled(["u"], false);
+    await settle();
+    expect(stops()).toEqual(["b1"]);
+  });
+
+  it.each(WAY_NAMES)(
+    "goes back to the trigger that the user left when all the items are disabled %s",
+    async (way) => {
+      await toolbarOf(hpButton("x") + COMPONENTS["hp-dialog"] + hpButton("y"));
+      get("t").focus();
+      get("t").blur();
+      await WAYS[way](["x", "t", "y"]);
+      await settle();
+      expect(stops()).toEqual(["t"]);
+    },
+  );
+
+  it("gives the tabindex back to the trigger from which the page removed it", async () => {
+    await toolbarOf(COMPONENTS["hp-dialog"] + hpButton("x"));
+    get("t").removeAttribute("tabindex");
+    setDisabled(["x"], true);
+    setDisabled(["x"], false);
+    await settle();
+    expect(stops()).toEqual(["t"]);
+  });
+
+  it("does not move to a component that writes its tabindex again", async () => {
+    await toolbarOf(button("b1") + hpButton("x"));
+    get("b1").removeAttribute("tabindex");
+    get("x").setAttribute("tabindex", "0");
+    await settle();
+    expect(stops()).toEqual(["b1"]);
+  });
+
+  // Any sequence of changes of `disabled`, with no tabindex written by the page
+  describe("in any order", () => {
+    const KINDS = [
+      (id: string) => button(id),
+      (id: string) => hpButton(id),
+      (id: string) => `<hp-switch id="${id}">s</hp-switch>`,
+      (id: string) => `<hp-checkbox id="${id}">c</hp-checkbox>`,
+      (id: string) => `<hp-toggle id="${id}">t</hp-toggle>`,
+      ...["hp-dialog", "hp-dropdown-menu", "hp-select", "hp-popover", "hp-collapsible"].map(
+        (name) => (id: string) => COMPONENTS[name].replace(`id="t"`, `id="${id}"`),
+      ),
+    ];
+
+    function random(seed: number) {
+      let state = seed;
+      const next = () => (state = (state * 1664525 + 1013904223) % 4294967296) / 4294967296;
+      return {
+        int: (max: number) => Math.floor(next() * max),
+        chance: (p: number) => next() < p,
+      };
+    }
+
+    it.each(Array.from({ length: 120 }, (_, i) => i + 1))("seed %i", async (seed) => {
+      const { int, chance } = random(seed * 7919);
+      const ids = Array.from({ length: 2 + int(4) }, (_, i) => `i${i}`);
+      await toolbarOf(ids.map((id) => KINDS[int(KINDS.length)](id)).join(""));
+      const kinds = ids.map((id) => get(id).localName).join(" ");
+
+      const isEnabled = (id: string) => !get(id).hasAttribute("disabled");
+      let used: string | null = null;
+      if (chance(0.5)) {
+        used = ids[int(ids.length)];
+        get(used).focus();
+        get(used).blur();
+      }
+      let stop: string | null = stops()[0];
+      const log: string[] = [];
+
+      // The items that changed since the tab stop was last read
+      const changed = new Set<string>();
+      for (let step = 0; step < 6; step++) {
+        const picked = ids.filter(() => chance(0.5));
+        const isFlash = chance(0.3);
+        // Disabled and enabled in one task, or the opposite of what each one is
+        const toChange = isFlash ? picked.filter(isEnabled) : picked;
+        for (const id of toChange) get(id).toggleAttribute("disabled");
+        if (isFlash) setDisabled(toChange, false);
+        toChange.forEach((id) => changed.add(id));
+        log.push(`${isFlash ? "flash" : "toggle"} ${toChange.join(",")}`);
+        if (chance(0.2)) continue;
+        await settle();
+        log.push("wait");
+
+        const enabled = ids.filter(isEnabled);
+        if (enabled.length === 0) continue;
+        const where = `${kinds} | used ${used} | ${log.join(" → ")}`;
+        // A disabled button keeps the attribute, and takes no focus
+        const now = stops().filter(isEnabled);
+        // Where it was. If its item was disabled meanwhile: there, on the item that the
+        // user left or on the first one.
+        const allowed =
+          stop && isEnabled(stop) && !changed.has(stop)
+            ? [stop]
+            : [stop, used, enabled[0]].filter((id) => id && isEnabled(id));
+        expect(now, where).toHaveLength(1);
+        expect(allowed, where).toContain(now[0]);
+        stop = now[0];
+        changed.clear();
+      }
+    });
   });
 });
 

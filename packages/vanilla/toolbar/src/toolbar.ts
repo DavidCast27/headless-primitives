@@ -96,6 +96,13 @@ export class HeadlessToolbar extends HeadlessElement {
   private _fallback: HTMLElement | null = null;
   private _used = false;
   private _known = new WeakSet<Element>();
+  // The items that had the tab stop when the last check ended, and what changed since
+  // then: the elements whose tabindex was written, and whether any was disabled or
+  // enabled. Together they tell a tab stop that the page moved from a component that
+  // wrote its own tabindex again.
+  private _held = new WeakSet<Element>();
+  private _rewritten = new Set<Element>();
+  private _disabledChanged = false;
   private _observer: MutationObserver | null = null;
   private _checkPending = false;
   private _rovingTabindex = new RovingTabindex([], (focused) => {
@@ -171,13 +178,14 @@ export class HeadlessToolbar extends HeadlessElement {
 
   // Whether the tabindex="0" of the item is the one that a component gave to itself to be
   // focusable. That is a default and not a choice, so it does not make the item the tab
-  // stop. Not in a popup, which has its own tab sequence, nor in a group.
+  // stop. Not in a popup, which has its own tab sequence, nor in a group. The item that
+  // the user left has the tab stop, unless the toolbar had to give it to another one.
   private _isOwnDefault(el: HTMLElement): boolean {
     return (
       hasTabStop(el) &&
       el.hasAttribute("data-hp-component") &&
       el !== this._fallback &&
-      el !== this._lastUsed &&
+      (el !== this._lastUsed || this._fallback !== null) &&
       !authorStops.has(el) &&
       !el.closest(GROUP) &&
       !this._isInPopup(el)
@@ -211,6 +219,14 @@ export class HeadlessToolbar extends HeadlessElement {
       if (el === this._fallback) continue;
       if (!hasTabStop(el) || (defaults.has(el) && isUsable(el))) setTabindex(el, "-1");
     }
+    this._hold(items);
+  }
+
+  // Remembers the items that have the tab stop, other than by the default of a component.
+  private _hold(items: HTMLElement[]) {
+    const isHeld = (el: HTMLElement) =>
+      hasTabStop(el) && !this._isInPopup(el) && !this._isOwnDefault(el);
+    this._held = new WeakSet(items.filter(isHeld));
   }
 
   // The items that the toolbar sees for the first time.
@@ -267,6 +283,11 @@ export class HeadlessToolbar extends HeadlessElement {
     if (!item) return;
     this._remember([item]);
     setTabindex(item, "0");
+    // The item that the user left could not take the tab stop. Enabled or shown again
+    // with the "0" that it had, it would be a second tab stop.
+    const left = this._lastUsed;
+    if (!left || left === item) return;
+    if (hasTabStop(left) && this.contains(left) && !this._isInPopup(left)) setTabindex(left, "-1");
   }
 
   private _remember(items: HTMLElement[]) {
@@ -288,10 +309,20 @@ export class HeadlessToolbar extends HeadlessElement {
   private _ensureTabStop() {
     // An outer toolbar counts these items as its own, except in a popup
     const outer = this.parentElement?.closest("hp-toolbar");
-    if (outer && !outer.contains(this.closest(POPUP))) return;
+    if (outer && !outer.contains(this.closest(POPUP))) {
+      this._rewritten.clear();
+      return;
+    }
 
     const items = this._getItems();
     const arrived = this._takeArrived(items);
+    this._check(items, arrived);
+    this._hold(items);
+    this._rewritten.clear();
+    this._disabledChanged = false;
+  }
+
+  private _check(items: HTMLElement[], arrived: HTMLElement[]) {
     if (!this._isShown()) {
       this._remember(items.filter(hasTabStop));
       const outside = items.filter((el) => hasTabStop(el) && !this._isInPopup(el));
@@ -327,18 +358,28 @@ export class HeadlessToolbar extends HeadlessElement {
   // A page that runs the tab stop itself takes the "0" from the item that has it and
   // writes it on another one. On a component, that "0" looks like its default, which the
   // toolbar would take back. The component becomes the item in use instead.
+  //
+  // A component that is enabled again also writes its "0", and its trigger comes back
+  // with "-1". So this takes only what cannot be that: since the last check, both values
+  // were written, the item that had the tab stop got "-1", and nothing was disabled or
+  // enabled.
   private _adoptMovedStop(
     items: HTMLElement[],
     stops: HTMLElement[],
     arrived: HTMLElement[],
     canUse: (el: HTMLElement) => boolean,
   ) {
-    const holder = this._fallback ?? this._lastUsed;
-    if (!holder || hasTabStop(holder) || !items.includes(holder) || !canUse(holder)) return;
+    if (this._disabledChanged) return;
     // With a stop that was chosen, the defaults are still defaults
     if (!stops.every((el) => this._isOwnDefault(el))) return;
+    const wasTaken = (el: HTMLElement) =>
+      this._held.has(el) &&
+      this._rewritten.has(el) &&
+      el.getAttribute("tabindex") === "-1" &&
+      canUse(el);
+    if (!items.some(wasTaken)) return;
     // The "0" of a component that arrives is the one that it gave itself
-    const moved = stops.find((el) => !arrived.includes(el));
+    const moved = stops.find((el) => this._rewritten.has(el) && !arrived.includes(el));
     if (!moved) return;
     this._fallback = null;
     this._lastUsed = moved;
@@ -404,6 +445,12 @@ export class HeadlessToolbar extends HeadlessElement {
   // answers each write with another one.
   private _handleMutations = (records: MutationRecord[]) => {
     this._restoreDeparted(records);
+    for (const { attributeName, target } of records) {
+      if (attributeName === "tabindex") this._rewritten.add(target as Element);
+      if (attributeName === "disabled" || attributeName === "aria-disabled") {
+        this._disabledChanged = true;
+      }
+    }
     if (this._checkPending) return;
     this._checkPending = true;
     requestAnimationFrame(() => {
@@ -415,7 +462,11 @@ export class HeadlessToolbar extends HeadlessElement {
   // Changes outside the toolbar (an ancestor, a stylesheet) are not observed, so
   // check again right before the browser moves focus.
   private _handleTab = (e: KeyboardEvent) => {
-    if (e.key === "Tab") this._ensureTabStop();
+    if (e.key !== "Tab") return;
+    // What the observer has not delivered yet
+    const records = this._observer?.takeRecords() ?? [];
+    if (records.length > 0) this._handleMutations(records);
+    this._ensureTabStop();
   };
 
   private _handleKeyDown = (e: KeyboardEvent) => {
@@ -468,5 +519,6 @@ export class HeadlessToolbar extends HeadlessElement {
     // When an item receives focus (e.g. via click), update roving tabindex state
     for (const el of items) if (el !== target) setTabindex(el, "-1");
     setTabindex(target, "0");
+    this._hold(items);
   }
 }
