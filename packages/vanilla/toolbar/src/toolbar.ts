@@ -289,15 +289,17 @@ export class HeadlessToolbar extends HeadlessElement {
     const arrived = this._takeArrived(items);
     if (!this._isShown()) {
       this._remember(items.filter(hasTabStop));
-      const isChosen = (el: HTMLElement) =>
-        hasTabStop(el) && !this._isOwnDefault(el) && el !== this._fallback && !this._isInPopup(el);
-      if (!items.some(isChosen)) this._placeFallback(items, arrived, isEnabled);
+      const outside = items.filter((el) => hasTabStop(el) && !this._isInPopup(el));
+      this._adoptMovedStop(items, outside.filter(isEnabled), arrived, isEnabled);
+      const isChosen = (el: HTMLElement) => !this._isOwnDefault(el) && el !== this._fallback;
+      if (!outside.some(isChosen)) this._placeFallback(items, arrived, isEnabled);
       return;
     }
     const stops = items.filter((el) => hasTabStop(el) && isUsable(el));
     // Only the ones that may lose their "0" here. The tabindex of the others can still
     // change before the toolbar takes them as items.
     this._remember(stops);
+    this._adoptMovedStop(items, stops, arrived, isUsable);
     const defaults = stops.filter((el) => this._isOwnDefault(el));
     const chosen = stops.filter((el) => !defaults.includes(el) && el !== this._fallback);
 
@@ -315,6 +317,26 @@ export class HeadlessToolbar extends HeadlessElement {
     for (const el of defaults) {
       if (el !== this._fallback) setTabindex(el, "-1");
     }
+  }
+
+  // A page that runs the tab stop itself takes the "0" from the item that has it and
+  // writes it on another one. On a component, that "0" looks like its default, which the
+  // toolbar would take back. The component becomes the item in use instead.
+  private _adoptMovedStop(
+    items: HTMLElement[],
+    stops: HTMLElement[],
+    arrived: HTMLElement[],
+    canUse: (el: HTMLElement) => boolean,
+  ) {
+    const holder = this._fallback ?? this._lastUsed;
+    if (!holder || hasTabStop(holder) || !items.includes(holder) || !canUse(holder)) return;
+    // With a stop that was chosen, the defaults are still defaults
+    if (!stops.every((el) => this._isOwnDefault(el))) return;
+    // The "0" of a component that arrives is the one that it gave itself
+    const moved = stops.find((el) => !arrived.includes(el));
+    if (!moved) return;
+    this._fallback = null;
+    this._lastUsed = moved;
   }
 
   // The first item or, if it is in a toggle or radio group, the pressed or

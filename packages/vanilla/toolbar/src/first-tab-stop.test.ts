@@ -377,6 +377,71 @@ describe("hp-toolbar first tab stop — what still counts as a choice", () => {
   });
 });
 
+// A page that runs the tab stop itself takes the "0" from the item that has it and gives
+// it to another one. On a component, that "0" looks like the default of the component.
+describe("hp-toolbar first tab stop — a page that moves it to a component", () => {
+  const move = (from: string, to: string) => {
+    get(to).setAttribute("tabindex", "0");
+    get(from).setAttribute("tabindex", "-1");
+  };
+
+  it.each(["hp-button", "hp-dialog", "hp-dropdown-menu", "hp-switch"])(
+    "stays on %s when the page takes it from the first item",
+    async (name) => {
+      await mount(COMPONENTS[name], "last", "with the toolbar");
+      expect(stops()).toEqual(["b1"]);
+      move("b1", "t");
+      await settle();
+      expect(stops()).toEqual(["t"]);
+      // And it is not taken back later
+      get("b2").setAttribute("title", "any change");
+      await settle();
+      expect(stops()).toEqual(["t"]);
+    },
+  );
+
+  it("stays on the component when the page takes it from the item that the user left", async () => {
+    await mount(COMPONENTS["hp-button"], "last", "with the toolbar");
+    get("b2").focus();
+    expect(stops()).toEqual(["b2"]);
+    move("b2", "t");
+    await settle();
+    expect(stops()).toEqual(["t"]);
+  });
+
+  it("follows the page from one component to another", async () => {
+    const other = COMPONENTS["hp-collapsible"].replace(`id="t"`, `id="other"`);
+    await mount(COMPONENTS["hp-button"] + other, "last", "with the toolbar");
+    move("b1", "t");
+    await settle();
+    move("t", "other");
+    await settle();
+    expect(stops()).toEqual(["other"]);
+  });
+
+  it("is checked when Tab is pressed, before the next frame", async () => {
+    await mount(COMPONENTS["hp-button"], "last", "with the toolbar");
+    move("b1", "t");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    expect(stops()).toEqual(["t"]);
+  });
+
+  it("stays on the first item when the page does not take it from there", async () => {
+    await mount(COMPONENTS["hp-button"], "last", "with the toolbar");
+    get("t").setAttribute("tabindex", "0");
+    await settle();
+    expect(stops()).toEqual(["b1"]);
+  });
+
+  it("goes back to the first item when only a component that arrives has tabindex=0", async () => {
+    const toolbar = await mount("", "last", "with the toolbar");
+    get("b1").setAttribute("tabindex", "-1");
+    toolbar.insertAdjacentHTML("beforeend", COMPONENTS["hp-button"]);
+    await settle();
+    expect(stops()).toEqual(["b1"]);
+  });
+});
+
 describe("hp-toolbar first tab stop — what it leaves alone", () => {
   it.each(TIMING_NAMES)("keeps the tab stops inside a popup, written %s", async (timing) => {
     await mount(COMPONENTS["hp-dialog"], "last", timing);
@@ -535,6 +600,19 @@ describe("hp-toolbar that is hidden", () => {
     get("open").click();
     await settle();
     expect(document.activeElement?.id).toBe("b1");
+  });
+
+  it("keeps the tab stop on the component that the page moved it to", async () => {
+    container.innerHTML = inDialog(button("b1") + button("b2") + COMPONENTS["hp-button"]);
+    await settle();
+    get("t").setAttribute("tabindex", "0");
+    get("b1").setAttribute("tabindex", "-1");
+    await settle();
+    expect(tabindexOf("b1", "b2", "t")).toEqual(["-1", "-1", "0"]);
+    get("open").click();
+    await settle();
+    expect(stops()).toEqual(["t"]);
+    expect(document.activeElement?.id).toBe("t");
   });
 
   it("has a tab stop once it is shown, when its first item is hidden", async () => {
