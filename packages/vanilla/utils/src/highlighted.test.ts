@@ -15,8 +15,9 @@ const rules = Array.from(
 );
 
 describe("base.css highlighted item", () => {
-  // These lists keep focus on their trigger, input or content, and name the highlighted item
-  // with aria-activedescendant. `:focus-visible` does not match that item, so the rule for
+  // Most of these lists keep focus on their trigger, input or content, and name the highlighted
+  // item with aria-activedescendant. hp-dropdown-menu focuses the item. `:focus-visible` does not
+  // match an item without focus, nor one focused after a click, so the rule for
   // `data-highlighted` is the only cue of the item that Enter acts on.
   it.each([
     "hp-select-item",

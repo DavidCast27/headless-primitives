@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./index.js";
 import "../../switch/src/index.js";
 import type { HeadlessToolbar } from "./toolbar.js";
@@ -424,5 +424,60 @@ describe("hp-toolbar with a tag group", () => {
     expect(document.activeElement?.id).toBe("y");
     expect(document.getElementById("dismiss")!.getAttribute("tabindex")).toBe("-1");
     toolbar.remove();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Popups inside the toolbar
+// ---------------------------------------------------------------------------
+describe("hp-toolbar with a field in a popup", () => {
+  function setup(html: string, orientation = "horizontal") {
+    container.innerHTML = `
+      <hp-toolbar orientation="${orientation}"><button>A</button>${html}<button>B</button></hp-toolbar>`;
+    const field = container.querySelector<HTMLElement>("input, select")!;
+    field.focus();
+    return field;
+  }
+  const press = (key: string) => {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    document.activeElement!.dispatchEvent(event);
+    return event;
+  };
+
+  it.each([
+    ["horizontal", ["ArrowLeft", "ArrowRight", "Home", "End"]],
+    ["vertical", ["ArrowUp", "ArrowDown", "Home", "End"]],
+  ])("leaves the keys of the field to it in a %s toolbar", (orientation, keys) => {
+    for (const html of ["<input />", "<select></select>"]) {
+      const field = setup(`<div role="dialog">${html}</div>`, orientation);
+      for (const key of keys) {
+        expect(press(key).defaultPrevented, key).toBe(false);
+        expect(document.activeElement, key).toBe(field);
+      }
+    }
+  });
+
+  it("still moves from a field that is not in a popup", () => {
+    setup("<input />");
+    expect(press("ArrowRight").defaultPrevented).toBe(true);
+    expect(document.activeElement!.textContent).toBe("B");
+  });
+});
+
+describe("hp-toolbar with a popup that closes while one of its items has focus", () => {
+  it("gives the tab stop to the item that had it before the popup", async () => {
+    container.innerHTML = `
+      <hp-toolbar><button>A</button><button>Open</button>
+        <div role="menu"><div role="menuitem" tabindex="-1">X</div></div></hp-toolbar>`;
+    // Past the frame in which the toolbar reads its items again.
+    await new Promise(requestAnimationFrame);
+    const [, opener] = container.querySelectorAll("button");
+    const item = container.querySelector<HTMLElement>("[role='menuitem']")!;
+    opener.focus();
+    item.focus();
+    item.blur();
+    item.checkVisibility = () => false;
+    item.setAttribute("tabindex", "-1");
+    await vi.waitFor(() => expect(opener.getAttribute("tabindex")).toBe("0"));
   });
 });

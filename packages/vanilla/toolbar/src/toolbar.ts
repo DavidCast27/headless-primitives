@@ -128,6 +128,10 @@ export class HeadlessToolbar extends HeadlessElement {
     return Array.from(this.querySelectorAll<HTMLElement>(TOOLBAR_ITEM_SELECTOR));
   }
 
+  private _isInPopup(el: Element): boolean {
+    return this.contains(el.closest(POPUP));
+  }
+
   private _initRovingTabindex() {
     const items = this._getItems();
     if (items.length === 0) return;
@@ -172,7 +176,7 @@ export class HeadlessToolbar extends HeadlessElement {
 
     const usable = items.filter(isUsable);
     // A stop inside a popup is lost when it closes
-    const outside = usable.filter((el) => !this.contains(el.closest(POPUP)));
+    const outside = usable.filter((el) => !this._isInPopup(el));
     const candidates = outside.length > 0 ? outside : usable;
     const last = candidates.find((el) => el === this._lastUsed);
     (last ?? this._checkedPeer(candidates))?.setAttribute("tabindex", "0");
@@ -239,6 +243,8 @@ export class HeadlessToolbar extends HeadlessElement {
     if (items.length === 0) return;
 
     const target = e.target as HTMLElement;
+    // They move the caret or change the value, and focus would leave the popup.
+    if (this._isInPopup(target) && target.matches("input, select")) return;
     // The trigger, or the one around the focused button, used this key to open its
     // popup, whose items follow it. Skipping the ones not shown yet would move
     // focus past the popup.
@@ -271,7 +277,8 @@ export class HeadlessToolbar extends HeadlessElement {
     const target = e.target as HTMLElement;
     if (!items.includes(target)) return;
     this._remember(items);
-    this._lastUsed = target;
+    // An item in a popup is gone once that closes: the place in the toolbar is its trigger.
+    if (!this._isInPopup(target)) this._lastUsed = target;
 
     // When an item receives focus (e.g. via click), update roving tabindex state
     items.forEach((el) => el.setAttribute("tabindex", "-1"));
