@@ -1,0 +1,84 @@
+import { HeadlessElement } from "./headless-element.js";
+
+type Fieldset = Element & { disabled?: boolean };
+
+/**
+ * Base of the components that send a value with a form. It uses `ElementInternals`, so the
+ * component adds no element of its own to the page. The browser supplies the rest: the
+ * `form` attribute, `form.elements`, and the callbacks for reset, disabled and restore.
+ *
+ * A subclass has a reflected `name`, calls `setFormValue()` whenever its value or its state
+ * changes, and implements the callbacks that it needs.
+ *
+ * The browser reads `name` and `disabled` from the attributes, and Lit writes those a
+ * microtask later. A subclass writes them in the setter, so that a form that is sent right
+ * after the change sees it.
+ *
+ * Without the API (Safari before 16.4, happy-dom, a server) the element keeps working and
+ * sends nothing.
+ */
+export class FormAssociatedElement extends HeadlessElement {
+  static readonly formAssociated = true;
+
+  private _internals?: ElementInternals;
+
+  // Browsers let an element attach its internals only once.
+  private _getInternals(): Partial<ElementInternals> | undefined {
+    return (this._internals ??= this.attachInternals?.());
+  }
+
+  /** The form that the element belongs to, or `null`. */
+  get form(): HTMLFormElement | null {
+    return this._getInternals()?.form ?? null;
+  }
+  // React assigns `form="id"` as a property, which throws if there is only a getter.
+  set form(id: string | null | undefined) {
+    if (typeof id === "string") this.setAttribute("form", id);
+    else this.removeAttribute("form");
+  }
+
+  /**
+   * Sets what the form sends under the `name` of the element. `null` sends nothing. The
+   * browser gives `state` back to `formStateRestoreCallback()`, also when the value is `null`.
+   */
+  protected setFormValue(value: string | null, state: string | null = value) {
+    this._getInternals()?.setFormValue?.(value, state);
+  }
+
+  /**
+   * Whether a disabled `<fieldset>` or `hp-fieldset` around the element disables it. As in
+   * HTML, a `<fieldset>` does not disable what is in its first `<legend>`.
+   *
+   * Without the API nothing reports when a `<fieldset>` is enabled again, so it does not count.
+   */
+  protected get isInDisabledFieldset(): boolean {
+    const fieldsets = this._getInternals()?.setFormValue ? "fieldset, hp-fieldset" : "hp-fieldset";
+    let fieldset = this.parentElement?.closest<Fieldset>(fieldsets);
+    while (fieldset) {
+      const legend = Array.from(fieldset.children).find((child) => child.localName === "legend");
+      // Before its upgrade, hp-fieldset has only the attribute.
+      const isDisabled = fieldset.disabled ?? fieldset.hasAttribute("disabled");
+      if (isDisabled && !legend?.contains(this)) return true;
+      fieldset = fieldset.parentElement?.closest<Fieldset>(fieldsets);
+    }
+    return false;
+  }
+
+  /**
+   * Runs when the `disabled` attribute or a fieldset around the element disables or enables
+   * it. The browser does not say which one: read `isInDisabledFieldset`.
+   */
+  formDisabledCallback(_disabled: boolean) {}
+
+  override connectedCallback() {
+    super.connectedCallback();
+    // The browser only reports the native fieldset.
+    const onChange = () => this.formDisabledCallback(this.isInDisabledFieldset);
+    let fieldset = this.closest("hp-fieldset");
+    while (fieldset) {
+      fieldset.addEventListener("hp-disable", onChange, { signal: this.signal });
+      fieldset.addEventListener("hp-enable", onChange, { signal: this.signal });
+      fieldset = fieldset.parentElement?.closest("hp-fieldset") ?? null;
+    }
+  }
+}
