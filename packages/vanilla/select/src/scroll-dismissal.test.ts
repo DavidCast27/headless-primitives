@@ -154,4 +154,29 @@ describe("hp-select and the scroll around it", () => {
     trigger.click();
     expect(top).toBe("6px");
   });
+
+  // Without items, nothing is highlighted when it comes back, and no new frame replaces the
+  // one that was cancelled.
+  it("closes on a scroll after it left the document in the frame of a highlight", async () => {
+    trigger.click();
+    const parent = select.parentElement!;
+    select.remove();
+    select.querySelector("hp-select-content")!.replaceChildren();
+    parent.append(select);
+    await twoFrames();
+    expect(select.open).toBe(true);
+    scrollPage();
+    expect(select.open).toBe(false);
+  });
+
+  it("cancels the pending frame of the highlight before", async () => {
+    trigger.click();
+    await twoFrames();
+    const request = vi.spyOn(globalThis, "requestAnimationFrame");
+    const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
+    press("ArrowDown");
+    press("ArrowDown");
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(cancel.mock.calls).toEqual([[request.mock.results[0].value]]);
+  });
 });

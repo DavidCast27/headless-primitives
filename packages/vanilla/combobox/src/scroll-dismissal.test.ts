@@ -187,4 +187,28 @@ describe("hp-combobox and the scroll around it", () => {
     open();
     expect(top).toBe("6px");
   });
+
+  // The highlight stays on its option when it comes back, and no new frame replaces the one
+  // that was cancelled.
+  it("closes on a scroll after it left the document in the frame of a highlight", async () => {
+    open();
+    const parent = combobox.parentElement!;
+    combobox.remove();
+    parent.append(combobox);
+    await twoFrames();
+    expect(combobox.open).toBe(true);
+    scrollPage();
+    expect(combobox.open).toBe(false);
+  });
+
+  it("cancels the pending frame of the highlight before", async () => {
+    open();
+    await twoFrames();
+    const request = vi.spyOn(globalThis, "requestAnimationFrame");
+    const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
+    press("ArrowDown");
+    press("ArrowDown");
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(cancel.mock.calls).toEqual([[request.mock.results[0].value]]);
+  });
 });
