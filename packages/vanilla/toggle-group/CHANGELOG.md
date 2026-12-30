@@ -1,5 +1,14 @@
 # @headless-primitives/toggle-group
 
+## 1.2.3
+
+### Patch Changes
+
+- Publish the current build. The previous version was published by mistake with the build of the version before it, so it had none of the changes that its changelog lists. This version has them.
+- Updated dependencies
+  - @headless-primitives/toggle@1.1.3
+  - @headless-primitives/utils@1.3.1
+
 ## 1.2.2
 
 ### Patch Changes

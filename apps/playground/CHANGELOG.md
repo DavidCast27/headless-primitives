@@ -1,5 +1,58 @@
 # @headless-primitives/playground
 
+## 0.0.7
+
+### Patch Changes
+
+- Updated dependencies
+  - @headless-primitives/accordion@1.2.1
+  - @headless-primitives/alert-dialog@1.1.4
+  - @headless-primitives/aspect-ratio@1.1.3
+  - @headless-primitives/avatar@1.1.4
+  - @headless-primitives/badge@1.1.4
+  - @headless-primitives/breadcrumb@1.1.4
+  - @headless-primitives/button@1.1.4
+  - @headless-primitives/callout@1.1.3
+  - @headless-primitives/carousel@1.1.4
+  - @headless-primitives/checkbox@1.1.4
+  - @headless-primitives/collapsible@1.1.4
+  - @headless-primitives/color-picker@1.1.3
+  - @headless-primitives/combobox@1.1.4
+  - @headless-primitives/command@1.1.3
+  - @headless-primitives/context-menu@1.2.1
+  - @headless-primitives/dialog@1.2.4
+  - @headless-primitives/drawer@1.1.4
+  - @headless-primitives/dropdown-menu@1.2.1
+  - @headless-primitives/field@1.1.4
+  - @headless-primitives/fieldset@1.1.4
+  - @headless-primitives/hover-card@1.1.3
+  - @headless-primitives/label@1.1.4
+  - @headless-primitives/menubar@1.1.3
+  - @headless-primitives/meter@1.1.3
+  - @headless-primitives/navigation-menu@1.1.4
+  - @headless-primitives/pin-input@1.1.4
+  - @headless-primitives/popover@1.1.4
+  - @headless-primitives/progress@1.2.1
+  - @headless-primitives/radio-group@1.1.4
+  - @headless-primitives/resizable@1.1.3
+  - @headless-primitives/scroll-area@1.1.4
+  - @headless-primitives/select@1.1.4
+  - @headless-primitives/separator@1.1.4
+  - @headless-primitives/skeleton@1.1.3
+  - @headless-primitives/slider@1.2.1
+  - @headless-primitives/stepper@1.1.4
+  - @headless-primitives/switch@1.1.4
+  - @headless-primitives/tabs@1.1.4
+  - @headless-primitives/tag-group@1.1.3
+  - @headless-primitives/toast@1.1.4
+  - @headless-primitives/toggle@1.1.3
+  - @headless-primitives/toggle-group@1.2.3
+  - @headless-primitives/toolbar@1.1.4
+  - @headless-primitives/tooltip@1.1.4
+  - @headless-primitives/tree@1.1.4
+  - @headless-primitives/utils@1.3.1
+  - @headless-primitives/visually-hidden@1.1.3
+
 ## 0.0.6
 
 ### Patch Changes
