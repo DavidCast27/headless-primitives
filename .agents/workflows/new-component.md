@@ -43,7 +43,10 @@ mkdir -p packages/vanilla/<nombre>/src
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
       },
-      "types": "./dist/index.umd.cjs"
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.umd.cjs"
+      }
     }
   },
   "files": ["dist"],
@@ -57,7 +60,7 @@ mkdir -p packages/vanilla/<nombre>/src
   "homepage": "https://davidcast27.github.io/headless-primitives/",
   "bugs": { "url": "https://github.com/DavidCast27/headless-primitives/issues" },
   "scripts": {
-    "build": "vite build && tsc -p tsconfig.build.json",
+    "build": "vite build && tsc -p tsconfig.build.json && node ../../../scripts/emit-cjs-declarations.mjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit"
@@ -79,7 +82,9 @@ mkdir -p packages/vanilla/<nombre>/src
 
 **Nota:** `sideEffects` debe ser `true` en los componentes: importar el paquete registra el custom element, y con `false` los bundlers pueden eliminar `import "@headless-primitives/<nombre>"`.
 
-**Nota:** las declaraciones son solo para ESM, por eso van anidadas bajo `import`. La condición `types` final apunta al bundle UMD sin declaraciones: un consumidor CommonJS de TypeScript recibe `any` en lugar de un error `TS1479`. No la cambies a un `.d.ts`.
+**Nota:** `import` y `require` llevan cada uno su código y sus declaraciones. TypeScript deduce el formato de una declaración por su extensión: los `.d.ts` describen el módulo ES y los `.d.cts`, que `build` genera con `scripts/emit-cjs-declarations.mjs`, describen el bundle UMD. No apuntes `require.types` a un `.d.ts` (error `TS1471` con `node16`), ni uses una condición `types` fuera de `import` y `require`: Node la ignora, y sin `require` el paquete no carga con `require()`. `pnpm check:packages` rechaza ambos casos.
+
+**Nota:** un `.d.cts` no puede cargar un paquete externo que sea módulo ES, como `lit`; solo puede leer sus tipos. Por eso `build` falla, y explica cómo reescribir el código, si un archivo de `src/` reexporta valores de un paquete externo (`export { html } from "lit"`), lo importa solo por sus efectos (`import "lit"`) o le añade tipos (`declare module "lit"`).
 
 ### `tsconfig.json`
 
