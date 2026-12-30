@@ -14,7 +14,7 @@ What changes on screen:
 - **An unstyled vertical scrollbar** still takes 20px, but now at the bottom of an area with a fixed height, and not right after the content or outside the area.
 - **If you rely on `overflow: visible`** on the viewport, set it with a class or a later rule. From an `@layer`, such as the utilities of Tailwind v4, any `overflow` on the viewport now needs `!important`.
 - **If you center the viewport** with `max-width` and `margin: 0 auto`, add `width: 100%`. Without it, the viewport shrinks to its content. The styles package already sets it.
-- **If the root has text directly inside**, outside any element, the text takes a grid row of its own and can push a short viewport down. Wrap it in an element.
+- **If the root has text directly inside**, outside any element, the text takes a grid row of its own and can push a short viewport down. Wrap it in an element. A `::before` or `::after` of the root that is not absolutely positioned does the same.
 
 A root with other elements of yours, such as a header, keeps its layout. There, `base.css` alone does not size the viewport: give it a height, such as `height: calc(100% - 40px)`.
 
