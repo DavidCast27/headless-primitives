@@ -1356,6 +1356,34 @@ hp-meter-fill {
 }
 
 /* --- Scroll Area --- */
+/* The row fits the viewport to the height or `max-height` of the root. A `height: 100%` on the
+   viewport would not follow `max-height`, and would win over a height set from a layer.
+   Only for a root that has just its own parts: the row goes to the first child in the flow, so a
+   header would take it instead of the viewport. */
+hp-scroll-area:where(
+  :not(
+    :has(
+      > :not(
+        hp-scroll-area-viewport,
+        hp-scroll-area-scrollbar,
+        hp-scroll-area-corner,
+        style,
+        script,
+        template
+      )
+    )
+  )
+) {
+  display: grid;
+  grid-template: 1fr / minmax(0, 1fr);
+}
+
+/* The native scrollbar stays: the thumb has no color here, so without it there would be no
+   scrollbar to see. The stylesheet that gives the scrollbar parts their look hides it. */
+hp-scroll-area-viewport {
+  overflow: auto;
+}
+
 /* A touch that starts on the thumb drags it; without this the browser pans the page instead. */
 hp-scroll-area-thumb {
   touch-action: none;

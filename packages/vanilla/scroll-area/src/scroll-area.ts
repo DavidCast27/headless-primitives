@@ -54,8 +54,8 @@ export class HeadlessScrollArea extends HeadlessElement {
 /**
  * hp-scroll-area-viewport
  *
- * El contenedor scrollable real. Oculta los scrollbars nativos del navegador
- * para que los scrollbars personalizados tomen el control visual.
+ * El contenedor scrollable real. El componente no oculta los scrollbars nativos del
+ * navegador: lo hace el CSS que da su aspecto a los scrollbars personalizados.
  */
 @customElement("hp-scroll-area-viewport")
 export class HeadlessScrollAreaViewport extends HeadlessElement {
