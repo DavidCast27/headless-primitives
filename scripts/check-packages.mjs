@@ -124,14 +124,21 @@ function checkEntryPoint(manifest) {
   if ("types" in entry) {
     errors.push('exports["."].types serves both formats: move it into "import" and "require"');
   }
+  // Conditions match in order, so one such as "default" or "node" answers for those after it.
+  const conditions = Object.keys(entry);
+  const other = conditions.find(
+    (name) => name !== "types" && ENTRY_CONDITIONS.every(({ condition }) => condition !== name),
+  );
   for (const { condition, code, types, format } of ENTRY_CONDITIONS) {
     const field = `exports["."].${condition}`;
     const target = entry[condition];
+    if (other && conditions.indexOf(other) < conditions.indexOf(condition)) {
+      errors.push(`exports["."].${other} is listed before "${condition}" and hides it`);
+    }
     if (target === null || typeof target !== "object") {
       errors.push(`${field} should be an object with "types" and "default"`);
       continue;
     }
-    // Conditions match in order, and a `default` listed first would hide the declarations.
     if (Object.keys(target)[0] !== "types") errors.push(`${field} should list "types" first`);
     if (!types.test(target.types ?? "")) {
       errors.push(`${field}.types should be ${format} declaration file, found ${target.types}`);
