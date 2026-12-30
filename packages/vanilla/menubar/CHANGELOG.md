@@ -1,5 +1,27 @@
 # @headless-primitives/menubar
 
+## 1.1.2
+
+### Patch Changes
+
+- b859c96: Controls inside a menu of `hp-menubar`, or of any `MenuController`, now get the keys they need. Before, the menu took them, so nothing could be typed in a filter and Space did not press a button.
+  - In a text `input`, a `textarea`, a `select` or a `contenteditable` element, the menu keeps only Escape and Tab. From an `input` with a single line of text, ArrowUp and ArrowDown without Shift still move to the items, but in a number, date, time or range `input`, or one with a `list`, they change the value. ArrowLeft and ArrowRight in such a field no longer change the menu.
+  - Space and Enter press a button that is not an item, Space toggles a checkbox, a radio or a switch, and Enter follows a link. Inside an item, these keys no longer activate the item directly.
+  - While one of those fields has focus, moving the pointer over the items does not take it away, and does not close the submenu that has the field. No item is highlighted on hover during that time.
+  - The menu ignores the keys of an input method that is composing text, and does not let them reach the elements around it. So Escape cancels the composition without closing the menu or a dialog that contains it.
+
+- 5fece64: `hp-menubar`: a click on an item now selects it also when a `click` listener on that item calls `stopPropagation()`, replaces the child that was clicked or removes the item. Before, the menu stayed open and no `hp-select` was emitted. The same applies to checkbox and radio items, and to a click on a submenu trigger. A listener on the item that calls `stopImmediatePropagation()` still keeps it from being selected.
+  - When a `click` listener or an `hp-change` handler removed the item, `hp-select` is emitted on the item and also on its panel, so that listeners on the menubar get it once. `detail.item` is the item.
+  - When a `click` listener removed a checkbox item, its `hp-change` is emitted only on that item. When it removed a radio item, the group does not change.
+  - An item is now activated right after its own `click` listeners. A listener inside the item, such as one on a button, can still prevent that with `stopPropagation()`. A listener on an element between the item and its panel no longer can. The same applies to `MenuController`.
+
+- Updated dependencies [7b84c32]
+- Updated dependencies [65d8c34]
+- Updated dependencies [65d8c34]
+- Updated dependencies [b859c96]
+- Updated dependencies [5fece64]
+  - @headless-primitives/utils@1.3.0
+
 ## 1.1.1
 
 ### Patch Changes

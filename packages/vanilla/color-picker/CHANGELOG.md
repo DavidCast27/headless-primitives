@@ -1,5 +1,20 @@
 # @headless-primitives/color-picker
 
+## 1.1.2
+
+### Patch Changes
+
+- 4867856: `hp-color-swatch selectable` writes `data-hp-component` before its `tabindex`. On its own,
+  this changes nothing that a page can see. Together with the `hp-toolbar` patch of this
+  release, which reads that order, the swatch no longer takes the tab stop from the first
+  item of a toolbar. With an earlier `hp-toolbar`, the swatch behaves as before.
+- Updated dependencies [7b84c32]
+- Updated dependencies [65d8c34]
+- Updated dependencies [65d8c34]
+- Updated dependencies [b859c96]
+- Updated dependencies [5fece64]
+  - @headless-primitives/utils@1.3.0
+
 ## 1.1.1
 
 ### Patch Changes

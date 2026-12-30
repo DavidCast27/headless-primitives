@@ -1,5 +1,16 @@
 # @headless-primitives/collapsible
 
+## 1.1.3
+
+### Patch Changes
+
+- Updated dependencies [7b84c32]
+- Updated dependencies [65d8c34]
+- Updated dependencies [65d8c34]
+- Updated dependencies [b859c96]
+- Updated dependencies [5fece64]
+  - @headless-primitives/utils@1.3.0
+
 ## 1.1.2
 
 ### Patch Changes

@@ -1,5 +1,44 @@
 # @headless-primitives/toolbar
 
+## 1.1.3
+
+### Patch Changes
+
+- 0a38c97: `hp-accordion`: with `single-panel`, the trigger of the open panel now has `aria-disabled="true"`, because the user cannot collapse that panel. This is what the WAI-ARIA Accordion pattern asks for. The trigger works as before: it takes focus, and a click on it does nothing. An `aria-disabled` that you wrote on the trigger before its panel opened is kept.
+  - That trigger also has `data-hp-locked`. If your CSS styles disabled triggers with `[aria-disabled="true"]`, use `[disabled]` or add `:not([data-hp-locked])`, so that the open trigger does not look disabled.
+  - An `aria-disabled="true"` that you write while the panel is open cannot be told apart from the one of the component, and is removed when the panel closes. To disable a trigger, use `disabled`.
+  - When `singlePanel` changes as a property, the triggers now update at once, and the `single-panel` attribute still follows in the next Lit update. `null`, `undefined` and `""` now read back as `false`.
+  - `hp-toolbar` and its styles still treat that trigger as an enabled item. If you use an accordion inside a toolbar, update both packages, and `@headless-primitives/styles` if you use it.
+  - Testing tools that wait for an element to be enabled, such as `click()` of Playwright, treat that trigger as disabled.
+
+- b8ebd82: Restore the default state when a property is cleared the way React and Vue do it. React assigns `null` or `undefined`. Vue assigns `""` to a text property and `0` to a number property, and then removes the attribute.
+  - `hp-toolbar`: clearing `label` (`null`, `undefined`, `""` or removing the attribute) leaves the toolbar as if `label` had never been set. Before, the previous label stayed. The name is then the `aria-label` that the author wrote, also when `label` had replaced it; without one it is the name that `aria-labelledby` gives, and without that it is `aria-label="Toolbar"`. An `aria-label` that the author writes or removes while `label` has a value is the one that counts when `label` is cleared. Until then it shows as the author left it, and the toolbar writes `label` over it the next time `label` or `orientation` is assigned. An `aria-label` with the same text as `label` is not taken as the author's: it is what a copy of a toolbar made with `cloneNode()` or `innerHTML` brings. The toolbar now writes `aria-label` when it connects, not before.
+  - `hp-stepper`: clearing `value` (`null`, `undefined`, `""`, removing the attribute, or any value that is not a finite number) makes the first step the active one, and `hp-change` reports `value: 0`. Before, no step was active and the event carried the assigned value. A step given as text, such as `value="1"` in JSX or in a Vue template, now selects that step. Clearing `linear` no longer writes `aria-disabled="undefined"` on the steps. `steps` and the `index` of `hp-stepper-item` go back to 0.
+  - `hp-carousel`: `orientation` goes back to `horizontal` with `null`, `undefined`, `""` or any value other than `vertical`. Before, the property kept the value and the arrow keys of the vertical carousel stayed in use. `interval` goes back to `5000` with `null`, `undefined`, `""`, `0`, `Infinity` or any value that is not a finite number above 0. Before, autoplay ran with no pause between slides. A number given as text, such as `interval="3000"` in JSX, is now a number. A new `interval` now applies to the autoplay that is running, which restarts its timer; this includes an `interval` attribute written after `autoplay` in the markup, which was ignored before. After either property is cleared, the host keeps the attribute with the default value, `orientation="horizontal"` or `interval="5000"`, where a carousel that never had the property has no attribute.
+  - `hp-breadcrumb`: an empty `label`, or an empty `aria-label` attribute, brings back `aria-label="Breadcrumb"`. Before, the navigation landmark was left with an empty name. `href` in `hp-breadcrumb-link` reads `""` right after it is cleared with `null` or `undefined`, and the `href` attribute is removed as before. With Vue, an `href` binding that becomes `null` or `undefined` now removes the attribute too; before, it left `href=""`. The `href` attribute is now written when the property is assigned, not on the next update. A link that never had an `href` no longer gets `href=""`: it has no attribute, so `hp-breadcrumb-link:not([href])` matches it.
+
+- 4867856: `hp-toolbar`: the first tab stop is the first item again when the toolbar holds a component that makes itself focusable.
+
+  `hp-button`, `hp-switch`, `hp-checkbox` and the triggers of `hp-dropdown-menu`, `hp-select`, `hp-dialog`, `hp-popover`, `hp-collapsible` and `hp-accordion` write `tabindex="0"` on themselves. The toolbar took that value as a choice, so Tab entered the toolbar at the trigger instead of at the first item, or the toolbar had two tab stops. An `hp-dialog` that starts with a toolbar also gave its initial focus to that trigger.
+  - The toolbar now gives `tabindex="-1"` to those components, like to any other item. Another item is the tab stop when the author wrote its `tabindex="0"`, in the markup or before the element is inserted for the first time, or when the page moves it later: in one step, it gives `tabindex="0"` to the new item and `tabindex="-1"` to the one that had it. The pressed or checked item of `hp-toggle-group` and `hp-radio-group` keeps its `tabindex="0"`, as before.
+  - Until an item takes focus, the tab stop goes to an item that is added before the first one, and to the next item when the first one is disabled, hidden or removed. Reordering the items does not move it. Before, a component that was added or enabled later became a second tab stop.
+  - Items that are disabled and enabled again, such as a toolbar that is disabled during a request, leave the tab stop where it was. If its own item was disabled meanwhile, the tab stop ends on that item, on the last one used or on the first one that stayed usable meanwhile. Before, an `hp-button` that was enabled again became a second tab stop, and so did the item that the user had left.
+  - A toolbar that is not shown, such as one in a closed `hp-dialog`, has its tab stop on the first enabled item that does not have `display: none`, from the `hidden` attribute or from a style, on itself or on an element around it inside the toolbar. Before, a toolbar that started with a disabled trigger could be shown with no tab stop at all. One limit remains: the toolbar checks its items once per frame, so when the item with the tab stop is disabled or hidden and a toolbar that was shown before is shown again before the next frame, an `hp-dialog` puts its initial focus on the element after the toolbar. The tab stop is right one frame later.
+  - A toolbar that is defined after one of its items took focus leaves the tab stop on that item.
+  - A component gets its `tabindex="0"` back when it leaves the toolbar, and when the toolbar is removed from the document.
+  - An `<input type="hidden">`, such as the one of `hp-select`, is no longer an item. It takes no focus, and it counted for the `index` of `hp-focus-change`.
+
+- 7b84c32: `hp-toolbar`: two fixes for popups inside the toolbar, such as a menu or a popover.
+  - After a press outside closes the popup, Tab goes back to its trigger. Before, it could go to the first item of the toolbar.
+  - The arrow keys, Home and End in an `input` or a `select` of the popup stay in that field. Before, they moved focus to another item of the toolbar.
+
+- Updated dependencies [7b84c32]
+- Updated dependencies [65d8c34]
+- Updated dependencies [65d8c34]
+- Updated dependencies [b859c96]
+- Updated dependencies [5fece64]
+  - @headless-primitives/utils@1.3.0
+
 ## 1.1.2
 
 ### Patch Changes

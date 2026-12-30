@@ -1,5 +1,59 @@
 # @headless-primitives/utils
 
+## 1.3.0
+
+### Minor Changes
+
+- 65d8c34: `MenuController`: add the `returnFocus` option, for a menu that opens away from its trigger, such as a context menu. It returns the element that gets focus when the menu closes with `restoreFocus`, or with Escape or Tab.
+  - That element has focus before `onOpenChange(false)` runs, and getting it does not scroll the page.
+  - When it is `null`, or cannot take focus, focus leaves the closed panel.
+  - Without the option, focus goes back to the trigger as before.
+
+### Patch Changes
+
+- 7b84c32: `hp-dropdown-menu` now runs on `MenuController`, the menu engine of `hp-menubar`. Elements, attributes, properties, methods and event names are the same. What changes:
+
+  **Focus**
+  - The items get real focus. `aria-activedescendant` is no longer set on the trigger, and no item is a tab stop.
+  - The item under the pointer is highlighted and focused, and emits `hp-highlight`, except while the user is in a text field of the menu.
+  - `openMenu("last")` and ArrowUp emit `hp-highlight` only for the last item. Before, they also emitted it for the first one.
+  - `open = true` on an open menu no longer goes back to the first item.
+  - A menu with `open` in the markup does not take focus or highlight an item when the page loads.
+  - Focus is on the trigger when `hp-select` and `hp-close` are emitted, and stays where a handler moves it. Before, the trigger took it back.
+
+  **Keyboard**
+  - Typing the start of an item moves to it.
+  - ArrowLeft and ArrowRight no longer move between items.
+  - The keys now work after `openMenu()` from code and after a press on a label. If the content is rendered later, they work only when focus is still on the trigger by then.
+  - When the focused item becomes disabled, ArrowDown goes to the first item and ArrowUp to the last.
+  - The keys that open the menu, and Escape in an open menu, no longer reach listeners around the menu. Escape in a nested menu closes only that one.
+  - A text field inside the menu keeps the keys that edit it. Enter no longer selects the highlighted item there, and Space can be typed. ArrowDown and ArrowUp still move from a single-line field to the items, but not with Shift or while an input method composes text.
+
+  **Closing**
+  - A press outside closes the menu on `pointerdown` instead of `click`, and focus does not go back to the trigger.
+  - The menu also closes when focus moves out of it.
+  - A button outside that calls `toggle()` on click now opens the menu. Before, the same click closed it at once. A second click closes it and opens it again, also when the handler stops the propagation of the click, which used to close it. Use the trigger, or `openMenu()`.
+  - The scroll that brings an item into view no longer closes the menu, except in a page with `scroll-behavior: smooth`.
+
+  **Items**
+  - A click from code on an item of a closed menu does nothing. Before, it emitted `hp-select`.
+  - An item whose own `click` listener sets `aria-disabled="true"` is no longer selected by that click.
+
+  **Position**
+  - The panel is 4px from the trigger instead of 6px. It moves to the other side when it does not fit, and is aligned to the right edge of the trigger in right-to-left pages.
+
+- 65d8c34: `MenuController`: a click inside a menu that is nested in an item, but not on one of the items of that menu, no longer activates the item around it. The item around it also loses `data-highlighted` when focus goes to the nested panel itself.
+- b859c96: Controls inside a menu of `hp-menubar`, or of any `MenuController`, now get the keys they need. Before, the menu took them, so nothing could be typed in a filter and Space did not press a button.
+  - In a text `input`, a `textarea`, a `select` or a `contenteditable` element, the menu keeps only Escape and Tab. From an `input` with a single line of text, ArrowUp and ArrowDown without Shift still move to the items, but in a number, date, time or range `input`, or one with a `list`, they change the value. ArrowLeft and ArrowRight in such a field no longer change the menu.
+  - Space and Enter press a button that is not an item, Space toggles a checkbox, a radio or a switch, and Enter follows a link. Inside an item, these keys no longer activate the item directly.
+  - While one of those fields has focus, moving the pointer over the items does not take it away, and does not close the submenu that has the field. No item is highlighted on hover during that time.
+  - The menu ignores the keys of an input method that is composing text, and does not let them reach the elements around it. So Escape cancels the composition without closing the menu or a dialog that contains it.
+
+- 5fece64: `hp-menubar`: a click on an item now selects it also when a `click` listener on that item calls `stopPropagation()`, replaces the child that was clicked or removes the item. Before, the menu stayed open and no `hp-select` was emitted. The same applies to checkbox and radio items, and to a click on a submenu trigger. A listener on the item that calls `stopImmediatePropagation()` still keeps it from being selected.
+  - When a `click` listener or an `hp-change` handler removed the item, `hp-select` is emitted on the item and also on its panel, so that listeners on the menubar get it once. `detail.item` is the item.
+  - When a `click` listener removed a checkbox item, its `hp-change` is emitted only on that item. When it removed a radio item, the group does not change.
+  - An item is now activated right after its own `click` listeners. A listener inside the item, such as one on a button, can still prevent that with `stopPropagation()`. A listener on an element between the item and its panel no longer can. The same applies to `MenuController`.
+
 ## 1.2.1
 
 ### Patch Changes
