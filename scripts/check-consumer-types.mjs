@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 
 // index.ts resolves through the `import` condition and index.cts through `require`. Both run in
 // strict mode, which rejects a package that resolves without declarations.
@@ -98,11 +98,10 @@ try {
     } catch (error) {
       resolved = error.code;
     }
-    if (resolved.endsWith(".cjs")) continue;
+    // Node takes the ES module, through `module-sync`. Other runtimes get the CommonJS file.
+    if (isAbsolute(resolved)) continue;
     failed = true;
-    process.stderr.write(
-      `require("${manifest.name}") should resolve to a CommonJS file, got ${resolved}\n`,
-    );
+    process.stderr.write(`require("${manifest.name}") should resolve to a file, got ${resolved}\n`);
   }
 
   for (const { manifest } of packages) {

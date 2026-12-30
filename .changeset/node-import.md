@@ -54,3 +54,4 @@ Every package can now be imported in Node without a DOM. Before, the import fail
 - That file no longer loads alone in a `<script type="module">` tag, because a browser cannot resolve those imports. Without a bundler, use an import map or load `dist/index.umd.cjs`, which still contains everything.
 - `dist/index.umd.cjs` is about 7 kB smaller in most packages. It had part of Lit twice.
 - Outside a production build, bundlers and test runners now select the development build of Lit, which logs `Lit is in dev mode` once. Before, the packages always carried the production build.
+- `require()` of a package also works in Node without a DOM, from Node 22.12. There it loads `dist/index.js`, through the `module-sync` condition of `exports`, and returns the same classes as `import`. Runtimes that cannot `require` an ES module still get `dist/index.umd.cjs`, which needs a DOM.

@@ -179,6 +179,17 @@ function checkEntryPoint(manifest) {
       errors.push(`${field}.default should be ${format} file, found ${target.default}`);
     }
   }
+
+  // The UMD bundle holds the browser build of Lit, which needs a DOM to load. A runtime that
+  // can `require` an ES module sets `module-sync`: it gets the file that `import` gets, and
+  // with it the build of Lit for Node. Conditions match in order, so it goes before `default`.
+  const requireKeys = Object.keys(entry.require ?? {});
+  const moduleSync = entry.require?.["module-sync"];
+  if (moduleSync === undefined || moduleSync !== entry.import?.default) {
+    errors.push('exports["."].require["module-sync"] should be the file of exports["."].import');
+  } else if (requireKeys.indexOf("module-sync") > requireKeys.indexOf("default")) {
+    errors.push('exports["."].require should list "module-sync" before "default"');
+  }
   return errors;
 }
 
