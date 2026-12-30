@@ -148,12 +148,60 @@ describe("BreadcrumbLink", () => {
     expect(link.hasAttribute("tabindex")).toBe(false);
   });
 
-  // React assigns null or undefined to clear a property.
-  it.each([null, undefined])("has no href and no tabindex when href is %s", (empty) => {
+  it("writes href as an attribute", async () => {
     link.href = "/home";
+    await link.updateComplete;
+    expect(link.getAttribute("href")).toBe("/home");
+  });
+
+  // React assigns null or undefined to clear a property. The attribute goes too, so that
+  // `hp-breadcrumb-link[href]` does not match a link that leads nowhere.
+  it.each([null, undefined])("has no href and no tabindex when href is %s", async (empty) => {
+    link.href = "/home";
+    await link.updateComplete;
     Object.assign(link, { href: empty });
+    await link.updateComplete;
     expect(link.href).toBe("");
+    expect(link.hasAttribute("href")).toBe(false);
     expect(link.hasAttribute("tabindex")).toBe(false);
+  });
+
+  it.each([null, undefined])("removes the href of the markup when href is %s", async (empty) => {
+    link.setAttribute("href", "/home");
+    await link.updateComplete;
+    Object.assign(link, { href: empty });
+    await link.updateComplete;
+    expect(link.href).toBe("");
+    expect(link.hasAttribute("href")).toBe(false);
+  });
+
+  it("has no href the way Vue clears a text property", async () => {
+    link.href = "/home";
+    await link.updateComplete;
+    link.href = "";
+    link.removeAttribute("href");
+    await link.updateComplete;
+    expect(link.href).toBe("");
+    expect(link.hasAttribute("href")).toBe(false);
+    expect(link.hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("keeps an empty href attribute when href is an empty string", async () => {
+    link.href = "/home";
+    await link.updateComplete;
+    link.href = "";
+    await link.updateComplete;
+    expect(link.getAttribute("href")).toBe("");
+    expect(link.hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("takes a new href after it was cleared", async () => {
+    link.href = "/home";
+    Object.assign(link, { href: null });
+    link.href = "/docs";
+    await link.updateComplete;
+    expect(link.getAttribute("href")).toBe("/docs");
+    expect(link.getAttribute("tabindex")).toBe("0");
   });
 });
 

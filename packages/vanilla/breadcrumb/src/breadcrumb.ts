@@ -74,15 +74,20 @@ export class HeadlessBreadcrumbItem extends HeadlessElement {
 export class HeadlessBreadcrumbLink extends HeadlessElement {
   private _href = "";
 
-  @property({ type: String, reflect: true })
+  @property({ type: String })
   get href() {
     return this._href;
   }
   set href(v: string) {
     const next = v ?? "";
-    if (this._href === next) return;
+    const changed = this._href !== next;
     this._href = next;
-    if (this.isConnected) this._sync();
+    // The attribute follows the property. Null and undefined, which is how React clears it,
+    // take the attribute away, and "" leaves an empty one. Lit cannot do it here: it writes
+    // what the getter returns, which is "" for the three.
+    if (v === null || v === undefined) this.removeAttribute("href");
+    else if (this.getAttribute("href") !== next) this.setAttribute("href", next);
+    if (changed && this.isConnected) this._sync();
   }
 
   connectedCallback() {
