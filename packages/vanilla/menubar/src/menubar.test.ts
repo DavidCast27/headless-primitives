@@ -859,6 +859,49 @@ describe("hp-menubar", () => {
     });
   });
 
+  describe("a click listener of the page on the item", () => {
+    const listeners: [string, (event: Event, element: HTMLElement) => void][] = [
+      ["stops the click", (event) => event.stopPropagation()],
+      ["replaces the child that was clicked", (_, element) => (element.innerHTML = "<b>on</b>")],
+      ["removes the item", (_, element) => element.remove()],
+    ];
+    const inMenu = item("a", "<b>A</b>") + item("z", "Z");
+
+    describe.each([
+      ["a menu", inMenu],
+      ["a submenu", sub("Share", inMenu, "open")],
+    ])("in %s", (_, items) => {
+      it.each(listeners)("%s, and the item is still selected", (_name, listener) => {
+        mount(menu("file", "File", items));
+        const element = itemOf("a");
+        const onSelect = vi.fn((event: Event) => (event as CustomEvent).detail);
+        const onItemSelect = vi.fn();
+        bar().addEventListener("hp-select", onSelect);
+        element.addEventListener("hp-select", onItemSelect);
+        element.addEventListener("click", (event) => listener(event, element));
+        trigger("File").click();
+
+        element.querySelector("b")!.click();
+
+        expect(onSelect).toHaveBeenCalledOnce();
+        expect(onSelect).toHaveReturnedWith(expect.objectContaining({ value: "a", item: element }));
+        expect(onItemSelect).toHaveBeenCalledOnce();
+        expect(openMenus()).toEqual([]);
+        expect(document.activeElement).toBe(trigger("File"));
+      });
+    });
+
+    it("keeps the menu open when hp-select of a removed item is prevented", () => {
+      mount();
+      bar().addEventListener("hp-select", (event) => event.preventDefault());
+      const element = itemOf("new");
+      element.addEventListener("click", () => element.remove());
+      trigger("File").click();
+      element.click();
+      expect(openMenus()).toEqual(["File"]);
+    });
+  });
+
   describe("focus during an activation", () => {
     const SHARE = menu(
       "file",

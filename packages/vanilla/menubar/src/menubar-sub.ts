@@ -123,7 +123,7 @@ export class HeadlessMenubarSub extends HeadlessElement {
     this._content = content;
     this._parent = parent;
     this._controller = new MenuController({
-      ...itemOptions,
+      ...itemOptions(content),
       content,
       trigger,
       parent,

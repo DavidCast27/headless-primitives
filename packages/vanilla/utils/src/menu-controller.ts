@@ -103,7 +103,7 @@ export class MenuController {
     const { content } = options;
     const { signal } = this._lifetime;
     content.addEventListener("keydown", this._handleKeyDown, { signal });
-    content.addEventListener("click", this._handleClick, { signal });
+    content.addEventListener("click", this._handleClick, { capture: true, signal });
     content.addEventListener("focusin", this._handleFocusIn, { signal });
     content.addEventListener("focusout", this._handleFocusOut, { signal });
     content.addEventListener("pointermove", this._handlePointerMove, { signal });
@@ -208,11 +208,7 @@ export class MenuController {
   }
 
   private _isUsable(item: HTMLElement): boolean {
-    return (
-      this._owns(item) &&
-      item.getAttribute("aria-disabled") !== "true" &&
-      (item.checkVisibility?.() ?? true)
-    );
+    return this._owns(item) && isEnabled(item) && (item.checkVisibility?.() ?? true);
   }
 
   /** Events from nested panels bubble through this one, but belong to their own controller. */
@@ -257,9 +253,19 @@ export class MenuController {
     if (this._isOpen && !this._itemFrom(event.relatedTarget)) this._highlight(null);
   };
 
+  /**
+   * Runs before the listeners of the page, which can stop the click, or take its target or the
+   * item out of the panel. The item is activated after its own listeners, unless one inside it
+   * stopped the click.
+   */
   private _handleClick = (event: MouseEvent): void => {
     const item = this._itemFrom(event.target);
-    if (this._isOpen && item) this._activate(item, "pointer");
+    if (!item) return;
+    const activate = (current: Event) => {
+      if (current === event && this._isOpen && isEnabled(item)) this._activate(item, "pointer");
+    };
+    item.addEventListener("click", activate);
+    setTimeout(() => item.removeEventListener("click", activate));
   };
 
   // Keyboard
@@ -487,6 +493,10 @@ export class MenuController {
       y: rect.top + parent.clientTop - parent.scrollTop,
     };
   }
+}
+
+function isEnabled(item: HTMLElement): boolean {
+  return item.getAttribute("aria-disabled") !== "true";
 }
 
 /** Returns `preferred` unless it overflows the viewport and `opposite` does not. */
