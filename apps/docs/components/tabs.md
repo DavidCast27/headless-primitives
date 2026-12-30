@@ -243,6 +243,8 @@ Trigger individual de una pestaña.
 - `aria-selected` — `"true"` / `"false"` según estado activo.
 - `aria-disabled` — Sincronizado con `disabled`.
 - `tabindex` — `"0"` (activa) / `"-1"` (inactiva).
+- `aria-controls` — `id` del `hp-tab-panel` que tiene el mismo `value`. Solo está presente cuando ese panel existe.
+- `id` — Se genera uno cuando no escribes el tuyo.
 - `data-state` — `"selected"` / `"unselected"`.
 
 ### `hp-tab-panel`
@@ -261,6 +263,8 @@ Panel de contenido asociado a una pestaña por `value`.
 - `tabindex="0"` — Siempre focusable.
 - `data-state` — `"selected"` / `"unselected"` (para estilizado CSS).
 - `aria-hidden` — `"true"` cuando no está seleccionado.
+- `aria-labelledby` — `id` del `hp-tab` que tiene el mismo `value`. Solo está presente cuando esa pestaña existe.
+- `id` — Se genera uno cuando no escribes el tuyo.
 - `data-hp-panel` — Presente siempre (usado por `base.css`).
 
 ## Accesibilidad
@@ -276,6 +280,26 @@ Adhiere al [patrón WAI-ARIA APG para Tabs](https://www.w3.org/WAI/ARIA/apg/patt
 | `Home`                     | Primera pestaña.                                  |
 | `End`                      | Última pestaña.                                   |
 | `Tab`                      | Sale del tablist al siguiente elemento enfocable. |
+
+### Relación entre pestaña y panel
+
+Cada `hp-tab` se asocia con el `hp-tab-panel` que tiene el mismo `value` dentro del mismo `hp-tabs`. La pestaña nombra al panel con `aria-controls` y el panel nombra a la pestaña con `aria-labelledby`.
+
+- **Tu `id` se respeta.** Si escribes un `id` en una pestaña o en un panel, las referencias usan ese `id` y el componente lo conserva. Si lo cambias o lo quitas más tarde, las referencias se actualizan. La única excepción es un `id` o una referencia cuyo valor completo es `hp-` seguido de un UUID, que se considera generado por la librería: si el componente no lo generó para ese elemento (una copia, marcado serializado o renderizado en el servidor, `el.id = el.hpId`), reemplaza el `id`, y quita una referencia con esa forma cuando el elemento no tiene pareja.
+- **El `id` generado no forma parte de la API.** Una pestaña o un panel sin `id` recibe uno generado. No dependas de su formato: si necesitas un `id` estable, escribe el tuyo.
+- **Sin pareja no hay referencia.** Una pestaña sin panel no tiene `aria-controls`, y un panel sin pestaña no tiene `aria-labelledby`.
+- **Las referencias siguen los cambios.** Se actualizan cuando añades, quitas o mueves pestañas y paneles, y cuando cambias su `value`.
+- **Referencias escritas por ti.** Un `aria-controls` o un `aria-labelledby` que escribas se conserva solo mientras el elemento no tiene pareja. Cuando aparece la pareja, el componente lo reemplaza. Si la pareja desaparece después, el componente quita el atributo y no restaura tu valor.
+
+```html
+<hp-tabs value="perfil">
+  <hp-tab-list>
+    <hp-tab value="perfil" id="pestana-perfil">Perfil</hp-tab>
+  </hp-tab-list>
+  <!-- La pestaña recibe aria-controls="panel-perfil" y el panel aria-labelledby="pestana-perfil" -->
+  <hp-tab-panel value="perfil" id="panel-perfil">Contenido</hp-tab-panel>
+</hp-tabs>
+```
 
 ## Ejemplos
 
