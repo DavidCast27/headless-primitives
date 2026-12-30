@@ -181,6 +181,11 @@ El envío usa `ElementInternals`. La [guía de formularios](/guide/forms) indica
 
 Usa solo una de las dos opciones, y no alternes el switch desde un listener de `click` de su `<label>`: en ambos casos cada clic lo alternaría dos veces.
 
+Dentro de un `<label>` nativo, pon solo el switch y su texto:
+
+- Si el `<label>` rodea también otro control, pertenece solo al primero. El otro se queda sin nombre accesible.
+- Un clic en un `hp-button` también alterna el switch: el navegador solo excluye los botones y enlaces nativos.
+
 ### `required` y validación
 
 `required` solo escribe `aria-required="true"`, para que las tecnologías de asistencia anuncien el switch como obligatorio. **No valida nada**: un formulario con un switch `required` sin activar se envía igualmente, y `form.checkValidity()` devuelve `true`. Compruébalo en tu código:
@@ -198,6 +203,12 @@ form.addEventListener("submit", (event) => {
 
 `form.reset()` devuelve el switch al estado que tenía cuando se añadió al documento por primera vez, aunque no tenga `name`. Al volver atrás en el historial, el navegador restaura el último estado. Ninguno de los dos casos emite `hp-change`: si guardas el estado en tu aplicación, actualízalo en el evento `reset` del formulario. React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
 
+Hay dos diferencias con un checkbox nativo: cambiar después el atributo `checked` no cambia el estado inicial, y una copia hecha con `cloneNode()` toma como estado inicial el que tenía el switch al copiarlo. Dentro del evento `reset`, `checked` todavía contiene el estado anterior.
+
+### Switch deshabilitado
+
+Para el navegador, es un control de formulario deshabilitado: coincide con `:disabled` y, en Chromium, los eventos `click`, `dblclick`, `mousedown` y `mouseup` del ratón no llegan al switch ni al resto de la página. Con `base.css`, eso solo ocurre dentro de un `<fieldset disabled>`: si el switch tiene su propio `disabled`, los eventos llegan al elemento que está detrás. Cuando no llegan, un popup abierto, como el de `hp-select`, no se cierra con ese clic.
+
 ## API Reference
 
 ### `hp-switch`
@@ -206,13 +217,14 @@ Control con `role="switch"`, activable con click, `Enter` y `Space`.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                                                                                          |
-| -------------------- | --------- | ----------- | -------------------------------------------------------------------------------------------------------------------- |
-| `checked`            | `boolean` | `false`     | Estado activado del switch. A diferencia de un checkbox nativo, el atributo `checked="false"` significa desactivado. |
-| `name`               | `string`  | `""`        | Nombre con el que se envía el switch. Sin `name`, no se envía nada. Ver [Formularios](#formularios).                 |
-| `value`              | `string`  | `""`        | Lo que se envía mientras el switch está activado. Si está vacío, se envía `on`.                                      |
-| `disabled`           | `boolean` | `false`     | Quita `tabindex`, añade `aria-disabled`. No se envía nada.                                                           |
-| `required`           | `boolean` | `false`     | Escribe `aria-required="true"`. No valida el formulario.                                                             |
+| Atributo / Propiedad | Tipo                      | Por Defecto | Descripción                                                                                                          |
+| -------------------- | ------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------- |
+| `checked`            | `boolean`                 | `false`     | Estado activado del switch. A diferencia de un checkbox nativo, el atributo `checked="false"` significa desactivado. |
+| `name`               | `string`                  | `""`        | Nombre con el que se envía el switch. Sin `name`, no se envía nada. Ver [Formularios](#formularios).                 |
+| `value`              | `string`                  | `""`        | Lo que se envía mientras el switch está activado. Si está vacío, se envía `on`.                                      |
+| `form`               | `HTMLFormElement \| null` | `null`      | Formulario del switch. El atributo `form="id"` elige uno que no lo contiene.                                         |
+| `disabled`           | `boolean`                 | `false`     | Quita `tabindex`, añade `aria-disabled`. No se envía nada.                                                           |
+| `required`           | `boolean`                 | `false`     | Escribe `aria-required="true"`. No valida el formulario.                                                             |
 
 #### Métodos
 
