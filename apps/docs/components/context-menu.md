@@ -222,7 +222,7 @@ El panel se coloca en la parte visible de la ventana y de los contenedores que l
 - Si es más grande que esa parte visible, tiene un `max-height` o un `max-width` en línea mientras está abierto. Para llegar a todos los ítems necesita `overflow-y: auto`, que `base.css` ya incluye.
 - Su ancho es el de su contenido (`width: max-content` en `base.css`). Si no usa `base.css` o cambia el ancho, evite `width: auto`: depende de la posición, y el panel puede moverse sin parar.
 
-Cuando el panel no puede mostrar el ítem que recibe el foco, el navegador desplaza los contenedores y eso cierra el menú. Ocurre si el panel no tiene `overflow-y: auto`, si su propio CSS le impide caber, o dentro de un elemento rotado, inclinado o con una escala distinta en cada eje. Un `clip-path` en un contenedor no se tiene en cuenta.
+Cuando el panel no puede mostrar el ítem que recibe el foco, el navegador desplaza los contenedores y eso cierra el menú. Ocurre si el panel no tiene `overflow-y: auto`, si su propio CSS le impide caber, o dentro de un elemento rotado, inclinado o con una escala distinta en cada eje. Dentro de un elemento con `clip-path` nada de esto se aplica: el panel solo tiene en cuenta la ventana.
 
 El menú se cierra al presionar fuera de él (`pointerdown`), cuando el foco pasa a un elemento de fuera, al hacer scroll en la página o en un contenedor del trigger y al cambiar el tamaño de la ventana.
 

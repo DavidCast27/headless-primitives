@@ -1601,6 +1601,22 @@ describe("MenuController", () => {
       expect(placeOf(openAt(450, 300, size).content)).toEqual([450, 300]);
     });
 
+    // What it leaves visible is not known, and the browser does not scroll an item out of it.
+    it("does nothing inside an ancestor with a clip-path", () => {
+      const getStyle = window.getComputedStyle.bind(window);
+      const style = { overflowX: "auto", overflowY: "auto", clipPath: "inset(0px)" };
+      vi.spyOn(window, "getComputedStyle").mockImplementation((element) =>
+        element === box ? (style as CSSStyleDeclaration) : getStyle(element),
+      );
+      const { content, items } = openAt(450, 300, { width: 150, height: 800 });
+      const focus = vi.spyOn(items[0], "focus");
+      press("Home");
+      vi.restoreAllMocks();
+      expect(placeOf(content)).toEqual([450, 300]);
+      expect(content.style.maxHeight).toBe("");
+      expect(focus.mock.lastCall?.[0]?.preventScroll ?? false).toBe(false);
+    });
+
     it("counts an ancestor that contains its paint, whatever its overflow is", () => {
       const getStyle = window.getComputedStyle.bind(window);
       // happy-dom does not know `contain`.

@@ -81,6 +81,7 @@ export interface MenuControllerOptions {
    * Keeps the panel where no ancestor clips it, and focus on an item scrolls only the panel. If it
    * is too large, it has an inline `max-height` or `max-width` while it is open, and its CSS has to
    * let it scroll. Its width must not depend on `left`: use `width: max-content`, or a fixed one.
+   * It has no effect inside an ancestor with a `clip-path`.
    */
   keepVisible?: boolean;
   itemSelector: string;
@@ -397,9 +398,8 @@ export class MenuController {
     else if (below > 0) content.scrollTop += Math.min(above, below);
 
     const after = item.getBoundingClientRect();
-    const area = { left, top, right, bottom };
-    clipArea(area, item, content);
-    return after.top >= area.top - 1 && after.bottom <= area.bottom + 1;
+    const area = clipArea({ left, top, right, bottom }, item, content);
+    return !!area && after.top >= area.top - 1 && after.bottom <= area.bottom + 1;
   }
 
   private _moveHorizontally(forward: boolean, current: HTMLElement | null): void {
@@ -538,15 +538,16 @@ export class MenuController {
     const anchor = this._options.anchor?.() ?? trigger?.getBoundingClientRect();
     if (!anchor) return;
 
-    const area = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    const viewport = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    const { clientWidth, clientHeight } = document.documentElement;
+    // Without the scrollbars. In quirks mode, clientHeight is the height of the document.
+    const right = Math.min(viewport.right, clientWidth || Infinity);
+    const bottom = Math.min(viewport.bottom, clientHeight || Infinity);
+    const visible = keepVisible ? clipArea({ ...viewport, right, bottom }, content) : null;
+    const area = visible ?? viewport;
     // Lengths in the panel are in its own pixels, which an ancestor can scale or zoom.
-    const scale = keepVisible ? scaleOf(content.offsetParent ?? content.parentElement) : 1;
-    if (keepVisible) {
-      const { clientWidth, clientHeight } = document.documentElement;
-      // Without the scrollbars. In quirks mode, clientHeight is the height of the document.
-      area.right = Math.min(area.right, clientWidth || Infinity);
-      area.bottom = Math.min(area.bottom, clientHeight || Infinity);
-      clipArea(area, content);
+    const scale = visible ? scaleOf(content.offsetParent ?? content.parentElement) : 1;
+    if (visible) {
       this._limit("max-width", content.offsetWidth, (area.right - area.left) / scale);
       this._limit("max-height", content.offsetHeight, (area.bottom - area.top) / scale);
     }
@@ -566,16 +567,15 @@ export class MenuController {
       left = isRtl ? pickLeft(rightAligned, anchor.left) : pickLeft(anchor.left, rightAligned);
       top = pickTop(below, above);
     } else {
-      const right = anchor.right;
       const leftSide = anchor.left - width;
-      left = isRtl ? pickLeft(leftSide, right) : pickLeft(right, leftSide);
+      left = isRtl ? pickLeft(leftSide, anchor.right) : pickLeft(anchor.right, leftSide);
       top = pickTop(anchor.top, anchor.bottom - height);
     }
-    if (keepVisible) {
+    if (visible) {
       left = Math.max(area.left, Math.min(left, area.right - width));
       top = Math.max(area.top, Math.min(top, area.bottom - height));
-      this._visibleArea = area;
     }
+    this._visibleArea = visible;
 
     const origin = this._containingBlockOrigin(scale);
     content.style.left = `${(left - origin.x) / scale}px`;
@@ -659,11 +659,16 @@ function isEnabled(item: HTMLElement): boolean {
 /** In viewport coordinates. */
 type Area = Record<"left" | "top" | "right" | "bottom", number>;
 
-/** Cuts `area` down to what the overflow of the ancestors of `element`, up to `last`, shows. */
-function clipArea(area: Area, element: Element, last?: Element): void {
+/**
+ * Cuts `area` down to what the overflow of the ancestors of `element`, up to `last`, shows.
+ * Returns null when one has a `clip-path`: what it shows is not known.
+ */
+function clipArea(area: Area, element: Element, last?: Element): Area | null {
   const { documentElement: root, body } = document;
   for (let box = clippingParent(element); box && box !== root; box = clippingParent(box)) {
-    const { overflowX, overflowY, display, contain, contentVisibility } = getComputedStyle(box);
+    const style = getComputedStyle(box);
+    const { overflowX, overflowY, display, contain, contentVisibility } = style;
+    if ((style.clipPath || "none") !== "none") return null;
     const containsPaint = /paint|strict|content/.test(contain) || contentVisibility === "auto";
     // The overflow of the body applies to the viewport, unless the root element has its own.
     const isOfViewport = box === body && getComputedStyle(root).overflowX === "visible";
@@ -681,8 +686,9 @@ function clipArea(area: Area, element: Element, last?: Element): void {
         area.bottom = Math.min(area.bottom, rect.top + (box.clientTop + box.clientHeight) * scale);
       }
     }
-    if (box === last) return;
+    if (box === last) break;
   }
+  return area;
 }
 
 /** How much `scale` and `zoom` enlarge `element`. A difference below 1px is rounding. */

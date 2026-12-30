@@ -7,7 +7,7 @@
 
 **Position**
 
-- The panel opens on the other side of the pointer when it does not fit in the container, and not only when it does not fit in the window. An ancestor counts when its `overflow` is not `visible`, or when it has `contain: paint` or `content-visibility: auto`. A `clip-path` does not count.
+- The panel opens on the other side of the pointer when it does not fit in the container, and not only when it does not fit in the window. An ancestor counts when its `overflow` is not `visible`, or when it has `contain: paint` or `content-visibility: auto`. Inside an ancestor with a `clip-path`, the menu behaves as before.
 - When it fits on neither side, it moves away from the pointer as far as it needs. Before, it went out of view. This also applies to a menu opened from code, which could open outside the container.
 - The panel no longer goes under the scrollbars of the window.
 - Inside an ancestor with a `zoom` or a uniform `scale`, the panel is at the pointer.
