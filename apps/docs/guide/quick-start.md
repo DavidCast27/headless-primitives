@@ -54,7 +54,7 @@ Aquí «servidor» significa Node. Los entornos edge y worker, como Cloudflare W
 | Importar un paquete con `require()` | Sí, en Node 22.12 o posterior, y en Node 20 desde la 20.19 |
 | Renderizar un componente            | No                                                         |
 
-En las demás versiones (Node 20.18 y anteriores, Node 21, y de la 22.0 a la 22.11), `require()` carga el bundle UMD (`dist/index.umd.cjs`). Ese archivo incluye la versión de Lit para navegador y necesita un DOM: usa `import`. Node 22.12 y Node 23.0 cargan el módulo ES e imprimen un `ExperimentalWarning`; Node 20.19 y Node 22.13 no lo imprimen.
+En las demás versiones (Node 20.18 y anteriores, Node 21, y de la 22.0 a la 22.11), `require()` carga el bundle UMD (`dist/index.umd.cjs`). Ese archivo incluye la versión de Lit para navegador y necesita un DOM: usa `import`. Node 22.12, y de la 23.0 a la 23.4, cargan el módulo ES e imprimen un `ExperimentalWarning`; Node 20.19, 22.13 y 23.5 no lo imprimen.
 
 Los componentes no se renderizan en el servidor. El servidor emite el marcado `<hp-*>` tal como lo escribes, y cada componente añade su `role`, sus atributos ARIA y su `data-state` en el navegador, cuando el elemento se registra. Hasta entonces los elementos no responden, y [`base.css`](/guide/base-css) mantiene oculto el contenido de diálogos, popovers y tooltips.
 
@@ -83,5 +83,7 @@ export function SaveButton() {
 ```
 
 El aviso solo aparece en desarrollo (`next dev`): los componentes funcionan igual con las dos formas, y la compilación de producción no lo muestra. La otra opción es no renderizar esa parte en el servidor, con [`ssr: false`](/guide/frameworks#preguntas-frecuentes): el componente que se carga así puede usar un `import` estático.
+
+El efecto cubre la hidratación del propio componente, no la de los límites que llegan después por streaming, como un `<Suspense>` alrededor de un componente de servidor asíncrono: cuando ese límite se hidrata, el elemento ya está registrado y React muestra el mismo aviso. Para esos casos usa `ssr: false`, o `suppressHydrationWarning` en el elemento `hp-*`, que se aplica a los atributos de ese elemento.
 
 Con Vue 3.5 (`createSSRApp`), en una prueba con button, dialog y tabs, la hidratación no mostró avisos con los elementos registrados antes ni después de montar la aplicación. Nuxt, SvelteKit y Angular no se han probado: si ves avisos de hidratación, registra los elementos cuando el componente ya esté montado.

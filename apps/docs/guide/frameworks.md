@@ -770,6 +770,8 @@ export function SaveButton() {
 }
 ```
 
+El efecto cubre la hidratación del propio componente, no la de los límites que llegan después por streaming, como un `<Suspense>` alrededor de un componente de servidor asíncrono: cuando ese límite se hidrata, el elemento ya está registrado y React muestra el mismo aviso. Para esos casos usa `ssr: false`, o `suppressHydrationWarning` en el elemento `hp-*`, que se aplica a los atributos de ese elemento.
+
 La otra opción es que esa parte de la página no se renderice en el servidor: el componente que se carga así puede usar un `import` estático. En Next.js:
 
 ```tsx

@@ -177,7 +177,9 @@ function checkCodeImports(dir, manifest, files) {
   // An app would get a second copy of the package, and Node the browser build of Lit.
   for (const name of externalSourceImports(dir)) {
     if (importedByEsModule.has(name)) continue;
-    errors.push(`the ES module contains "${name}" instead of importing it`);
+    errors.push(
+      `the ES module contains "${name}" instead of importing it, or the import is only used as a type: write \`import type\``,
+    );
   }
   return errors;
 }
