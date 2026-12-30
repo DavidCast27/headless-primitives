@@ -44,6 +44,8 @@ export class HeadlessSelect extends HeadlessElement {
   private _activeIndex: number = -1;
   private _highlighted: HeadlessSelectItem | null = null;
   private _scrollParents: EventTarget[] = [];
+  /** Pending while the scroll to the highlighted item may still be reported. */
+  private _highlightScrollFrame: number | null = null;
   private _openController: AbortController | null = null;
   // Never disconnected: an item removed while the select is out of the document
   // must lose its click listener too.
@@ -125,6 +127,8 @@ export class HeadlessSelect extends HeadlessElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._removeGlobalListeners();
+    if (this._highlightScrollFrame !== null) cancelAnimationFrame(this._highlightScrollFrame);
+    this._highlightScrollFrame = null;
   }
 
   private _setupRefs() {
@@ -438,6 +442,22 @@ export class HeadlessSelect extends HeadlessElement {
     this.emit("change", detail);
   }
 
+  // The scroll may reach the page or a container of the trigger, and for the next two frames
+  // a scroll there does not close the list. The browser reports this one in the next frame,
+  // or in the one after it: when the highlight changes between the scroll events and the
+  // callbacks of a frame, as in a listener of `transitionend`, or when the page scrolls back
+  // because the list got shorter. It is instant so that it does not last longer than that,
+  // also where the page sets `scroll-behavior: smooth`.
+  private _scrollToHighlighted(item: HeadlessSelectItem) {
+    if (this._highlightScrollFrame !== null) cancelAnimationFrame(this._highlightScrollFrame);
+    this._highlightScrollFrame = requestAnimationFrame(() => {
+      this._highlightScrollFrame = requestAnimationFrame(() => {
+        this._highlightScrollFrame = null;
+      });
+    });
+    item.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }
+
   private _emitHighlight() {
     const active = this._items[this._activeIndex] || null;
     const detail: SelectHighlightDetail = {
@@ -493,8 +513,7 @@ export class HeadlessSelect extends HeadlessElement {
       if (!active.id) active.id = `hp-select-item-${active.hpId}`;
       this._trigger.setAttribute("aria-activedescendant", active.id);
       this._markHighlighted(this._open ? active : null);
-      // Scroll into view
-      active.scrollIntoView({ block: "nearest" });
+      this._scrollToHighlighted(active);
       // A change of the list reports the new highlight at most once per task, which
       // is over when a timer has run: a handler that renders the list again in
       // response must not block the page.
@@ -577,13 +596,14 @@ export class HeadlessSelect extends HeadlessElement {
       const startIndex = selected
         ? this._items.indexOf(selected)
         : this._items.findIndex((i) => !i.disabled);
+      // Before the highlight, which scrolls to where its item is.
+      this._computePosition();
       if (startIndex >= 0) this._setActiveIndex(startIndex);
 
       this._openController?.abort();
       this._openController = new AbortController();
       const sig = this._openController.signal;
 
-      this._computePosition();
       startPositionLoop(() => this._computePosition(), sig);
 
       document.addEventListener("click", this._onClickOutside, { signal: sig });
@@ -592,13 +612,13 @@ export class HeadlessSelect extends HeadlessElement {
       if (this._trigger) {
         this._scrollParents = getScrollParents(this._trigger);
         for (const parent of this._scrollParents) {
-          parent.addEventListener("scroll", this._onScrollOrResize, {
+          parent.addEventListener("scroll", this._onScroll, {
             signal: sig,
             passive: true,
           } as AddEventListenerOptions);
         }
       }
-      window.addEventListener("resize", this._onScrollOrResize, {
+      window.addEventListener("resize", this._dismiss, {
         signal: sig,
         passive: true,
       });
@@ -629,7 +649,11 @@ export class HeadlessSelect extends HeadlessElement {
     }
   };
 
-  private _onScrollOrResize = () => {
+  private _onScroll = () => {
+    if (this._highlightScrollFrame === null) this._dismiss();
+  };
+
+  private _dismiss = () => {
     if (this._open) this.close();
   };
 

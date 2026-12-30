@@ -188,6 +188,16 @@ Contenedor raíz con filtrado y gestión de estado.
 | `hp-open`      | —                        | Cuando el popup se abre.                  |
 | `hp-close`     | —                        | Cuando el popup se cierra.                |
 
+#### Cierre al hacer scroll o pulsar fuera
+
+La lista se cierra al hacer scroll en la página o en un contenedor del input, y al cambiar el tamaño de la ventana. El scroll dentro de la lista no la cierra.
+
+La excepción es el scroll que causa el propio combobox, al mostrar la opción destacada o al filtrar las opciones mientras se escribe, si la lista se acorta y la página retrocede. Para no confundirlo con el del usuario, el combobox ignora cualquier scroll durante los dos frames siguientes (unos 33 ms a 60 Hz). El scroll hasta la opción destacada es instantáneo, también en una página con `scroll-behavior: smooth`.
+
+Si es la aplicación la que quita opciones, por ejemplo al recibir los resultados de una búsqueda, y la página retrocede porque la lista es más corta, la lista se cierra.
+
+Un clic fuera del combobox también cierra la lista, salvo que la pulsación haya empezado dentro: por ejemplo, al seleccionar con el ratón el texto del input y soltar el botón fuera. Si ese mismo clic cierra el popover que contiene el combobox, la lista se cierra con él. En un panel propio de la aplicación ocurre lo mismo si el clic lo oculta en el acto o le pone `data-state="closed"`; si el panel se desvanece sin ese atributo, la lista queda abierta.
+
 ### `hp-combobox-input`
 
 Wrapper del input nativo. Gestiona la vinculación ARIA con el listbox.

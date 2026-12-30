@@ -97,6 +97,13 @@ export class HeadlessCombobox extends HeadlessElement {
   private _isGlobalListenerBound = false;
   private _suppressFocusOpen = false;
   private _prevOpen = false;
+  /** Pending while a scroll that the list caused may still be reported. */
+  private _ownScrollFrame: number | null = null;
+  /**
+   * What contained the combobox, and was not closed, at a press that began in it. Null once
+   * the press has its click.
+   */
+  private _pressPath: EventTarget[] | null = null;
 
   private _disabled = false;
   private _placeholder = "";
@@ -145,6 +152,7 @@ export class HeadlessCombobox extends HeadlessElement {
 
   connectedCallback() {
     super.connectedCallback();
+    document.addEventListener("pointerdown", this._onPress, { capture: true });
     this.setAttribute("data-hp-component", "combobox");
     this._setupRefs();
     this._bind();
@@ -158,7 +166,11 @@ export class HeadlessCombobox extends HeadlessElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    document.removeEventListener("pointerdown", this._onPress, { capture: true });
+    this._pressPath = null;
     this._removeGlobalListeners();
+    if (this._ownScrollFrame !== null) cancelAnimationFrame(this._ownScrollFrame);
+    this._ownScrollFrame = null;
   }
 
   private _setupRefs() {
@@ -217,6 +229,8 @@ export class HeadlessCombobox extends HeadlessElement {
     if (!this._open) {
       this.open = true;
     } else {
+      // With fewer options the page may not be as tall, and scrolls back.
+      this._ignoreOwnScroll();
       this._sync();
     }
   };
@@ -344,8 +358,30 @@ export class HeadlessCombobox extends HeadlessElement {
     }
     this._syncHighlighted();
 
-    active.scrollIntoView({ block: "nearest" });
+    this._scrollToHighlighted(active);
     this._emitHighlight();
+  }
+
+  // The scroll may reach the page or a container of the input. It is instant so that it does
+  // not last longer than the frames in which a scroll is ignored, also where the page sets
+  // `scroll-behavior: smooth`.
+  private _scrollToHighlighted(option: HeadlessComboboxOption) {
+    this._ignoreOwnScroll();
+    option.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }
+
+  // For the next two frames, a scroll of the page or of a container of the input does not
+  // close the list. The browser reports the scroll that the list causes in the next frame, or
+  // in the one after it: when the highlight changes between the scroll events and the
+  // callbacks of a frame, as in a listener of `transitionend`, or when the page scrolls back
+  // because the list got shorter.
+  private _ignoreOwnScroll() {
+    if (this._ownScrollFrame !== null) cancelAnimationFrame(this._ownScrollFrame);
+    this._ownScrollFrame = requestAnimationFrame(() => {
+      this._ownScrollFrame = requestAnimationFrame(() => {
+        this._ownScrollFrame = null;
+      });
+    });
   }
 
   private _moveActive(delta: number) {
@@ -421,21 +457,22 @@ export class HeadlessCombobox extends HeadlessElement {
       }
     }
 
+    // Before the highlight, which scrolls to where its option is.
+    if (this._open) this._computePosition();
     this._syncOptions();
 
     if (this._open) {
-      this._computePosition();
       this._startPositionLoop();
       if (!this._isGlobalListenerBound) {
         document.addEventListener("click", this._onClickOutside);
         document.addEventListener("keydown", this._onGlobalKeydown);
         this._scrollParents = this._getScrollParents(this._inputElement || this);
         for (const parent of this._scrollParents) {
-          parent.addEventListener("scroll", this._onScrollOrResize, {
+          parent.addEventListener("scroll", this._onScroll, {
             passive: true,
           } as AddEventListenerOptions);
         }
-        window.addEventListener("resize", this._onScrollOrResize, { passive: true });
+        window.addEventListener("resize", this._dismiss, { passive: true });
         this._isGlobalListenerBound = true;
       }
       if (!this._prevOpen) this.emit("open");
@@ -463,21 +500,58 @@ export class HeadlessCombobox extends HeadlessElement {
     document.removeEventListener("click", this._onClickOutside);
     document.removeEventListener("keydown", this._onGlobalKeydown);
     for (const parent of this._scrollParents) {
-      parent.removeEventListener("scroll", this._onScrollOrResize);
+      parent.removeEventListener("scroll", this._onScroll);
     }
     this._scrollParents = [];
-    window.removeEventListener("resize", this._onScrollOrResize);
+    window.removeEventListener("resize", this._dismiss);
     this._isGlobalListenerBound = false;
   }
 
   private _onClickOutside = (event: MouseEvent) => {
+    const pressPath = this._pressPath;
+    this._pressPath = null;
     if (!this._open || !this._content) return;
     // Ignore clicks inside the combobox itself (input, content, options). The path, not
     // `target`: in a shadow root the target seen from the document is the host
     if (event.composedPath().includes(this)) return;
+    // Nor the click of a press that began in the combobox: the press on the input opens the
+    // list, which may scroll the page and leave the pointer over another element by the time
+    // the button is released. A click from the keyboard or from code has no press, and counts
+    // no clicks in `detail`.
+    if (pressPath && event.detail > 0) {
+      // The same click may close a popover, or a panel of the page, around the combobox. The
+      // list closes with it, once every listener of the click has run.
+      setTimeout(() => {
+        if (this._open && this._isContainerClosed(pressPath)) this._closeWithoutFocus();
+      });
+      return;
+    }
     // Close without stealing focus back — the user clicked somewhere else
     this._closeWithoutFocus();
   };
+
+  // Every press, so that the one of a click is always the last one recorded: no click follows
+  // a press that ends in a drag or that the browser cancels.
+  private _onPress = (event: Event) => {
+    const path = event.composedPath();
+    const index = path.indexOf(this);
+    // Not what is closed already: the trigger of a context menu, for example, has that state
+    // while its content is visible.
+    this._pressPath =
+      index < 0
+        ? null
+        : path
+            .slice(index + 1)
+            .filter((node) => !(node instanceof Element && node.matches('[data-state="closed"]')));
+  };
+
+  // `data-state` first: a panel of the library is still visible while it fades out.
+  private _isContainerClosed(path: EventTarget[]): boolean {
+    return (
+      path.some((node) => node instanceof Element && node.matches('[data-state="closed"]')) ||
+      this._inputElement?.checkVisibility?.({ checkVisibilityCSS: true }) === false
+    );
+  }
 
   private _onGlobalKeydown = (event: KeyboardEvent) => {
     if (event.key === "Escape" && this._open) {
@@ -486,7 +560,11 @@ export class HeadlessCombobox extends HeadlessElement {
     }
   };
 
-  private _onScrollOrResize = () => {
+  private _onScroll = () => {
+    if (this._ownScrollFrame === null) this._dismiss();
+  };
+
+  private _dismiss = () => {
     if (this._open) this.close();
   };
 

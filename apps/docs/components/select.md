@@ -206,6 +206,14 @@ Contenedor raíz con gestión de estado y formularios.
 | `hp-open`      | —                        | Cuando el popup se abre.                                                                                                                                    |
 | `hp-close`     | —                        | Cuando el popup se cierra.                                                                                                                                  |
 
+#### Cierre al hacer scroll
+
+La lista se cierra al hacer scroll en la página o en un contenedor del trigger, y al cambiar el tamaño de la ventana. El scroll dentro de la lista no la cierra.
+
+La excepción es el scroll que hace el propio select para mostrar el item activo, al abrir o al moverse con el teclado. Para no confundirlo con el del usuario, el select ignora cualquier scroll durante los dos frames siguientes (unos 33 ms a 60 Hz). Ese scroll es instantáneo, también en una página con `scroll-behavior: smooth`.
+
+Si la aplicación quita items mientras la lista está abierta, el item activo sigue en ella y la página retrocede porque la lista es más corta, la lista se cierra.
+
 ### `hp-select-trigger`
 
 Botón que abre/cierra el popup.
