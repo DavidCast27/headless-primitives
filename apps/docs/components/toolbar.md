@@ -1101,7 +1101,7 @@ hp-toolbar.toolbar {
 
 Contenedor raíz con `role="toolbar"`. Gestiona roving tabindex en todos sus items focusables e intercepta las teclas de navegación.
 
-Son items los controles nativos (`button`, `input`, `select`, `a[href]`), `hp-button`, `hp-toggle` y cualquier elemento con `role` `button`, `checkbox`, `radio`, `switch`, `combobox` o `menuitem`, como `hp-checkbox` y `hp-switch`. Un control nativo con `disabled`, o cualquier otro elemento con `aria-disabled="true"`, no es un item.
+Son items los controles nativos (`button`, `input`, `select`, `a[href]`), `hp-button`, `hp-toggle` y cualquier elemento con `role` `button`, `checkbox`, `radio`, `switch`, `combobox` o `menuitem`, como `hp-checkbox` y `hp-switch`. Un control nativo con `disabled`, o cualquier otro elemento con `aria-disabled="true"`, no es un item. La excepción es el trigger de un panel abierto de `hp-accordion` con `single-panel`, que sí lo es.
 
 #### Propiedades
 

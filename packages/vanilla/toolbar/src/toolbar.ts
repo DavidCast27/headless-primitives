@@ -16,6 +16,8 @@ const TOOLBAR_ITEM_SELECTOR = [
   "button:not([disabled])",
   // The dismiss buttons of a tag group stay out of the tab sequence
   "[role='button']:not([aria-disabled='true']):not(hp-tag-dismiss)",
+  // The trigger of an open accordion panel that cannot be collapsed: it still takes focus
+  "[role='button'][data-hp-locked]",
   "[role='checkbox']:not([aria-disabled='true'])",
   "[role='radio']:not([aria-disabled='true'])",
   "[role='switch']:not([aria-disabled='true'])",
@@ -209,7 +211,8 @@ export class HeadlessToolbar extends HeadlessElement {
 
       if (original !== null) el.setAttribute("tabindex", original);
       else if (el.matches("button, input, select, a[href]")) el.removeAttribute("tabindex");
-      else if (!el.matches("[disabled], [aria-disabled='true']")) el.setAttribute("tabindex", "0");
+      else if (!el.matches("[disabled], [aria-disabled='true']:not([data-hp-locked])"))
+        el.setAttribute("tabindex", "0");
     }
   }
 

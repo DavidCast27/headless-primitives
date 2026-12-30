@@ -12,6 +12,22 @@ function isInDisabledAccordion(item: Element): boolean {
   return false;
 }
 
+// On a trigger while its `aria-disabled` is the one written for an open panel that cannot be
+// collapsed. In the DOM so that a copy of the trigger keeps it, and so that hp-toolbar and
+// stylesheets can tell this trigger, which still takes focus, from a disabled one.
+const LOCKED_ATTR = "data-hp-locked";
+
+// Whether the user cannot collapse the panel of the item: it is open in single-panel mode.
+function isLockedOpen(item: HeadlessAccordionItem | null): boolean {
+  const accordion = item?.closest<HeadlessAccordion>("hp-accordion");
+  if (!item || !accordion) return false;
+  // Before the upgrade there are only the attributes.
+  return (
+    (accordion.singlePanel ?? accordion.hasAttribute("single-panel")) &&
+    (item.open ?? item.hasAttribute("open"))
+  );
+}
+
 // The container that takes each event that a part emits for it (the hp-trigger-click of a
 // trigger for its item, the hp-item-open of an item for its accordion) and the target it
 // was found from. `slotted` is set when no container is around the part: it only reaches
@@ -70,9 +86,21 @@ function resolveOwner(
 
 @customElement("hp-accordion")
 export class HeadlessAccordion extends HeadlessElement {
-  @property({ type: Boolean, reflect: true, attribute: "single-panel" }) singlePanel = false;
-
+  private _singlePanel = false;
   private _disabled = false;
+
+  @property({ type: Boolean, reflect: true, attribute: "single-panel" })
+  get singlePanel(): boolean {
+    return this._singlePanel;
+  }
+  set singlePanel(v: boolean) {
+    this._singlePanel = Boolean(v);
+    if (!this.isConnected) return;
+    // The items of nested accordions follow their own.
+    for (const item of this._getItems()) {
+      if (item.closest("hp-accordion") === this) item.syncState?.();
+    }
+  }
 
   @property({ type: Boolean, reflect: true })
   get disabled(): boolean {
@@ -247,7 +275,7 @@ export class HeadlessAccordionItem extends HeadlessElement {
     if (this.disabled) return;
     const accordion = this.closest("hp-accordion") as HeadlessAccordion | null;
     if (accordion?.hasAttribute("disabled")) return;
-    if (accordion?.singlePanel && this.open) return;
+    if (isLockedOpen(this)) return;
 
     this.open = !this.open;
     this.emit("change", { open: this.open, value: this.value });
@@ -293,7 +321,9 @@ export class HeadlessAccordionItem extends HeadlessElement {
     // Added to the own `disabled` of each trigger, which stays as the consumer set it.
     // Every trigger inherited it when it connected; the ones of a nested item are not ours.
     for (const own of this.querySelectorAll<HeadlessAccordionTrigger>("hp-accordion-trigger")) {
-      if (own.closest("hp-accordion-item") === this) own.setInheritedDisabled?.(this.disabled);
+      if (own.closest("hp-accordion-item") !== this) continue;
+      own.setInheritedDisabled?.(this.disabled);
+      own.syncLocked?.();
     }
 
     if (content) {
@@ -360,14 +390,31 @@ export class HeadlessAccordionTrigger extends HeadlessElement {
       this.toggleAttribute("disabled", disabled);
       this._writingDisabled = false;
     }
-    if (!force && disabled === this._syncedDisabled) return;
-    this._syncedDisabled = disabled;
-    if (disabled) {
-      this.setAttribute("aria-disabled", "true");
-    } else {
-      this.removeAttribute("aria-disabled");
+    if (force || disabled !== this._syncedDisabled) {
+      this._syncedDisabled = disabled;
+      if (disabled) {
+        this.setAttribute("aria-disabled", "true");
+      } else {
+        this.removeAttribute("aria-disabled");
+      }
+      syncTriggerTabindex(this, disabled);
     }
-    syncTriggerTabindex(this, disabled);
+    this.syncLocked();
+  }
+
+  // A trigger that cannot collapse its open panel is `aria-disabled` too, but it keeps its
+  // tab stop. A disabled one already has the attribute, and an author's value is left alone.
+  syncLocked() {
+    if (!this.disabled && isLockedOpen(this.closest("hp-accordion-item"))) {
+      if (this.hasAttribute("aria-disabled")) return;
+      this.setAttribute(LOCKED_ATTR, "");
+      this.setAttribute("aria-disabled", "true");
+    } else if (this.hasAttribute(LOCKED_ATTR)) {
+      this.removeAttribute(LOCKED_ATTR);
+      if (!this.disabled && this.getAttribute("aria-disabled") === "true") {
+        this.removeAttribute("aria-disabled");
+      }
+    }
   }
 
   private _handleClick = () => {

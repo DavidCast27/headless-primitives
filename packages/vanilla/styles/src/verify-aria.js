@@ -50,6 +50,7 @@ const ARIA_CONTRACTS = {
   "hp-accordion-trigger": {
     "aria-expanded": { type: "state", values: ["true", "false"], required: true },
     "aria-controls": { type: "state", required: true },
+    "aria-disabled": { type: "state", values: ["true"] },
   },
   "hp-tab": {
     "aria-selected": { type: "state", values: ["true", "false"], required: true },
