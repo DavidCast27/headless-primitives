@@ -12,6 +12,12 @@ function toNumber(value: unknown): number | null {
   return Number.isFinite(number) ? number : null;
 }
 
+/** Like `toNumber`, but an infinite value is one: the range keeps it at its end. */
+function toValue(value: unknown): number | null {
+  const infinite = typeof value === "string" ? Number(value) : value;
+  return infinite === Infinity || infinite === -Infinity ? infinite : toNumber(value);
+}
+
 /** A step that is not above 0 moves nothing, so it is the default one. */
 function toStep(value: unknown): number {
   const step = toNumber(value) ?? 1;
@@ -48,7 +54,7 @@ export class HeadlessSlider extends HeadlessElement {
     return this._value;
   }
   set value(v: number) {
-    this._value = toNumber(v) ?? 0;
+    this._value = toValue(v) ?? 0;
     this._sync();
   }
 
@@ -165,7 +171,7 @@ export class HeadlessSlider extends HeadlessElement {
     if (rawStep !== null) this._step = toStep(rawStep);
 
     const rawValue = this.getAttribute("value");
-    if (rawValue !== null) this._value = toNumber(rawValue) ?? 0;
+    if (rawValue !== null) this._value = toValue(rawValue) ?? 0;
 
     if (this.hasAttribute("disabled")) this._disabled = true;
 

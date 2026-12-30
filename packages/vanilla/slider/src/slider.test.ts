@@ -582,6 +582,74 @@ describe("HpSlider", () => {
 
   // ── Pointer drag ──────────────────────────────────────────────────────────
 
+  // An infinite value is the end of the range. An infinite limit or step is not a number that
+  // the slider can use, so it is the default.
+  describe("infinite numbers", () => {
+    const thumb = () => el.querySelector("[data-hp-slider-thumb]")!;
+
+    beforeEach(() => {
+      el.min = 10;
+      el.max = 50;
+      el.value = 30;
+    });
+
+    it.each([
+      [Infinity, 50, "100%"],
+      ["Infinity", 50, "100%"],
+      [-Infinity, 10, "0%"],
+      ["-Infinity", 10, "0%"],
+    ])("takes the value %s as the end of the range", (infinite, end, percentage) => {
+      Object.assign(el, { value: infinite });
+      expect(el.value).toBe(end);
+      expect(thumb().getAttribute("aria-valuenow")).toBe(String(end));
+      expect(thumb().getAttribute("aria-valuetext")).toBe(String(end));
+      expect(el.getAttribute("data-value")).toBe(String(end));
+      expect(el.style.getPropertyValue("--hp-slider-percentage")).toBe(percentage);
+      expect(el.outerHTML).not.toContain("Infinity");
+    });
+
+    it("takes an infinite value attribute as the end of the range", async () => {
+      el.setAttribute("value", "Infinity");
+      await el.updateComplete;
+      expect(el.value).toBe(50);
+      el.setAttribute("value", "-Infinity");
+      await el.updateComplete;
+      expect(el.value).toBe(10);
+    });
+
+    it("reads an infinite value attribute when it connects", () => {
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        '<hp-slider id="infinite" value="Infinity" max="50"></hp-slider>',
+      );
+      const slider = document.getElementById("infinite") as HeadlessSlider;
+      expect(slider.value).toBe(50);
+      slider.remove();
+    });
+
+    it("keeps an infinite value at the end of a range that changes", () => {
+      el.value = Infinity;
+      el.max = 80;
+      expect(el.value).toBe(80);
+      el.value = -Infinity;
+      el.min = 0;
+      expect(el.value).toBe(0);
+    });
+
+    it.each([Infinity, -Infinity, "Infinity", "-Infinity"])(
+      "restores the default min, max and step when they are %s",
+      (infinite) => {
+        el.step = 5;
+        Object.assign(el, { min: infinite, max: infinite, step: infinite });
+        expect([el.min, el.max, el.step]).toEqual([0, 100, 1]);
+        expect(thumb().getAttribute("aria-valuemin")).toBe("0");
+        expect(thumb().getAttribute("aria-valuemax")).toBe("100");
+        expect(el.hasAttribute("max")).toBe(false);
+        expect(el.value).toBe(30);
+      },
+    );
+  });
+
   describe("pointer drag", () => {
     let track: HTMLElement;
     let thumb: HTMLElement;
