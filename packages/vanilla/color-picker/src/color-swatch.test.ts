@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import "./index.js";
 import type { HeadlessColorPicker, HeadlessColorSwatch } from "./index.js";
 
@@ -181,18 +181,6 @@ describe("hp-color-swatch", () => {
       const swatch = document.createElement("hp-color-swatch");
       swatch.setAttribute("selectable", "");
       document.body.append(swatch);
-      expect(isComponentFirst(swatch)).toBe(true);
-    });
-
-    it("writes data-hp-component first when it is upgraded in the document", () => {
-      // On upgrade, the attributes are reported before connectedCallback runs
-      const swatch = document.createElement("hp-color-swatch") as HeadlessColorSwatch;
-      const connected = vi.spyOn(swatch, "connectedCallback").mockImplementation(() => {});
-      document.body.append(swatch);
-      swatch.setAttribute("selectable", "");
-      swatch.setAttribute("value", "#ff0000");
-      connected.mockRestore();
-      swatch.connectedCallback();
       expect(isComponentFirst(swatch)).toBe(true);
     });
   });

@@ -6,8 +6,9 @@ import { describe, expect, it, vi } from "vitest";
 // every page of the docs is loaded here, so a new component is checked as soon as it has
 // a page with an example.
 
-// The definitions are held back, so that the first test can upgrade markup that is
-// already in the document.
+// The definitions are held back, so that the first test can define the elements with the
+// markup already in the document. happy-dom then puts a new element in the place of each
+// one, tag by tag, in the order of the definitions.
 type Definition = Parameters<CustomElementRegistry["define"]>;
 const held: Definition[] = [];
 const define = customElements.define.bind(customElements);
@@ -20,7 +21,8 @@ for (const path of Object.keys(loaders)) if (!path.includes("/utils/")) await lo
 
 // happy-dom connects the elements of a tree that is appended from the last level up. A
 // browser goes in tree order, so a container connects while its parts are there and have
-// not connected yet. While this is set, the callbacks wait to be run in that order.
+// not connected yet. While this is set, the callbacks wait to be run in that order. They
+// are replaced before the definition, which is when happy-dom reads them.
 let waiting: Map<Element, () => void> | null = null;
 
 function defineAll() {
