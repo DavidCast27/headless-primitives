@@ -320,3 +320,86 @@ describe("required of hp-switch", () => {
     expect(form.checkValidity()).toBe(true);
   });
 });
+
+// Vue writes this for `:checked="false"` when the element is not defined yet.
+describe('checked="false" on hp-switch', () => {
+  const state = (sw: HeadlessSwitch) => [
+    sw.checked,
+    sw.getAttribute("aria-checked"),
+    sw.getAttribute("data-state"),
+  ];
+  const off = [false, "false", "unchecked"];
+  const on = [true, "true", "checked"];
+
+  it("is not checked, sends nothing, and is the state after a reset", async () => {
+    const { form, sw } = await mount(`name="alerts" checked="false"`);
+    expect(state(sw)).toEqual(off);
+    expect(entries(form)).toEqual([]);
+    sw.checked = true;
+    expect(entries(form)).toEqual([["alerts", "on"]]);
+    form.reset();
+    expect(state(sw)).toEqual(off);
+    expect(entries(form)).toEqual([]);
+  });
+
+  it("changes with each click, and hp-change finds the attribute up to date", async () => {
+    const { sw } = await mount(`checked="false"`);
+    const seen: unknown[] = [];
+    sw.addEventListener("hp-change", (e) =>
+      seen.push([(e as CustomEvent).detail.checked, sw.getAttribute("checked")]),
+    );
+    sw.click();
+    await settle();
+    sw.click();
+    sw.click();
+    expect(seen).toEqual([
+      [true, ""],
+      [false, null],
+      [true, ""],
+    ]);
+    await settle();
+    expect(sw.getAttribute("checked")).toBe("");
+  });
+
+  it("clears a checked one, and the other values of the attribute still work", async () => {
+    const { form, sw } = await mount();
+    sw.setAttribute("checked", "false");
+    expect(state(sw)).toEqual(off);
+    expect(entries(form)).toEqual([]);
+    sw.setAttribute("checked", "");
+    expect(state(sw)).toEqual(on);
+    sw.setAttribute("checked", "false");
+    sw.removeAttribute("checked");
+    expect(state(sw)).toEqual(off);
+    sw.setAttribute("checked", "true");
+    expect(state(sw)).toEqual(on);
+  });
+
+  it("is removed at once, and the attribute stays as it is after that", async () => {
+    const { sw } = await mount(`checked="false"`);
+    expect(sw.hasAttribute("checked")).toBe(false);
+    const writes: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => writes.push(...records));
+    observer.observe(sw, { attributeFilter: ["checked"] });
+    sw.setAttribute("checked", "false");
+    expect(sw.hasAttribute("checked")).toBe(false);
+    await settle();
+    observer.disconnect();
+    // The one above and its removal.
+    expect(writes).toHaveLength(2);
+    expect(sw.hasAttribute("checked")).toBe(false);
+  });
+
+  it("is not checked either in a clone, or when it is set out of the document", async () => {
+    const { other, sw } = await mount(`name="alerts" checked="false"`);
+    const clone = sw.cloneNode(true) as HeadlessSwitch;
+    other.append(clone);
+    expect(state(clone)).toEqual(off);
+    clone.checked = true;
+    clone.remove();
+    clone.setAttribute("checked", "false");
+    other.append(clone);
+    expect(state(clone)).toEqual(off);
+    expect(entries(other)).toEqual([]);
+  });
+});

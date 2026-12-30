@@ -15,12 +15,20 @@ export class HeadlessSwitch extends FormAssociatedElement {
   private _wasDisabled = false;
   private _required = false;
 
-  @property({ type: Boolean, reflect: true })
+  // Unlike in HTML, "false" is false: Vue writes it when the element is not defined yet.
+  @property({
+    type: Boolean,
+    reflect: true,
+    converter: { fromAttribute: (value) => value !== null && value !== "false" },
+  })
   get checked(): boolean {
     return this._checked;
   }
   set checked(v: boolean) {
     this._checked = Boolean(v);
+    // Now, and not when Lit reflects it: this also removes "false", and listeners of
+    // hp-change can read the attribute.
+    this.toggleAttribute("checked", this._checked);
     if (this.isConnected) this._sync();
   }
 
@@ -105,8 +113,6 @@ export class HeadlessSwitch extends FormAssociatedElement {
     if (this._isDisabled) return;
     const newChecked = !this._checked;
     this.checked = newChecked;
-    // Listeners of hp-change can read the attribute: do not wait for Lit to reflect it.
-    this.toggleAttribute("checked", newChecked);
     this.emit("change", { checked: newChecked });
   }
 

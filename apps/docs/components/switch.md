@@ -206,13 +206,13 @@ Control con `role="switch"`, activable con click, `Enter` y `Space`.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                                                                          |
-| -------------------- | --------- | ----------- | ---------------------------------------------------------------------------------------------------- |
-| `checked`            | `boolean` | `false`     | Estado activado del switch.                                                                          |
-| `name`               | `string`  | `""`        | Nombre con el que se envía el switch. Sin `name`, no se envía nada. Ver [Formularios](#formularios). |
-| `value`              | `string`  | `""`        | Lo que se envía mientras el switch está activado. Si está vacío, se envía `on`.                      |
-| `disabled`           | `boolean` | `false`     | Quita `tabindex`, añade `aria-disabled`. No se envía nada.                                           |
-| `required`           | `boolean` | `false`     | Escribe `aria-required="true"`. No valida el formulario.                                             |
+| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                                                                                          |
+| -------------------- | --------- | ----------- | -------------------------------------------------------------------------------------------------------------------- |
+| `checked`            | `boolean` | `false`     | Estado activado del switch. A diferencia de un checkbox nativo, el atributo `checked="false"` significa desactivado. |
+| `name`               | `string`  | `""`        | Nombre con el que se envía el switch. Sin `name`, no se envía nada. Ver [Formularios](#formularios).                 |
+| `value`              | `string`  | `""`        | Lo que se envía mientras el switch está activado. Si está vacío, se envía `on`.                                      |
+| `disabled`           | `boolean` | `false`     | Quita `tabindex`, añade `aria-disabled`. No se envía nada.                                                           |
+| `required`           | `boolean` | `false`     | Escribe `aria-required="true"`. No valida el formulario.                                                             |
 
 #### Métodos
 
