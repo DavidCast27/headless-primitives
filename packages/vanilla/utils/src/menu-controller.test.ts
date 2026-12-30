@@ -530,6 +530,34 @@ describe("MenuController", () => {
       });
     });
 
+    it("activates once when a listener on the item replaces the controller or enables the item", () => {
+      const old = createMenu(["A", "B"]);
+      const { content, trigger, items } = old;
+      const onActivate = vi.fn();
+      items[0].addEventListener("click", () => {
+        old.controller.destroy();
+        const controller = new MenuController({
+          content,
+          trigger,
+          placement: "bottom-start",
+          itemSelector: ITEM,
+          onOpenChange: vi.fn(),
+          onActivate,
+        });
+        controllers.push(controller);
+        controller.open();
+      });
+      items[1].setAttribute("aria-disabled", "true");
+      items[1].addEventListener("click", () => items[1].removeAttribute("aria-disabled"));
+      old.controller.open("first");
+
+      items[1].click();
+      expect(old.onActivate).toHaveBeenCalledExactlyOnceWith(items[1], "pointer");
+      items[0].click();
+      expect(onActivate).toHaveBeenCalledExactlyOnceWith(items[0], "pointer");
+      expect(old.onActivate).toHaveBeenCalledTimes(1);
+    });
+
     it("does not activate when a button inside the item stops the click, and once afterwards", () => {
       const { controller, items, onActivate } = createMenu(["A"]);
       const button = document.createElement("button");

@@ -57,9 +57,8 @@ abstract class MenubarItemBase extends HeadlessElement {
     panel: HeadlessElement,
     { change, keepOpen = false }: { change?(): void; keepOpen?: boolean } = {},
   ) {
-    // Read first, because a handler of the events may change the item or remove its submenu. A
-    // click listener of the page may have removed the item already, but not its panel.
-    const wasRemoved = !this.isConnected;
+    // Read first, because a handler of the events may change the item or remove its submenu. From
+    // the panel, because a click listener of the page may have removed the item already.
     const menu = panel.closest<HeadlessMenubarMenu>("hp-menubar-menu");
     const trigger = menu?.trigger;
     const detail: MenubarSelectDetail = {
@@ -71,8 +70,9 @@ abstract class MenubarItemBase extends HeadlessElement {
     // the item is hidden.
     if (!keepOpen) trigger?.focus({ preventScroll: true });
     change?.();
+    const wasRemoved = !this.isConnected && !panel.contains(this);
     const events = [this.emit("select", detail)];
-    // From a removed item, the event does not reach the menu.
+    // From an item that was removed from its panel, the event did not reach the menu.
     if (wasRemoved) events.push(panel["emit"]("select", detail));
     if (keepOpen) return;
     // Read now, because a handler that replaces the trigger replaces the controller with it.

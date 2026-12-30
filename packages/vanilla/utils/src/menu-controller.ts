@@ -6,6 +6,9 @@ const SUBMENU_CLOSE_DELAY_MS = 300;
 const BOTTOM_START_GAP_PX = 4;
 const NAVIGATION_KEYS = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"];
 
+/** Clicks that already activated an item. Shared, because a click can outlive its controller. */
+const activatingClicks = new WeakSet<Event>();
+
 /** Finds elements by the start of their text as the user types. */
 export class Typeahead {
   private _text = "";
@@ -103,7 +106,8 @@ export class MenuController {
     const { content } = options;
     const { signal } = this._lifetime;
     content.addEventListener("keydown", this._handleKeyDown, { signal });
-    content.addEventListener("click", this._handleClick, { capture: true, signal });
+    content.addEventListener("click", this._handleClickCapture, { capture: true, signal });
+    content.addEventListener("click", this._handleClick, { signal });
     content.addEventListener("focusin", this._handleFocusIn, { signal });
     content.addEventListener("focusout", this._handleFocusOut, { signal });
     content.addEventListener("pointermove", this._handlePointerMove, { signal });
@@ -258,14 +262,23 @@ export class MenuController {
    * item out of the panel. The item is activated after its own listeners, unless one inside it
    * stopped the click.
    */
-  private _handleClick = (event: MouseEvent): void => {
+  private _handleClickCapture = (event: MouseEvent): void => {
     const item = this._itemFrom(event.target);
     if (!item) return;
     const activate = (current: Event) => {
-      if (current === event && this._isOpen && isEnabled(item)) this._activate(item, "pointer");
+      if (current !== event || !this._isOpen || !isEnabled(item)) return;
+      activatingClicks.add(event);
+      this._activate(item, "pointer");
     };
     item.addEventListener("click", activate);
     setTimeout(() => item.removeEventListener("click", activate));
+  };
+
+  /** For a listener of the item that enabled it, or that led to a new controller for the panel. */
+  private _handleClick = (event: MouseEvent): void => {
+    if (!this._isOpen || activatingClicks.has(event)) return;
+    const item = this._itemFrom(event.target);
+    if (item) this._activate(item, "pointer");
   };
 
   // Keyboard
