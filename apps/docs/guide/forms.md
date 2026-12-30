@@ -1,0 +1,33 @@
+# Formularios
+
+Los componentes que guardan un valor lo envían con el formulario que los contiene cuando tienen `name`. La página de cada componente dice qué envía y cuándo.
+
+`hp-radio-group` lo hace con [`ElementInternals`](https://developer.mozilla.org/es/docs/Web/API/ElementInternals), la API del navegador para que un elemento propio participe en formularios. El componente no añade ningún `<input>` a la página.
+
+## Navegadores
+
+| Navegador | Desde |
+| --------- | ----- |
+| Chrome    | 77    |
+| Firefox   | 98    |
+| Safari    | 16.4  |
+
+En un navegador anterior el componente funciona, pero no envía nada con el formulario.
+
+## Polyfill opcional
+
+La librería no incluye ningún polyfill, porque un componente modificaría así objetos globales de toda la página, como `customElements` y `HTMLFormElement`. Si necesitas el envío en Safari anterior a 16.4, instala [`element-internals-polyfill`](https://www.npmjs.com/package/element-internals-polyfill) e impórtalo **antes** que los componentes:
+
+```js
+import "element-internals-polyfill";
+import "@headless-primitives/radio-group";
+```
+
+En los navegadores que ya tienen la API, el polyfill no la reemplaza.
+
+Se comprobó la versión 3.0.2 con `hp-radio-group` en Chromium sin la API, no en Safari. El valor llega a `FormData` y al envío real, sigue los cambios y no se envía si el grupo está deshabilitado. `form.reset()` y los fieldsets también funcionan. Estas son las diferencias:
+
+- El polyfill añade un `<input type="hidden">` justo después del componente. Tenlo en cuenta en selectores como `:last-child` o `+`.
+- El atributo `form="id"` no funciona: el componente tiene que estar dentro del formulario.
+- Un cambio de `name` por código se aplica un momento después, no en la misma tarea.
+- **Con renderizado en el servidor, importa el polyfill y los componentes después de la hidratación.** Si los importas antes, el input añadido no coincide con el HTML del servidor. Cuando el componente es el último hijo de su contenedor, React vuelve a crear el árbol en el cliente, y Vue elimina el input y no se envía nada hasta el siguiente cambio.
