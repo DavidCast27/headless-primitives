@@ -59,6 +59,8 @@ Never use `updated()` or `willUpdate()` for ARIA/state sync.
 
 **Events:** Use `this.emit("name", detail)` — it auto-adds the `hp-` prefix. Never use `new CustomEvent(...)` directly. `hp-*` events bubble, so containers must ignore the ones from nested components.
 
+**Forms:** A component that holds a value a form can send extends `FormAssociatedElement` from utils (`ElementInternals`). Never create an `<input type="hidden">` for it. `hp-select` and `hp-color-picker` still do: do not copy them ([ADR 0016](docs/adr/0016-form-participation-element-internals.md)).
+
 **Visibility:** Always use `data-state="open|closed"` + CSS. Never use inline `style.display`, `style.visibility`, or `style.opacity`.
 
 **VitePress compatibility:** Call `_sync()` in `connectedCallback()` AND inside `requestAnimationFrame(() => this._sync())`. Never use `Promise.resolve().then()`.
@@ -70,5 +72,5 @@ Never use `updated()` or `willUpdate()` for ARIA/state sync.
 ## Key References
 
 - `AGENTS.md` — comprehensive rules for AI agents (Spanish)
-- `docs/adr/` — Architecture Decision Records (ADR 0012: Premium doc template v2, ADR 0010: Lit migration, ADR 0011: property+sync pattern, ADR 0002: Light DOM)
+- `docs/adr/` — Architecture Decision Records (ADR 0012: Premium doc template v2, ADR 0010: Lit migration, ADR 0011: property+sync pattern, ADR 0002: Light DOM, ADR 0016: forms with ElementInternals)
 - `CONTRIBUTING.md` — contributor setup and workflow
