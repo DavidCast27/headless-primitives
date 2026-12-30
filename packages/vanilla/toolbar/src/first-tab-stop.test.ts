@@ -755,24 +755,24 @@ describe("hp-toolbar first tab stop — what it leaves alone", () => {
     expect(stops()).toEqual(["b1"]);
   });
 
-  const tooltip = (content: string) => `<hp-tooltip>
-    <hp-tooltip-trigger id="wrap">${content}</hp-tooltip-trigger>
+  const tooltip = (content: string, attributes = "") => `<hp-tooltip>
+    <hp-tooltip-trigger id="wrap" ${attributes}>${content}</hp-tooltip-trigger>
     <hp-tooltip-content>Tip</hp-tooltip-content>
   </hp-tooltip>`;
   const stopsBesidesWrapper = () => stops().filter((id) => id !== "wrap");
 
-  it("does not write the tabindex of an hp-tooltip-trigger around a button", async () => {
+  it("has one tab stop, on the button inside an hp-tooltip-trigger", async () => {
     container.innerHTML = `<hp-toolbar>${layout(tooltip(button("t")), "first")}</hp-toolbar>`;
-    await settle();
-    expect(get("wrap").getAttribute("tabindex")).toBe("0");
-    expect(stopsBesidesWrapper()).toEqual(["t"]);
-  });
-
-  it("does not give a tabindex to an hp-tooltip-trigger that has none", async () => {
-    container.innerHTML = `<hp-toolbar>${layout(tooltip(button("t")), "first")}</hp-toolbar>`;
-    get("wrap").removeAttribute("tabindex");
     await settle();
     expect(get("wrap").hasAttribute("tabindex")).toBe(false);
+    expect(stops()).toEqual(["t"]);
+  });
+
+  it("does not write the tabindex that the author gave to an hp-tooltip-trigger", async () => {
+    const trigger = tooltip(button("t"), 'tabindex="0"');
+    container.innerHTML = `<hp-toolbar>${layout(trigger, "first")}</hp-toolbar>`;
+    await settle();
+    expect(get("wrap").getAttribute("tabindex")).toBe("0");
     expect(stopsBesidesWrapper()).toEqual(["t"]);
   });
 
