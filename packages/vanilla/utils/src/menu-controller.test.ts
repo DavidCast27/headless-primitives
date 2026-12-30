@@ -1026,6 +1026,10 @@ describe("MenuController", () => {
       "<select><option>S</option></select>",
       "<input type='number'>",
       "<input type='date'>",
+      "<input type='datetime-local'>",
+      "<input type='month'>",
+      "<input type='time'>",
+      "<input type='week'>",
       "<input type='range'>",
       "<input list='names'>",
     ];
@@ -1093,12 +1097,38 @@ describe("MenuController", () => {
       expect(controller.isOpen).toBe(false);
     });
 
-    it("leaves every key to an input method while it composes text", () => {
-      const { control, controller } = setup("<input>");
-      for (const key of ["ArrowDown", "Enter", "Escape"]) press(key, { isComposing: true });
+    it("leaves the up and down arrows with Shift to a field, to select text", () => {
+      const { control } = setup("<input>");
+      for (const key of VERTICAL)
+        expect(press(key, { shiftKey: true }).defaultPrevented).toBe(false);
       expect(document.activeElement).toBe(control);
-      expect(controller.isOpen).toBe(true);
     });
+
+    it("leaves the keys to an option that has the focus in an open select", () => {
+      const option = setup("<select><option tabindex='0'>S</option></select>").control
+        .firstElementChild as HTMLElement;
+      option.focus();
+      expect(document.activeElement).toBe(option);
+      expectLeftTo(option, [...TEXT_KEYS, ...VERTICAL]);
+    });
+
+    // Safari ends the composition before the keydown, but still reports 229.
+    it.each([{ isComposing: true }, { keyCode: 229 }])(
+      "leaves every key to an input method, also outside the menu: %o",
+      (init) => {
+        const { control, controller } = setup("<input>");
+        const outer = vi.fn();
+        document.body.addEventListener("keydown", outer);
+        for (const key of ["ArrowDown", "Enter", "Escape"]) {
+          expect(press(key, init).defaultPrevented, key).toBe(false);
+        }
+        document.body.removeEventListener("keydown", outer);
+        expect(document.activeElement).toBe(control);
+        expect(controller.isOpen).toBe(true);
+        // A dialog around the menu would close with this Escape.
+        expect(outer).not.toHaveBeenCalled();
+      },
+    );
 
     it("finds a field in the shadow root of an element of the panel", () => {
       const { control } = setup("<div tabindex='0'></div>");
@@ -1117,9 +1147,15 @@ describe("MenuController", () => {
     it.each([
       ["<button>B</button>", [" ", "Enter"]],
       ["<div role='button' tabindex='0'>B</div>", [" ", "Enter"]],
-      ["<input type='button'>", [" ", "Enter"]],
+      ["<summary tabindex='0'>B</summary>", [" ", "Enter"]],
+      ...["button", "color", "file", "image", "reset", "submit"].map((type): [string, string[]] => [
+        `<input type='${type}'>`,
+        [" ", "Enter"],
+      ]),
       ["<input type='checkbox'>", [" "]],
       ["<input type='radio'>", [" "]],
+      ["<div role='checkbox' tabindex='0'></div>", [" "]],
+      ["<div role='radio' tabindex='0'></div>", [" "]],
       ["<div role='switch' tabindex='0'></div>", [" "]],
       ["<a href='#a'>A</a>", ["Enter"]],
     ])("leaves the keys that press %s to it, and the others to the menu", (html, keys) => {
@@ -1156,6 +1192,36 @@ describe("MenuController", () => {
 
       it("still moves focus from a button", () => {
         const { items } = setup("<button>B</button>");
+        pointer("pointermove", items[1]);
+        expect(document.activeElement).toBe(items[1]);
+      });
+
+      it("leaves focus in a field in the shadow root of an element of the panel", () => {
+        const { control, controller, items } = setup("<div tabindex='0'></div>");
+        const field = document.createElement("input");
+        control.attachShadow({ mode: "open" }).append(field);
+        // Moving straight to the field would close the menu: happy-dom does not retarget events.
+        control.blur();
+        field.focus();
+        pointer("pointermove", items[1]);
+        expect(controller.isOpen).toBe(true);
+        expect(document.activeElement).toBe(control);
+      });
+
+      it("takes focus from a field outside the panel", () => {
+        const { controller, items } = createMenu(["A"]);
+        const field = document.createElement("input");
+        document.body.append(field);
+        controller.open();
+        field.focus();
+        pointer("pointermove", items[0]);
+        expect(document.activeElement).toBe(items[0]);
+      });
+
+      it("moves focus between the items of a menu in an editable element", () => {
+        const { controller, items } = createMenu(["A", "B"]);
+        for (const item of items) Object.defineProperty(item, "isContentEditable", { value: true });
+        controller.open("first");
         pointer("pointermove", items[1]);
         expect(document.activeElement).toBe(items[1]);
       });

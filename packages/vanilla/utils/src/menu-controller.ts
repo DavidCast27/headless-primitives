@@ -292,10 +292,16 @@ export class MenuController {
 
   private _handleKeyDown = (event: KeyboardEvent): void => {
     if (!this._isOpen || !this._owns(event.target)) return;
-    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    // Safari ends the composition before the keydown, but still reports 229.
+    if (event.isComposing || event.keyCode === 229) {
+      // The key belongs to the input method: Escape must not close a dialog around the menu.
+      event.stopPropagation();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     const [source] = event.composedPath();
     const isItem = source instanceof Element && source.matches(this._options.itemSelector);
-    if (!isItem && isKeyOfControl(event.key, source)) return;
+    if (!isItem && isKeyOfControl(event, source)) return;
 
     if (event.key === "Tab") {
       // The browser then moves on from the trigger, so the event must stay untouched.
@@ -482,7 +488,8 @@ export class MenuController {
     while (activeElement?.shadowRoot?.activeElement) {
       ({ activeElement } = activeElement.shadowRoot);
     }
-    return isField(activeElement);
+    // In an editable element around the menu, the items are editable too.
+    return !activeElement?.matches(this._options.itemSelector) && isField(activeElement);
   }
 
   // Position
@@ -537,15 +544,20 @@ export class MenuController {
 /** Whether the user types or chooses a value in it, with keys that a menu uses too. */
 function isField(target: EventTarget | null | undefined): target is HTMLElement {
   if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable || target.matches("textarea, select")) return true;
+  // An open select with `appearance: base-select` has the focus on one of its options.
+  if (target.isContentEditable || target.matches("textarea, select, select *")) return true;
   return target.matches("input") && !target.matches(PRESSED_INPUT);
 }
 
 /** Whether a control inside the panel, such as a filter or a button, needs the key itself. */
-function isKeyOfControl(key: string, target: EventTarget | undefined): boolean {
+function isKeyOfControl(
+  { key, shiftKey }: KeyboardEvent,
+  target: EventTarget | undefined,
+): boolean {
   if (isField(target)) {
-    if (key === "ArrowUp" || key === "ArrowDown") {
-      // In a single line of text they do nothing, so they lead to the items.
+    if (!shiftKey && (key === "ArrowUp" || key === "ArrowDown")) {
+      // In a single line of text they do nothing, or on macOS move the caret to its start or end,
+      // so they lead to the items. With Shift they select text there.
       return !target.matches("input") || target.matches(INPUT_WITH_VERTICAL_ARROWS);
     }
     return key !== "Escape" && key !== "Tab";
