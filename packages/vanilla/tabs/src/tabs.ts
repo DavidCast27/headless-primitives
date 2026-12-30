@@ -9,9 +9,12 @@ function getItemValue(el: HTMLElement): string {
   return (el as TabTrigger | TabPanel).value ?? el.getAttribute("value") ?? "";
 }
 
-/** Updates the root of a tab or panel: the nearest one, so that nested tabs stay apart. */
-function syncTabs(el: HTMLElement) {
-  el.closest<Tabs>("hp-tabs")?.["_sync"]?.();
+/**
+ * Tells the root of a tab or panel that its value or its id may have changed. The root is
+ * the nearest one, so that nested tabs stay apart.
+ */
+function partChanged(el: HTMLElement) {
+  el.closest<Tabs>("hp-tabs")?.["_partChanged"]?.(el);
 }
 
 // The root that each connected tab and panel belongs to. A part that leaves the page can
@@ -21,13 +24,18 @@ const partRoots = new WeakMap<HTMLElement, Tabs>();
 function partConnected(el: HTMLElement) {
   const root = el.closest<Tabs>("hp-tabs");
   if (root) partRoots.set(el, root);
-  root?.["_sync"]?.();
+  root?.["_partChanged"]?.(el);
 }
 
 function partDisconnected(el: HTMLElement) {
   const root = partRoots.get(el);
   partRoots.delete(el);
   if (root?.isConnected) root["_sync"]?.();
+}
+
+/** What a root reads from a tab or panel to link it. */
+function partState(part: HTMLElement) {
+  return `${getItemValue(part)}\n${part.id}`;
 }
 
 // The id that a root generated for each tab and panel, and the shape of every such id.
@@ -98,6 +106,9 @@ export class Tabs extends HeadlessElement {
 
   private _syncing = false;
 
+  // The state of each tab and panel in the last sync.
+  private _synced = new Map<HTMLElement, string>();
+
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "tabs");
@@ -134,9 +145,20 @@ export class Tabs extends HeadlessElement {
     );
   }
 
+  /**
+   * A tab or panel connected, or got another value or id. Nothing is done for a part that
+   * the last sync already saw as it is now, or for an id that the sync itself is writing.
+   *
+   * So a root that connects with its parts syncs once, although each part reports as it
+   * connects or is upgraded. Parts that are added to or removed from a connected root one
+   * by one still cost one sync each, and a sync writes on every part.
+   */
+  private _partChanged(part: HTMLElement) {
+    if (this._syncing || this._synced.get(part) === partState(part)) return;
+    this._sync();
+  }
+
   private _sync() {
-    // A tab or panel reports here when its id changes, also when the id is written below.
-    if (this._syncing) return;
     this._syncing = true;
     try {
       const triggers = this._own("hp-tab");
@@ -168,6 +190,8 @@ export class Tabs extends HeadlessElement {
       for (const panel of panels) {
         setReference(panel, "aria-labelledby", triggerByValue.get(getItemValue(panel)));
       }
+
+      this._synced = new Map([...triggers, ...panels].map((part) => [part, partState(part)]));
     } catch {
       // Defensive: prevent any DOM timing errors from aborting rendering
     } finally {
@@ -266,7 +290,7 @@ export class TabTrigger extends HeadlessElement {
   }
   set value(v: string) {
     this._value = v ?? "";
-    if (this.hasUpdated) syncTabs(this);
+    if (this.isConnected) partChanged(this);
   }
 
   // Setter+_sync pattern for `disabled` (ADR 0011) — avoids relying on `updated()`.
@@ -319,7 +343,7 @@ export class TabTrigger extends HeadlessElement {
       this._disabled = next !== null;
       this._sync();
     }
-    if (name === "id" && old !== next && this.isConnected) syncTabs(this);
+    if (name === "id" && old !== next && this.isConnected) partChanged(this);
   }
 
   private _handleClick() {
@@ -342,7 +366,7 @@ export class TabPanel extends HeadlessElement {
   }
   set value(v: string) {
     this._value = v ?? "";
-    if (this.hasUpdated) syncTabs(this);
+    if (this.isConnected) partChanged(this);
   }
 
   // The tab names the id of its panel in aria-controls.
@@ -368,6 +392,6 @@ export class TabPanel extends HeadlessElement {
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
     super.attributeChangedCallback(name, old, next);
-    if (name === "id" && old !== next && this.isConnected) syncTabs(this);
+    if (name === "id" && old !== next && this.isConnected) partChanged(this);
   }
 }

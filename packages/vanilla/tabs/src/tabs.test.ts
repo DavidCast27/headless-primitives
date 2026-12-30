@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./index.js"; // triggers @customElement decorator registration
 import type { Tabs } from "./tabs.js";
 
@@ -776,6 +776,28 @@ describe("references between a tab and its panel", () => {
       expectAllPairs(root, ["a", "b"]);
     });
 
+    it("links a tab and a panel that get their value right after they are added", () => {
+      const root = mount(
+        `
+        <hp-tab-list><hp-tab value="a">A</hp-tab></hp-tab-list>
+        <hp-tab-panel value="a">Panel A</hp-tab-panel>
+      `,
+        "c",
+      );
+      const newTab = document.createElement("hp-tab") as HTMLElement & { value: string };
+      const newPanel = document.createElement("hp-tab-panel") as HTMLElement & { value: string };
+      root.querySelector("hp-tab-list")!.append(newTab);
+      root.append(newPanel);
+      newTab.value = "c";
+      newPanel.value = "c";
+
+      expectPair(newTab, newPanel);
+      expect(newTab.getAttribute("aria-selected")).toBe("true");
+      expect(newTab.getAttribute("tabindex")).toBe("0");
+      expect(newPanel.getAttribute("data-state")).toBe("selected");
+      expect(newPanel.getAttribute("aria-hidden")).toBe("false");
+    });
+
     it("links a part to the root it is moved to", () => {
       const first = mount();
       const second = mount(`<hp-tab-list><hp-tab value="b">Other B</hp-tab></hp-tab-list>`, "b");
@@ -789,6 +811,46 @@ describe("references between a tab and its panel", () => {
       second.append(panel(first, "c"));
       expect(panel(second, "c").hasAttribute("aria-labelledby")).toBe(false);
       expect(tab(first, "c").hasAttribute("aria-controls")).toBe(false);
+    });
+  });
+
+  describe("how often the root syncs", () => {
+    // Every sync writes on every tab and panel, so one for each part that connects makes
+    // the cost of building a root grow with the square of its size.
+    function spyOnSync(root: Tabs) {
+      return vi.spyOn(root as unknown as { _sync(): void }, "_sync");
+    }
+
+    it("does not sync for each tab and panel that it connects with", () => {
+      const values = Array.from({ length: 20 }, (_, i) => `v${i}`);
+      const root = document.createElement("hp-tabs") as Tabs;
+      root.setAttribute("value", "v7");
+      root.innerHTML = `
+        <hp-tab-list>${values.map((v) => `<hp-tab value="${v}">${v}</hp-tab>`).join("")}</hp-tab-list>
+        ${values.map((v) => `<hp-tab-panel value="${v}">${v}</hp-tab-panel>`).join("")}
+      `;
+      const sync = spyOnSync(root);
+      document.body.append(root);
+
+      // A browser connects the root first, and it syncs once. happy-dom connects the parts
+      // first, so the first of them makes the root sync before it does so itself.
+      expect(sync.mock.calls.length).toBeLessThanOrEqual(2);
+      expectAllPairs(root, values);
+      expect(panel(root, "v7").getAttribute("data-state")).toBe("selected");
+    });
+
+    it("does not sync when a part reports what the root already has", async () => {
+      const root = mount();
+      await waitForUpdate(root);
+      const sync = spyOnSync(root);
+
+      (tab(root, "a") as HTMLElement & { value: string }).value = "a";
+      tab(root, "a").id = tab(root, "a").id;
+      expect(sync).not.toHaveBeenCalled();
+
+      (tab(root, "a") as HTMLElement & { value: string }).value = "z";
+      expect(sync).toHaveBeenCalledTimes(1);
+      expect(tab(root, "a").hasAttribute("aria-controls")).toBe(false);
     });
   });
 
