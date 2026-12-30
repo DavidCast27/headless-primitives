@@ -192,7 +192,7 @@ Usa solo una de las dos opciones, y no alternes el checkbox desde un listener de
 Dentro de un `<label>` nativo, pon solo el checkbox y su texto:
 
 - Si el `<label>` rodea también otro control, pertenece solo al primero. El otro se queda sin nombre accesible.
-- Un clic en un `hp-button` también alterna el checkbox: el navegador solo excluye los botones y enlaces nativos.
+- Un clic en un `hp-button` también alterna el checkbox: el navegador solo excluye los controles y enlaces nativos.
 
 ### `required` y validación
 
