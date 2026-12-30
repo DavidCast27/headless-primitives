@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "./index.js";
 import type { HeadlessColorPicker, HeadlessColorSwatch } from "./index.js";
 
@@ -165,6 +165,35 @@ describe("hp-color-swatch", () => {
       expect(swatch.value).toBe("#000000");
       next.append(swatch);
       expect([swatch.value, cssColor(swatch)]).toEqual(["#00ff00", "#00ff00"]);
+    });
+  });
+
+  describe("order of its attributes", () => {
+    // hp-toolbar takes a tabindex that comes before `data-hp-component` as the author's
+    const isComponentFirst = (swatch: Element) => {
+      const names = swatch.getAttributeNames();
+      return (
+        names.includes("tabindex") && names.indexOf("data-hp-component") < names.indexOf("tabindex")
+      );
+    };
+
+    it("writes data-hp-component before its tabindex", () => {
+      const swatch = document.createElement("hp-color-swatch");
+      swatch.setAttribute("selectable", "");
+      document.body.append(swatch);
+      expect(isComponentFirst(swatch)).toBe(true);
+    });
+
+    it("writes data-hp-component first when it is upgraded in the document", () => {
+      // On upgrade, the attributes are reported before connectedCallback runs
+      const swatch = document.createElement("hp-color-swatch") as HeadlessColorSwatch;
+      const connected = vi.spyOn(swatch, "connectedCallback").mockImplementation(() => {});
+      document.body.append(swatch);
+      swatch.setAttribute("selectable", "");
+      swatch.setAttribute("value", "#ff0000");
+      connected.mockRestore();
+      swatch.connectedCallback();
+      expect(isComponentFirst(swatch)).toBe(true);
     });
   });
 

@@ -49,8 +49,9 @@ export class HeadlessColorSwatch extends ColorElement {
   }
 
   override connectedCallback() {
-    super.connectedCallback();
+    // Before the first sync, which writes the tabindex: hp-toolbar reads their order
     this.setAttribute("data-hp-component", "color-swatch");
+    super.connectedCallback();
   }
 
   protected override _sync(): void {
