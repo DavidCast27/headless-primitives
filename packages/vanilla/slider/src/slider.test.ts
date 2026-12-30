@@ -152,6 +152,71 @@ describe("HpSlider", () => {
     expect(el.value).toBe(50);
   });
 
+  // Frameworks assign the properties in the order they are written, and Vue clears max by
+  // passing through 0.
+  it("keeps a value that was assigned before the range that holds it", () => {
+    el.value = 150;
+    expect(el.value).toBe(100);
+    el.max = 200;
+    expect(el.value).toBe(150);
+    const thumb = el.querySelector("[data-hp-slider-thumb]")!;
+    expect(thumb.getAttribute("aria-valuenow")).toBe("150");
+  });
+
+  it("gives the value back when the range holds it again", () => {
+    el.value = 80;
+    el.max = 50;
+    expect(el.value).toBe(50);
+    el.max = 100;
+    expect(el.value).toBe(80);
+    el.min = 90;
+    expect(el.value).toBe(90);
+    el.min = 0;
+    expect(el.value).toBe(80);
+  });
+
+  it("moves from the value in range once the user changes it", () => {
+    el.value = 80;
+    el.max = 50;
+    const thumb = el.querySelector("[data-hp-slider-thumb]")!;
+    thumb.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    expect(el.value).toBe(49);
+    el.max = 100;
+    expect(el.value).toBe(49);
+  });
+
+  // The removal of the attribute is what tells a binding that Vue cleared from a real 0.
+  describe("max attribute", () => {
+    it("has none until the property is set", () => {
+      expect(el.hasAttribute("max")).toBe(false);
+    });
+
+    it("follows the property", () => {
+      el.max = 60;
+      expect(el.getAttribute("max")).toBe("60");
+      Object.assign(el, { max: null });
+      expect(el.hasAttribute("max")).toBe(false);
+    });
+
+    it("follows the property set before the element connects", () => {
+      const other = document.createElement("hp-slider") as HeadlessSlider;
+      other.max = 60;
+      other.value = 40;
+      document.body.appendChild(other);
+      other.max = 0;
+      other.removeAttribute("max");
+      expect(other.max).toBe(100);
+      expect(other.value).toBe(40);
+      other.remove();
+    });
+
+    it("keeps the text of the author when it is the same number", () => {
+      el.setAttribute("max", "2e2");
+      expect(el.max).toBe(200);
+      expect(el.getAttribute("max")).toBe("2e2");
+    });
+  });
+
   // ── Percentage ────────────────────────────────────────────────────────────
 
   it("calculates percentage correctly at midpoint", () => {
@@ -176,7 +241,8 @@ describe("HpSlider", () => {
     expect(el.percentage).toBe(25);
   });
 
-  // ── Empty values: React assigns null or undefined to clear a property ──────
+  // ── Empty values: React assigns null or undefined to clear a property. Vue assigns 0 to a
+  // number property and then removes the attribute ──────
 
   describe("without a value", () => {
     const thumb = () => el.querySelector("[data-hp-slider-thumb]")!;
@@ -190,8 +256,8 @@ describe("HpSlider", () => {
       el.value = 50;
     });
 
-    it.each([null, undefined])(
-      "restores the default value, kept in range, when value is %s",
+    it.each([null, undefined, "", NaN, "abc"])(
+      "restores the default value, kept in range, when value is %j",
       (empty) => {
         Object.assign(el, { value: empty });
         expect(el.value).toBe(10);
@@ -201,23 +267,78 @@ describe("HpSlider", () => {
       },
     );
 
-    it.each([null, undefined])("restores the default min when min is %s", (empty) => {
-      Object.assign(el, { min: empty });
-      expect(el.min).toBe(0);
-      expect(values()).toEqual(["0", "50", "90"]);
+    it.each([null, undefined, "", NaN, "abc"])(
+      "restores the default min when min is %j",
+      (empty) => {
+        Object.assign(el, { min: empty });
+        expect(el.min).toBe(0);
+        expect(values()).toEqual(["0", "50", "90"]);
+      },
+    );
+
+    it.each([null, undefined, "", NaN, "abc"])(
+      "restores the default max when max is %j",
+      (empty) => {
+        Object.assign(el, { max: empty });
+        expect(el.max).toBe(100);
+        expect(values()).toEqual(["10", "50", "100"]);
+        expect(el.hasAttribute("max")).toBe(false);
+      },
+    );
+
+    it.each([null, undefined, "", NaN, "abc", 0, -2])(
+      "restores the default step when step is %j",
+      (empty) => {
+        Object.assign(el, { step: empty });
+        expect(el.step).toBe(1);
+        thumb().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+        expect(el.value).toBe(51);
+      },
+    );
+
+    it("restores the default max the way Vue clears a number property", () => {
+      el.max = 0;
+      el.removeAttribute("max");
+      expect(el.max).toBe(100);
+      expect(el.value).toBe(50);
+      expect(values()).toEqual(["10", "50", "100"]);
+      expect(el.getAttribute("data-value")).toBe("50");
+      expect(el.hasAttribute("max")).toBe(false);
     });
 
-    it.each([null, undefined])("restores the default max when max is %s", (empty) => {
-      Object.assign(el, { max: empty });
+    it("restores the other defaults the way Vue clears a number property", () => {
+      el.step = 0;
+      el.removeAttribute("step");
+      el.min = 0;
+      el.removeAttribute("min");
+      el.value = 0;
+      el.removeAttribute("value");
+      expect([el.min, el.max, el.step, el.value]).toEqual([0, 90, 1, 0]);
+      expect(values()).toEqual(["0", "0", "90"]);
+    });
+
+    it("restores the default max when the max attribute is removed or emptied", () => {
+      el.removeAttribute("max");
+      expect(values()).toEqual(["10", "50", "100"]);
+      el.max = 90;
+      el.setAttribute("max", "");
       expect(el.max).toBe(100);
       expect(values()).toEqual(["10", "50", "100"]);
     });
 
-    it.each([null, undefined])("restores the default step when step is %s", (empty) => {
-      Object.assign(el, { step: empty });
-      expect(el.step).toBe(1);
-      thumb().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-      expect(el.value).toBe(51);
+    it("keeps 0 as the max", () => {
+      el.min = -50;
+      el.max = 0;
+      el.value = -20;
+      expect(el.max).toBe(0);
+      expect(values()).toEqual(["-50", "-20", "0"]);
+    });
+
+    // React and Vue assign the text of a static attribute as a property.
+    it("takes numbers as text", () => {
+      Object.assign(el, { min: "20", max: "80", step: "10", value: "40" });
+      expect([el.min, el.max, el.step, el.value]).toEqual([20, 80, 10, 40]);
+      expect(values()).toEqual(["20", "40", "80"]);
     });
 
     it.each([null, undefined, ""])("clears the suffix when valueSuffix is %j", (empty) => {
@@ -396,6 +517,29 @@ describe("HpSlider", () => {
     el2.setAttribute("step", "0.5");
     document.body.appendChild(el2);
     expect(el2.step).toBe(0.5);
+    el2.remove();
+  });
+
+  it.each(["0", "-1", "", "abc"])("uses the default step when the attribute is %j", (text) => {
+    const el2 = document.createElement("hp-slider") as HeadlessSlider;
+    el2.setAttribute("step", text);
+    document.body.appendChild(el2);
+    expect(el2.step).toBe(1);
+    el2.setAttribute("step", "5");
+    el2.setAttribute("step", text);
+    expect(el2.step).toBe(1);
+    el2.remove();
+  });
+
+  it("uses the default range when the attributes are empty or not numbers", () => {
+    const el2 = document.createElement("hp-slider") as HeadlessSlider;
+    el2.setAttribute("min", "abc");
+    el2.setAttribute("max", "");
+    el2.setAttribute("value", "abc");
+    document.body.appendChild(el2);
+    expect([el2.min, el2.max, el2.value]).toEqual([0, 100, 0]);
+    const thumb = el2.querySelector("[data-hp-slider-thumb]")!;
+    expect(thumb.outerHTML).not.toContain("NaN");
     el2.remove();
   });
 

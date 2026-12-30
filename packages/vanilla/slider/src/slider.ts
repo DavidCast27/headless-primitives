@@ -2,9 +2,26 @@ import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { SliderOrientation } from "./types.js";
 
+/**
+ * `value` as a number, or null when it is not one. React clears a property with null or
+ * undefined, and frameworks assign the text of a static attribute. A blank string is not a
+ * number: `Number("")` is 0.
+ */
+function toNumber(value: unknown): number | null {
+  const number = typeof value === "string" && value.trim() === "" ? NaN : Number(value ?? NaN);
+  return Number.isFinite(number) ? number : null;
+}
+
+/** A step that is not above 0 moves nothing, so it is the default one. */
+function toStep(value: unknown): number {
+  const step = toNumber(value) ?? 1;
+  return step > 0 ? Math.max(0.001, step) : 1;
+}
+
 @customElement("hp-slider")
 export class HeadlessSlider extends HeadlessElement {
-  private _value = 0;
+  // The value that was asked for: see `_value`.
+  private _requested = 0;
   private _min = 0;
   private _max = 100;
   private _step = 1;
@@ -31,8 +48,20 @@ export class HeadlessSlider extends HeadlessElement {
     return this._value;
   }
   set value(v: number) {
-    this._value = this._clamp(Number(v ?? 0));
+    this._value = toNumber(v) ?? 0;
     this._sync();
+  }
+
+  /**
+   * The value that was asked for, inside the range of this moment. What was asked for stays
+   * as it came, so a range that changes does not lose it: frameworks assign `value` before
+   * `max`, and Vue clears `max` by passing through 0.
+   */
+  private get _value(): number {
+    return this._clamp(this._requested);
+  }
+  private set _value(v: number) {
+    this._requested = v;
   }
 
   @property({ type: Number })
@@ -40,8 +69,7 @@ export class HeadlessSlider extends HeadlessElement {
     return this._min;
   }
   set min(v: number) {
-    this._min = Number(v ?? 0);
-    this._value = this._clamp(this._value);
+    this._min = toNumber(v) ?? 0;
     this._sync();
   }
 
@@ -50,8 +78,9 @@ export class HeadlessSlider extends HeadlessElement {
     return this._max;
   }
   set max(v: number) {
-    this._max = Number(v ?? 100);
-    this._value = this._clamp(this._value);
+    const max = toNumber(v);
+    this._max = max ?? 100;
+    this._mirrorMax(max);
     this._sync();
   }
 
@@ -60,7 +89,7 @@ export class HeadlessSlider extends HeadlessElement {
     return this._step;
   }
   set step(v: number) {
-    this._step = Math.max(0.001, Number(v ?? 1));
+    this._step = toStep(v);
     this._sync();
   }
 
@@ -127,16 +156,16 @@ export class HeadlessSlider extends HeadlessElement {
 
     // Read initial attribute values from DOM before building
     const rawMin = this.getAttribute("min");
-    if (rawMin !== null) this._min = Number(rawMin);
+    if (rawMin !== null) this._min = toNumber(rawMin) ?? 0;
 
     const rawMax = this.getAttribute("max");
-    if (rawMax !== null) this._max = Number(rawMax);
+    if (rawMax !== null) this._max = toNumber(rawMax) ?? 100;
 
     const rawStep = this.getAttribute("step");
-    if (rawStep !== null) this._step = Math.max(0.001, Number(rawStep));
+    if (rawStep !== null) this._step = toStep(rawStep);
 
     const rawValue = this.getAttribute("value");
-    if (rawValue !== null) this._value = this._clamp(Number(rawValue));
+    if (rawValue !== null) this._value = toNumber(rawValue) ?? 0;
 
     if (this.hasAttribute("disabled")) this._disabled = true;
 
@@ -169,24 +198,12 @@ export class HeadlessSlider extends HeadlessElement {
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
-    super.attributeChangedCallback(name, old, next);
+    // An empty max is not a number, but Lit reads it as 0. The setters, which Lit calls, take
+    // the value, min, max and step attributes.
+    super.attributeChangedCallback(name, old, name === "max" && next === "" ? null : next);
     if (old === next || !this.isConnected) return;
 
     switch (name) {
-      case "min":
-        this._min = Number(next ?? "0");
-        this._value = this._clamp(this._value);
-        break;
-      case "max":
-        this._max = Number(next ?? "100");
-        this._value = this._clamp(this._value);
-        break;
-      case "step":
-        this._step = Math.max(0.001, Number(next ?? "1"));
-        break;
-      case "value":
-        this._value = this._clamp(Number(next ?? "0"));
-        break;
       case "disabled":
         this._disabled = next !== null;
         break;
@@ -404,6 +421,18 @@ export class HeadlessSlider extends HeadlessElement {
     ratio = Math.min(1, Math.max(0, ratio));
     const rawValue = this._min + ratio * (this._max - this._min);
     return this._clamp(this._snap(rawValue));
+  }
+
+  /**
+   * Keeps the max attribute in step with the property, whose default is not 0. Vue clears a
+   * bound number by assigning 0 and then removing the attribute: the removal is what tells
+   * that 0 from a real one, so it has to find an attribute. Text that already holds the number
+   * stays.
+   */
+  private _mirrorMax(max: number | null) {
+    if (toNumber(this.getAttribute("max")) === max) return;
+    if (max === null) this.removeAttribute("max");
+    else this.setAttribute("max", String(max));
   }
 
   private _clamp(v: number): number {
