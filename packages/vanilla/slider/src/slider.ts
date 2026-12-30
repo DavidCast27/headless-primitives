@@ -46,6 +46,7 @@ export class HeadlessSlider extends HeadlessElement {
   private _output: HTMLOutputElement | null = null;
   private _dragging = false;
   private _dragPointerId: number | null = null;
+  private _mirroringMax = false;
 
   // ── Public API ──────────────────────────────────────────────────────────────
 
@@ -204,6 +205,8 @@ export class HeadlessSlider extends HeadlessElement {
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    // The property already has what _mirrorMax() writes.
+    if (name === "max" && this._mirroringMax) return;
     // An empty max is not a number, but Lit reads it as 0. The setters, which Lit calls, take
     // the value, min, max and step attributes.
     super.attributeChangedCallback(name, old, name === "max" && next === "" ? null : next);
@@ -450,8 +453,10 @@ export class HeadlessSlider extends HeadlessElement {
    */
   private _mirrorMax(max: number | null) {
     if (toNumber(this.getAttribute("max")) === max) return;
+    this._mirroringMax = true;
     if (max === null) this.removeAttribute("max");
     else this.setAttribute("max", String(max));
+    this._mirroringMax = false;
   }
 
   private _clamp(v: number): number {

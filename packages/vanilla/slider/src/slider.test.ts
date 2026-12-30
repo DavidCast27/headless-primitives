@@ -215,6 +215,18 @@ describe("HpSlider", () => {
       expect(el.max).toBe(200);
       expect(el.getAttribute("max")).toBe("2e2");
     });
+
+    // The attribute that the setter writes comes back as an attribute change, which must not
+    // assign the property again.
+    it("writes the state once for each max that is assigned", () => {
+      const observer = new MutationObserver(() => {});
+      observer.observe(el.querySelector("[data-hp-slider-thumb]")!, { attributes: true });
+      el.max = 60;
+      Object.assign(el, { max: null });
+      const written = observer.takeRecords().map((record) => record.attributeName);
+      observer.disconnect();
+      expect(written.filter((name) => name === "aria-valuemax")).toHaveLength(2);
+    });
   });
 
   // ── Percentage ────────────────────────────────────────────────────────────
