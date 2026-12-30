@@ -299,7 +299,7 @@ Botón que controla la visibilidad del contenido del panel.
 - `role="button"` — Asignado automáticamente si no se especifica.
 - `aria-expanded` — Sincronizado con el estado `open` del panel.
 - `aria-controls` — Referencia al ID del contenido.
-- `aria-disabled` — `"true"` mientras el trigger está deshabilitado y, con `single-panel`, también en el trigger del panel abierto, que no se puede contraer. En ese segundo caso el trigger no está deshabilitado: conserva el foco, el `tabindex` y la navegación con flechas, y un `aria-disabled` propio no se sobrescribe.
+- `aria-disabled` — `"true"` mientras el trigger está deshabilitado y, con `single-panel`, también en el trigger del panel abierto, que no se puede contraer. En ese segundo caso el trigger no está deshabilitado: conserva el foco, el `tabindex` y la navegación con flechas, y un `aria-disabled` propio, escrito antes de abrir el panel, no se sobrescribe. Un `aria-disabled="true"` escrito mientras el panel está abierto no se distingue del que añade el componente y se quita al cerrarlo: para deshabilitar un trigger usa `disabled`.
 - `data-hp-locked` — Presente solo en ese segundo caso, cuando el componente añadió `aria-disabled`. Para dar estilo a los triggers deshabilitados usa `[disabled]`, o excluye este atributo: `[aria-disabled="true"]:not([data-hp-locked])`.
 - `tabindex="0"` — Valor por defecto cuando no está deshabilitado y no hay otro. Un `tabindex` propio o gestionado por un contenedor (por ejemplo `hp-toolbar`) no se sobrescribe. Al deshabilitar se retira; al habilitar vuelve el valor propio o, dentro de `hp-toolbar`, `-1`: la toolbar elige su tab stop.
 

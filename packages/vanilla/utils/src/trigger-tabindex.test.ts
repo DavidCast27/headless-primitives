@@ -276,3 +276,53 @@ describe.each(triggers)("tabindex of %s", (tag) => {
     expect([...stops()]).toEqual([document.querySelector("button")]);
   });
 });
+
+// The open trigger of a single-panel accordion is aria-disabled, but it still takes focus.
+describe("the open trigger of a single-panel hp-accordion inside hp-toolbar", () => {
+  const get = (id: string) => document.getElementById(id)!;
+  const item = (id: string, attributes = "") => `
+    <hp-accordion-item value="${id}" ${attributes}>
+      <hp-accordion-trigger id="${id}">${id}</hp-accordion-trigger>
+      <hp-accordion-content>C</hp-accordion-content>
+    </hp-accordion-item>`;
+  // The id of the element with the focus after the key.
+  function press(key: string) {
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    return document.activeElement!.id;
+  }
+  async function mount() {
+    document.body.innerHTML = `<hp-toolbar><button id="first">B</button>
+      <hp-accordion single-panel>${item("a", "open")}${item("b")}</hp-accordion></hp-toolbar>`;
+    await settle();
+    expect(get("a").getAttribute("aria-disabled")).toBe("true");
+    get("first").focus();
+  }
+
+  it("is reached with the arrow keys, also after another panel opens", async () => {
+    await mount();
+    expect([press("ArrowRight"), press("ArrowRight"), press("ArrowLeft")]).toEqual(["a", "b", "a"]);
+    get("b").click();
+    await settle();
+    expect(get("b").getAttribute("aria-disabled")).toBe("true");
+    expect([press("ArrowRight"), press("ArrowLeft"), press("ArrowLeft")]).toEqual([
+      "b",
+      "a",
+      "first",
+    ]);
+  });
+
+  it("is skipped while it is disabled and reached again once enabled", async () => {
+    await mount();
+    get("a").toggleAttribute("disabled", true);
+    await settle();
+    expect(get("a").hasAttribute("tabindex")).toBe(false);
+    expect(press("ArrowRight")).toBe("b");
+
+    get("a").toggleAttribute("disabled", false);
+    await settle();
+    expect(get("a").getAttribute("aria-disabled")).toBe("true");
+    expect(get("a").getAttribute("tabindex")).toBe("-1");
+    expect(press("ArrowLeft")).toBe("a");
+    expect(get("a").getAttribute("tabindex")).toBe("0");
+  });
+});

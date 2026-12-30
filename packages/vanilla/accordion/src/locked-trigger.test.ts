@@ -106,6 +106,28 @@ describe("aria-disabled of the open trigger in a single-panel accordion", () => 
     expect(locked()).toEqual([]);
   });
 
+  it.each([null, undefined, ""])("takes singlePanel = %j as false", async (value) => {
+    await mount(itemHtml("a", "open"));
+    group().singlePanel = value as unknown as boolean;
+    expect(group().singlePanel).toBe(false);
+    expect(locked()).toEqual([]);
+    await settle();
+    expect(group().hasAttribute("single-panel")).toBe(false);
+  });
+
+  // Lit sets again, in its first update, what was assigned before the upgrade.
+  it.each([
+    [true, ""],
+    [false, "single-panel"],
+  ])("honours singlePanel = %j assigned before the upgrade", async (value, attrs) => {
+    document.body.innerHTML = `<hp-accordion id="group" ${attrs}>${itemHtml("a", "open")}</hp-accordion>`;
+    group().singlePanel = value;
+    expect(locked()).toEqual(value ? ["a"] : []);
+    await settle();
+    expect(locked()).toEqual(value ? ["a"] : []);
+    expect(group().hasAttribute("single-panel")).toBe(value);
+  });
+
   it("is set on every trigger of the item", async () => {
     await mount(
       itemHtml("a", "", "", `<hp-accordion-trigger id="x-trigger">X</hp-accordion-trigger>`),
