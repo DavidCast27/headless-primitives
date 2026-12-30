@@ -16,7 +16,7 @@
     "check:packages": "node scripts/check-packages.mjs && node scripts/check-consumer-types.mjs",
     "changeset": "changeset",
     "version": "changeset version",
-    "release": "changeset publish",
+    "release": "pnpm run build && pnpm run check:packages && changeset publish",
     "release:dry": "pnpm -r publish --access public --dry-run",
     "prepare": "husky"
   },
