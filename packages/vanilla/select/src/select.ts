@@ -9,6 +9,9 @@ import {
 import { property } from "lit/decorators.js";
 import type { SelectChangeDetail, SelectHighlightDetail } from "./types.js";
 
+/** The keys that move the highlight in an open list. */
+const HIGHLIGHT_KEYS = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"];
+
 @customElement("hp-select")
 export class HeadlessSelect extends HeadlessElement {
   private _value: string | null = null;
@@ -30,6 +33,10 @@ export class HeadlessSelect extends HeadlessElement {
   private _boundTrigger: HeadlessSelectTrigger | null = null;
   private _boundContent: HeadlessSelectContent | null = null;
   private _listHighlightReported = false;
+  // The value of the option that the arrows, Home or End reached since the list opened:
+  // the one that Tab selects. The option that is highlighted when the list opens is not a
+  // choice of the user.
+  private _keyChoice: string | null = null;
 
   private _disabled = false;
   private _name = "";
@@ -69,7 +76,9 @@ export class HeadlessSelect extends HeadlessElement {
     return this._open;
   }
   set open(v: boolean) {
-    this._open = Boolean(v);
+    const open = Boolean(v);
+    if (open !== this._open) this._keyChoice = null;
+    this._open = open;
     this._sync();
   }
 
@@ -202,7 +211,12 @@ export class HeadlessSelect extends HeadlessElement {
   };
 
   private _onTriggerKeyDown = (e: KeyboardEvent) => {
-    if (this.disabled || (e.currentTarget as HeadlessSelectTrigger).disabled) return;
+    if (this.disabled || (e.currentTarget as HeadlessSelectTrigger).disabled) {
+      // A select that is disabled while its list is open takes no other key, but the list
+      // must not stay open behind the focus that leaves.
+      if (this.open && e.key === "Tab") this._leaveWithTab(e);
+      return;
+    }
     // Enter or Space held down acts once: the press that opened the list must not
     // select as well, and the press that selected must not open the list again.
     if (e.repeat && (e.key === "Enter" || e.key === " ")) {
@@ -262,19 +276,30 @@ export class HeadlessSelect extends HeadlessElement {
         this.close();
         break;
       case "Tab":
-        // With a modifier it is a shortcut of the browser or the system.
-        if (e.ctrlKey || e.metaKey || e.altKey) break;
-        // Tab and Shift+Tab select the highlighted option, as Enter does, and close the
-        // list. Both leave focus on the trigger and the event stays untouched: the browser
-        // then moves on from the trigger, to the control after or before the select.
-        if (activeItem && !activeItem.disabled) {
-          this._selectItem(activeItem);
-        } else {
-          this.close();
-        }
+        this._leaveWithTab(e, activeItem);
         break;
     }
+    if (HIGHLIGHT_KEYS.includes(e.key)) {
+      this._keyChoice = this._items[this._activeIndex]?.value ?? null;
+    }
   };
+
+  // Tab and Shift+Tab close the list. Focus is on the trigger then and the event stays
+  // untouched: the browser moves on from the trigger, to the control after or before the
+  // select. The highlighted option is selected, as with Enter, only when the keys took the
+  // highlight there. Where the list put it, on opening or when its options change, is not a
+  // choice of the user, and Tab must not write it as the value.
+  private _leaveWithTab(e: KeyboardEvent, highlighted?: HeadlessSelectItem) {
+    // Ctrl+Tab and Meta+Tab are shortcuts of the browser or the system: focus stays here.
+    // Alt+Tab is not one of them, on macOS it moves focus as Tab does.
+    if (e.ctrlKey || e.metaKey) return;
+    const chosen = highlighted && !highlighted.disabled && highlighted.value === this._keyChoice;
+    if (chosen) {
+      this._selectItem(highlighted);
+    } else {
+      this.close();
+    }
+  }
 
   private _onItemClick = (e: Event) => {
     const item = e.currentTarget as HeadlessSelectItem;
