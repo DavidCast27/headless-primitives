@@ -2085,8 +2085,8 @@ hp-context-menu-item:hover:not([aria-disabled="true"]):not([disabled]) {
   background-color: var(--hp-bg-muted, color-mix(in srgb, currentColor 8%, transparent));
 }
 
-/* The item that Enter activates. Focus is not on it, so the ring is drawn here: the
-   background alone is too close to the hovered item and to the panel. */
+/* The item that Enter activates. It has focus, but `:focus-visible` may not match after a right
+   click, so the ring is drawn here: the background alone is too close to the panel. */
 hp-context-menu-item[data-highlighted] {
   background-color: var(--hp-bg-subtle, color-mix(in srgb, currentColor 14%, transparent));
   outline: var(--hp-focus-outline-width) solid var(--hp-focus-outline-color);

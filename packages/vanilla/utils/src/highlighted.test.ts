@@ -22,7 +22,7 @@ describe("base.css highlighted item", () => {
     "hp-select-item",
     "hp-combobox-option",
     "hp-dropdown-menu-item",
-    "hp-context-menu-item",
+    "hp-context-menu-item", // has focus, but may not match `:focus-visible` after a right click
   ])("draws the focus ring on the highlighted %s", (item) => {
     const declarations = rules
       .filter(({ selector }) => selector === `${item}[data-highlighted]`)
