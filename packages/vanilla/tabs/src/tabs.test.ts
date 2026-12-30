@@ -523,6 +523,152 @@ describe("references between a tab and its panel", () => {
     expect(panel(root, "b").getAttribute("aria-labelledby")).toBe("heading");
   });
 
+  it("gives an id to a tab and a panel that have no partner", () => {
+    const root = mount(`
+      <hp-tab-list><hp-tab value="lonely">Lonely</hp-tab><hp-tab value="own" id="mine">Own</hp-tab></hp-tab-list>
+      <hp-tab-panel value="orphan">Orphan</hp-tab-panel>
+    `);
+    expect(tab(root, "lonely").id).toBeTruthy();
+    expect(panel(root, "orphan").id).toBeTruthy();
+    expect(panel(root, "orphan").id).not.toBe(tab(root, "lonely").id);
+    expect(tab(root, "own").id).toBe("mine");
+  });
+
+  describe("with a reference that the author wrote", () => {
+    it("replaces it while the part has a partner", () => {
+      const root = mount(`
+        <hp-tab-list><hp-tab value="a" aria-controls="region">A</hp-tab></hp-tab-list>
+        <hp-tab-panel value="a" aria-labelledby="heading">Panel</hp-tab-panel>
+      `);
+      expectPair(tab(root, "a"), panel(root, "a"));
+    });
+
+    it("replaces it when a partner arrives, and does not restore it when the partner leaves", () => {
+      const root = mount(
+        `<hp-tab-list><hp-tab value="a" aria-controls="region">A</hp-tab></hp-tab-list>`,
+      );
+      expect(tab(root, "a").getAttribute("aria-controls")).toBe("region");
+
+      root.append(create("hp-tab-panel", "a"));
+      expectPair(tab(root, "a"), panel(root, "a"));
+
+      panel(root, "a").remove();
+      expect(tab(root, "a").hasAttribute("aria-controls")).toBe(false);
+    });
+
+    it("keeps one written after connection on a part that has no partner", () => {
+      const root = mount(`
+        <hp-tab-list><hp-tab value="a">A</hp-tab><hp-tab value="b">B</hp-tab></hp-tab-list>
+        <hp-tab-panel value="c">Panel C</hp-tab-panel>
+      `);
+      tab(root, "a").setAttribute("aria-controls", "region");
+      panel(root, "c").setAttribute("aria-labelledby", "heading");
+
+      tab(root, "b").click();
+      root.querySelector("hp-tab-list")!.append(create("hp-tab", "d"));
+      expect(tab(root, "a").getAttribute("aria-controls")).toBe("region");
+      expect(panel(root, "c").getAttribute("aria-labelledby")).toBe("heading");
+    });
+
+    it("replaces one written after connection on a part that has a partner", () => {
+      const root = mount();
+      tab(root, "a").setAttribute("aria-controls", "region");
+      panel(root, "a").setAttribute("aria-labelledby", "heading");
+
+      tab(root, "b").click();
+      expectAllPairs(root, ["a", "b", "c"]);
+    });
+  });
+
+  describe("with ids that were copied from another element", () => {
+    const AB = `
+      <hp-tab-list><hp-tab value="a">A</hp-tab><hp-tab value="b">B</hp-tab></hp-tab-list>
+      <hp-tab-panel value="a">Panel A</hp-tab-panel>
+      <hp-tab-panel value="b">Panel B</hp-tab-panel>
+    `;
+    const ids = (root: HTMLElement) =>
+      [...own(root, "hp-tab"), ...own(root, "hp-tab-panel")].map((el) => el.id);
+
+    it("gives its own id to each part of a pair cloned in the same root", () => {
+      const root = mount(AB);
+      const original = ids(root);
+      const clonedTab = tab(root, "b").cloneNode(true) as HTMLElement;
+      const clonedPanel = panel(root, "b").cloneNode(true) as HTMLElement;
+      clonedTab.setAttribute("value", "c");
+      clonedPanel.setAttribute("value", "c");
+      root.querySelector("hp-tab-list")!.append(clonedTab);
+      root.append(clonedPanel);
+
+      expectAllPairs(root, ["a", "b", "c"]);
+      expectPair(clonedTab, clonedPanel);
+      expect(new Set(ids(root)).size).toBe(6);
+      expect([
+        tab(root, "a").id,
+        tab(root, "b").id,
+        panel(root, "a").id,
+        panel(root, "b").id,
+      ]).toEqual(original);
+
+      clonedTab.click();
+      expectAllPairs(root, ["a", "b", "c"]);
+      expect(clonedPanel.getAttribute("data-state")).toBe("selected");
+    });
+
+    it("links a cloned root to its own panels", async () => {
+      const root = mount(AB);
+      const original = ids(root);
+      const clone = root.cloneNode(true) as Tabs;
+      document.body.append(clone);
+      await waitForUpdate(clone);
+
+      expectAllPairs(root, ["a", "b"]);
+      expectAllPairs(clone, ["a", "b"]);
+      expect(ids(root)).toEqual(original);
+      expect(new Set([...ids(root), ...ids(clone)]).size).toBe(8);
+    });
+
+    it("links a root copied with outerHTML to its own panels", async () => {
+      const root = mount(AB);
+      const original = ids(root);
+      document.body.insertAdjacentHTML("beforeend", root.outerHTML);
+      const copy = document.body.lastElementChild as Tabs;
+      await waitForUpdate(copy);
+
+      expectAllPairs(root, ["a", "b"]);
+      expectAllPairs(copy, ["a", "b"]);
+      expect(ids(root)).toEqual(original);
+      expect(new Set([...ids(root), ...ids(copy)]).size).toBe(8);
+    });
+
+    it("removes the copied reference of a cloned part that has no partner", () => {
+      const root = mount(AB);
+      const clonedTab = tab(root, "b").cloneNode(true) as HTMLElement;
+      const clonedPanel = panel(root, "b").cloneNode(true) as HTMLElement;
+      clonedTab.setAttribute("value", "lonely");
+      clonedPanel.setAttribute("value", "orphan");
+      root.querySelector("hp-tab-list")!.append(clonedTab);
+      root.append(clonedPanel);
+
+      expect(clonedTab.hasAttribute("aria-controls")).toBe(false);
+      expect(clonedPanel.hasAttribute("aria-labelledby")).toBe(false);
+      expect(new Set(ids(root)).size).toBe(6);
+      expectAllPairs(root, ["a", "b"]);
+
+      tab(root, "a").click();
+      expect(clonedTab.hasAttribute("aria-controls")).toBe(false);
+    });
+
+    it("keeps an id of the author that only starts like a generated one", () => {
+      const root = mount(`
+        <hp-tab-list><hp-tab value="a" id="hp-settings">A</hp-tab></hp-tab-list>
+        <hp-tab-panel value="a" id="hp-12345678-panel">Panel</hp-tab-panel>
+      `);
+      expect(tab(root, "a").id).toBe("hp-settings");
+      expect(panel(root, "a").id).toBe("hp-12345678-panel");
+      expectPair(tab(root, "a"), panel(root, "a"));
+    });
+  });
+
   describe("when an id changes after connection", () => {
     it("follows an id set on the panel", () => {
       const root = mount();
@@ -655,6 +801,7 @@ describe("references between a tab and its panel", () => {
     expectTarget(first, "aria-controls", panel(root, "a"));
     expectTarget(second, "aria-controls", panel(root, "a"));
     expectTarget(panel(root, "a"), "aria-labelledby", first);
+    expect(second.id).toBeTruthy();
     expect(second.id).not.toBe(first.id);
   });
 

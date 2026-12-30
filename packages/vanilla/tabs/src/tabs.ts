@@ -1,4 +1,4 @@
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import { HeadlessElement, customElement, uid } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
 /**
@@ -30,17 +30,22 @@ function partDisconnected(el: HTMLElement) {
   if (root?.isConnected) root["_sync"]?.();
 }
 
+// The id that a root generated for each tab and panel, and the shape of every such id.
+const generatedIds = new WeakMap<HTMLElement, string>();
+const GENERATED_ID = /^hp-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
 /**
- * The id that a reference to a tab or panel can name: the one that the author wrote, or
- * the one of the element itself, which does not depend on its value. A part that is not
- * upgraded yet has neither, and reports to its root when it is.
+ * Gives a tab or panel an id of its own, which does not depend on its value, unless it has
+ * one that the author wrote. An id with the shape of a generated one that was not generated
+ * for this element came with a copy of another element (`cloneNode`, `outerHTML`) and still
+ * belongs to that one, so it is replaced.
  */
-function referenceId(el: HTMLElement): string | undefined {
-  if (!el.id) {
-    const generated = (el as Partial<HeadlessElement>).hpId;
-    if (generated) el.id = generated;
-  }
-  return el.id || undefined;
+function ensureId(part: HTMLElement) {
+  const own = generatedIds.get(part);
+  if (part.id && (part.id === own || !GENERATED_ID.test(part.id))) return;
+  const id = own ?? uid();
+  generatedIds.set(part, id);
+  part.id = id;
 }
 
 // The reference that a root wrote on each tab and panel, to tell it from one of the author.
@@ -48,14 +53,16 @@ const writtenReferences = new WeakMap<HTMLElement, string>();
 
 /** Points `attr` of a tab or panel at its partner, or removes it when there is none. */
 function setReference(el: HTMLElement, attr: string, partner: HTMLElement | undefined) {
-  const id = partner && referenceId(partner);
-  if (id) {
-    el.setAttribute(attr, id);
-    writtenReferences.set(el, id);
+  if (partner) {
+    el.setAttribute(attr, partner.id);
+    writtenReferences.set(el, partner.id);
     return;
   }
-  // A reference written here would now name no element. One of the author stays.
-  if (el.getAttribute(attr) === writtenReferences.get(el)) el.removeAttribute(attr);
+  // A reference written by a root would now name no element, or the partner of the element
+  // that this one was copied from. One of the author stays.
+  const current = el.getAttribute(attr);
+  const written = current === writtenReferences.get(el) || GENERATED_ID.test(current ?? "");
+  if (current !== null && written) el.removeAttribute(attr);
   writtenReferences.delete(el);
 }
 
@@ -147,6 +154,9 @@ export class Tabs extends HeadlessElement {
         panel.setAttribute("data-state", isSelected ? "selected" : "unselected");
         panel.setAttribute("aria-hidden", String(!isSelected));
       }
+
+      // Every part has an id, also the ones that nothing refers to.
+      for (const part of [...triggers, ...panels]) ensureId(part);
 
       // Each side names the id that its partner has now, so both references are written
       // again on every sync. A part with no value has no partner.
