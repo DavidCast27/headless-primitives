@@ -1,6 +1,6 @@
 # Select <span class="hp-badge">Nuevo</span>
 
-El componente `hp-select` implementa el patrón [WAI-ARIA Select-only Combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/), con popup anchored, navegación completa por teclado, roving tabindex y soporte nativo de formularios HTML.
+El componente `hp-select` implementa el patrón [WAI-ARIA Select-only Combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/), con popup anchored, navegación completa por teclado con `aria-activedescendant` y soporte nativo de formularios HTML.
 
 ## Demostración
 
@@ -150,7 +150,7 @@ bun add @headless-primitives/select
 
 ## Features
 
-- ⌨️ Navegación completa: flechas, `Home`, `End`, `Escape`, `Enter`/`Space`.
+- ⌨️ Navegación completa: flechas, `Home`, `End`, `Escape`, `Enter`/`Space`, `Tab`.
 - ♿️ `role="combobox"`, `role="listbox"`, `role="option"`, `aria-expanded` y `aria-selected` automáticos.
 - 🎨 Sin estilos visuales (Headless) — posicionamiento computado automático.
 - 📋 Integración con formularios HTML via `<input type="hidden">` generado.
@@ -249,7 +249,8 @@ Opción individual.
 - `role="option"` — Siempre presente.
 - `aria-selected` — `"true"` | `"false"`.
 - `aria-disabled` — Sincronizado con `disabled`.
-- `data-highlighted` — Presente en el item activo, el que indica `aria-activedescendant` en el trigger, mientras la lista está abierta. El foco no pasa a los items: usa `hp-select-item[data-highlighted]` para estilizar el item que `Enter` selecciona. `base.css` le dibuja el anillo de foco.
+- `data-highlighted` — Presente en el item activo, el que indica `aria-activedescendant` en el trigger, mientras la lista está abierta. El foco no pasa a los items: usa `hp-select-item[data-highlighted]` para estilizar el item que `Enter` selecciona, y también `Tab` cuando se llegó a él con las flechas, `Home` o `End`. `base.css` le dibuja el anillo de foco.
+- `tabindex="-1"` — Los items no son paradas de `Tab` y no reciben el foco al pulsarlos: el foco permanece en el trigger.
 
 ## Accesibilidad
 
@@ -257,13 +258,14 @@ Adhiere al [patrón WAI-ARIA APG para Select-only Combobox](https://www.w3.org/W
 
 ### Navegación por teclado
 
-Al abrir, el foco permanece en el trigger y `aria-activedescendant` indica el item activo: las teclas de la lista funcionan desde el trigger. Los items deshabilitados se omiten.
+Al abrir, el foco permanece en el trigger y `aria-activedescendant` indica el item activo: las teclas de la lista funcionan desde el trigger. Pulsar con el ratón un item u otra parte de la lista tampoco mueve el foco: mientras la lista está abierta, el select cancela ese `mousedown` (`defaultPrevented` es `true`), por lo que el texto de la lista no se puede seleccionar con el ratón. No se cancela la pulsación sobre el trigger, sobre un enlace, un botón o un campo dentro del select, ni sobre un elemento con `draggable="true"`. Los items deshabilitados se omiten.
 
-| Tecla             | Lista cerrada                 | Lista abierta                         |
-| ----------------- | ----------------------------- | ------------------------------------- |
-| `Enter` / `Space` | Abre el select.               | Selecciona el item activo y cierra.   |
-| `ArrowDown`       | Abre y activa el primer item. | Activa el siguiente item.             |
-| `ArrowUp`         | Abre y activa el último item. | Activa el item anterior.              |
-| `Home`            | —                             | Activa el primer item habilitado.     |
-| `End`             | —                             | Activa el último item habilitado.     |
-| `Escape`          | —                             | Cierra y devuelve el foco al trigger. |
+| Tecla               | Lista cerrada                         | Lista abierta                                                                                                                                                         |
+| ------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Enter` / `Space`   | Abre el select.                       | Selecciona el item activo y cierra.                                                                                                                                   |
+| `ArrowDown`         | Abre y activa el primer item.         | Activa el siguiente item.                                                                                                                                             |
+| `ArrowUp`           | Abre y activa el último item.         | Activa el item anterior.                                                                                                                                              |
+| `Home`              | —                                     | Activa el primer item habilitado.                                                                                                                                     |
+| `End`               | —                                     | Activa el último item habilitado.                                                                                                                                     |
+| `Escape`            | —                                     | Cierra y devuelve el foco al trigger.                                                                                                                                 |
+| `Tab` / `Shift+Tab` | Pasa al control siguiente o anterior. | Cierra y pasa al control siguiente o anterior al select. Selecciona el item activo solo si se llegó a él con las flechas, `Home` o `End` desde que se abrió la lista. |

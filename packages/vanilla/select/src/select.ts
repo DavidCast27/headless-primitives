@@ -1,13 +1,35 @@
 import {
   HeadlessElement,
   customElement,
-  RovingTabindex,
   getScrollParents,
   startPositionLoop,
   syncTriggerTabindex,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { SelectChangeDetail, SelectHighlightDetail } from "./types.js";
+
+/** The keys that move the highlight in an open list. */
+const HIGHLIGHT_KEYS = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"];
+
+/** The elements that a press gives focus to: the controls of the page, and what has a tabindex. */
+const TAKES_FOCUS = [
+  "a[href]",
+  "area[href]",
+  "button",
+  "input",
+  "select",
+  "textarea",
+  "summary",
+  "iframe",
+  "audio[controls]",
+  "video[controls]",
+  "[tabindex]",
+  '[contenteditable]:not([contenteditable="false"])',
+].join(",");
+
+function takesFocus(element: Element): boolean {
+  return element.matches(TAKES_FOCUS) && !element.matches(":disabled");
+}
 
 @customElement("hp-select")
 export class HeadlessSelect extends HeadlessElement {
@@ -30,6 +52,10 @@ export class HeadlessSelect extends HeadlessElement {
   private _boundTrigger: HeadlessSelectTrigger | null = null;
   private _boundContent: HeadlessSelectContent | null = null;
   private _listHighlightReported = false;
+  // The value of the option that the arrows, Home or End reached since the list opened:
+  // the one that Tab selects. The option that is highlighted when the list opens is not a
+  // choice of the user.
+  private _keyChoice: string | null = null;
 
   private _disabled = false;
   private _name = "";
@@ -69,7 +95,9 @@ export class HeadlessSelect extends HeadlessElement {
     return this._open;
   }
   set open(v: boolean) {
-    this._open = Boolean(v);
+    const open = Boolean(v);
+    if (open !== this._open) this._keyChoice = null;
+    this._open = open;
     this._sync();
   }
 
@@ -88,6 +116,7 @@ export class HeadlessSelect extends HeadlessElement {
     this._setupRefs();
     this._ensureHiddenInput();
     this._bind();
+    this.addEventListener("mousedown", this._onMouseDown);
     this._sync();
     requestAnimationFrame(() => this._sync());
     this._itemObserver.observe(this, { childList: true, characterData: true, subtree: true });
@@ -170,19 +199,6 @@ export class HeadlessSelect extends HeadlessElement {
     });
   }
 
-  private _setupRoving() {
-    if (!this._content) return;
-    const focusables = this._items.filter((i) => !i.disabled);
-    new RovingTabindex(focusables as unknown as HTMLElement[], (el) => {
-      const idx = this._items.indexOf(el as unknown as HeadlessSelectItem);
-      this._setActiveIndex(idx);
-    });
-    // Initialize tabindexes
-    focusables.forEach((el, idx) => {
-      el.setAttribute("tabindex", idx === 0 ? "0" : "-1");
-    });
-  }
-
   private _computePosition() {
     if (!this._trigger || !this._content) return;
     const gap = 6;
@@ -202,7 +218,12 @@ export class HeadlessSelect extends HeadlessElement {
   };
 
   private _onTriggerKeyDown = (e: KeyboardEvent) => {
-    if (this.disabled || (e.currentTarget as HeadlessSelectTrigger).disabled) return;
+    if (this.disabled || (e.currentTarget as HeadlessSelectTrigger).disabled) {
+      // A select that is disabled while its list is open takes no other key, but the list
+      // must not stay open behind the focus that leaves.
+      if (this.open && e.key === "Tab") this._leaveWithTab(e);
+      return;
+    }
     // Enter or Space held down acts once: the press that opened the list must not
     // select as well, and the press that selected must not open the list again.
     if (e.repeat && (e.key === "Enter" || e.key === " ")) {
@@ -261,7 +282,50 @@ export class HeadlessSelect extends HeadlessElement {
         e.preventDefault();
         this.close();
         break;
+      case "Tab":
+        this._leaveWithTab(e, activeItem);
+        break;
     }
+    if (HIGHLIGHT_KEYS.includes(e.key)) {
+      this._keyChoice = this._items[this._activeIndex]?.value ?? null;
+    }
+  };
+
+  // Tab and Shift+Tab close the list. Focus is on the trigger then and the event stays
+  // untouched: the browser moves on from the trigger, to the control after or before the
+  // select. The highlighted option is selected, as with Enter, only when the keys took the
+  // highlight there. Where the list put it, on opening or when its options change, is not a
+  // choice of the user, and Tab must not write it as the value.
+  private _leaveWithTab(e: KeyboardEvent, highlighted?: HeadlessSelectItem) {
+    // Ctrl+Tab and Meta+Tab are shortcuts of the browser or the system: focus stays here.
+    // Alt+Tab is not one of them, on macOS it moves focus as Tab does.
+    if (e.ctrlKey || e.metaKey) return;
+    const chosen = highlighted && !highlighted.disabled && highlighted.value === this._keyChoice;
+    if (chosen) {
+      this._selectItem(highlighted);
+    } else {
+      this.close();
+    }
+  }
+
+  // While the list is open, focus stays on the trigger, which names the highlighted option
+  // with aria-activedescendant. A press would move it to the option, or to the page when
+  // what is pressed takes no focus, and Tab would go on from there with the list open. So
+  // the press is cancelled; the click still follows. The trigger and the controls of the
+  // page inside the select take focus as usual.
+  // Cancelling is the only way to keep focus in place, and it has a cost: the press starts
+  // no selection of the text of the list, and no drag. A drag matters more than the focus,
+  // so the press on a draggable element of the select, or in one, is left alone.
+  private _onMouseDown = (e: MouseEvent) => {
+    if (!this._open) return;
+    for (const node of e.composedPath()) {
+      if (!(node instanceof Element)) continue;
+      if (node.matches('[draggable="true"]')) return;
+      if (node === this) break;
+      const isOwnOption = node.localName === "hp-select-item" && node.closest("hp-select") === this;
+      if (!isOwnOption && takesFocus(node)) return;
+    }
+    e.preventDefault();
   };
 
   private _onItemClick = (e: Event) => {
@@ -331,7 +395,6 @@ export class HeadlessSelect extends HeadlessElement {
       this._markHighlighted(null);
     }
     if (!this._open) return;
-    this._setupRoving();
     if (this._activeIndex !== -1) return;
 
     // The highlighted item left, or there was none. When the list was rendered
@@ -508,9 +571,8 @@ export class HeadlessSelect extends HeadlessElement {
       this._valueDisplay.textContent = label ?? placeholder;
     }
 
-    // roving setup when open
+    // highlight and page listeners when open
     if (this._open) {
-      this._setupRoving();
       const selected = this._currentItem();
       const startIndex = selected
         ? this._items.indexOf(selected)
@@ -715,7 +777,7 @@ export class HeadlessSelectItem extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "select-item");
     if (!this.id) this.id = `hp-select-item-${this.hpId}`;
-    // Ensure focusability for roving tabindex
+    // Focusable from code, never a tab stop: focus stays on the trigger while the list is open
     if (!this.hasAttribute("tabindex")) this.setAttribute("tabindex", "-1");
   }
 }
