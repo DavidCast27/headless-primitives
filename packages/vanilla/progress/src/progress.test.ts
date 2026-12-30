@@ -285,5 +285,18 @@ describe("hp-progress", () => {
       expect(progress.value).toBe(50);
       expect(progress.getAttribute("value")).toBe("5e1");
     });
+
+    // The attribute that the setter writes comes back as an attribute change, which must not
+    // assign the property again.
+    it("write the state once for each property that is assigned", () => {
+      const observer = new MutationObserver(() => {});
+      observer.observe(progress, { attributes: true });
+      progress.value = 30;
+      progress.max = 60;
+      progress.value = null;
+      const written = observer.takeRecords().map((record) => record.attributeName);
+      observer.disconnect();
+      expect(written.filter((name) => name === "aria-valuemax")).toHaveLength(3);
+    });
   });
 });

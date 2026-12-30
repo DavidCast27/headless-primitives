@@ -30,6 +30,8 @@ export class HeadlessProgress extends HeadlessElement {
   private _value: number | null = null;
   private _min = 0;
   private _max = 100;
+  // The attribute that _mirror() is writing.
+  private _mirroring: string | null = null;
 
   // @property keeps attribute → property reflection working in real browsers
   @property({ type: Number })
@@ -70,6 +72,8 @@ export class HeadlessProgress extends HeadlessElement {
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    // The property already has what _mirror() writes.
+    if (name === this._mirroring) return;
     // An empty attribute is not a number, but Lit reads it as 0.
     super.attributeChangedCallback(name, old, next === "" ? null : next);
   }
@@ -82,8 +86,10 @@ export class HeadlessProgress extends HeadlessElement {
   private _mirror(name: "value" | "max", value: number | null) {
     const read = name === "value" ? toValue : toNumber;
     if (read(this.getAttribute(name)) === value) return;
+    this._mirroring = name;
     if (value === null) this.removeAttribute(name);
     else this.setAttribute(name, String(value));
+    this._mirroring = null;
   }
 
   private _sync() {
