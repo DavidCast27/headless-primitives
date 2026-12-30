@@ -96,10 +96,9 @@ export class HeadlessAccordion extends HeadlessElement {
   set singlePanel(v: boolean) {
     this._singlePanel = Boolean(v);
     if (!this.isConnected) return;
-    // The items of nested accordions follow their own.
-    for (const item of this._getItems()) {
-      if (item.closest("hp-accordion") === this) item.syncState?.();
-    }
+    const closed = this._closeAllButLast();
+    for (const item of this._getOwnItems()) item.syncState?.();
+    for (const announce of closed) announce();
   }
 
   @property({ type: Boolean, reflect: true })
@@ -122,22 +121,34 @@ export class HeadlessAccordion extends HeadlessElement {
       signal: this.signal,
     });
     this.addEventListener("slotchange", () => this._updateItems(), { signal: this.signal });
+    // An item that connected before the accordion found no listener. A browser connects the
+    // accordion first, but happy-dom connects a tree that was built apart from the inside out.
+    for (const announce of this._closeAllButLast()) announce();
     requestAnimationFrame(() => this._updateItems());
   }
 
   private _handleItemOpen = (event: CustomEvent) => {
     if (!this.singlePanel) return;
     if (eventOwners.get(event)?.owner !== this) return;
-    const openedItem = event.target as HeadlessAccordionItem;
-    this._getItems().forEach((item) => {
-      // _getItems() also returns the items of nested accordions, which keep their state.
-      if (item.closest("hp-accordion") !== this) return;
-      if (item !== openedItem && item.open) {
-        item.open = false;
-        if (typeof item.syncState === "function") item.syncState();
-      }
-    });
+    for (const announce of this._closeOthers(event.target as HeadlessAccordionItem)) announce();
   };
+
+  // With a single panel and several open items, only the last one stays open.
+  private _closeAllButLast() {
+    const keep = this.singlePanel && this._getOwnItems().findLast((item) => item.open);
+    return keep ? this._closeOthers(keep) : [];
+  }
+
+  // Closes every open item but that one. Returns what emits the events of each close, to
+  // call once every panel is in its final state.
+  private _closeOthers(keep: HeadlessAccordionItem) {
+    const closed: (() => void)[] = [];
+    for (const item of this._getOwnItems()) {
+      const announce = item === keep ? undefined : item.closeForSinglePanel?.();
+      if (announce) closed.push(announce);
+    }
+    return closed;
+  }
 
   private _updateItems() {
     this._getItems().forEach((item) => {
@@ -149,6 +160,11 @@ export class HeadlessAccordion extends HeadlessElement {
 
   private _getItems() {
     return Array.from(this.querySelectorAll("hp-accordion-item")) as HeadlessAccordionItem[];
+  }
+
+  // The items of nested accordions follow their own.
+  private _getOwnItems() {
+    return this._getItems().filter((item) => item.closest("hp-accordion") === this);
   }
 
   handleArrowNavigation(event: KeyboardEvent, current: HeadlessAccordionTrigger) {
@@ -192,7 +208,9 @@ export class HeadlessAccordionItem extends HeadlessElement {
     const old = this._open;
     this._open = val;
     this.requestUpdate("open", old);
-    if (this.isConnected) this._sync();
+    if (!this.isConnected) return;
+    this._sync();
+    if (val && !old) this._takeSinglePanel();
   }
 
   @property({ type: Boolean, reflect: true })
@@ -217,6 +235,9 @@ export class HeadlessAccordionItem extends HeadlessElement {
   private _open = false;
   private _disabled = false;
   private _inheritedDisabled = false;
+  // Whether connectedCallback has run. Until then the item neither takes the single panel
+  // nor loses it, so that the last open item to connect keeps it however the tree was built.
+  private _settled = false;
   private _triggerId = "";
   private _contentId = "";
   // The trigger that got the generated id.
@@ -245,7 +266,14 @@ export class HeadlessAccordionItem extends HeadlessElement {
     });
     this.addEventListener("slotchange", () => this._sync(), { signal: this.signal });
     this._sync();
+    this._settled = true;
+    this._takeSinglePanel();
     requestAnimationFrame(() => this._sync());
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._settled = false;
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -270,6 +298,25 @@ export class HeadlessAccordionItem extends HeadlessElement {
     this._sync();
   }
 
+  // For the accordion: closes the item when another one takes the single panel. Returns
+  // what emits the events of that close, the ones of a close by the user, or nothing when
+  // the item stays as it is.
+  closeForSinglePanel(): (() => void) | undefined {
+    if (!this._settled || !this._open) return;
+    this.open = false;
+    const value = this.value;
+    return () => {
+      this.emit("change", { open: false, value });
+      this.emit("close", { value });
+    };
+  }
+
+  // Tells the accordion that the item is open, however it opened: one with a single panel
+  // closes the others.
+  private _takeSinglePanel() {
+    if (this._settled && this._open) this.emit("item-open", { value: this.value });
+  }
+
   private _handleTriggerClick = (event: Event) => {
     if (eventOwners.get(event)?.owner !== this) return;
     if (this.disabled) return;
@@ -277,14 +324,13 @@ export class HeadlessAccordionItem extends HeadlessElement {
     if (accordion?.hasAttribute("disabled")) return;
     if (isLockedOpen(this)) return;
 
-    this.open = !this.open;
-    this.emit("change", { open: this.open, value: this.value });
-    if (this.open) {
-      this.emit("open", { value: this.value });
-      this.emit("item-open", { value: this.value });
-    } else {
-      this.emit("close", { value: this.value });
-    }
+    const open = !this.open;
+    // In an accordion with a single panel, the item that closes emits its events here.
+    this.open = open;
+    // A listener of those events changed the state again: there is nothing left to tell.
+    if (this.open !== open) return;
+    this.emit("change", { open, value: this.value });
+    this.emit(open ? "open" : "close", { value: this.value });
   };
 
   // The parts in an item nested in this one belong to that one, wherever they come in
