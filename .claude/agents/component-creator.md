@@ -233,6 +233,8 @@ When creating the documentation page for the component, you MUST strictly read a
 
 Put demo styles in `apps/docs/.vitepress/theme/component-styles/<name>.css` and add its `@import` to `component-styles/index.css`. **NEVER add `<style>` blocks to the page.**
 
+If the playground demo uses the same CSS, both apps share this one file (see the playground section below). In a shared file, use `--hp-*` tokens or give every `--vp-*` variable a fallback, because the playground does not define them.
+
 These files load on every docs page, so scope every selector to a demo class. Attribute selectors work:
 
 ```css
@@ -257,7 +259,7 @@ This section must include a tip explaining that users can target `[data-variant]
 
 ```typescript
 import { ComponentDemo } from "../types";
-import "../styles/<name>.css";
+import "@demo-styles/<name>.css"; // or "../styles/<name>.css", see below
 
 export const <name>Demo: ComponentDemo = {
   title: "<Name> primitive",
@@ -269,7 +271,7 @@ export const <name>Demo: ComponentDemo = {
 
 Also add:
 
-- `apps/playground/src/styles/<name>.css` — demo styles
+- Demo styles: when the demo uses the same CSS as the docs demo, import the docs file with `import "@demo-styles/<name>.css"` and do not create a copy. Only when the playground needs different CSS, create `apps/playground/src/styles/<name>.css` and import it with `import "../styles/<name>.css"`.
 - Register in `apps/playground/src/main.ts` under `ROUTES`
 - Add nav button to `apps/playground/index.html`
 

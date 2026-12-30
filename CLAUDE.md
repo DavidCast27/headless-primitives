@@ -61,7 +61,7 @@ Never use `updated()` or `willUpdate()` for ARIA/state sync.
 
 **VitePress compatibility:** Call `_sync()` in `connectedCallback()` AND inside `requestAnimationFrame(() => this._sync())`. Never use `Promise.resolve().then()`.
 
-**Demo styles:** Playground CSS goes in `apps/playground/src/styles/{name}.css` and docs CSS in `apps/docs/.vitepress/theme/component-styles/{name}.css` (imported from its `index.css`). Never add `<style>` blocks to docs pages. Scope selectors to a demo class: the docs files load on every page.
+**Demo styles:** Docs CSS goes in `apps/docs/.vitepress/theme/component-styles/{name}.css` (imported from its `index.css`). If the playground demo uses the same CSS, do not copy it: import that file in the demo with `import "@demo-styles/{name}.css"`. Only when the playground needs different CSS does it go in `apps/playground/src/styles/{name}.css`. A file whose header says it is shared is used by both apps: check both demos when you change it, and use `--hp-*` tokens or give every `--vp-*` variable a fallback. Never add `<style>` blocks to docs pages. Scope selectors to a demo class: the docs files load on every page.
 
 **Tests:** Import `"./index.js"` (triggers decorator registration), use type-only imports for the class.
 

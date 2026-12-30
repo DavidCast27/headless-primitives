@@ -319,7 +319,7 @@ export const <nombre>Demo: ComponentDemo = {
 };
 ```
 
-**`apps/playground/src/styles/<nombre>.css`:**
+**Estilos de la demo.** Si la demo usa el mismo CSS que la de la documentación (paso de documentación, más abajo), no crees este archivo: importa el de la documentación en la demo con `import "@demo-styles/<nombre>.css"`. Solo si el CSS es distinto, crea `apps/playground/src/styles/<nombre>.css` e impórtalo con `import "../styles/<nombre>.css"`:
 
 ```css
 /* Estilos de la demo — usa clases específicas para evitar colisiones */
@@ -392,7 +392,7 @@ hp-<nombre > -content[data-hp-overlay-content][data-state="closed"] {
 
 Crea `apps/docs/components/<nombre>.md` siguiendo el [Estándar Premium](./documentation-standard.md).
 
-Los estilos de sus demos van en `apps/docs/.vitepress/theme/component-styles/<nombre>.css`. Agrega su `@import` en `component-styles/index.css` y limita los selectores a clases propias de la demo.
+Los estilos de sus demos van en `apps/docs/.vitepress/theme/component-styles/<nombre>.css`. Agrega su `@import` en `component-styles/index.css` y limita los selectores a clases propias de la demo. Si el playground usa el mismo CSS, comparte este archivo en lugar de copiarlo; en un archivo compartido usa tokens `--hp-*`, o dale un valor de respaldo a cada `--vp-*`, que en el playground no existe.
 
 ### 6.2 Registrar en sidebar
 
