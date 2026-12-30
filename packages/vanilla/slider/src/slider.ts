@@ -298,9 +298,11 @@ export class HeadlessSlider extends HeadlessElement {
 
     e.preventDefault();
     newValue = this._clamp(newValue);
+    const changed = newValue !== this._value;
+    // Also a key that cannot move the value chooses it: see `_keepChosenValue`.
+    this._value = newValue;
 
-    if (newValue !== this._value) {
-      this._value = newValue;
+    if (changed) {
       this._sync();
       this.emit("input", { value: this._value });
       this.emit("change", { value: this._value });
@@ -348,6 +350,7 @@ export class HeadlessSlider extends HeadlessElement {
   private _onPointerup = (e: PointerEvent) => {
     if (!this._isDragPointer(e)) return;
     this._releaseDrag();
+    this._keepChosenValue();
     this.emit("change", { value: this._value });
   };
 
@@ -375,7 +378,17 @@ export class HeadlessSlider extends HeadlessElement {
     } catch {
       // It rejects a pointer that is not active, such as the one of a synthetic event.
     }
+    this._keepChosenValue();
     this.emit("change", { value: this._value });
+  }
+
+  /**
+   * Makes the value that the user chose the one that was asked for. The range can change while
+   * the user moves the value, and what is committed must not give way later to an earlier value
+   * that the range left out.
+   */
+  private _keepChosenValue() {
+    this._requested = this._value;
   }
 
   /** Keeps the events coming while the pointer is over an iframe, which would receive them. */

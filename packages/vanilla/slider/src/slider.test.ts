@@ -953,6 +953,88 @@ describe("HpSlider", () => {
       expect(el.value).toBe(40);
       expect(events).toEqual(["hp-input:40"]);
     });
+
+    // A value that was assigned comes back when the range holds it again. One that the user
+    // chose does not: the value that `hp-change` reported is the value from then on.
+    describe("when the range changes while the user moves the value", () => {
+      const key = (name: string) =>
+        thumb.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+
+      it("keeps the value of a release inside a range that shrank during the drag", () => {
+        el.value = 50;
+        pointer(thumb, "pointerdown", 50);
+        pointer(document, "pointermove", 80);
+        el.max = 60;
+        pointer(document, "pointerup", 80);
+        expect(events.at(-1)).toBe("hp-change:60");
+
+        el.max = 100;
+        expect(el.value).toBe(60);
+        expect(thumb.getAttribute("aria-valuenow")).toBe("60");
+      });
+
+      it("keeps the value of a drag that losing the pointer ended", () => {
+        pointer(thumb, "pointerdown", 80);
+        el.max = 60;
+        pointer(thumb, "lostpointercapture");
+        expect(events.at(-1)).toBe("hp-change:60");
+
+        el.max = 100;
+        expect(el.value).toBe(60);
+      });
+
+      it("keeps the value of a drag that disabling the slider ended", () => {
+        pointer(thumb, "pointerdown", 90);
+        el.max = 70;
+        el.disabled = true;
+        expect(events.at(-1)).toBe("hp-change:70");
+
+        el.max = 100;
+        expect(el.value).toBe(70);
+      });
+
+      it("keeps the value of a press on the track", () => {
+        el.value = 80;
+        el.max = 60;
+        pointer(track, "pointerdown", 100);
+        pointer(document, "pointerup", 100);
+        expect(events).toEqual(["hp-input:60", "hp-change:60"]);
+
+        el.max = 100;
+        expect(el.value).toBe(60);
+      });
+
+      it("keeps the value that a key moved", () => {
+        el.value = 80;
+        el.max = 60;
+        key("ArrowLeft");
+        expect(events).toEqual(["hp-input:59", "hp-change:59"]);
+
+        el.max = 100;
+        expect(el.value).toBe(59);
+      });
+
+      it.each(["ArrowRight", "End", "PageUp"])(
+        "keeps the value at the end of the range when %s cannot move it",
+        (name) => {
+          el.value = 80;
+          el.max = 60;
+          key(name);
+          expect(events).toEqual([]);
+
+          el.max = 100;
+          expect(el.value).toBe(60);
+        },
+      );
+
+      it("still brings back a value that was assigned and that the user did not move", () => {
+        el.value = 80;
+        el.max = 60;
+        key("Tab");
+        el.max = 100;
+        expect(el.value).toBe(80);
+      });
+    });
   });
 
   // ── DOM structure — rail ──────────────────────────────────────────────────
