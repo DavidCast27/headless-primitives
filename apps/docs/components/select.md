@@ -150,7 +150,7 @@ bun add @headless-primitives/select
 
 ## Features
 
-- ⌨️ Navegación completa: flechas, `Home`, `End`, `Escape`, `Enter`/`Space`.
+- ⌨️ Navegación completa: flechas, `Home`, `End`, `Escape`, `Enter`/`Space`, `Tab`.
 - ♿️ `role="combobox"`, `role="listbox"`, `role="option"`, `aria-expanded` y `aria-selected` automáticos.
 - 🎨 Sin estilos visuales (Headless) — posicionamiento computado automático.
 - 📋 Integración con formularios HTML via `<input type="hidden">` generado.
@@ -259,11 +259,12 @@ Adhiere al [patrón WAI-ARIA APG para Select-only Combobox](https://www.w3.org/W
 
 Al abrir, el foco permanece en el trigger y `aria-activedescendant` indica el item activo: las teclas de la lista funcionan desde el trigger. Los items deshabilitados se omiten.
 
-| Tecla             | Lista cerrada                 | Lista abierta                         |
-| ----------------- | ----------------------------- | ------------------------------------- |
-| `Enter` / `Space` | Abre el select.               | Selecciona el item activo y cierra.   |
-| `ArrowDown`       | Abre y activa el primer item. | Activa el siguiente item.             |
-| `ArrowUp`         | Abre y activa el último item. | Activa el item anterior.              |
-| `Home`            | —                             | Activa el primer item habilitado.     |
-| `End`             | —                             | Activa el último item habilitado.     |
-| `Escape`          | —                             | Cierra y devuelve el foco al trigger. |
+| Tecla               | Lista cerrada                         | Lista abierta                                                                       |
+| ------------------- | ------------------------------------- | ----------------------------------------------------------------------------------- |
+| `Enter` / `Space`   | Abre el select.                       | Selecciona el item activo y cierra.                                                 |
+| `ArrowDown`         | Abre y activa el primer item.         | Activa el siguiente item.                                                           |
+| `ArrowUp`           | Abre y activa el último item.         | Activa el item anterior.                                                            |
+| `Home`              | —                                     | Activa el primer item habilitado.                                                   |
+| `End`               | —                                     | Activa el último item habilitado.                                                   |
+| `Escape`            | —                                     | Cierra y devuelve el foco al trigger.                                               |
+| `Tab` / `Shift+Tab` | Pasa al control siguiente o anterior. | Selecciona el item activo, cierra y pasa al control siguiente o anterior al select. |

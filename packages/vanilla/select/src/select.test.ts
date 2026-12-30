@@ -379,6 +379,194 @@ describe("keyboard with focus on the trigger", () => {
     expect(select.value).toBeNull();
     expect(changes).toHaveLength(0);
   });
+
+  // happy-dom has no default action for Tab. What is checked here is what the select does
+  // before the browser acts: the list is closed, no option is a tab stop, focus is on the
+  // trigger and the event is not cancelled. That focus then goes to the control after or
+  // before the select is checked in a browser.
+  describe("Tab and Shift+Tab", () => {
+    const KEYS: [string, boolean][] = [
+      ["Tab", false],
+      ["Shift+Tab", true],
+    ];
+
+    const pressTab = (shiftKey: boolean, modifiers: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent("keydown", {
+        key: "Tab",
+        shiftKey,
+        bubbles: true,
+        cancelable: true,
+        ...modifiers,
+      });
+      document.activeElement!.dispatchEvent(event);
+      return event;
+    };
+    const tabStops = () => select.querySelectorAll('hp-select-item[tabindex="0"]');
+    const click = (target: Element) =>
+      target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    // The names of the events of the select, from now on.
+    function record() {
+      const names: string[] = [];
+      for (const name of ["hp-open", "hp-close", "hp-change", "hp-highlight"]) {
+        select.addEventListener(name, () => names.push(name));
+      }
+      return names;
+    }
+
+    it.each(KEYS)("%s selects the highlighted option and closes the list", (_, shiftKey) => {
+      mount(THREE_ITEMS);
+      press("ArrowDown");
+      press("ArrowDown");
+      expect(activeId()).toBe("i2");
+      const events = record();
+
+      pressTab(shiftKey);
+
+      expect(select.value).toBe("y");
+      expect(state()).toBe("closed");
+      expect(select.open).toBe(false);
+      expect(changes).toHaveLength(1);
+      expect(changes[0]).toMatchObject({ value: "y", label: "Y" });
+      expect(events).toEqual(["hp-change", "hp-close"]);
+    });
+
+    it.each(KEYS)("%s leaves the move of focus to the browser, from the trigger", (_, shiftKey) => {
+      mount(THREE_ITEMS);
+      press("ArrowDown");
+
+      const event = pressTab(shiftKey);
+
+      expect(event.defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+      expect(tabStops()).toHaveLength(0);
+    });
+
+    it.each(KEYS)("%s does the same after a click opened the list", (_, shiftKey) => {
+      mount(THREE_ITEMS);
+      click(trigger);
+      expect(state()).toBe("open");
+      expect(activeId()).toBe("i1");
+      const events = record();
+
+      const event = pressTab(shiftKey);
+
+      expect(event.defaultPrevented).toBe(false);
+      expect(select.value).toBe("x");
+      expect(state()).toBe("closed");
+      expect(tabStops()).toHaveLength(0);
+      expect(document.activeElement).toBe(trigger);
+      expect(events).toEqual(["hp-change", "hp-close"]);
+    });
+
+    it.each(KEYS)(
+      "%s closes without hp-change when the highlighted option is the selected one",
+      (_, shiftKey) => {
+        mount(THREE_ITEMS, "y");
+        click(trigger);
+        expect(activeId()).toBe("i2");
+        const events = record();
+
+        pressTab(shiftKey);
+
+        expect(select.value).toBe("y");
+        expect(state()).toBe("closed");
+        expect(events).toEqual(["hp-close"]);
+      },
+    );
+
+    it.each(KEYS)("%s closes and selects nothing when no option is highlighted", (_, shiftKey) => {
+      mount(`
+        <hp-select-item id="i1" value="x" disabled>X</hp-select-item>
+        <hp-select-item id="i2" value="y" disabled>Y</hp-select-item>`);
+      click(trigger);
+      expect(state()).toBe("open");
+      expect(select.querySelector("[data-highlighted]")).toBeNull();
+      const events = record();
+
+      const event = pressTab(shiftKey);
+
+      expect(event.defaultPrevented).toBe(false);
+      expect(select.value).toBeNull();
+      expect(state()).toBe("closed");
+      expect(document.activeElement).toBe(trigger);
+      expect(events).toEqual(["hp-close"]);
+    });
+
+    it.each(KEYS)("%s closes a list that has no options", (_, shiftKey) => {
+      mount("");
+      press("Enter");
+      expect(state()).toBe("open");
+      const events = record();
+
+      pressTab(shiftKey);
+
+      expect(select.value).toBeNull();
+      expect(state()).toBe("closed");
+      expect(events).toEqual(["hp-close"]);
+    });
+
+    // An option only has focus when the page gives it. The browser must go on from the
+    // trigger: from the option, Shift+Tab would stop on the trigger of the same select.
+    it.each(KEYS)("%s on an option that has focus closes from the trigger too", (_, shiftKey) => {
+      mount(THREE_ITEMS);
+      press("ArrowDown");
+      press("ArrowDown");
+      const option = select.querySelector("#i1") as HTMLElement;
+      option.focus();
+      expect(document.activeElement).toBe(option);
+
+      const event = pressTab(shiftKey);
+
+      expect(event.defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+      expect(state()).toBe("closed");
+      expect(tabStops()).toHaveLength(0);
+      // The highlighted option, not the one that had focus.
+      expect(select.value).toBe("y");
+    });
+
+    it.each(KEYS)("%s does nothing while the list is closed", (_, shiftKey) => {
+      mount(THREE_ITEMS);
+      const events = record();
+
+      const event = pressTab(shiftKey);
+
+      expect(event.defaultPrevented).toBe(false);
+      expect(state()).toBe("closed");
+      expect(select.value).toBeNull();
+      expect(events).toEqual([]);
+    });
+
+    // Shortcuts of the browser or the system, such as Ctrl+Tab: focus stays where it is.
+    it.each([["ctrlKey"], ["metaKey"], ["altKey"]])(
+      "leaves the list open when Tab is pressed with %s",
+      (modifier) => {
+        mount(THREE_ITEMS);
+        press("ArrowDown");
+        const events = record();
+
+        const event = pressTab(false, { [modifier]: true });
+
+        expect(event.defaultPrevented).toBe(false);
+        expect(state()).toBe("open");
+        expect(select.value).toBeNull();
+        expect(events).toEqual([]);
+      },
+    );
+
+    it("does not close the list again for the Tab that follows", () => {
+      mount(THREE_ITEMS);
+      press("ArrowDown");
+      pressTab(false);
+      const events = record();
+
+      pressTab(false);
+
+      expect(events).toEqual([]);
+      expect(select.value).toBe("x");
+    });
+  });
 });
 
 describe("items added or removed after connection", () => {

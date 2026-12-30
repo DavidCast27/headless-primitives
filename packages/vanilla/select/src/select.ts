@@ -261,6 +261,18 @@ export class HeadlessSelect extends HeadlessElement {
         e.preventDefault();
         this.close();
         break;
+      case "Tab":
+        // With a modifier it is a shortcut of the browser or the system.
+        if (e.ctrlKey || e.metaKey || e.altKey) break;
+        // Tab and Shift+Tab select the highlighted option, as Enter does, and close the
+        // list. Both leave focus on the trigger and the event stays untouched: the browser
+        // then moves on from the trigger, to the control after or before the select.
+        if (activeItem && !activeItem.disabled) {
+          this._selectItem(activeItem);
+        } else {
+          this.close();
+        }
+        break;
     }
   };
 
