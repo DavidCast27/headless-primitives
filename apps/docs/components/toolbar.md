@@ -1101,7 +1101,7 @@ hp-toolbar.toolbar {
 
 Contenedor raíz con `role="toolbar"`. Gestiona roving tabindex en todos sus items focusables e intercepta las teclas de navegación.
 
-Son items los controles nativos (`button`, `input`, `select`, `a[href]`), `hp-button`, `hp-toggle` y cualquier elemento con `role` `button`, `checkbox`, `radio`, `switch`, `combobox` o `menuitem`, como `hp-checkbox` y `hp-switch`. Un control nativo con `disabled`, o cualquier otro elemento con `aria-disabled="true"`, no es un item. La excepción es el trigger de un panel abierto de `hp-accordion` con `single-panel`, que sí lo es.
+Son items los controles nativos (`button`, `input`, `select`, `a[href]`), `hp-button`, `hp-toggle` y cualquier elemento con `role` `button`, `checkbox`, `radio`, `switch`, `combobox` o `menuitem`, como `hp-checkbox` y `hp-switch`. Un control nativo con `disabled`, un `input` con `type="hidden"` o cualquier otro elemento con `aria-disabled="true"` no es un item. La excepción es el trigger de un panel abierto de `hp-accordion` con `single-panel`, que sí lo es.
 
 #### Propiedades
 
@@ -1144,7 +1144,9 @@ Son items los controles nativos (`button`, `input`, `select`, `a[href]`), `hp-bu
 
 - `role="toolbar"` con `aria-label` o `aria-labelledby` para identificar el propósito del toolbar.
 - **Roving tabindex**: cuando un item recibe el foco, obtiene `tabindex="0"` y el resto `tabindex="-1"`. Esto evita que el usuario tenga que hacer Tab por cada control del toolbar.
-- **Recuperación del acceso con `Tab`**: si ningún item utilizable (habilitado y visible) tiene `tabindex="0"`, el toolbar se lo asigna a uno: el último usado, el marcado de su grupo o el primero. Ocurre, por ejemplo, cuando el item que lo tenía se deshabilita, se oculta o se elimina.
+- **Primer tab stop**: mientras ningún item haya recibido el foco, el `tabindex="0"` es del primer item utilizable (habilitado y visible), y pasa al nuevo primer item si se agrega otro delante o si el primero se deshabilita, se oculta o se elimina. Cuando ese item vuelve a estar disponible, el tab stop se queda donde está. Si el primer item pertenece a un `hp-toggle-group` o a un `hp-radio-group`, es del item marcado de ese grupo. Otro item lo tiene solo si el autor lo eligió con `tabindex="0"`.
+- **El `tabindex="0"` propio de un componente no es una elección**: `hp-button`, `hp-switch`, `hp-checkbox` y los triggers de `hp-dropdown-menu`, `hp-select`, `hp-dialog`, `hp-popover`, `hp-collapsible` y `hp-accordion` se asignan `tabindex="0"` para poder recibir el foco. Dentro del toolbar ese valor pasa a `-1`, salvo en el item que tiene el tab stop, así que un trigger no desplaza al primer item, esté al principio, en el medio o al final. Al salir del toolbar, el componente recupera su `tabindex="0"`.
+- **Recuperación del acceso con `Tab`**: si ningún item utilizable tiene `tabindex="0"`, el toolbar se lo asigna a uno: el último usado, el marcado de su grupo o el primero. Ocurre, por ejemplo, cuando el item que lo tenía se deshabilita, se oculta o se elimina.
 - Las teclas de flecha correctas para cada orientación navegarán secuencialmente; las flechas en la dirección opuesta no hacen nada, preservando el comportamiento esperado.
 - Las flechas, `Home` y `End` omiten los items ocultos y los deshabilitados mediante un `<fieldset disabled>`. El `index` de `hp-focus-change` sigue contándolos.
 - El foco de teclado actualiza roving tabindex de forma síncrona, sin necesidad de async.
@@ -1152,7 +1154,9 @@ Son items los controles nativos (`button`, `input`, `select`, `a[href]`), `hp-bu
 
 ### Límites
 
-- Puede haber más de un `tabindex="0"`: por ejemplo, con varios toggles marcados, con toolbars anidados, con items agregados después o cuando un item deshabilitado vuelve a habilitarse. Cada vez que un item recibe el foco, los demás pasan a `-1`, pero un cambio posterior puede volver a crear varios.
+- Puede haber más de un `tabindex="0"`: por ejemplo, con varios toggles marcados, con el item marcado de un `hp-toggle-group` o de un `hp-radio-group` que no está al principio del toolbar, con toolbars anidados o con controles nativos agregados después. Cada vez que un item recibe el foco, los demás pasan a `-1`, pero un cambio posterior puede volver a crear varios.
+- Para elegir como tab stop un componente `hp-*`, su `tabindex="0"` debe estar en el HTML o asignarse antes de insertar el elemento en el documento. El toolbar trata como valor propio del componente el que se le asigna después, y lo pasa a `-1`.
+- En un toolbar que no se muestra, por ejemplo dentro de un diálogo cerrado, los componentes conservan su `tabindex="0"` hasta que el toolbar se muestra y se pulsa `Tab` o un item recibe el foco.
 - El toolbar observa sus propios atributos y descendientes. Los cambios externos, como un `<fieldset>` contenedor o una hoja de estilos, se comprueban al pulsar `Tab`.
 - Los items dentro de un contenedor `inert` se consideran utilizables. Si uno de ellos tiene el `tabindex="0"`, el toolbar puede quedar inaccesible con `Tab`.
 - Las flechas omiten un item oculto aunque un listener de `hp-focus-change` lo muestre al recibir el evento. Hay que mostrarlo antes.

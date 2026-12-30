@@ -1,0 +1,403 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import "./index.js";
+import "../../accordion/src/index.js";
+import "../../button/src/index.js";
+import "../../checkbox/src/index.js";
+import "../../collapsible/src/index.js";
+import "../../dialog/src/index.js";
+import "../../dropdown-menu/src/index.js";
+import "../../popover/src/index.js";
+import "../../select/src/index.js";
+import "../../switch/src/index.js";
+import "../../toggle-group/src/index.js";
+import "../../tooltip/src/index.js";
+import type { HeadlessToolbar } from "./toolbar.js";
+
+// happy-dom only keeps a WeakRef to the listener of a MutationObserver, so any
+// garbage collection silently stops it. Hold it for the duration of the test.
+class StrongRef<T> {
+  constructor(private _value: T) {}
+  deref() {
+    return this._value;
+  }
+}
+
+let container: HTMLDivElement;
+
+// base.css hides the content of a popup that is not open
+const CLOSED = ["dialog", "popover", "dropdown-menu", "select"]
+  .map((name) => `hp-${name}-content:not([data-state='open'])`)
+  .join(", ");
+
+beforeEach(() => {
+  vi.stubGlobal("WeakRef", StrongRef);
+  // Not implemented by happy-dom
+  Object.assign(HTMLElement.prototype, {
+    checkVisibility(this: HTMLElement) {
+      return this.isConnected && !this.closest(`[hidden], ${CLOSED}`);
+    },
+  });
+  container = document.createElement("div");
+  document.body.appendChild(container);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility");
+  container.remove();
+});
+
+// Longer than a frame, so observers and requestAnimationFrame have run
+const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
+const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const button = (id: string) => `<button id="${id}">${id}</button>`;
+
+/** The elements of the toolbar with tabindex="0", without the content of its closed popups. */
+const stops = () =>
+  Array.from(container.querySelectorAll<HTMLElement>("hp-toolbar [tabindex='0']"))
+    .filter((el) => el.checkVisibility())
+    .map((el) => el.id);
+
+// Each one writes tabindex="0" on itself, or on its trigger, when it connects.
+const COMPONENTS: Record<string, string> = {
+  "hp-dropdown-menu": `<hp-dropdown-menu>
+    <hp-dropdown-menu-trigger id="t">More</hp-dropdown-menu-trigger>
+    <hp-dropdown-menu-content>
+      <hp-dropdown-menu-item value="a">A</hp-dropdown-menu-item>
+    </hp-dropdown-menu-content>
+  </hp-dropdown-menu>`,
+  "hp-select": `<hp-select>
+    <hp-select-trigger id="t"><hp-select-value></hp-select-value></hp-select-trigger>
+    <hp-select-content><hp-select-item value="a">A</hp-select-item></hp-select-content>
+  </hp-select>`,
+  "hp-dialog": `<hp-dialog>
+    <hp-dialog-trigger id="t">Open</hp-dialog-trigger>
+    <hp-dialog-content><hp-dialog-close>Close</hp-dialog-close></hp-dialog-content>
+  </hp-dialog>`,
+  "hp-collapsible": `<hp-collapsible>
+    <hp-collapsible-trigger id="t">Toggle</hp-collapsible-trigger>
+    <hp-collapsible-content>Content</hp-collapsible-content>
+  </hp-collapsible>`,
+  "hp-accordion": `<hp-accordion>
+    <hp-accordion-item value="a">
+      <hp-accordion-trigger id="t">A</hp-accordion-trigger>
+      <hp-accordion-content>Content</hp-accordion-content>
+    </hp-accordion-item>
+  </hp-accordion>`,
+  "hp-popover": `<hp-popover>
+    <hp-popover-trigger id="t" role="button">Open</hp-popover-trigger>
+    <hp-popover-content>Content</hp-popover-content>
+  </hp-popover>`,
+  "hp-button": `<hp-button id="t">Button</hp-button>`,
+  "hp-switch": `<hp-switch id="t">Switch</hp-switch>`,
+  "hp-checkbox": `<hp-checkbox id="t">Checkbox</hp-checkbox>`,
+};
+const NAMES = Object.keys(COMPONENTS);
+
+type Position = "first" | "middle" | "last";
+const POSITIONS: Position[] = ["first", "middle", "last"];
+
+/** Inserts `html` in a toolbar that has the buttons b1 and b2. */
+function insert(toolbar: HTMLElement, html: string, position: Position) {
+  if (position === "first") toolbar.insertAdjacentHTML("afterbegin", html);
+  else if (position === "last") toolbar.insertAdjacentHTML("beforeend", html);
+  else get("b1").insertAdjacentHTML("afterend", html);
+}
+
+const layout = (html: string, position: Position) =>
+  ({
+    first: html + button("b1") + button("b2"),
+    middle: button("b1") + html + button("b2"),
+    last: button("b1") + button("b2") + html,
+  })[position];
+
+// When the component writes its tabindex, as seen by the toolbar
+const TIMINGS = {
+  // An application that renders the toolbar and its items at once
+  "with the toolbar": (html: string, position: Position) => {
+    const toolbar = document.createElement("hp-toolbar");
+    toolbar.innerHTML = layout(html, position);
+    container.append(toolbar);
+  },
+  // The parser, with every element defined
+  "right after the toolbar connects": (html: string, position: Position) => {
+    container.innerHTML = `<hp-toolbar>${layout(html, position)}</hp-toolbar>`;
+  },
+  // The component is defined, or rendered, after the toolbar gave the tab stop to a button
+  "after the toolbar chose a button": (html: string, position: Position) => {
+    container.innerHTML = `<hp-toolbar>${button("b1") + button("b2")}</hp-toolbar>`;
+    insert(container.querySelector("hp-toolbar")!, html, position);
+  },
+  "a frame later": async (html: string, position: Position) => {
+    container.innerHTML = `<hp-toolbar>${button("b1") + button("b2")}</hp-toolbar>`;
+    await settle();
+    insert(container.querySelector("hp-toolbar")!, html, position);
+  },
+};
+type Timing = keyof typeof TIMINGS;
+const TIMING_NAMES = Object.keys(TIMINGS) as Timing[];
+
+async function mount(html: string, position: Position, timing: Timing) {
+  await TIMINGS[timing](html, position);
+  await settle();
+  return container.querySelector("hp-toolbar") as HeadlessToolbar;
+}
+
+const cases = NAMES.flatMap((name) =>
+  POSITIONS.flatMap((position) => TIMING_NAMES.map((timing) => [name, position, timing] as const)),
+);
+
+describe("hp-toolbar first tab stop — a component that makes itself focusable", () => {
+  it.each(cases)(
+    "is the first item with %s as the %s item, written %s",
+    async (name, position, timing) => {
+      await mount(COMPONENTS[name], position, timing);
+      expect(stops()).toEqual([position === "first" ? "t" : "b1"]);
+    },
+  );
+
+  it.each(TIMING_NAMES)("is the first item with all of them, written %s", async (timing) => {
+    const all = NAMES.map((name, i) => COMPONENTS[name].replace(`id="t"`, `id="t${i}"`)).join("");
+    await mount(all, "last", timing);
+    expect(stops()).toEqual(["b1"]);
+  });
+
+  it("is the first item in a vertical toolbar", async () => {
+    container.innerHTML = `<hp-toolbar orientation="vertical">
+      ${layout(COMPONENTS["hp-dropdown-menu"], "last")}
+    </hp-toolbar>`;
+    await settle();
+    expect(stops()).toEqual(["b1"]);
+  });
+
+  it("is the first enabled item when the first one is a disabled trigger", async () => {
+    const disabled = COMPONENTS["hp-dialog"].replace(`id="t"`, `id="off" disabled`);
+    await mount(
+      disabled + button("b0") + COMPONENTS["hp-dropdown-menu"],
+      "first",
+      "with the toolbar",
+    );
+    expect(stops()).toEqual(["b0"]);
+  });
+
+  it("stays on the item that the user left it on", async () => {
+    await mount(COMPONENTS["hp-dialog"], "last", "with the toolbar");
+    get("t").focus();
+    get("t").blur();
+    insert(
+      container.querySelector("hp-toolbar")!,
+      COMPONENTS["hp-button"].replace(`id="t"`, `id="late"`),
+      "first",
+    );
+    await settle();
+    expect(stops()).toEqual(["t"]);
+  });
+
+  it("moves to a component that arrives before the first item, until the toolbar is used", async () => {
+    const toolbar = await mount(COMPONENTS["hp-dialog"], "last", "with the toolbar");
+    insert(toolbar, COMPONENTS["hp-button"].replace(`id="t"`, `id="h1"`), "first");
+    await settle();
+    expect(stops()).toEqual(["h1"]);
+
+    get("b2").focus();
+    insert(toolbar, COMPONENTS["hp-switch"].replace(`id="t"`, `id="h2"`), "first");
+    await settle();
+    expect(stops()).toEqual(["b2"]);
+  });
+});
+
+describe("hp-toolbar first tab stop — items that change later", () => {
+  it.each(["hp-dialog", "hp-dropdown-menu", "hp-button"])(
+    "adds no second tab stop when %s is enabled again",
+    async (name) => {
+      await mount(COMPONENTS[name], "last", "with the toolbar");
+      get("t").setAttribute("disabled", "");
+      await settle();
+      get("t").removeAttribute("disabled");
+      await settle();
+      expect(stops()).toEqual(["b1"]);
+    },
+  );
+
+  it.each([
+    ["disabled", () => get("t").setAttribute("disabled", "")],
+    ["removed", () => get("t").closest("hp-dialog")!.remove()],
+  ])("moves to the next item when the first one, a trigger, is %s", async (_, change) => {
+    await mount(COMPONENTS["hp-dialog"], "first", "with the toolbar");
+    expect(stops()).toEqual(["t"]);
+    change();
+    await settle();
+    expect(stops()).toEqual(["b1"]);
+  });
+
+  it.each(["hp-dialog", "hp-button"])(
+    "stays on the next item when %s, the first item, is enabled again",
+    async (name) => {
+      await mount(COMPONENTS[name], "first", "with the toolbar");
+      get("t").setAttribute("disabled", "");
+      await settle();
+      get("t").removeAttribute("disabled");
+      await settle();
+      expect(stops()).toEqual(["b1"]);
+    },
+  );
+
+  it("stays on the button that the user reached when a trigger before it is enabled", async () => {
+    await mount(COMPONENTS["hp-dialog"], "first", "with the toolbar");
+    get("t").setAttribute("disabled", "");
+    get("b2").focus();
+    get("t").removeAttribute("disabled");
+    await settle();
+    expect(stops()).toEqual(["b2"]);
+  });
+
+  it("leaves the tab stop where it put it when the item that the user left is enabled again", async () => {
+    await mount(COMPONENTS["hp-dialog"], "last", "with the toolbar");
+    get("t").focus();
+    get("t").setAttribute("disabled", "");
+    await settle();
+    expect(stops()).toEqual(["b1"]);
+    get("t").removeAttribute("disabled");
+    await settle();
+    expect(stops()).toEqual(["b1"]);
+  });
+
+  it("gives the default back to a component that leaves the toolbar", async () => {
+    await mount(COMPONENTS["hp-dialog"], "last", "with the toolbar");
+    expect(get("t").getAttribute("tabindex")).toBe("-1");
+    container.append(get("t").closest("hp-dialog")!);
+    await settle();
+    expect(get("t").getAttribute("tabindex")).toBe("0");
+  });
+});
+
+describe("hp-toolbar first tab stop — what still counts as a choice", () => {
+  it.each(TIMING_NAMES)("is a native button with tabindex=0, written %s", async (timing) => {
+    await mount(`<button id="t" tabindex="0">Chosen</button>`, "last", timing);
+    expect(stops()).toEqual(["t"]);
+  });
+
+  it.each(
+    ["hp-dialog", "hp-dropdown-menu", "hp-select", "hp-button"].flatMap((name) =>
+      TIMING_NAMES.map((timing) => [name, timing] as const),
+    ),
+  )("is the trigger of %s with tabindex=0 in the markup, written %s", async (name, timing) => {
+    const chosen = COMPONENTS[name].replace(`id="t"`, `id="t" tabindex="0"`);
+    await mount(
+      chosen + COMPONENTS["hp-collapsible"].replace(`id="t"`, `id="other"`),
+      "last",
+      timing,
+    );
+    expect(stops()).toEqual(["t"]);
+  });
+
+  it("is an element that the application creates with tabindex=0", async () => {
+    const toolbar = document.createElement("hp-toolbar");
+    toolbar.innerHTML = button("b1");
+    const trigger = document.createElement("hp-collapsible-trigger");
+    trigger.id = "t";
+    trigger.setAttribute("tabindex", "0");
+    toolbar.append(trigger);
+    container.append(toolbar);
+    await settle();
+    expect(stops()).toEqual(["t"]);
+  });
+
+  it("is the pressed toggle when its group comes first", async () => {
+    container.innerHTML = `<hp-toolbar>
+      <hp-toggle-group value="g2">
+        <hp-toggle id="g1" value="g1">1</hp-toggle>
+        <hp-toggle id="g2" value="g2">2</hp-toggle>
+      </hp-toggle-group>
+      ${COMPONENTS["hp-dropdown-menu"]}
+    </hp-toolbar>`;
+    await settle();
+    expect(stops()).toEqual(["g2"]);
+  });
+
+  it("is the item that the application gives tabindex=0 later", async () => {
+    await mount(COMPONENTS["hp-dialog"], "last", "with the toolbar");
+    get("b1").setAttribute("tabindex", "-1");
+    get("b2").setAttribute("tabindex", "0");
+    await settle();
+    expect(stops()).toEqual(["b2"]);
+  });
+});
+
+describe("hp-toolbar first tab stop — what it leaves alone", () => {
+  it.each(TIMING_NAMES)("keeps the tab stops inside a popup, written %s", async (timing) => {
+    await mount(COMPONENTS["hp-dialog"], "last", timing);
+    const close = container.querySelector("hp-dialog-close")!;
+    expect(close.getAttribute("tabindex")).toBe("0");
+    expect(stops()).toEqual(["b1"]);
+  });
+
+  it("gives the tab stop to the first item when only the content of a popup has tabindex=0", async () => {
+    const toolbar = document.createElement("hp-toolbar");
+    toolbar.innerHTML = `${button("b1")}
+      <div role="menu" hidden><div role="menuitem" tabindex="0">Item</div></div>`;
+    container.append(toolbar);
+    expect(stops()).toEqual(["b1"]);
+  });
+
+  it.each([
+    ["around a button", `<button id="t">Tip</button>`, "t"],
+    ["around a button, without a tabindex of its own", `<button id="t">Tip</button>`, "t"],
+    ["with text", "Info", "b1"],
+  ])("does not write the tabindex of hp-tooltip-trigger %s", async (label, content, expected) => {
+    const html = `<hp-tooltip>
+      <hp-tooltip-trigger id="wrap">${content}</hp-tooltip-trigger>
+      <hp-tooltip-content>Tip</hp-tooltip-content>
+    </hp-tooltip>`;
+    container.innerHTML = `<hp-toolbar>${layout(html, "first")}</hp-toolbar>`;
+    const own = label.includes("without") ? null : "0";
+    if (own === null) get("wrap").removeAttribute("tabindex");
+    await settle();
+    expect(get("wrap").getAttribute("tabindex")).toBe(own);
+    expect(stops().filter((id) => id !== "wrap")).toEqual([expected]);
+  });
+});
+
+describe("hp-toolbar first tab stop — the open panel of a single-panel accordion", () => {
+  const accordion = (open: "a" | "b") => `<hp-accordion single-panel>
+    <hp-accordion-item value="a" ${open === "a" ? "open" : ""}>
+      <hp-accordion-trigger id="t">A</hp-accordion-trigger>
+      <hp-accordion-content>Content</hp-accordion-content>
+    </hp-accordion-item>
+    <hp-accordion-item value="b" ${open === "b" ? "open" : ""}>
+      <hp-accordion-trigger id="t2">B</hp-accordion-trigger>
+      <hp-accordion-content>Content</hp-accordion-content>
+    </hp-accordion-item>
+  </hp-accordion>`;
+
+  it.each(TIMING_NAMES)("has the tab stop as the first item, written %s", async (timing) => {
+    await mount(accordion("a"), "first", timing);
+    expect(get("t").hasAttribute("data-hp-locked")).toBe(true);
+    expect(stops()).toEqual(["t"]);
+  });
+
+  it.each(TIMING_NAMES)("does not take it as the last item, written %s", async (timing) => {
+    await mount(accordion("b"), "last", timing);
+    expect(get("t2").hasAttribute("data-hp-locked")).toBe(true);
+    expect(stops()).toEqual(["b1"]);
+  });
+});
+
+describe("hp-dialog that starts with a toolbar", () => {
+  it.each([
+    ["the first button", "last", "b1"],
+    ["the trigger that is the first item", "first", "t"],
+  ] as const)("puts its initial focus on %s", async (_, position, expected) => {
+    container.innerHTML = `<hp-dialog>
+      <hp-dialog-trigger id="open">Open</hp-dialog-trigger>
+      <hp-dialog-content>
+        <hp-toolbar>${layout(COMPONENTS["hp-dropdown-menu"], position)}</hp-toolbar>
+        <button id="after">After</button>
+      </hp-dialog-content>
+    </hp-dialog>`;
+    await settle();
+    get("open").click();
+    await settle();
+    expect(document.activeElement?.id).toBe(expected);
+  });
+});

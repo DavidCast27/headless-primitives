@@ -23,7 +23,8 @@ const TOOLBAR_ITEM_SELECTOR = [
   "[role='switch']:not([aria-disabled='true'])",
   "[role='combobox']:not([aria-disabled='true'])",
   "[role='menuitem']:not([aria-disabled='true'])",
-  "input:not([disabled])",
+  // A hidden input, such as the one that carries the value of hp-select, takes no focus
+  "input:not([disabled]):not([type='hidden'])",
   "select:not([disabled])",
   "a[href]",
   "hp-button:not([disabled]):not([aria-disabled='true'])",
@@ -33,8 +34,31 @@ const TOOLBAR_ITEM_SELECTOR = [
 const POPUP =
   "[role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], dialog, [popover]";
 
+// A group that gives tabindex="0" to one of its items: the pressed or checked one.
+const GROUP = "hp-toggle-group, [role='radiogroup']";
+
 // Tabindex of each item before a toolbar first wrote it.
 const originalTabindex = new WeakMap<Element, string | null>();
+
+// Items that had tabindex="0" then, written by the author.
+const authorStops = new WeakSet<Element>();
+
+// Whether the tabindex of the item is one that the author did not write. A component that
+// makes itself focusable writes `data-hp-component` first and its tabindex after it, so a
+// tabindex that comes before was already there. A group writes the one of its items.
+function isComponentTabindex(el: Element): boolean {
+  const names = el.getAttributeNames();
+  const component = names.indexOf("data-hp-component");
+  const isOwn = component !== -1 && component < names.indexOf("tabindex");
+  return isOwn || el.closest(GROUP) !== null;
+}
+
+const hasTabStop = (el: Element) => el.getAttribute("tabindex") === "0";
+
+// Writes only a change: the observers get a record of every write.
+function setTabindex(el: Element, value: "0" | "-1") {
+  if (el.getAttribute("tabindex") !== value) el.setAttribute("tabindex", value);
+}
 
 const isUsable = (el: HTMLElement) =>
   !el.matches(":disabled") && (el.checkVisibility?.({ checkVisibilityCSS: true }) ?? true);
@@ -60,6 +84,11 @@ export class HeadlessToolbar extends HeadlessElement {
   private _orientation: ToolbarOrientation = "horizontal";
   private _label = "";
   private _lastUsed: HTMLElement | null = null;
+  // The item that the toolbar gave the tab stop to because nothing chose one: the first
+  // item. Until the toolbar is used, an item that arrives before it takes the tab stop.
+  private _fallback: HTMLElement | null = null;
+  private _used = false;
+  private _known = new WeakSet<Element>();
   private _observer: MutationObserver | null = null;
   private _checkPending = false;
   private _rovingTabindex = new RovingTabindex([], (focused) => {
@@ -132,24 +161,75 @@ export class HeadlessToolbar extends HeadlessElement {
     return this.contains(el.closest(POPUP));
   }
 
+  // Whether the tabindex="0" of the item is the one that a component gave to itself to be
+  // focusable. That is a default and not a choice, so it does not make the item the tab
+  // stop. Not in a popup, which has its own tab sequence, nor in a group.
+  private _isOwnDefault(el: HTMLElement): boolean {
+    return (
+      hasTabStop(el) &&
+      el.hasAttribute("data-hp-component") &&
+      el !== this._fallback &&
+      el !== this._lastUsed &&
+      !authorStops.has(el) &&
+      !el.closest(GROUP) &&
+      !this._isInPopup(el)
+    );
+  }
+
   private _initRovingTabindex() {
     const items = this._getItems();
     if (items.length === 0) return;
+    const arrived = this._takeArrived(items);
     this._remember(items);
 
-    // Check if any item already has tabindex="0"; if not, set first item
-    const hasFocusable = items.some((el) => el.getAttribute("tabindex") === "0");
-    if (!hasFocusable) {
-      items[0].setAttribute("tabindex", "0");
-      items.slice(1).forEach((el) => el.setAttribute("tabindex", "-1"));
-    } else {
-      // Ensure all non-active items have tabindex="-1"
-      items.forEach((el) => {
-        if (el.getAttribute("tabindex") !== "0") {
-          el.setAttribute("tabindex", "-1");
-        }
-      });
+    const defaults = new Set(items.filter((el) => this._isOwnDefault(el)));
+    // A stop inside a popup is lost when it closes
+    const chosen = items.filter(
+      (el) => hasTabStop(el) && !defaults.has(el) && el !== this._fallback && !this._isInPopup(el),
+    );
+    if (chosen.length === 0) {
+      if (!this._keepsFallback(items, arrived)) this._moveFallback(items[0]);
+    } else if (chosen.some((el) => authorStops.has(el))) {
+      this._moveFallback(null);
     }
+
+    // The rest leave the tab sequence. A default that cannot be reached stays: the content
+    // of a closed popup is not known as such until its component has set it up.
+    for (const el of items) {
+      if (el === this._fallback) continue;
+      if (!hasTabStop(el) || (defaults.has(el) && isUsable(el))) setTabindex(el, "-1");
+    }
+  }
+
+  // The items that the toolbar sees for the first time.
+  private _takeArrived(items: HTMLElement[]): HTMLElement[] {
+    const arrived = items.filter((el) => !this._known.has(el));
+    for (const el of arrived) this._known.add(el);
+    return arrived;
+  }
+
+  // Whether the tab stop that the toolbar gave stays where it is. It does while its item
+  // can be used, like the one that the user left. Until the toolbar is used, an item that
+  // arrives before it takes it, so that the first item has the tab stop.
+  private _keepsFallback(items: HTMLElement[], arrived: HTMLElement[]): boolean {
+    const given = this._fallback;
+    if (!given || !hasTabStop(given) || !isUsable(given) || !items.includes(given)) return false;
+    if (this._used) return true;
+    const before = items.slice(0, items.indexOf(given));
+    return !before.some((el) => arrived.includes(el) && isUsable(el) && !this._isInPopup(el));
+  }
+
+  // Gives the tab stop to `item` because nothing chose one, and takes it from the item
+  // that had it for that reason.
+  private _moveFallback(item: HTMLElement | null) {
+    const previous = this._fallback;
+    this._fallback = item;
+    if (previous && previous !== item && hasTabStop(previous) && this.contains(previous)) {
+      setTabindex(previous, "-1");
+    }
+    if (!item) return;
+    this._remember([item]);
+    setTabindex(item, "0");
   }
 
   private _remember(items: HTMLElement[]) {
@@ -161,31 +241,47 @@ export class HeadlessToolbar extends HeadlessElement {
       const current = el.getAttribute("tabindex");
       const isOwn = outside === undefined || (current !== "-1" && current !== "0");
       originalTabindex.set(el, isOwn ? current : outside);
+      if (current === "0" && !isComponentTabindex(el)) authorStops.add(el);
     }
   }
 
-  // Gives "0" to one item when no usable item has it. Never takes it away from
-  // others, so it cannot compete with the components or code that also write it.
+  // Gives "0" to one item when no usable item has it by choice. From the others it only
+  // takes the "0" that a component wrote on itself, and the one that the toolbar gave to
+  // the first item, so it cannot compete with the code that moves the tab stop.
   private _ensureTabStop() {
     // An outer toolbar counts these items as its own, except in a popup
     const outer = this.parentElement?.closest("hp-toolbar");
     if (outer && !outer.contains(this.closest(POPUP))) return;
 
     const items = this._getItems();
-    if (items.some((el) => el.getAttribute("tabindex") === "0" && isUsable(el))) return;
+    const arrived = this._takeArrived(items);
+    const stops = items.filter((el) => hasTabStop(el) && isUsable(el));
+    // Only the ones that may lose their "0" here. The tabindex of the others can still
+    // change before the toolbar takes them as items.
+    this._remember(stops);
+    const defaults = stops.filter((el) => this._isOwnDefault(el));
+    const chosen = stops.filter((el) => !defaults.includes(el) && el !== this._fallback);
 
-    const usable = items.filter(isUsable);
-    // A stop inside a popup is lost when it closes
-    const outside = usable.filter((el) => !this._isInPopup(el));
-    const candidates = outside.length > 0 ? outside : usable;
-    const last = candidates.find((el) => el === this._lastUsed);
-    (last ?? this._checkedPeer(candidates))?.setAttribute("tabindex", "0");
+    if (chosen.length === 0 && !this._keepsFallback(items, arrived)) {
+      const usable = items.filter(isUsable);
+      // A stop inside a popup is lost when it closes
+      const outside = usable.filter((el) => !this._isInPopup(el));
+      const candidates = outside.length > 0 ? outside : usable;
+      const last = candidates.find((el) => el === this._lastUsed);
+      const stop = last ?? this._checkedPeer(candidates);
+      if (stop) this._moveFallback(stop);
+    } else if (chosen.some((el) => authorStops.has(el))) {
+      this._moveFallback(null);
+    }
+    for (const el of defaults) {
+      if (el !== this._fallback) setTabindex(el, "-1");
+    }
   }
 
   // The first item or, if it is in a toggle or radio group, the pressed or
   // checked one of that group.
   private _checkedPeer(items: HTMLElement[]): HTMLElement | undefined {
-    const group = items[0]?.closest("hp-toggle-group, [role='radiogroup']");
+    const group = items[0]?.closest(GROUP);
     const checked = items.find(
       (el) => group?.contains(el) && el.matches("[aria-checked='true'], [aria-pressed='true']"),
     );
@@ -205,12 +301,14 @@ export class HeadlessToolbar extends HeadlessElement {
       }
     }
     for (const el of departed) {
+      if (!this.contains(el)) this._known.delete(el);
       if (el.closest("hp-toolbar")) continue;
       // A trigger enabled inside the toolbar can leave before it was remembered
       const outside = takeTabindexOutsideToolbar(el);
       const original = originalTabindex.has(el) ? originalTabindex.get(el) : outside;
       if (original === undefined) continue;
       originalTabindex.delete(el);
+      authorStops.delete(el);
       if (el.getAttribute("tabindex") !== "-1") continue;
 
       if (original !== null) el.setAttribute("tabindex", original);
@@ -279,6 +377,9 @@ export class HeadlessToolbar extends HeadlessElement {
     this._remember(items);
     // An item in a popup is gone once that closes: the place in the toolbar is its trigger.
     if (!this._isInPopup(target)) this._lastUsed = target;
+    // The user chose an item: the tab stop no longer follows the first one
+    this._fallback = null;
+    this._used = true;
 
     // When an item receives focus (e.g. via click), update roving tabindex state
     items.forEach((el) => el.setAttribute("tabindex", "-1"));
