@@ -2,6 +2,16 @@ import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { StepCompleteDetail, StepState } from "./types.js";
 
+/**
+ * `value` as a number, or `fallback` when it is not one. React clears a property with null or
+ * undefined, and frameworks assign the text of a static attribute. A blank string is not a
+ * number: `Number("")` is 0.
+ */
+function toNumber(value: unknown, fallback: number): number {
+  const number = typeof value === "string" && value.trim() === "" ? NaN : Number(value ?? NaN);
+  return Number.isFinite(number) ? number : fallback;
+}
+
 // ---------------------------------------------------------------------------
 // hp-stepper — root container
 // ---------------------------------------------------------------------------
@@ -17,10 +27,12 @@ export class Stepper extends HeadlessElement {
   }
   set value(v: number) {
     const prev = this._value;
-    this._value = v;
+    // Without a value the first step is the active one, like the default.
+    const next = toNumber(v, 0);
+    this._value = next;
     this._sync();
-    if (prev !== v) {
-      this.emit("change", { value: v, prev });
+    if (prev !== next) {
+      this.emit("change", { value: next, prev });
     }
   }
 
@@ -36,7 +48,7 @@ export class Stepper extends HeadlessElement {
     return this._steps;
   }
   set steps(v: number) {
-    this._steps = v;
+    this._steps = toNumber(v, 0);
     this._sync();
   }
 
@@ -63,7 +75,8 @@ export class Stepper extends HeadlessElement {
     return this._linear;
   }
   set linear(v: boolean) {
-    this._linear = v;
+    // Null or undefined would reach aria-disabled as text.
+    this._linear = Boolean(v);
     this._sync();
   }
 
@@ -320,7 +333,7 @@ export class StepperItem extends HeadlessElement {
     return this._index;
   }
   set index(v: number) {
-    this._index = v;
+    this._index = toNumber(v, 0);
     this._sync();
   }
 

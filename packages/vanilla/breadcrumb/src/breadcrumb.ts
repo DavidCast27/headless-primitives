@@ -14,7 +14,8 @@ export class HeadlessBreadcrumb extends HeadlessElement {
     return this._label;
   }
   set label(v: string) {
-    const next = v ?? "Breadcrumb";
+    // React clears a property with null or undefined, and Vue with "".
+    const next = v || "Breadcrumb";
     if (this._label === next) return;
     this._label = next;
     if (this.isConnected) this._sync();
@@ -30,13 +31,10 @@ export class HeadlessBreadcrumb extends HeadlessElement {
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
     super.attributeChangedCallback(name, old, next);
-    if (old === next) return;
-    if (name === "aria-label" && next !== null && next !== this._label) {
-      this._label = next;
-      if (this.isConnected) this._sync();
-    }
-    // The setter writes nothing when the removed label was already the default one.
-    if (name === "aria-label" && next === null && this.isConnected) this._sync();
+    // The setter writes nothing when the label does not change, as when the default one is
+    // removed or emptied.
+    const isStale = name === "aria-label" && this.getAttribute("aria-label") !== this._label;
+    if (isStale && this.isConnected) this._sync();
   }
 
   private _sync() {
@@ -76,14 +74,20 @@ export class HeadlessBreadcrumbItem extends HeadlessElement {
 export class HeadlessBreadcrumbLink extends HeadlessElement {
   private _href = "";
 
-  @property({ type: String, reflect: true })
+  @property({ type: String })
   get href() {
     return this._href;
   }
   set href(v: string) {
-    if (this._href === v) return;
-    this._href = v;
-    if (this.isConnected) this._sync();
+    const next = v ?? "";
+    const changed = this._href !== next;
+    this._href = next;
+    // The attribute follows the property. Null and undefined, which is how React clears it,
+    // take the attribute away, and "" leaves an empty one. Lit cannot do it here: it writes
+    // what the getter returns, which is "" for the three.
+    if (v === null || v === undefined) this.removeAttribute("href");
+    else if (this.getAttribute("href") !== next) this.setAttribute("href", next);
+    if (changed && this.isConnected) this._sync();
   }
 
   connectedCallback() {

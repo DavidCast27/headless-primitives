@@ -189,6 +189,8 @@ bun add @headless-primitives/slider
 | `show-value`         | `boolean`                      | `false`        | Muestra el valor actual.          |
 | `value-suffix`       | `string`                       | `""`           | Sufijo del valor (ej: `%`, `°C`). |
 
+Un valor que no es un número (`null`, `undefined`, `""`, `NaN`) restaura el valor por defecto, y un `step` que no es mayor que 0 equivale a `1`. En `value`, `Infinity` y `-Infinity` equivalen al extremo del rango (`max` o `min`); en `min`, `max` y `step`, un número infinito restaura el valor por defecto. `value` se mantiene dentro del rango sin perder el valor asignado: si el rango cambia y vuelve a contenerlo, `value` lo recupera. El valor que elige el usuario con el puntero o el teclado pasa a ser el valor asignado. El atributo `max` sigue a su propiedad: al asignarla se escribe el atributo y al vaciarla se quita.
+
 #### Propiedades de solo lectura
 
 | Propiedad    | Tipo     | Descripción                    |

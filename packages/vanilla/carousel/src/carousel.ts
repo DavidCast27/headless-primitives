@@ -8,16 +8,17 @@ const ownerOf = (part: Element) => part.closest<HpCarousel>("hp-carousel");
 /** Has the carousel that owns `part` write the state of its items and dots on the next frame. */
 const syncOwner = (part: Element) => ownerOf(part)?.["_scheduleSync"]?.();
 
+const DEFAULT_INTERVAL = 5000;
+
 /**
  * hp-carousel
  */
 @customElement("hp-carousel")
 export class HpCarousel extends HeadlessElement {
-  @property({ type: String, reflect: true, useDefault: true }) orientation: CarouselOrientation =
-    "horizontal";
   @property({ type: Boolean, reflect: true }) loop = false;
-  @property({ type: Number, reflect: true, useDefault: true }) interval = 5000;
 
+  private _orientation: CarouselOrientation = "horizontal";
+  private _interval = DEFAULT_INTERVAL;
   private _autoplayTimer: any = null;
   private _activeIndex = 0;
   private _autoplay = false;
@@ -36,6 +37,33 @@ export class HpCarousel extends HeadlessElement {
   /** The `selector` elements under `root` that belong to this carousel, not to a nested one. */
   private _own<T extends HTMLElement>(selector: string, root: Element = this): T[] {
     return Array.from(root.querySelectorAll<T>(selector)).filter((el) => ownerOf(el) === this);
+  }
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get orientation(): CarouselOrientation {
+    return this._orientation;
+  }
+  set orientation(val: CarouselOrientation) {
+    // React clears a property with null or undefined, and Vue with "".
+    this._orientation = val === "vertical" ? "vertical" : "horizontal";
+  }
+
+  @property({ type: Number, reflect: true, useDefault: true })
+  get interval(): number {
+    return this._interval;
+  }
+  set interval(val: number) {
+    // Null, undefined, "" and the 0 that Vue assigns to clear a number are not a delay: the
+    // timer would run without a pause. Frameworks also assign the text of a static attribute.
+    const ms = Number(val);
+    const next = Number.isFinite(ms) && ms > 0 ? ms : DEFAULT_INTERVAL;
+    if (next === this._interval) return;
+    this._interval = next;
+    // The autoplay that is running takes the new delay.
+    if (this._autoplayTimer) {
+      this.stop();
+      this.start();
+    }
   }
 
   @property({ type: Boolean, reflect: true })
