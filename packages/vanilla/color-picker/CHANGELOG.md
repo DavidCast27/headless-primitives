@@ -1,5 +1,13 @@
 # @headless-primitives/color-picker
 
+## 1.1.3
+
+### Patch Changes
+
+- Publish the current build. The previous version was published by mistake with the build of the version before it, so it had none of the changes that its changelog lists. This version has them.
+- Updated dependencies
+  - @headless-primitives/utils@1.3.1
+
 ## 1.1.2
 
 ### Patch Changes

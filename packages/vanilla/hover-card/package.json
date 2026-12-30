@@ -1,6 +1,6 @@
 {
   "name": "@headless-primitives/hover-card",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "Headless hover card primitive for rich previews shown on hover or keyboard focus",
   "keywords": [
     "a11y",

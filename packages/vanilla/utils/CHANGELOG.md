@@ -1,5 +1,11 @@
 # @headless-primitives/utils
 
+## 1.3.1
+
+### Patch Changes
+
+- Publish the current build. The previous version was published by mistake with the build of the version before it, so it had none of the changes that its changelog lists. This version has them.
+
 ## 1.3.0
 
 ### Minor Changes
