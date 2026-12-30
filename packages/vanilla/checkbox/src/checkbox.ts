@@ -1,16 +1,22 @@
-import { HeadlessElement, customElement, syncTriggerTabindex } from "@headless-primitives/utils";
+import {
+  FormAssociatedElement,
+  customElement,
+  syncTriggerTabindex,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import { CheckedState } from "./types.js";
 
 @customElement("hp-checkbox")
-export class HeadlessCheckbox extends HeadlessElement {
+export class HeadlessCheckbox extends FormAssociatedElement {
   // Use manual getter/setter — @property with boolean default causes type issues with "mixed"
   private _checked: CheckedState = false;
+  private _defaultChecked: CheckedState | null = null;
   get checked(): CheckedState {
     return this._checked;
   }
   set checked(val: CheckedState) {
-    this._checked = val;
+    // React clears a property with null or undefined.
+    this._checked = val === "mixed" ? val : Boolean(val);
     // Reflect to attribute so removeAttribute/setAttribute stays in sync with the property
     const desired = val === "mixed" ? "mixed" : val ? "" : null;
     if (desired === null) {
@@ -21,18 +27,46 @@ export class HeadlessCheckbox extends HeadlessElement {
     this._sync();
   }
 
+  private _name = "";
+  private _value = "";
   private _disabled = false;
+  private _wasDisabled = false;
   private _required = false;
 
+  @property({ type: String, reflect: true, useDefault: true })
+  get name(): string {
+    return this._name;
+  }
+  set name(v: string) {
+    this._name = v ?? "";
+    // Now, and not when Lit reflects it: the form reads the attribute.
+    if ((this.getAttribute("name") ?? "") !== this._name) this.setAttribute("name", this._name);
+  }
+
+  /** What the form gets while the checkbox is checked. Without one, it gets "on". */
+  @property({ type: String, reflect: true, useDefault: true })
+  get value(): string {
+    return this._value;
+  }
+  set value(v: string) {
+    this._value = v ?? "";
+    if (this.isConnected) this._sync();
+  }
+
+  /** The state of the checkbox itself. A disabled fieldset around it does not change it. */
   @property({ type: Boolean, reflect: true })
   get disabled(): boolean {
     return this._disabled;
   }
   set disabled(v: boolean) {
     this._disabled = Boolean(v);
-    if (!this.isConnected) return;
-    this._sync();
-    syncTriggerTabindex(this, this._disabled);
+    // As in name.
+    this.toggleAttribute("disabled", this._disabled);
+    if (this.isConnected) this._syncDisabled();
+  }
+
+  private get _isDisabled(): boolean {
+    return this._disabled || this.isInDisabledFieldset;
   }
 
   @property({ type: Boolean, reflect: true })
@@ -67,12 +101,13 @@ export class HeadlessCheckbox extends HeadlessElement {
     const attr = this.getAttribute("checked");
     if (attr === "mixed") this._checked = "mixed";
     else if (attr !== null) this._checked = true;
+    // The attribute follows the state, so it does not keep the default.
+    this._defaultChecked ??= this._checked;
+    this._syncDisabled();
     // Only the default: a tabindex of the author or of a container such as hp-toolbar stays.
-    if (this.disabled) syncTriggerTabindex(this, true);
-    else if (!this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
+    if (!this._isDisabled && !this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
     this.addEventListener("click", this._handleClick);
     this.addEventListener("keydown", this._handleKeyDown);
-    this._sync();
   }
 
   disconnectedCallback() {
@@ -81,10 +116,31 @@ export class HeadlessCheckbox extends HeadlessElement {
     this.removeEventListener("keydown", this._handleKeyDown);
   }
 
+  override formDisabledCallback() {
+    if (this.isConnected) this._syncDisabled();
+  }
+
+  // As with a native checkbox, neither of these reports a change.
+  formResetCallback() {
+    this.checked = this._defaultChecked ?? false;
+  }
+
+  formStateRestoreCallback(state: string) {
+    this.checked = state === "mixed" ? "mixed" : state === "true";
+  }
+
   toggle() {
-    if (this.disabled) return;
+    if (this._isDisabled) return;
     this.checked = this._checked === "mixed" ? true : !this._checked;
     this.emit("change", { checked: this._checked });
+  }
+
+  private _syncDisabled() {
+    const isDisabled = this._isDisabled;
+    // Only on a change: while it is enabled, the tabindex belongs to the author or a container.
+    if (isDisabled !== this._wasDisabled) syncTriggerTabindex(this, isDisabled);
+    this._wasDisabled = isDisabled;
+    this._sync();
   }
 
   private _sync() {
@@ -93,7 +149,7 @@ export class HeadlessCheckbox extends HeadlessElement {
       "data-state",
       this._checked === "mixed" ? "mixed" : this._checked ? "checked" : "unchecked",
     );
-    if (this._disabled) {
+    if (this._isDisabled) {
       this.setAttribute("aria-disabled", "true");
     } else {
       this.removeAttribute("aria-disabled");
@@ -103,6 +159,8 @@ export class HeadlessCheckbox extends HeadlessElement {
     } else {
       this.removeAttribute("aria-required");
     }
+    const isSent = this._checked === true && !this._isDisabled;
+    this.setFormValue(isSent ? this._value || "on" : null, String(this._checked));
   }
 
   private _handleClick = (e: MouseEvent) => {
@@ -111,7 +169,7 @@ export class HeadlessCheckbox extends HeadlessElement {
   };
 
   private _handleKeyDown = (e: KeyboardEvent) => {
-    if (this.disabled) return;
+    if (this._isDisabled) return;
     if (e.key === " ") {
       e.preventDefault();
       this.toggle();
