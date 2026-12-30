@@ -84,6 +84,8 @@ mkdir -p packages/vanilla/<nombre>/src
 
 **Nota:** `import` y `require` llevan cada uno su código y sus declaraciones. TypeScript deduce el formato de una declaración por su extensión: los `.d.ts` describen el módulo ES y los `.d.cts`, que `build` genera con `scripts/emit-cjs-declarations.mjs`, describen el bundle UMD. No apuntes `require.types` a un `.d.ts` (error `TS1471` con `node16`), ni uses una condición `types` fuera de `import` y `require`: Node la ignora, y sin `require` el paquete no carga con `require()`. `pnpm check:packages` rechaza ambos casos.
 
+**Nota:** un `.d.cts` no puede cargar un paquete externo que sea módulo ES, como `lit`; solo puede leer sus tipos. Por eso `build` falla, y explica cómo reescribir el código, si un archivo de `src/` reexporta valores de un paquete externo (`export { html } from "lit"`), lo importa solo por sus efectos (`import "lit"`) o le añade tipos (`declare module "lit"`).
+
 ### `tsconfig.json`
 
 Usado por el editor y por `pnpm typecheck`; incluye los tests.
