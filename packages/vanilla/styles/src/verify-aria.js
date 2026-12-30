@@ -10,9 +10,38 @@
  * @typedef {Object} AriaAttrSpec
  * @property {'state'|'context'} type
  * @property {string[]} [values]     - valores válidos (undefined = cualquier string)
- * @property {boolean}  [required]   - si debe estar siempre presente
+ * @property {boolean | ((element: Element) => boolean)} [required]
+ *   - si debe estar presente: siempre, o solo cuando la función lo indica para ese elemento
  * @property {string}   [description]
  */
+
+/**
+ * Valor de un `hp-tab` o `hp-tab-panel`. La propiedad va por delante del atributo.
+ *
+ * @param {Element} element
+ * @returns {string}
+ */
+function tabsValue(element) {
+  return element.value ?? element.getAttribute("value") ?? "";
+}
+
+/**
+ * Indica si un `hp-tab` o `hp-tab-panel` tiene pareja: un elemento `partnerTag` con el mismo
+ * `value` dentro de su mismo `hp-tabs`. Sin pareja, `hp-tabs` no escribe la referencia, porque
+ * no nombraría ningún elemento.
+ *
+ * @param {Element} element
+ * @param {string} partnerTag
+ * @returns {boolean}
+ */
+function hasTabsPartner(element, partnerTag) {
+  const root = element.closest("hp-tabs");
+  const value = tabsValue(element);
+  if (!root || !value) return false;
+  return Array.from(root.querySelectorAll(partnerTag)).some(
+    (partner) => partner.closest("hp-tabs") === root && tabsValue(partner) === value,
+  );
+}
 
 /** @type {Record<string, Record<string, AriaAttrSpec>>} */
 const ARIA_CONTRACTS = {
@@ -54,12 +83,12 @@ const ARIA_CONTRACTS = {
   },
   "hp-tab": {
     "aria-selected": { type: "state", values: ["true", "false"], required: true },
-    "aria-controls": { type: "state", required: true },
+    "aria-controls": { type: "state", required: (tab) => hasTabsPartner(tab, "hp-tab-panel") },
     role: { type: "state", values: ["tab"], required: true },
   },
   "hp-tab-panel": {
     role: { type: "state", values: ["tabpanel"], required: true },
-    "aria-labelledby": { type: "state", required: true },
+    "aria-labelledby": { type: "state", required: (panel) => hasTabsPartner(panel, "hp-tab") },
   },
   "hp-popover-trigger": {
     "aria-expanded": { type: "state", values: ["true", "false"], required: true },
@@ -120,7 +149,9 @@ export function verifyAriaContract(element, componentName) {
   for (const [attr, spec] of Object.entries(contract)) {
     const value = element.getAttribute(attr);
 
-    if (spec.required && value === null) {
+    const required = typeof spec.required === "function" ? spec.required(element) : spec.required;
+
+    if (required && value === null) {
       // eslint-disable-next-line no-console
       console.warn(
         `[hp-aria] <${componentName}>: atributo requerido "${attr}" está ausente. ` +

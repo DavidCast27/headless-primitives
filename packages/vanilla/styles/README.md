@@ -185,13 +185,13 @@ Cada componente gestiona internamente ciertos atributos ARIA de estado (**ARIA_S
 
 ### hp-tab / hp-tab-list / hp-tab-panel
 
-| Atributo          | Tipo    | Valores              | Condición        | Descripción               |
-| ----------------- | ------- | -------------------- | ---------------- | ------------------------- |
-| `aria-selected`   | State   | `"true"` / `"false"` | Según tab activa | Gestionado por hp-tabs    |
-| `aria-disabled`   | State   | `"true"` / ausente   | Cuando disabled  | Gestionado internamente   |
-| `aria-controls`   | State   | id del panel         | Siempre          | Gestionado internamente   |
-| `aria-labelledby` | State   | id del tab           | En el panel      | Gestionado internamente   |
-| `aria-label`      | Context | string               | Libre            | Libre uso por el Consumer |
+| Atributo          | Tipo    | Valores              | Condición                                              | Descripción               |
+| ----------------- | ------- | -------------------- | ------------------------------------------------------ | ------------------------- |
+| `aria-selected`   | State   | `"true"` / `"false"` | Según tab activa                                       | Gestionado por hp-tabs    |
+| `aria-disabled`   | State   | `"true"` / ausente   | Cuando disabled                                        | Gestionado internamente   |
+| `aria-controls`   | State   | id del panel         | En el tab, cuando existe un panel con el mismo `value` | Gestionado internamente   |
+| `aria-labelledby` | State   | id del tab           | En el panel, cuando existe un tab con el mismo `value` | Gestionado internamente   |
+| `aria-label`      | Context | string               | Libre                                                  | Libre uso por el Consumer |
 
 ### hp-tooltip
 
