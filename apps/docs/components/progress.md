@@ -122,7 +122,7 @@ bun add @headless-primitives/progress
 | `min`                | `number`         | `0`         | Límite inferior.                         |
 | `max`                | `number`         | `100`       | Límite superior.                         |
 
-Un valor que no es un número (`null`, `undefined`, `""`, `NaN`) restaura el valor por defecto. Los atributos `value` y `max` siguen a su propiedad: al asignarla se escribe el atributo y al vaciarla se quita.
+Un valor que no es un número (`null`, `undefined`, `""`, `NaN`) restaura el valor por defecto. En `value`, `Infinity` equivale a `max` y `-Infinity` a `min`: la barra queda en estado determinado y `aria-valuenow` lleva ese extremo. En `min` y `max`, un número infinito restaura el valor por defecto. Los atributos `value` y `max` siguen a su propiedad: al asignarla se escribe el atributo y al vaciarla se quita.
 
 #### Propiedades de solo lectura
 

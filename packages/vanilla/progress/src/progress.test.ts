@@ -173,6 +173,69 @@ describe("hp-progress", () => {
   });
 
   // React and Vue assign the text of a static attribute as a property.
+  // An infinite value is the end of the range, which is a number that can be announced. An
+  // infinite limit is not one that the bar can use, so it is the default.
+  describe("infinite numbers", () => {
+    const percentage = () => progress.style.getPropertyValue("--hp-progress-percentage");
+
+    beforeEach(() => {
+      progress.min = 10;
+      progress.max = 50;
+    });
+
+    it.each([Infinity, "Infinity"])("is complete when value is %s", (infinite) => {
+      Object.assign(progress, { value: infinite });
+      expect(progress.getAttribute("data-state")).toBe("determinate");
+      expect(progress.getAttribute("aria-valuenow")).toBe("50");
+      expect(progress.percentage).toBe(100);
+      expect(percentage()).toBe("100%");
+    });
+
+    it.each([-Infinity, "-Infinity"])("is at the start when value is %s", (infinite) => {
+      Object.assign(progress, { value: infinite });
+      expect(progress.getAttribute("data-state")).toBe("determinate");
+      expect(progress.getAttribute("aria-valuenow")).toBe("10");
+      expect(progress.percentage).toBe(0);
+      expect(percentage()).toBe("0%");
+    });
+
+    it("is complete when the value attribute is infinite", async () => {
+      progress.setAttribute("value", "Infinity");
+      await progress.updateComplete;
+      expect(progress.getAttribute("data-state")).toBe("determinate");
+      expect(progress.getAttribute("aria-valuenow")).toBe("50");
+    });
+
+    it("stays at the end of a range that changes", () => {
+      progress.value = Infinity;
+      progress.max = 80;
+      expect(progress.getAttribute("aria-valuenow")).toBe("80");
+      progress.value = -Infinity;
+      progress.min = 5;
+      expect(progress.getAttribute("aria-valuenow")).toBe("5");
+    });
+
+    it("is indeterminate again the way Vue clears a number property", () => {
+      progress.value = Infinity;
+      progress.value = 0;
+      progress.removeAttribute("value");
+      expect(progress.value).toBeNull();
+      expect(progress.getAttribute("data-state")).toBe("indeterminate");
+      expect(progress.hasAttribute("aria-valuenow")).toBe(false);
+    });
+
+    it.each([Infinity, -Infinity, "Infinity", "-Infinity"])(
+      "restores the default min and max when they are %s",
+      (infinite) => {
+        Object.assign(progress, { min: infinite, max: infinite });
+        expect([progress.min, progress.max]).toEqual([0, 100]);
+        expect(progress.getAttribute("aria-valuemin")).toBe("0");
+        expect(progress.getAttribute("aria-valuemax")).toBe("100");
+        expect(progress.hasAttribute("max")).toBe(false);
+      },
+    );
+  });
+
   it("takes numbers as text", () => {
     Object.assign(progress, { min: "20", max: "80", value: "50" });
     expect([progress.min, progress.max, progress.value]).toEqual([20, 80, 50]);

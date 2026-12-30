@@ -11,6 +11,12 @@ function toNumber(value: unknown): number | null {
   return Number.isFinite(number) ? number : null;
 }
 
+/** Like `toNumber`, but an infinite value is one: the end of the range. */
+function toValue(value: unknown): number | null {
+  const infinite = typeof value === "string" ? Number(value) : value;
+  return infinite === Infinity || infinite === -Infinity ? infinite : toNumber(value);
+}
+
 /**
  * Headless Progress Primitive
  *
@@ -31,7 +37,7 @@ export class HeadlessProgress extends HeadlessElement {
     return this._value;
   }
   set value(v: number | null) {
-    this._value = toNumber(v);
+    this._value = toValue(v);
     this._mirror("value", this._value);
     this._sync();
   }
@@ -74,7 +80,8 @@ export class HeadlessProgress extends HeadlessElement {
    * from a real one, so it has to find an attribute. Text that already holds the number stays.
    */
   private _mirror(name: "value" | "max", value: number | null) {
-    if (toNumber(this.getAttribute(name)) === value) return;
+    const read = name === "value" ? toValue : toNumber;
+    if (read(this.getAttribute(name)) === value) return;
     if (value === null) this.removeAttribute(name);
     else this.setAttribute(name, String(value));
   }
@@ -84,7 +91,9 @@ export class HeadlessProgress extends HeadlessElement {
     this.setAttribute("aria-valuemax", String(this._max));
 
     if (this._value !== null) {
-      this.setAttribute("aria-valuenow", String(this._value));
+      // An infinite value is announced as the end of the range, which is a number.
+      const now = Number.isFinite(this._value) ? this._value : this._clamp(this._value);
+      this.setAttribute("aria-valuenow", String(now));
       this.setAttribute("data-state", "determinate");
       this.style.setProperty("--hp-progress-percentage", `${this.percentage}%`);
     } else {
@@ -98,8 +107,11 @@ export class HeadlessProgress extends HeadlessElement {
     if (this._value === null) return 0;
     const range = this._max - this._min;
     if (range <= 0) return 0;
-    const clamped = Math.min(Math.max(this._value, this._min), this._max);
-    return ((clamped - this._min) / range) * 100;
+    return ((this._clamp(this._value) - this._min) / range) * 100;
+  }
+
+  private _clamp(value: number): number {
+    return Math.min(Math.max(value, this._min), this._max);
   }
 
   setValue(val: number | null) {
