@@ -7,6 +7,9 @@ import ts from "typescript";
 const root = resolve(import.meta.dirname, "..");
 const TEST_FILE = /\.(test|spec)\.(d\.)?[cm]?[jt]sx?$/;
 const DECLARATION_FILE = /\.d\.[cm]?ts$/;
+const CODE_FILE = /\.[cm]?js$/;
+// What an AMD loader passes to a UMD bundle: these are not packages.
+const AMD_ARGUMENTS = new Set(["exports", "module", "require"]);
 // Both patterns are anchored to the line start so that mentions inside comments do not count.
 const REGISTERS_ELEMENT = [
   /^\s*@customElement\(/m,
@@ -105,6 +108,35 @@ function checkDeclaration(dir, file, files) {
     });
 }
 
+/** The package that a specifier loads, or null for a relative path or a part of the runtime. */
+function importedPackage(specifier) {
+  if (/^(\.|\/|node:)/.test(specifier) || AMD_ARGUMENTS.has(specifier)) return null;
+  return specifier.split("/", specifier.startsWith("@") ? 2 : 1).join("/");
+}
+
+/**
+ * The ES module leaves `lit` and the other packages of the workspace as imports, and a consumer
+ * installs only `dependencies` and `peerDependencies`. A `<script>` tag loads the UMD bundle
+ * and resolves nothing, so that file must contain all of its code.
+ */
+function checkCodeImports(dir, manifest, files) {
+  const installed = { ...manifest.dependencies, ...manifest.peerDependencies };
+  return files
+    .filter((file) => CODE_FILE.test(file))
+    .flatMap((file) => {
+      const source = readFileSync(join(root, dir, file), "utf8");
+      const imported = ts.preProcessFile(source, true, true).importedFiles;
+      const names = new Set(imported.map(({ fileName }) => importedPackage(fileName)));
+      names.delete(null);
+      if (file.endsWith(".umd.cjs")) {
+        return [...names].map((name) => `${file} loads "${name}" instead of containing it`);
+      }
+      return [...names]
+        .filter((name) => !(name in installed))
+        .map((name) => `${file} imports "${name}", which is not in "dependencies"`);
+    });
+}
+
 /** TypeScript accepts a `types` that names JavaScript, and then the package has no types. */
 function checkTypesTargets(targets) {
   return targets
@@ -175,6 +207,8 @@ function checkPackage({ dir, manifest }) {
   for (const file of files.filter((path) => DECLARATION_FILE.test(path))) {
     errors.push(...checkDeclaration(dir, file, files));
   }
+
+  errors.push(...checkCodeImports(dir, manifest, files));
 
   for (const file of files.filter((path) => TEST_FILE.test(path))) {
     errors.push(`test file ${file} would be published`);
