@@ -8,6 +8,20 @@
 import { HeadlessElement, customElement, syncTriggerTabindex } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
+/** Elements that are a tab stop on their own, or that the author made focusable or not. */
+const FOCUSABLE =
+  "a[href], area[href], button:not([disabled]), input:not([disabled]):not([type='hidden']), " +
+  "select:not([disabled]), textarea:not([disabled]), summary, iframe, audio[controls], " +
+  "video[controls], [contenteditable]:not([contenteditable='false']), [tabindex]";
+
+const describedBy = (el: Element) =>
+  (el.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
+
+function setDescribedBy(el: Element, ids: string[]) {
+  if (ids.length) el.setAttribute("aria-describedby", ids.join(" "));
+  else el.removeAttribute("aria-describedby");
+}
+
 @customElement("hp-tooltip")
 export class HeadlessTooltip extends HeadlessElement {
   /** Delay in ms before showing the tooltip on hover. */
@@ -20,6 +34,8 @@ export class HeadlessTooltip extends HeadlessElement {
   private _hideTimeout: number | null = null;
   // Cache trigger ref so disconnectedCallback can safely remove listeners
   private _triggerEl: HTMLElement | null = null;
+  /** The element that got the id of the content in its aria-describedby. */
+  private _described: { el: HTMLElement; id: string } | null = null;
 
   connectedCallback() {
     super.connectedCallback();
@@ -94,10 +110,12 @@ export class HeadlessTooltip extends HeadlessElement {
   };
 
   private _handleFocus = (event: FocusEvent) => {
-    if (this._staysInTrigger(event)) return;
-    if (this._isTriggerDisabled) return;
-    this._clearTimeouts();
-    this._show();
+    if (!this._staysInTrigger(event) && !this._isTriggerDisabled) {
+      this._clearTimeouts();
+      this._show();
+    }
+    // A tooltip that was already visible now describes the element that took the focus.
+    this._syncDescription();
   };
 
   private _handleBlur = (event: FocusEvent) => {
@@ -105,6 +123,42 @@ export class HeadlessTooltip extends HeadlessElement {
     this._clearTimeouts();
     this._hideTimeout = window.setTimeout(() => this._hide(), this.hideDelay);
   };
+
+  /** The element with the focus, if it is the trigger or is inside it. */
+  private get _focusedInTrigger(): HTMLElement | null {
+    const focused = (this.getRootNode() as Document | ShadowRoot).activeElement;
+    return focused instanceof HTMLElement && this._triggerEl?.contains(focused) ? focused : null;
+  }
+
+  /**
+   * Points `aria-describedby` at the content from the element that a screen reader reads
+   * with the tooltip: the one with the focus in the trigger, else the control that the
+   * trigger wraps, else the trigger. Only the id of the content is added and removed, so
+   * what the author wrote in the attribute stays.
+   */
+  private _syncDescription() {
+    const trigger = this._triggerEl;
+    const id = this._isVisible ? this._content?.id : undefined;
+    const target =
+      trigger && id
+        ? (this._focusedInTrigger ?? trigger.querySelector<HTMLElement>(FOCUSABLE) ?? trigger)
+        : null;
+
+    const current = this._described;
+    if (current && (current.el !== target || current.id !== id)) {
+      setDescribedBy(
+        current.el,
+        describedBy(current.el).filter((other) => other !== current.id),
+      );
+      this._described = null;
+    }
+    if (!target || !id || this._described) return;
+    const ids = describedBy(target);
+    // A reference that the author wrote is not taken away on hide.
+    if (ids.includes(id)) return;
+    setDescribedBy(target, [...ids, id]);
+    this._described = { el: target, id };
+  }
 
   /** Whether the trigger is on screen. Without `checkVisibility`, it is taken to be. */
   private get _isTriggerRendered() {
@@ -138,9 +192,7 @@ export class HeadlessTooltip extends HeadlessElement {
       content.setAttribute("data-state", "open");
       content.setAttribute("aria-hidden", "false");
     }
-    if (this._triggerEl && content?.id) {
-      this._triggerEl.setAttribute("aria-describedby", content.id);
-    }
+    this._syncDescription();
     this.emit("open");
   }
 
@@ -153,7 +205,7 @@ export class HeadlessTooltip extends HeadlessElement {
       content.setAttribute("data-state", "closed");
       content.setAttribute("aria-hidden", "true");
     }
-    this._triggerEl?.removeAttribute("aria-describedby");
+    this._syncDescription();
     this.emit("close");
   }
 
@@ -170,14 +222,36 @@ export class HeadlessTooltip extends HeadlessElement {
 export class HeadlessTooltipTrigger extends HeadlessElement {
   @property({ type: Boolean, reflect: true }) disabled = false;
 
+  private _observer: MutationObserver | null = null;
+  /** Whether the tabindex on the element is the one written here. */
+  private _ownsTabindex = false;
+  /** Whether the tabindex taken away while disabled was one of the author. */
+  private _authorTabindexSaved = false;
+
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "tooltip-trigger");
-    if (!this.hasAttribute("tabindex") && !this.disabled) {
-      this.setAttribute("tabindex", "0");
-    }
+    this._syncTabindex();
     // With `disabled` set before `tabindex`, the attribute callback ran too early
-    if (this.disabled) syncTriggerTabindex(this, true);
+    if (this.disabled) this._leaveTabSequence();
+
+    this._observer = new MutationObserver((records) => {
+      this._readTabindexRecords(records);
+      this._syncTabindex();
+    });
+    this._observer.observe(this, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["tabindex", "href", "disabled", "contenteditable", "controls", "type"],
+    });
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._readTabindexRecords();
+    this._observer?.disconnect();
+    this._observer = null;
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -185,10 +259,57 @@ export class HeadlessTooltipTrigger extends HeadlessElement {
     if (name !== "disabled" || (old === null) === (next === null)) return;
     if (next !== null) {
       this.setAttribute("aria-disabled", "true");
+      this._leaveTabSequence();
     } else {
       this.removeAttribute("aria-disabled");
+      this._enterTabSequence();
     }
-    syncTriggerTabindex(this, next !== null);
+  }
+
+  /** A tabindex that anyone else writes on the trigger is theirs from then on. */
+  private _readTabindexRecords(records = this._observer?.takeRecords() ?? []) {
+    if (records.some((r) => r.target === this && r.attributeName === "tabindex")) {
+      this._ownsTabindex = false;
+    }
+  }
+
+  /**
+   * A tab stop for the trigger only while it holds none, so that Tab stops once: on the
+   * control inside it, which is also the element that the tooltip describes.
+   */
+  private _syncTabindex() {
+    // The property and the attribute change at different times: either one counts.
+    if (this.disabled || this.hasAttribute("disabled")) return;
+    // The trigger only ever writes "0": any other value was written while it was detached.
+    this._ownsTabindex &&= this.getAttribute("tabindex") === "0";
+    if (this.hasAttribute("tabindex") && !this._ownsTabindex) return;
+    const needed = !this.querySelector(FOCUSABLE);
+    if (needed !== this.hasAttribute("tabindex")) {
+      if (needed) this.setAttribute("tabindex", "0");
+      else this.removeAttribute("tabindex");
+    }
+    this._ownsTabindex = needed;
+    this._observer?.takeRecords();
+  }
+
+  private _leaveTabSequence() {
+    this._readTabindexRecords();
+    if (this.hasAttribute("tabindex") && !this._ownsTabindex) this._authorTabindexSaved = true;
+    this._ownsTabindex = false;
+    syncTriggerTabindex(this, true);
+    this._observer?.takeRecords();
+  }
+
+  private _enterTabSequence() {
+    this._readTabindexRecords();
+    // One written while it was disabled is the author's too
+    const fromAuthor = this._authorTabindexSaved || this.hasAttribute("tabindex");
+    this._authorTabindexSaved = false;
+    syncTriggerTabindex(this, false);
+    this._observer?.takeRecords();
+    // The default that came back is given up again around a control
+    if (!fromAuthor && this.getAttribute("tabindex") === "0") this._ownsTabindex = true;
+    this._syncTabindex();
   }
 }
 
