@@ -8,11 +8,72 @@
 import { HeadlessElement, customElement, syncTriggerTabindex } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
-/** Elements that are a tab stop on their own, or that the author made focusable or not. */
-const FOCUSABLE =
-  "a[href], area[href], button:not([disabled]), input:not([disabled]):not([type='hidden']), " +
-  "select:not([disabled]), textarea:not([disabled]), summary, iframe, audio[controls], " +
-  "video[controls], [contenteditable]:not([contenteditable='false']), [tabindex]";
+/** Elements that take the focus with no tabindex. */
+const NATIVE_CONTROLS =
+  "a[href], area[href], button, input:not([type='hidden']), select, textarea, summary, iframe, " +
+  "audio[controls], video[controls], [contenteditable]:not([contenteditable='false'])";
+
+/** Elements that Tab can stop on, going by their markup alone. */
+const TAB_STOPS = `${NATIVE_CONTROLS}, [tabindex]`;
+
+/** `[disabled]` is for the engines that do not answer `:disabled`. */
+const DISABLED =
+  ":disabled, button[disabled], input[disabled], select[disabled], textarea[disabled]";
+
+/**
+ * Widgets that keep one tab stop and write `tabindex="-1"` on the rest of their items,
+ * which the arrow keys reach.
+ */
+const COMPOSITES =
+  "[role='toolbar'], [role='tablist'], [role='radiogroup'], [role='menubar'], [role='menu'], " +
+  "[role='listbox'], [role='tree'], [role='grid'], [role='treegrid'], hp-toggle-group";
+
+/** Content that opens over the page. What is inside it is not what the trigger wraps. */
+const POPUPS =
+  "[role='menu'], [role='listbox'], [role='dialog'], [role='alertdialog'], [role='tooltip'], " +
+  "dialog, [popover], [data-hp-overlay-content], hp-select-content, hp-dropdown-menu-content, " +
+  "hp-combobox-content, hp-context-menu-content, hp-navigation-menu-content";
+
+/** Whether styles let the element show. Without `checkVisibility`, it is taken to. */
+const isRendered = (el: Element) => el.checkVisibility?.({ checkVisibilityCSS: true }) ?? true;
+
+/** The tabindex that the markup gives, or NaN. */
+const tabindexOf = (el: Element) => parseInt(el.getAttribute("tabindex") ?? "", 10);
+
+/** Whether the keyboard reaches the element: with Tab, or as an item of a composite. */
+function isKeyboardStop(el: HTMLElement) {
+  if (el.matches(DISABLED)) return false;
+  const tabindex = tabindexOf(el);
+  if (Number.isNaN(tabindex)) return el.matches(NATIVE_CONTROLS);
+  // Without a composite around it, only code can focus an element with a negative tabindex.
+  return tabindex >= 0 || !!el.parentElement?.closest(COMPOSITES);
+}
+
+/**
+ * The controls that the trigger wraps: the elements inside it that the keyboard reaches.
+ * With one inside, the trigger is no tab stop, and they are the elements that the tooltip
+ * describes.
+ *
+ * What is inside an element with `hidden` or `inert`, or inside a popup that a control of
+ * the trigger opens, is not a control of the trigger. Neither is what styles do not render.
+ */
+function wrappedControls(trigger: HTMLElement, styles = true): HTMLElement[] {
+  /** Whether an element between the trigger and `el` matches. Above the trigger, none counts. */
+  const isBelow = (el: Element | null, selector: string) => {
+    const found = el?.closest(selector);
+    return !!found && found !== trigger && trigger.contains(found);
+  };
+  const candidates = Array.from(trigger.querySelectorAll<HTMLElement>(TAB_STOPS)).filter(
+    (el) =>
+      isKeyboardStop(el) &&
+      !isBelow(el, "[hidden], [inert]") &&
+      // A popup that Tab stops on is a control itself; what is inside it is not.
+      !isBelow(tabindexOf(el) >= 0 ? el.parentElement : el, POPUPS),
+  );
+  // Styles tell nothing inside a trigger that is not rendered itself, as in a closed dialog.
+  if (!styles || !candidates.length || !isRendered(trigger)) return candidates;
+  return candidates.filter(isRendered);
+}
 
 const describedBy = (el: Element) =>
   (el.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
@@ -34,8 +95,8 @@ export class HeadlessTooltip extends HeadlessElement {
   private _hideTimeout: number | null = null;
   // Cache trigger ref so disconnectedCallback can safely remove listeners
   private _triggerEl: HTMLElement | null = null;
-  /** The element that got the id of the content in its aria-describedby. */
-  private _described: { el: HTMLElement; id: string } | null = null;
+  /** The elements that got the id of the content in their aria-describedby. */
+  private _described: { el: HTMLElement; id: string }[] = [];
 
   connectedCallback() {
     super.connectedCallback();
@@ -110,12 +171,15 @@ export class HeadlessTooltip extends HeadlessElement {
   };
 
   private _handleFocus = (event: FocusEvent) => {
-    if (!this._staysInTrigger(event) && !this._isTriggerDisabled) {
-      this._clearTimeouts();
-      this._show();
+    if (this._staysInTrigger(event)) {
+      // A trigger that held the focus gives up its tab stop as the focus moves on to the
+      // control that it wraps: the description goes with it.
+      this._syncDescription();
+      return;
     }
-    // A tooltip that was already visible now describes the element that took the focus.
-    this._syncDescription();
+    if (this._isTriggerDisabled) return;
+    this._clearTimeouts();
+    this._show();
   };
 
   private _handleBlur = (event: FocusEvent) => {
@@ -124,40 +188,42 @@ export class HeadlessTooltip extends HeadlessElement {
     this._hideTimeout = window.setTimeout(() => this._hide(), this.hideDelay);
   };
 
-  /** The element with the focus, if it is the trigger or is inside it. */
-  private get _focusedInTrigger(): HTMLElement | null {
-    const focused = (this.getRootNode() as Document | ShadowRoot).activeElement;
-    return focused instanceof HTMLElement && this._triggerEl?.contains(focused) ? focused : null;
-  }
-
   /**
-   * Points `aria-describedby` at the content from the element that a screen reader reads
-   * with the tooltip: the one with the focus in the trigger, else the control that the
-   * trigger wraps, else the trigger. Only the id of the content is added and removed, so
-   * what the author wrote in the attribute stays.
+   * Points `aria-describedby` at the content while the tooltip is visible: from every
+   * control that the trigger wraps, and from the trigger if it wraps none or is a tab stop
+   * itself. It does not follow the focus, which can move on into a menu that a control
+   * opened. Only the id of the content is added and removed, so what the author wrote in
+   * the attribute stays.
    */
   private _syncDescription() {
     const trigger = this._triggerEl;
     const id = this._isVisible ? this._content?.id : undefined;
-    const target =
-      trigger && id
-        ? (this._focusedInTrigger ?? trigger.querySelector<HTMLElement>(FOCUSABLE) ?? trigger)
-        : null;
+    const targets = trigger && id ? this._elementsToDescribe(trigger) : [];
 
-    const current = this._described;
-    if (current && (current.el !== target || current.id !== id)) {
+    this._described = this._described.filter((entry) => {
+      if (entry.id === id && targets.includes(entry.el)) return true;
       setDescribedBy(
-        current.el,
-        describedBy(current.el).filter((other) => other !== current.id),
+        entry.el,
+        describedBy(entry.el).filter((other) => other !== entry.id),
       );
-      this._described = null;
+      return false;
+    });
+    if (!id) return;
+    for (const el of targets) {
+      const ids = describedBy(el);
+      // Already there. If the author wrote it, it is not taken away on hide.
+      if (ids.includes(id)) continue;
+      setDescribedBy(el, [...ids, id]);
+      if (!this._described.some((entry) => entry.el === el)) this._described.push({ el, id });
     }
-    if (!target || !id || this._described) return;
-    const ids = describedBy(target);
-    // A reference that the author wrote is not taken away on hide.
-    if (ids.includes(id)) return;
-    setDescribedBy(target, [...ids, id]);
-    this._described = { el: target, id };
+  }
+
+  private _elementsToDescribe(trigger: HTMLElement) {
+    // Styles may have changed what the trigger wraps since it last looked.
+    (trigger as Partial<HeadlessTooltipTrigger>)._syncTabindex?.();
+    const controls = wrappedControls(trigger);
+    const isTabStop = Number(trigger.getAttribute("tabindex") ?? -1) >= 0;
+    return controls.length && !isTabStop ? controls : [trigger, ...controls];
   }
 
   /** Whether the trigger is on screen. Without `checkVisibility`, it is taken to be. */
@@ -218,40 +284,78 @@ export class HeadlessTooltip extends HeadlessElement {
   }
 }
 
+/** Attributes that change whether an element inside the trigger is one of its controls. */
+const OBSERVED_ATTRIBUTES = [
+  "tabindex",
+  "href",
+  "disabled",
+  "contenteditable",
+  "controls",
+  "type",
+  "hidden",
+  "inert",
+  "role",
+  "popover",
+];
+
+/** The connected triggers. */
+const triggers = new Set<HeadlessTooltipTrigger>();
+
+/** Styles change what a trigger wraps with no notice: each one looks again before Tab moves. */
+function syncTriggersBeforeTab(event: KeyboardEvent) {
+  if (event.key !== "Tab") return;
+  for (const trigger of triggers) trigger._syncTabindex();
+}
+
 @customElement("hp-tooltip-trigger")
 export class HeadlessTooltipTrigger extends HeadlessElement {
   @property({ type: Boolean, reflect: true }) disabled = false;
 
   private _observer: MutationObserver | null = null;
-  /** Whether the tabindex on the element is the one written here. */
-  private _ownsTabindex = false;
+  /** Whether the page wrote or removed the tabindex: the trigger then leaves it alone. */
+  private _authored = false;
   /** Whether the tabindex taken away while disabled was one of the author. */
   private _authorTabindexSaved = false;
 
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "tooltip-trigger");
-    this._syncTabindex();
+    if (!this._observer) {
+      // What the markup brings is the author's.
+      this._authored = this.hasAttribute("tabindex");
+      // Kept for the life of the element: a tabindex written while it is detached counts.
+      this._observer = new MutationObserver((records) => {
+        this._readTabindexRecords(records);
+        this._syncTabindex();
+      });
+      this._observer.observe(this, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: OBSERVED_ATTRIBUTES,
+      });
+    }
+    // By the markup alone: asking for styles here makes the browser compute them once for
+    // every trigger that connects. They are looked at in the next frame.
+    this._updateTabindex(false);
+    requestAnimationFrame(this._syncTabindex);
     // With `disabled` set before `tabindex`, the attribute callback ran too early
     if (this.disabled) this._leaveTabSequence();
 
-    this._observer = new MutationObserver((records) => {
-      this._readTabindexRecords(records);
-      this._syncTabindex();
-    });
-    this._observer.observe(this, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      attributeFilter: ["tabindex", "href", "disabled", "contenteditable", "controls", "type"],
-    });
+    // Styles change what the trigger wraps with no mutation to observe. It looks again
+    // when the pointer or the focus reaches it, and before Tab moves the focus.
+    const options = { signal: this.signal };
+    this.addEventListener("mouseenter", this._syncTabindex, options);
+    this.addEventListener("focus", this._syncTabindex, { ...options, capture: true });
+    this.addEventListener("blur", this._syncTabindex, { ...options, capture: true });
+    if (!triggers.size) document.addEventListener("keydown", syncTriggersBeforeTab, true);
+    triggers.add(this);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._readTabindexRecords();
-    this._observer?.disconnect();
-    this._observer = null;
+    triggers.delete(this);
+    if (!triggers.size) document.removeEventListener("keydown", syncTriggersBeforeTab, true);
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -266,36 +370,45 @@ export class HeadlessTooltipTrigger extends HeadlessElement {
     }
   }
 
-  /** A tabindex that anyone else writes on the trigger is theirs from then on. */
+  /** A tabindex that anyone else writes or removes on the trigger is theirs from then on. */
   private _readTabindexRecords(records = this._observer?.takeRecords() ?? []) {
     if (records.some((r) => r.target === this && r.attributeName === "tabindex")) {
-      this._ownsTabindex = false;
+      this._authored = true;
     }
   }
 
+  private get _hasFocus() {
+    return (this.getRootNode() as Partial<Document>).activeElement === this;
+  }
+
+  /** @internal hp-tooltip calls it before it describes what the trigger wraps. */
+  _syncTabindex = () => this._updateTabindex(true);
+
   /**
-   * A tab stop for the trigger only while it holds none, so that Tab stops once: on the
-   * control inside it, which is also the element that the tooltip describes.
+   * A tab stop for the trigger only while it wraps no control, so that Tab stops once: on
+   * the control, which is also the element that the tooltip describes.
    */
-  private _syncTabindex() {
+  private _updateTabindex(styles: boolean) {
     // The property and the attribute change at different times: either one counts.
     if (this.disabled || this.hasAttribute("disabled")) return;
-    // The trigger only ever writes "0": any other value was written while it was detached.
-    this._ownsTabindex &&= this.getAttribute("tabindex") === "0";
-    if (this.hasAttribute("tabindex") && !this._ownsTabindex) return;
-    const needed = !this.querySelector(FOCUSABLE);
-    if (needed !== this.hasAttribute("tabindex")) {
-      if (needed) this.setAttribute("tabindex", "0");
-      else this.removeAttribute("tabindex");
-    }
-    this._ownsTabindex = needed;
+    this._readTabindexRecords();
+    if (this._authored) return;
+    const needed = wrappedControls(this, styles).length === 0;
+    if (needed === this.hasAttribute("tabindex")) return;
+    // Taking it from the element with the focus would drop the focus to the page. It goes
+    // when the focus leaves: the blur brings this method back.
+    if (!needed && this._hasFocus) return;
+    if (needed) this.setAttribute("tabindex", "0");
+    else this.removeAttribute("tabindex");
     this._observer?.takeRecords();
   }
 
   private _leaveTabSequence() {
     this._readTabindexRecords();
-    if (this.hasAttribute("tabindex") && !this._ownsTabindex) this._authorTabindexSaved = true;
-    this._ownsTabindex = false;
+    // Before the first connection, whatever is there came with the markup.
+    if (this.hasAttribute("tabindex") && (this._authored || !this._observer)) {
+      this._authorTabindexSaved = true;
+    }
     syncTriggerTabindex(this, true);
     this._observer?.takeRecords();
   }
@@ -307,8 +420,9 @@ export class HeadlessTooltipTrigger extends HeadlessElement {
     this._authorTabindexSaved = false;
     syncTriggerTabindex(this, false);
     this._observer?.takeRecords();
-    // The default that came back is given up again around a control
-    if (!fromAuthor && this.getAttribute("tabindex") === "0") this._ownsTabindex = true;
+    // The "0" that came back by default is given up again around a control. Any other
+    // value is the one that hp-toolbar keeps for its items.
+    this._authored = fromAuthor || this.getAttribute("tabindex") !== "0";
     this._syncTabindex();
   }
 }

@@ -1,12 +1,12 @@
 # Tooltip <span class="hp-badge">Nuevo</span>
 
-El componente `hp-tooltip` implementa el patrón [WAI-ARIA Tooltip](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/), mostrando información flotante accesible al hacer hover o focus en un elemento trigger.
+El componente `hp-tooltip` implementa el patrón [WAI-ARIA Tooltip](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/), mostrando información flotante accesible al pasar el puntero sobre el trigger o al llevar el foco al trigger o al control que este envuelve.
 
 ## Demostración
 
 ### Sin estilos (solo base.css)
 
-Así se ve `hp-tooltip` usando únicamente `@headless-primitives/utils/base.css`. El hover/focus, `aria-describedby` y visibilidad funcionan completamente.
+Así se ve `hp-tooltip` usando únicamente `@headless-primitives/utils/base.css`. El hover, el foco, `aria-describedby` y la visibilidad funcionan sin más estilos. El trigger envuelve un botón, así que el botón es la parada de `Tab` y el elemento que recibe `aria-describedby`.
 
 <div class="hp-demo-card demo-tip-card">
   <hp-tooltip>
@@ -142,7 +142,7 @@ bun add @headless-primitives/tooltip
 - 🎨 Sin estilos visuales (Headless) — posicionamiento libre.
 - ⏱️ Delays configurables para show/hide (`show-delay`, `hide-delay`).
 - 🔍 Activación por hover (con delay) y focus (inmediato).
-- ⌨️ Una sola parada de `Tab`: el trigger no se hace enfocable si envuelve un botón o un enlace.
+- ⌨️ Una sola parada de `Tab`: el trigger no es una parada si envuelve un control al que llega el teclado, como un botón o un enlace.
 
 ## Anatomía
 
@@ -192,8 +192,8 @@ Elemento que activa el tooltip al hacer hover o recibir focus. Puede contener so
 
 #### Atributos ARIA gestionados automáticamente
 
-- `tabindex="0"` — Solo si no contiene ningún elemento enfocable y no está deshabilitado. Si envuelve un botón, un enlace u otro control, el trigger no recibe `tabindex` y `Tab` se detiene una sola vez, en el control. Se actualiza cuando el control se añade, se elimina o cambia su `disabled`. Un `tabindex` escrito por ti se respeta.
-- `aria-describedby` — Referencia al ID del content mientras el tooltip es visible. Se escribe en el elemento que tiene el foco dentro del trigger; si ninguno lo tiene, en el primer control que envuelve, y si no envuelve ninguno, en el propio trigger. El ID se añade al valor que ya tuviera el atributo y solo se retira ese ID al ocultar.
+- `tabindex="0"` — Solo mientras el trigger no envuelve ningún control al que llegue el teclado y no está deshabilitado. Si envuelve un botón, un enlace u otro control, el trigger no recibe `tabindex` y `Tab` se detiene una sola vez, en el control. Un `tabindex` que escribas o quites tú se respeta. Consulta [Un control dentro del trigger](#un-control-dentro-del-trigger).
+- `aria-describedby` — Referencia al ID del content mientras el tooltip es visible. Se escribe en cada control que el trigger envuelve. Se escribe en el propio trigger si no envuelve ninguno o si el trigger también es una parada de `Tab`. No sigue al foco: los elementos de un menú o de un popover abiertos desde el control no la reciben. El ID se añade al valor que ya tuviera el atributo y solo se retira ese ID al ocultar.
 - `aria-disabled="true"` — Presente mientras el trigger está deshabilitado. Un trigger deshabilitado no muestra el tooltip al hacer hover ni al recibir focus.
 
 ### `hp-tooltip-content`
@@ -227,9 +227,38 @@ Ocurre lo mismo cuando el tooltip envuelve el trigger de un `hp-dropdown-menu`, 
 
 ### Un control dentro del trigger
 
-Cuando el trigger envuelve un control, el control es la única parada de `Tab` y es el elemento que recibe `aria-describedby`, de modo que el texto del tooltip es la descripción accesible del control que tiene el foco. Si el control está deshabilitado y no puede recibir el foco, el trigger vuelve a ser la parada de `Tab` para que el tooltip siga siendo accesible desde el teclado.
+Cuando el trigger envuelve un control, el control es la única parada de `Tab` y es el elemento que recibe `aria-describedby`, de modo que el texto del tooltip es la descripción accesible del control. Con dos controles en el mismo trigger, los dos reciben `aria-describedby`.
 
-Un control dentro de un shadow root no se detecta: el trigger conserva su `tabindex="0"`. Para tener una sola parada, escribe `tabindex="-1"` en el trigger.
+Cuenta como control un elemento dentro del trigger al que llega el teclado:
+
+- Un botón, un enlace con `href`, un campo de formulario u otro elemento enfocable de HTML, o cualquier elemento con `tabindex` igual o mayor que `0`.
+- Un elemento con `tabindex="-1"` solo si está dentro de un widget compuesto, como `hp-toolbar`, `hp-tabs` o un `role="radiogroup"`. Ahí las flechas llegan a él.
+
+No cuenta, y el trigger es entonces la parada de `Tab` para que el tooltip siga siendo accesible desde el teclado:
+
+- Un control deshabilitado, también por un `<fieldset disabled>`.
+- Un control con `hidden` o `inert`, o dentro de un elemento que los tiene.
+- Un control que los estilos no muestran (`display: none`, `visibility: hidden`).
+- Un elemento con `tabindex="-1"` fuera de un widget compuesto.
+- Lo que hay dentro de un menú, un listbox, un diálogo o un popover anidados en el trigger. Esos elementos tampoco reciben `aria-describedby`.
+
+El trigger vuelve a comprobar qué envuelve en estos momentos:
+
+| Cambio                                                                   | Cuándo se detecta                                                                         |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Se añade o se elimina un elemento dentro del trigger                     | Al momento.                                                                               |
+| Cambia `disabled`, `hidden`, `inert`, `tabindex`, `href` o `role` dentro | Al momento.                                                                               |
+| Cambian los estilos, o un `<fieldset disabled>` que envuelve al tooltip  | Antes de cada pulsación de `Tab`, al entrar el puntero o el foco y al mostrar el tooltip. |
+
+Los cambios de estilos no avisan. Si un cambio así oculta el control y el foco llega a la página desde fuera del documento, por ejemplo desde la barra del navegador, ese primer recorrido con `Tab` puede saltarse el tooltip. Para evitarlo, oculta el control con el atributo `hidden`.
+
+Si el control pasa a estar disponible mientras el trigger tiene el foco, el trigger conserva su `tabindex` hasta que el foco sale de él. Así el foco no se pierde.
+
+Un `tabindex` que escribas en el trigger se respeta, y también que lo quites: a partir de ese momento el trigger no vuelve a escribirlo. Si lo dejas como parada de `Tab` alrededor de un control, el trigger y el control reciben `aria-describedby`.
+
+Un control dentro de un shadow root no se detecta: el trigger conserva su `tabindex="0"` y recibe `aria-describedby`. Para tener una sola parada, escribe `tabindex="-1"` en el trigger.
+
+Como el foco ya no se detiene en el trigger, `hp-tooltip-trigger:focus-visible` no coincide cuando envuelve un control. Dibuja el anillo de foco en el control, o usa `hp-tooltip-trigger:focus-within`.
 
 ## Ejemplos
 
