@@ -1,57 +1,64 @@
 ---
-"@headless-primitives/accordion": patch
-"@headless-primitives/alert-dialog": patch
-"@headless-primitives/aspect-ratio": patch
-"@headless-primitives/avatar": patch
-"@headless-primitives/badge": patch
-"@headless-primitives/breadcrumb": patch
-"@headless-primitives/button": patch
-"@headless-primitives/callout": patch
-"@headless-primitives/carousel": patch
-"@headless-primitives/checkbox": patch
-"@headless-primitives/collapsible": patch
-"@headless-primitives/color-picker": patch
-"@headless-primitives/combobox": patch
-"@headless-primitives/command": patch
-"@headless-primitives/context-menu": patch
-"@headless-primitives/dialog": patch
-"@headless-primitives/drawer": patch
-"@headless-primitives/dropdown-menu": patch
-"@headless-primitives/field": patch
-"@headless-primitives/fieldset": patch
-"@headless-primitives/hover-card": patch
-"@headless-primitives/label": patch
-"@headless-primitives/menubar": patch
-"@headless-primitives/meter": patch
-"@headless-primitives/navigation-menu": patch
-"@headless-primitives/pin-input": patch
-"@headless-primitives/popover": patch
-"@headless-primitives/progress": patch
-"@headless-primitives/radio-group": patch
-"@headless-primitives/resizable": patch
-"@headless-primitives/scroll-area": patch
-"@headless-primitives/select": patch
-"@headless-primitives/separator": patch
-"@headless-primitives/skeleton": patch
-"@headless-primitives/slider": patch
-"@headless-primitives/stepper": patch
-"@headless-primitives/switch": patch
-"@headless-primitives/tabs": patch
-"@headless-primitives/tag-group": patch
-"@headless-primitives/toast": patch
-"@headless-primitives/toggle": patch
-"@headless-primitives/toggle-group": patch
-"@headless-primitives/toolbar": patch
-"@headless-primitives/tooltip": patch
-"@headless-primitives/tree": patch
-"@headless-primitives/utils": patch
-"@headless-primitives/visually-hidden": patch
+"@headless-primitives/accordion": minor
+"@headless-primitives/alert-dialog": minor
+"@headless-primitives/aspect-ratio": minor
+"@headless-primitives/avatar": minor
+"@headless-primitives/badge": minor
+"@headless-primitives/breadcrumb": minor
+"@headless-primitives/button": minor
+"@headless-primitives/callout": minor
+"@headless-primitives/carousel": minor
+"@headless-primitives/checkbox": minor
+"@headless-primitives/collapsible": minor
+"@headless-primitives/color-picker": minor
+"@headless-primitives/combobox": minor
+"@headless-primitives/command": minor
+"@headless-primitives/context-menu": minor
+"@headless-primitives/dialog": minor
+"@headless-primitives/drawer": minor
+"@headless-primitives/dropdown-menu": minor
+"@headless-primitives/field": minor
+"@headless-primitives/fieldset": minor
+"@headless-primitives/hover-card": minor
+"@headless-primitives/label": minor
+"@headless-primitives/menubar": minor
+"@headless-primitives/meter": minor
+"@headless-primitives/navigation-menu": minor
+"@headless-primitives/pin-input": minor
+"@headless-primitives/popover": minor
+"@headless-primitives/progress": minor
+"@headless-primitives/radio-group": minor
+"@headless-primitives/resizable": minor
+"@headless-primitives/scroll-area": minor
+"@headless-primitives/select": minor
+"@headless-primitives/separator": minor
+"@headless-primitives/skeleton": minor
+"@headless-primitives/slider": minor
+"@headless-primitives/stepper": minor
+"@headless-primitives/switch": minor
+"@headless-primitives/tabs": minor
+"@headless-primitives/tag-group": minor
+"@headless-primitives/toast": minor
+"@headless-primitives/toggle": minor
+"@headless-primitives/toggle-group": minor
+"@headless-primitives/toolbar": minor
+"@headless-primitives/tooltip": minor
+"@headless-primitives/tree": minor
+"@headless-primitives/utils": minor
+"@headless-primitives/visually-hidden": minor
 ---
 
-Every package can now be imported in Node without a DOM. Before, the import failed with `ReferenceError: HTMLElement is not defined`, so a module that used a package could not load on the server of a framework that renders there. Only importing is supported on the server: the components do not render there, and the elements are registered when the browser loads the package.
+**The ES module of each package no longer runs on its own in a browser, and Lit now comes from your install.** `dist/index.js` imports `lit` and the other `@headless-primitives/*` packages instead of containing them. That is why this is a minor release.
 
-- `dist/index.js` no longer contains `lit` or the other `@headless-primitives/*` packages: it imports them. They were already in `dependencies`, so you install nothing new, and a bundler resolves them like any other import. An app now gets one copy of Lit and of `utils`, where each package brought its own: the 47 files go from 1,953 kB to 415 kB in total, before minification.
-- That file no longer loads alone in a `<script type="module">` tag, because a browser cannot resolve those imports. Without a bundler, use an import map or load `dist/index.umd.cjs`, which still contains everything.
+- With a bundler, such as Vite, esbuild or Next, you change nothing. It resolves those imports from `node_modules`: they were already in `dependencies`, so you install nothing new.
+- Without a bundler, `<script type="module" src=".../dist/index.js">` now fails with `Failed to resolve module specifier "@headless-primitives/utils"`. Add an import map, or load `dist/index.umd.cjs` from a `<script>` tag: that file still contains everything.
+  - The import map needs an entry for each package you load, for `@headless-primitives/utils`, and for `lit` and `lit/`. If it points to the files as npm publishes them, it also needs the packages that Lit imports: `lit-html`, `lit-html/`, `lit-element/`, `@lit/reactive-element` and `@lit/reactive-element/`.
+  - On a CDN, check how it serves `.cjs` files. jsDelivr sends them as `application/node` with `X-Content-Type-Options: nosniff`, and Chromium refuses to run that as a script. unpkg sends them as `text/javascript`.
+- The version and the build of Lit are now the ones that your app resolves. The version is any that satisfies `^3.3.2`, shared with the rest of your app. Outside a production build, bundlers and test runners select the development build of Lit, which logs `Lit is in dev mode` once. Before, each package carried its own production build.
+
+Every package can now be imported in Node without a DOM. Before, the import failed with `ReferenceError: HTMLElement is not defined`, so a module that used a package could not load on the server of a framework that renders there. Only importing is supported on the server: the components do not render there, and the elements are registered when the browser loads the package. "Server" means Node: edge and worker runtimes are not covered.
+
+- An app can now have one copy of Lit and of `utils`, where each package brought its own: the 47 files go from 1,953 kB to 415 kB in total, before minification. For `utils` this holds while all the `@headless-primitives/*` packages of the app come from the same release. Each package depends on one exact version of `utils`, so packages from different releases can bring different copies.
 - `dist/index.umd.cjs` is about 7 kB smaller in most packages. It had part of Lit twice.
-- Outside a production build, bundlers and test runners now select the development build of Lit, which logs `Lit is in dev mode` once. Before, the packages always carried the production build.
-- `require()` of a package also works in Node without a DOM, from Node 22.12. There it loads `dist/index.js`, through the `module-sync` condition of `exports`, and returns the same classes as `import`. Runtimes that cannot `require` an ES module still get `dist/index.umd.cjs`, which needs a DOM.
+- `require()` of a package also works in Node without a DOM, in Node 22.12 or later and in Node 20 from 20.19. There it loads `dist/index.js`, through the `module-sync` condition of `exports`, and returns the same classes as `import`. Node 22.12 and 23.0 print an `ExperimentalWarning` when they do. The other versions (20.18 and earlier, 21, and 22.0 to 22.11) and the runtimes that cannot `require` an ES module still get `dist/index.umd.cjs`, which needs a DOM.
+- If React hydrates `<hp-*>` markup that the server rendered, as in Next, import the packages inside `useEffect`. A static import registers the elements before the hydration, and in development React then reports that the attributes they add do not match the HTML of the server.
