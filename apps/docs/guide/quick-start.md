@@ -44,13 +44,14 @@ En tu marcado (HTML):
 
 ## Renderizado en servidor (SSR)
 
-Los paquetes necesitan el DOM al importarse: el bundle publicado incluye la versión de Lit para navegador y en el servidor falla con `ReferenceError: HTMLElement is not defined`. Si usas Nuxt, Next, VitePress, Astro u otro framework con SSR, carga los componentes solo en el cliente con un `import()` dinámico:
+Los paquetes se pueden importar en el servidor. En Node, sin DOM, la importación no falla y no registra ningún elemento: los elementos se registran cuando el mismo módulo se carga en el navegador. Con un framework que renderiza en el servidor, como Next o VitePress, no necesitas un `import()` dinámico ni comprobar `window`.
 
-```javascript
-// Se ejecuta únicamente en el navegador
-if (typeof window !== "undefined") {
-  import("@headless-primitives/button");
-}
-```
+| En el servidor                      | Soportado                     |
+| ----------------------------------- | ----------------------------- |
+| Importar un paquete con `import`    | Sí                            |
+| Importar un paquete con `require()` | Sí, en Node 22.12 o posterior |
+| Renderizar un componente            | No                            |
 
-El marcado `<hp-*>` sí puede renderizarse en el servidor; los elementos se activan cuando el navegador carga el paquete.
+Los componentes no se renderizan en el servidor. El servidor emite el marcado `<hp-*>` tal como lo escribes, y cada componente añade su `role`, sus atributos ARIA y su `data-state` en el navegador, cuando el elemento se registra. Hasta entonces los elementos no responden, y [`base.css`](/guide/base-css) mantiene oculto el contenido de diálogos, popovers y tooltips.
+
+En versiones anteriores de Node, `require()` carga el bundle UMD (`dist/index.umd.cjs`). Ese archivo incluye la versión de Lit para navegador y necesita un DOM: usa `import`.

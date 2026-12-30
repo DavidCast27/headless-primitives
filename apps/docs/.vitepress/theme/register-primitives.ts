@@ -1,5 +1,6 @@
-// Registers every primitive. Browser only: the published bundles need the DOM at import time,
-// so the theme loads this module with a dynamic import that the SSR build skips.
+// Registers every primitive. Browser only: the packages also load on the server, but they
+// register nothing there, so the theme loads this module with a dynamic import that the SSR
+// build skips.
 import "@headless-primitives/accordion";
 import "@headless-primitives/alert-dialog";
 import "@headless-primitives/aspect-ratio";

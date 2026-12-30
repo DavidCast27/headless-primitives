@@ -751,7 +751,7 @@ const dialogRef = useTemplateRef<HeadlessDialog>("dialogRef");
 No. Al importar el paquete `@headless-primitives/...`, el Custom Element queda registrado globalmente. Vue y Angular necesitan además la configuración descrita arriba.
 
 **¿Funciona con SSR (Next.js, Nuxt, Angular Universal)?**
-Los paquetes necesitan el DOM al importarse, así que cárgalos solo en el cliente con un `import()` dinámico (ver [Renderizado en servidor](/guide/quick-start#renderizado-en-servidor-ssr)). En Next.js:
+Los paquetes se pueden importar en el servidor, y el servidor emite el marcado `<hp-*>` tal como lo escribes. Los componentes no se renderizan allí: se activan en el navegador (ver [Renderizado en servidor](/guide/quick-start#renderizado-en-servidor-ssr)). Si prefieres que una parte de la página se cargue solo en el cliente, en Next.js:
 
 ```tsx
 // next.js — `ssr: false` requiere un Client Component
