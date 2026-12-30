@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/avatar.css";
+import "@demo-styles/avatar.css";
 
 export const avatarDemo: ComponentDemo = {
   title: "Avatar primitive",

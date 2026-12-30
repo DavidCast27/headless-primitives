@@ -1,5 +1,6 @@
 /**
- * Docs demo styles: drawer
+ * Shared demo styles: drawer
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 .drawer-backdrop {

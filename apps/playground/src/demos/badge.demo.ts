@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/badge.css";
+import "@demo-styles/badge.css";
 
 export const badgeDemo: ComponentDemo = {
   title: "Badge primitive",

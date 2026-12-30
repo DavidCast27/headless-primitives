@@ -2,6 +2,8 @@
  * Styles of the component demos, imported once by the theme.
  * They are global: scope selectors with a demo class, so that they do not reach
  * other pages or the VitePress layout.
+ *
+ * Files whose header says "Shared demo styles" are also used by the playground.
  */
 
 @import "./accordion.css";

@@ -1,5 +1,6 @@
 /**
- * Docs demo styles: avatar
+ * Shared demo styles: avatar
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 hp-avatar {

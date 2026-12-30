@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/toggle-group.css";
+import "@demo-styles/toggle-group.css";
 
 export const toggleGroupDemo: ComponentDemo = {
   title: "Toggle Group",

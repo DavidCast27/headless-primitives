@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/context-menu.css";
+import "@demo-styles/context-menu.css";
 
 export const contextMenuDemo: ComponentDemo = {
   title: "Context Menu primitive",

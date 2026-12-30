@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/dialog.css";
+import "@demo-styles/dialog.css";
 
 export const dialogDemo: ComponentDemo = {
   title: "Dialog primitive",

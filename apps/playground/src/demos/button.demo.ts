@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/button.css";
+import "@demo-styles/button.css";
 
 export const buttonDemo: ComponentDemo = {
   title: "Button primitive",

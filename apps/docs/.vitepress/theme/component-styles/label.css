@@ -1,5 +1,6 @@
 /**
- * Docs demo styles: label
+ * Shared demo styles: label
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 hp-label {

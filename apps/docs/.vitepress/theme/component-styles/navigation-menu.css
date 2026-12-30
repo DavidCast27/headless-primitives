@@ -1,5 +1,6 @@
 /**
- * Docs demo styles: navigation-menu
+ * Shared demo styles: navigation-menu
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 /* ── Demo block wrapper ── */

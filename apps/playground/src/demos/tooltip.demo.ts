@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/tooltip.css";
+import "@demo-styles/tooltip.css";
 
 export const tooltipDemo: ComponentDemo = {
   title: "Tooltip primitive",

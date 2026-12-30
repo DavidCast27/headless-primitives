@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/drawer.css";
+import "@demo-styles/drawer.css";
 
 export const drawerDemo: ComponentDemo = {
   title: "Drawer primitive",

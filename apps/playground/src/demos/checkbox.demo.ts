@@ -1,6 +1,6 @@
 import { ComponentDemo } from "../types";
 import "@headless-primitives/checkbox";
-import "../styles/checkbox.css";
+import "@demo-styles/checkbox.css";
 
 export const checkboxDemo: ComponentDemo = {
   title: "Checkbox primitive",
