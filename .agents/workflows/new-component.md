@@ -440,6 +440,7 @@ Antes de hacer commit, verifica:
 - **Base**: Extiende `HeadlessElement`, usa `@customElement("hp-...")`.
 - **IDs**: Usa `this.hpId` (uuid). Nunca `Math.random()`.
 - **Eventos**: `this.emit("nombre")` → emite `hp-nombre` automáticamente.
+- **Formularios**: un componente con un valor que se envía extiende `FormAssociatedElement`, sin crear un `<input type="hidden">`. Ver [ADR 0016](../../docs/adr/0016-form-participation-element-internals.md).
 - **Propiedades reactivas**: `@property` con getter/setter y `_sync()` para DOM síncrono; campo de clase solo si la propiedad no toca el DOM.
 - **Tests**: `import "./index.js"` + type-only imports. Nunca `customElements.define()` manual.
 - **Sin estilos visuales**: Los primitivos son Headless. Solo CSS funcional en el componente.

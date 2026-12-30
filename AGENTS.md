@@ -138,6 +138,7 @@ if (!customElements.get("hp-mi-componente")) customElements.define(...);
 - Prefijo `hp-` para eventos personalizados: `hp-change`, `hp-open`, `hp-close`, `hp-dismiss`.
 - Emite eventos con `this.emit("nombre", detail)` — nunca con `new CustomEvent("hp-nombre", ...)`.
 - Los eventos `hp-*` hacen bubbling: un contenedor que escucha `hp-close` o `hp-change` debe ignorar los que vienen de componentes anidados ([#83](https://github.com/DavidCast27/headless-primitives/issues/83)).
+- **Formularios:** un componente que guarda un valor que un formulario puede enviar extiende `FormAssociatedElement` (`ElementInternals`). Nunca crea un `<input type="hidden">`. `hp-select` y `hp-color-picker` todavía lo hacen: no los copies ([ADR 0016](docs/adr/0016-form-participation-element-internals.md)).
 
 ---
 
@@ -284,9 +285,10 @@ export default defineConfig({
 
 ## ADRs de referencia
 
-| ADR                                                         | Decisión                                          |
-| ----------------------------------------------------------- | ------------------------------------------------- |
-| [0001](docs/adr/0001-vanilla-vs-lit.md)                     | Contexto histórico: por qué se empezó con Vanilla |
-| [0002](docs/adr/0002-light-dom-vs-shadow-dom.md)            | Light DOM sobre Shadow DOM                        |
-| [0010](docs/adr/0010-headlesselement-lit-migration.md)      | Migración completa a HeadlessElement + Lit        |
-| [0011](docs/adr/0011-uuid-uid-and-property-sync-pattern.md) | UUID para IDs y patrón @property + \_sync()       |
+| ADR                                                           | Decisión                                           |
+| ------------------------------------------------------------- | -------------------------------------------------- |
+| [0001](docs/adr/0001-vanilla-vs-lit.md)                       | Contexto histórico: por qué se empezó con Vanilla  |
+| [0002](docs/adr/0002-light-dom-vs-shadow-dom.md)              | Light DOM sobre Shadow DOM                         |
+| [0010](docs/adr/0010-headlesselement-lit-migration.md)        | Migración completa a HeadlessElement + Lit         |
+| [0011](docs/adr/0011-uuid-uid-and-property-sync-pattern.md)   | UUID para IDs y patrón @property + \_sync()        |
+| [0016](docs/adr/0016-form-participation-element-internals.md) | Formularios con ElementInternals, sin input oculto |

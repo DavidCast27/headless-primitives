@@ -182,6 +182,7 @@ Key ADRs in `docs/adr/`:
 | 0007 | Modular playground architecture                 |
 | 0008 | Premium documentation standard                  |
 | 0012 | Premium documentation template v2               |
+| 0016 | Forms with ElementInternals, no hidden input    |
 
 ## Node Version Requirement
 

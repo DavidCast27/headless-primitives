@@ -63,6 +63,13 @@ function exportTargets(value, field = "exports") {
   );
 }
 
+/** The build turns a static field into a static block, and Safari before 16.4 rejects the file. */
+function hasStaticBlock(dir, file) {
+  const source = readFileSync(join(root, dir, file), "utf8");
+  const visit = (node) => ts.isClassStaticBlockDeclaration(node) || ts.forEachChild(node, visit);
+  return Boolean(visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest)));
+}
+
 function sourceFiles(dir, pattern) {
   return globSync(pattern, { cwd: join(root, dir) })
     .map((file) => posix.join(dir, file))
@@ -278,6 +285,14 @@ function checkPackage({ dir, manifest }) {
 
   if (manifest.publishConfig?.access !== "public") {
     errors.push('publishConfig.access should be "public"');
+  }
+
+  for (const file of files.filter((path) => /\.[cm]?js$/.test(path))) {
+    if (!hasStaticBlock(dir, file)) continue;
+    errors.push(
+      `${file} has a class static block, which Safari before 16.4 cannot parse. ` +
+        "In the source, write a static getter instead of a static field",
+    );
   }
   return errors;
 }

@@ -85,6 +85,7 @@ set value(v: string) {
 ## Eventos, estado y atributos
 
 - **Eventos**: `this.emit("change", { value })` → dispara `hp-change` (prefijo `hp-` automático)
+- **Formularios**: un componente con un valor que se envía extiende `FormAssociatedElement`, sin crear un `<input type="hidden">` ([ADR 0016](../../docs/adr/0016-form-participation-element-internals.md))
 - **IDs únicos**: `this.hpId` (UUID) — nunca usar `Math.random()`
 - **Visibilidad**: SIEMPRE usar `data-state="open|closed"` + CSS. NUNCA `style.display`, `style.visibility`, `style.opacity` para show/hide
 - **Inline styles permitidos SOLO para**: `top`, `left`, `transform` y, para que un panel quepa donde se coloca, `max-width`, `max-height`, `right`, `margin-right` (valores de posicionamiento computado; estos últimos se quitan al cerrar)

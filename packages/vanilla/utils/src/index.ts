@@ -1,4 +1,5 @@
 export * from "./headless-element.js";
+export * from "./form-associated-element.js";
 export * from "./uid.js";
 export * from "./custom-element.js";
 export * from "./overlay-position.js";

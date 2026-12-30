@@ -235,7 +235,7 @@ Relleno proporcional. `base.css` le asigna `width: var(--hp-meter-percentage)`. 
 
 Adhiere al [patrón WAI-ARIA APG para Meter](https://www.w3.org/WAI/ARIA/apg/patterns/meter/).
 
-- **Un meter necesita un nombre accesible.** Proporciona `aria-label` o `aria-labelledby`; el componente no puede inventarlo. Un `<label for>` no funciona con custom elements.
+- **Un meter necesita un nombre accesible.** Proporciona `aria-label` o `aria-labelledby`; el componente no puede inventarlo. Un `<label for>` nativo no funciona con `hp-meter`.
 - Usa `aria-valuetext` cuando el número no se entienda por sí solo (ej: `aria-valuetext="6 GB de 8 GB"`). El componente no lo genera ni lo sobrescribe.
 - No comuniques el estado solo con color: incluye el valor o el estado en texto.
 

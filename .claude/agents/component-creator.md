@@ -86,6 +86,7 @@ export class Headless<Name> extends HeadlessElement {
 
 - **Events**: `this.emit("change", { value })` → fires `hp-change` (auto-prefixed by HeadlessElement)
 - **Nested events**: `hp-*` events bubble; containers must ignore the ones from nested components
+- **Forms**: a component with a value to send extends `FormAssociatedElement`; never create an `<input type="hidden">` ([ADR 0016](../../docs/adr/0016-form-participation-element-internals.md))
 - **Instance IDs**: `this.hpId` (UUID) — never use `Math.random()`
 - **Required attributes**: `data-hp-component`, `data-state`, `role`, `aria-*`
 - **Visibility**: ALWAYS use `data-state="open|closed"` + CSS. NEVER use inline `style.display`, `style.visibility`, `style.opacity` for show/hide.
