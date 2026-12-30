@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./index.js";
 import type { HeadlessDropdownMenu } from "./dropdown-menu.js";
 
@@ -199,26 +199,31 @@ describe("HpDropdownMenu", () => {
     }
   });
 
-  // A closed panel is still rendered while it fades out, so an item left with tabindex="0"
-  // would be the next tab stop after the trigger. happy-dom has no Tab key and applies no
-  // CSS: where focus goes is checked in a browser.
-  describe("tab order after the menu closes", () => {
+  // Focus moves to the items from code, so none of them is a tab stop. hp-toolbar makes the
+  // focused one its own tab stop, and a closed panel is still rendered while it fades out:
+  // without a reset, that item would be the next tab stop after the trigger. happy-dom has no
+  // Tab key and applies no CSS: where focus goes is checked in a browser.
+  describe("tab order", () => {
     const tabStops = () => root.querySelectorAll('hp-dropdown-menu-item[tabindex="0"]');
     const press = (target: Element, key: string) =>
       target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    /** What hp-toolbar does with the item that gets focus. */
+    const makeTabStop = () => document.activeElement!.setAttribute("tabindex", "0");
 
-    it("has one item in the tab order while the menu is open", () => {
+    it("has no item in the tab order while the menu is open: the focused one has focus", () => {
       press(root.querySelector("hp-dropdown-menu-trigger")!, "Enter");
 
-      expect(Array.from(tabStops())).toEqual([
+      expect(document.activeElement).toBe(
         root.querySelector('hp-dropdown-menu-item[value="copy"]'),
-      ]);
+      );
+      expect(tabStops().length).toBe(0);
     });
 
     it("leaves no item in the tab order when Escape closes the menu", () => {
       const trigger = root.querySelector("hp-dropdown-menu-trigger")!;
       press(trigger, "Enter");
-      press(trigger, "Escape");
+      makeTabStop();
+      press(document.activeElement!, "Escape");
 
       expect(root.open).toBe(false);
       expect(tabStops().length).toBe(0);
@@ -228,7 +233,8 @@ describe("HpDropdownMenu", () => {
       const selected: string[] = [];
       root.addEventListener("hp-select", (e) => selected.push((e as CustomEvent).detail.value));
       press(root.querySelector("hp-dropdown-menu-trigger")!, "Enter");
-      press(tabStops()[0], "Enter");
+      makeTabStop();
+      press(document.activeElement!, "Enter");
 
       expect(selected).toEqual(["copy"]);
       expect(root.open).toBe(false);
@@ -237,6 +243,7 @@ describe("HpDropdownMenu", () => {
 
     it("leaves no item in the tab order when a click on an item closes the menu", () => {
       root.open = true;
+      makeTabStop();
       root
         .querySelector('hp-dropdown-menu-item[value="paste"]')!
         .dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -247,6 +254,7 @@ describe("HpDropdownMenu", () => {
 
     it("leaves no item in the tab order when the menu is closed from code", () => {
       root.open = true;
+      makeTabStop();
       root.open = false;
 
       expect(tabStops().length).toBe(0);
@@ -258,6 +266,7 @@ describe("HpDropdownMenu", () => {
     // CSS, so the order of the two writes is what is checked here.
     it("takes the items out of the tab order before the content is marked as closed", () => {
       root.open = true;
+      makeTabStop();
       const observer = new MutationObserver(() => {});
       observer.observe(root, {
         attributes: true,
@@ -265,19 +274,25 @@ describe("HpDropdownMenu", () => {
         attributeFilter: ["tabindex", "data-state"],
       });
       root.open = false;
-      const writes = observer.takeRecords().map((record) => record.attributeName);
+      const content = root.querySelector("hp-dropdown-menu-content");
+      const writes = observer
+        .takeRecords()
+        .filter(({ target, attributeName }) => target !== content || attributeName !== "tabindex")
+        .map((record) => record.attributeName);
       observer.disconnect();
 
       expect(writes).toContain("tabindex");
       expect(writes.lastIndexOf("tabindex")).toBeLessThan(writes.indexOf("data-state"));
     });
 
-    it("puts an item back in the tab order when the menu opens again", () => {
+    it("focuses an item again when the menu opens again", () => {
       root.open = true;
       root.open = false;
       root.open = true;
 
-      expect(tabStops().length).toBe(1);
+      expect(document.activeElement).toBe(
+        root.querySelector('hp-dropdown-menu-item[value="copy"]'),
+      );
     });
   });
 
@@ -303,8 +318,9 @@ describe("HpDropdownMenu", () => {
 
     root.openMenu("first");
 
-    const content = root.querySelector("hp-dropdown-menu-content")!;
-    content.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
 
     expect(detail).not.toBeNull();
     expect(detail.value).toBe("copy");
@@ -340,20 +356,17 @@ describe("HpDropdownMenu", () => {
 
   it("navigates with ArrowDown and ArrowUp in menu", () => {
     root.openMenu("first");
-    const content = root.querySelector("hp-dropdown-menu-content")!;
-    const trigger = root.querySelector("hp-dropdown-menu-trigger")!;
+    const press = (key: string) =>
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
 
     // First active should be "copy" (first non-disabled)
-    // ArrowDown should move to "paste"
-    content.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-
-    const activeId = trigger.getAttribute("aria-activedescendant");
-    const activeItem = root.querySelector(`#${activeId}`);
-    expect(activeItem?.getAttribute("value")).toBe("paste");
+    press("ArrowDown");
+    expect(document.activeElement?.getAttribute("value")).toBe("paste");
+    press("ArrowUp");
+    expect(document.activeElement?.getAttribute("value")).toBe("copy");
   });
 
-  // Focus stays on the trigger while the menu is open, so the keys are sent to
-  // the focused element, as a browser does.
+  // The items get focus, so the keys are sent to the focused element, as a browser does.
   describe("keys sent to the focused element", () => {
     let trigger: HTMLElement;
     let selected: string[];
@@ -370,9 +383,12 @@ describe("HpDropdownMenu", () => {
       return event;
     }
 
+    /** The item that has focus, which must be the only highlighted one. */
     function activeValue() {
-      const id = trigger.getAttribute("aria-activedescendant");
-      return id ? root.querySelector(`#${id}`)?.getAttribute("value") : null;
+      const active = document.activeElement!;
+      expect([...root.querySelectorAll("[data-highlighted]")]).toEqual([active]);
+      expect(trigger.hasAttribute("aria-activedescendant")).toBe(false);
+      return active.getAttribute("value");
     }
 
     beforeEach(() => {
@@ -410,7 +426,6 @@ describe("HpDropdownMenu", () => {
       it(`moves the highlight and selects after ${name}`, () => {
         open();
         expect(root.open).toBe(true);
-        expect(document.activeElement).toBe(trigger);
         expect(activeValue()).toBe("a");
 
         press("ArrowDown");
@@ -490,7 +505,7 @@ describe("HpDropdownMenu", () => {
 
     it("leaves no item in the tab order when Tab closes the menu", () => {
       press("Enter");
-      expect(root.querySelectorAll('hp-dropdown-menu-item[tabindex="0"]').length).toBe(1);
+      document.activeElement!.setAttribute("tabindex", "0"); // as hp-toolbar does
 
       press("Tab");
       expect(root.querySelectorAll('hp-dropdown-menu-item[tabindex="0"]').length).toBe(0);
@@ -500,6 +515,7 @@ describe("HpDropdownMenu", () => {
     // item makes the browser take focus from it.
     it("takes the items out of the tab order before the content is marked closed", () => {
       press("Enter");
+      document.activeElement!.setAttribute("tabindex", "0"); // as hp-toolbar does
       const content = root.querySelector("hp-dropdown-menu-content")!;
       const setAttribute = content.setAttribute.bind(content);
       let stopsWhenClosed = -1;
@@ -580,26 +596,38 @@ describe("HpDropdownMenu", () => {
         expect(selected).toEqual(["d"]);
       });
 
-      it("lets the keys that open the menu through", () => {
-        press("ArrowDown");
-        expect(root.open).toBe(true);
-        expect(seen).toEqual(["ArrowDown"]);
-      });
+      it.each(["Enter", " ", "ArrowDown", "ArrowUp"])(
+        "keeps the key that opens the menu to itself: %j",
+        (key) => {
+          expect(press(key).defaultPrevented).toBe(true);
+          expect(root.open).toBe(true);
+          expect(seen).toEqual([]);
+        },
+      );
 
-      it("lets Escape and Tab through", () => {
+      it("keeps Escape to itself, so that only the menu closes, and lets Tab through", () => {
         trigger.click();
-        press("Escape");
+        expect(press("Escape").defaultPrevented).toBe(true);
+        expect(root.open).toBe(false);
+        expect(seen).toEqual([]);
+
         trigger.click();
         press("Tab");
-
-        expect(seen).toEqual(["Escape", "Tab"]);
+        expect(seen).toEqual(["Tab"]);
       });
 
-      it("lets a key that the open menu does not handle through", () => {
-        trigger.click();
-        press("a");
+      it("lets Escape through while the menu is closed", () => {
+        press("Escape");
+        expect(seen).toEqual(["Escape"]);
+      });
 
-        expect(seen).toEqual(["a"]);
+      it("keeps a character, which is a search, and lets other keys through", () => {
+        trigger.click();
+        press("d");
+        expect(activeValue()).toBe("d");
+        press("F5");
+
+        expect(seen).toEqual(["F5"]);
       });
     });
   });
@@ -614,9 +642,22 @@ describe("items added or removed after connection", () => {
   // cannot come before it, so the tests wait for it before they click.
   const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
   const key = (name: string) =>
-    content.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
-  const activeId = () =>
-    menu.querySelector("hp-dropdown-menu-trigger").getAttribute("aria-activedescendant");
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: name, bubbles: true }),
+    );
+  /** The item that has focus, or null. */
+  const activeId = () => {
+    const active = document.activeElement!;
+    return active.localName === "hp-dropdown-menu-item" ? active.id : null;
+  };
+
+  // In a browser the records of a change reach the component in a microtask of the task that
+  // made it, also between two listeners of a click. happy-dom delivers them in a later task,
+  // so the tests that depend on the task hand them over themselves.
+  const deliver = () => {
+    const records = menu["_itemObserver"].takeRecords();
+    if (records.length) menu["_onMutations"](records);
+  };
 
   function createItem(value: string, label = value.toUpperCase()) {
     const item = document.createElement("hp-dropdown-menu-item") as any;
@@ -683,6 +724,7 @@ describe("items added or removed after connection", () => {
     const late = createItem("b");
     late.innerHTML = "<span>B</span>";
     content.append(late);
+    menu.open = true;
     await settle();
     late.querySelector("span").click();
     expect(selections.map((detail) => detail.value)).toEqual(["b"]);
@@ -693,6 +735,7 @@ describe("items added or removed after connection", () => {
     const late = createItem("b");
     late.setAttribute("disabled", "");
     content.append(late);
+    menu.open = true;
     late.click();
     expect(selections).toEqual([]);
   });
@@ -702,6 +745,7 @@ describe("items added or removed after connection", () => {
     menu.open = true;
     const late = createItem("b");
     content.append(late);
+    await settle();
     key("End");
     expect(activeId()).toBe(late.id);
     key("Enter");
@@ -727,7 +771,7 @@ describe("items added or removed after connection", () => {
     expect(late.getAttribute("aria-disabled")).toBe("true");
   });
 
-  it("highlights the first item that arrives in an open, empty menu", async () => {
+  it("focuses the first item that arrives in an open, empty menu", async () => {
     await mount("");
     menu.open = true;
     const disabled = createItem("a");
@@ -736,9 +780,7 @@ describe("items added or removed after connection", () => {
     content.append(disabled, late, createItem("c"));
     await settle();
     expect(activeId()).toBe(late.id);
-    // The one tab stop of the menu, as when it opens with its items in place.
-    expect(late.getAttribute("tabindex")).toBe("0");
-    expect(content.querySelectorAll('[tabindex="0"]').length).toBe(1);
+    expect(late.hasAttribute("data-highlighted")).toBe(true);
   });
 
   it("keeps the highlight on its item when another one is added before it", async () => {
@@ -757,11 +799,10 @@ describe("items added or removed after connection", () => {
   it("ignores a removed item", async () => {
     await mount(TWO_ITEMS);
     const removed = content.querySelector('[value="c"]') as HTMLElement;
+    menu.open = true;
     removed.remove();
     removed.click();
     expect(selections).toEqual([]);
-
-    menu.open = true;
     key("End");
     expect(activeId()).toBe(content.querySelector('[value="a"]')!.id);
   });
@@ -776,7 +817,8 @@ describe("items added or removed after connection", () => {
 
     content.querySelector('[value="a"]')!.remove();
     await settle();
-    expect(activeId()).toBeNull();
+    // The panel keeps the keyboard, so Escape still works.
+    expect(document.activeElement).toBe(content);
   });
 
   it("leaves the click on an item of a nested menu to that menu", async () => {
@@ -790,13 +832,16 @@ describe("items added or removed after connection", () => {
     inner.addEventListener("hp-select", (e: CustomEvent) => {
       if (e.target === inner) innerSelections.push(e.detail.value);
     });
+    await settle();
     menu.open = true;
+    inner.open = true;
 
     (inner.querySelector("hp-dropdown-menu-item") as HTMLElement).click();
     expect(innerSelections).toEqual(["x"]);
     expect(selections).toEqual([]);
 
     // Not on one of its items, but still inside the nested menu.
+    inner.open = true;
     (inner.querySelector("hp-dropdown-menu-content") as HTMLElement).click();
     expect(selections).toEqual([]);
     expect(menu.open).toBe(true);
@@ -811,6 +856,7 @@ describe("items added or removed after connection", () => {
     content.append(late);
     await settle();
     expect(late.getAttribute("role")).toBe("menuitem");
+    menu.open = true;
     late.click();
     expect(selections.map((detail) => detail.value)).toEqual(["b"]);
   });
@@ -832,6 +878,7 @@ describe("items added or removed after connection", () => {
       const item = content.querySelector('[value="c"]') as HTMLElement;
       if (when === "before") listen(item);
       await attach();
+      menu.open = true;
       if (when === "after") listen(item);
       return item;
     }
@@ -867,12 +914,9 @@ describe("items added or removed after connection", () => {
       const item = await mountWith((el) => {
         el.addEventListener("click", () => {
           el.remove();
-          // A browser delivers the mutation records between two listeners of a
-          // click. happy-dom waits for a frame; a key press makes the menu ask.
-          key("Shift");
+          deliver();
         });
       });
-      menu.open = true;
       click(item);
       expect(selections).toEqual([{ value: "c", label: "C", item }]);
     });
@@ -880,6 +924,7 @@ describe("items added or removed after connection", () => {
 
   it("does not activate when a button inside the item stops the click", async () => {
     await mount(TWO_ITEMS);
+    menu.open = true;
     const item = content.querySelector('[value="c"]')!;
     item.innerHTML = "<button>Delete</button> C";
     const button = item.querySelector("button")!;
@@ -888,35 +933,20 @@ describe("items added or removed after connection", () => {
     expect(selections).toEqual([]);
   });
 
-  describe("click listeners on the items", () => {
-    // Counts like the DOM does: the same function added twice is one listener.
-    function track(el: any) {
-      const listeners = new Set<unknown>();
-      const { addEventListener, removeEventListener } = el;
-      el.addEventListener = function (type: string, listener: unknown, ...rest: unknown[]) {
-        if (type === "click") listeners.add(listener);
-        return addEventListener.call(this, type, listener, ...rest);
-      };
-      el.removeEventListener = function (type: string, listener: unknown, ...rest: unknown[]) {
-        if (type === "click") listeners.delete(listener);
-        return removeEventListener.call(this, type, listener, ...rest);
-      };
-      return listeners;
-    }
+  describe("one hp-select per click", () => {
+    const click = (item: HTMLElement) => {
+      menu.open = true;
+      item.click();
+    };
+    const values = () => selections.map((detail) => detail.value);
 
-    it("is one on each item, however often the list changes", async () => {
-      build(TWO_ITEMS);
-      const first = track(content.querySelector('[value="a"]'));
-      await attach();
-      expect(first.size).toBe(1);
-
-      const lateItem = createItem("b");
-      const late = track(lateItem);
-      content.append(lateItem);
+    it("however often the list changes", async () => {
+      await mount(TWO_ITEMS);
+      const first = content.querySelector('[value="a"]') as HTMLElement;
+      const late = createItem("b");
+      content.append(late);
       await settle();
-      expect(late.size).toBe(1);
-
-      content.prepend(lateItem);
+      content.prepend(late);
       await settle();
       content.append(createItem("d"));
       menu.open = true;
@@ -924,33 +954,32 @@ describe("items added or removed after connection", () => {
       content.querySelector('[value="d"]')!.remove();
       menu.open = false;
       await settle();
-      expect(first.size).toBe(1);
-      expect(late.size).toBe(1);
+
+      click(first);
+      click(late);
+      expect(values()).toEqual(["a", "b"]);
     });
 
-    it("is still one after the menu leaves the document and comes back", async () => {
-      build(TWO_ITEMS);
-      const first = track(content.querySelector('[value="a"]'));
-      await attach();
+    it("after the menu leaves the document and comes back", async () => {
+      await mount(TWO_ITEMS);
       menu.remove();
       await settle();
       const wrapper = document.createElement("div");
       wrapper.append(menu);
       document.body.append(wrapper);
       await settle();
-      const lateItem = createItem("b");
-      const late = track(lateItem);
-      content.append(lateItem);
+      const late = createItem("b");
+      content.append(late);
       await settle();
-      expect(first.size).toBe(1);
-      expect(late.size).toBe(1);
+
+      click(content.querySelector('[value="a"]') as HTMLElement);
+      click(late);
+      expect(values()).toEqual(["a", "b"]);
     });
 
-    it("is one on an item that moves to another menu, which then owns it", async () => {
-      build(TWO_ITEMS);
+    it("from the menu that an item moved to, and none from the one it left", async () => {
+      await mount(TWO_ITEMS);
       const moved = content.querySelector('[value="c"]') as HTMLElement;
-      const listeners = track(moved);
-      await attach();
       const other = document.createElement("hp-dropdown-menu") as any;
       other.innerHTML = `<hp-dropdown-menu-trigger></hp-dropdown-menu-trigger><hp-dropdown-menu-content></hp-dropdown-menu-content>`;
       document.body.append(other);
@@ -958,70 +987,73 @@ describe("items added or removed after connection", () => {
       const otherSelections: any[] = [];
       other.addEventListener("hp-select", (e: CustomEvent) => otherSelections.push(e.detail.value));
 
-      // In a browser the append alone tells the first menu that the item left;
-      // happy-dom only reports a removal that is explicit.
       moved.remove();
       other.querySelector("hp-dropdown-menu-content").append(moved);
       await settle();
-      expect(listeners.size).toBe(1);
+      other.open = true;
       moved.click();
       expect(otherSelections).toEqual(["c"]);
       expect(selections).toEqual([]);
     });
 
-    it("is none on an item that was removed", async () => {
-      build(TWO_ITEMS);
-      const first = content.querySelector('[value="a"]') as HTMLElement;
-      const last = content.querySelector('[value="c"]') as HTMLElement;
-      const firstListeners = track(first);
-      const lastListeners = track(last);
-      await attach();
-      first.remove();
+    it("and none from an item that was removed", async () => {
+      await mount(TWO_ITEMS);
+      const removed = content.querySelector('[value="a"]') as HTMLElement;
+      removed.remove();
       await settle();
-      expect(firstListeners.size).toBe(0);
-
-      // Also while the menu itself is out of the document.
-      menu.remove();
-      last.remove();
-      await settle();
-      expect(lastListeners.size).toBe(0);
+      click(removed);
+      expect(selections).toEqual([]);
     });
 
-    it("stays on an item until the click that removed it is over", async () => {
-      build(TWO_ITEMS);
+    it("and none from an item that was removed while the menu was out of the document", async () => {
+      await mount(TWO_ITEMS);
+      const removed = content.querySelector('[value="c"]') as HTMLElement;
+      menu.remove();
+      removed.remove();
+      await settle();
+      document.body.append(menu);
+      await settle();
+      click(removed);
+      expect(selections).toEqual([]);
+
+      key("End");
+      expect(activeId()).toBe(content.querySelector('[value="a"]')!.id);
+      click(content.querySelector('[value="a"]') as HTMLElement);
+      expect(values()).toEqual(["a"]);
+    });
+
+    it("from an item that its own click listener removes", async () => {
+      await mount(TWO_ITEMS);
       const item = content.querySelector('[value="c"]') as HTMLElement;
-      const listeners = track(item);
-      const duringClick: number[] = [];
-      // Added before the menu connects, so it runs before the listener of the menu.
       item.addEventListener("click", () => {
         item.remove();
-        // A browser delivers the mutation records between two listeners of a
-        // click, and skips a listener that was removed meanwhile.
-        key("Shift");
-        duringClick.push(listeners.size);
+        deliver();
       });
-      await attach();
-      menu.open = true;
-      item.click();
-      // Its own listener and the one of the menu.
-      expect(duringClick).toEqual([2]);
-      await settle();
-      expect(listeners.size).toBe(1);
+      click(item);
+      expect(values()).toEqual(["c"]);
     });
 
-    it("is one on the items of a nested menu", async () => {
+    it("from the items of a nested menu, also the ones that arrive later", async () => {
       await mount(TWO_ITEMS);
       const inner = document.createElement("hp-dropdown-menu") as any;
       inner.innerHTML = `<hp-dropdown-menu-trigger></hp-dropdown-menu-trigger><hp-dropdown-menu-content></hp-dropdown-menu-content>`;
-      const innerItem = createItem("x");
-      const listeners = track(innerItem);
-      inner.querySelector("hp-dropdown-menu-content").append(innerItem);
+      const innerContent = inner.querySelector("hp-dropdown-menu-content");
+      innerContent.append(createItem("x"));
       content.querySelector("hp-dropdown-menu-item")!.append(inner);
       await settle();
-      expect(listeners.size).toBe(1);
-      inner.querySelector("hp-dropdown-menu-content").append(createItem("y"));
+      innerContent.append(createItem("y"));
       await settle();
-      expect(listeners.size).toBe(1);
+      const innerSelections: any[] = [];
+      inner.addEventListener("hp-select", (e: CustomEvent) => innerSelections.push(e.detail.value));
+
+      menu.open = true;
+      for (const value of ["x", "y"]) {
+        inner.open = true;
+        innerContent.querySelector(`[value="${value}"]`).click();
+      }
+      expect(innerSelections).toEqual(["x", "y"]);
+      expect(selections).toEqual([]);
+      expect(menu.open).toBe(true);
     });
   });
 
@@ -1030,12 +1062,13 @@ describe("items added or removed after connection", () => {
     const trigger = () => menu.querySelector("hp-dropdown-menu-trigger") as HTMLElement;
     const item = (value: string) => content.querySelector(`[value="${value}"]`) as HTMLElement;
     const highlighted = () => Array.from(menu.querySelectorAll("[data-highlighted]"));
-    // Only the item that aria-activedescendant names has it.
+    // Only the item that has focus has it.
     const expectHighlight = (value: string) => {
       expect(highlighted()).toEqual([item(value)]);
       expect(activeId()).toBe(item(value).id);
     };
     const open = () => {
+      trigger().focus();
       trigger().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     };
 
@@ -1135,7 +1168,7 @@ describe("items added or removed after connection", () => {
       await settle();
       expect(removed.hasAttribute("data-highlighted")).toBe(false);
       expect(highlighted()).toEqual([]);
-      expect(activeId()).toBeNull();
+      expect(document.activeElement).toBe(content);
     });
 
     it("stays on its item when another one is added before it", async () => {
@@ -1174,11 +1207,6 @@ describe("items added or removed after connection", () => {
     const open = () => {
       menu.open = true;
     };
-
-    // In a browser the records of a change reach the component in a microtask of
-    // the task that made it. happy-dom delivers them in a later task, so the tests
-    // that depend on the task hand them over themselves: a key press reads them.
-    const deliver = () => key("Shift");
 
     describe.each([
       ["in the handler", (render: () => void) => render()],
@@ -1547,7 +1575,8 @@ describe("hp-dropdown-menu in a shadow root", () => {
     inPage = document.createElement("button");
     shadow.append(menu, sibling);
     document.body.replaceChildren(host, inPage);
-    restore = retarget("click");
+    const restores = ["click", "pointerdown"].map(retarget);
+    restore = () => restores.forEach((undo) => undo());
     menu.openMenu();
   });
 
@@ -1569,13 +1598,21 @@ describe("hp-dropdown-menu in a shadow root", () => {
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 
-  it("closes on a click outside it in the same shadow root", () => {
-    sibling.click();
+  const pressOn = (target: HTMLElement) =>
+    target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, composed: true }));
+
+  it("stays open on a press inside the content", () => {
+    pressOn(text);
+    expect(content.getAttribute("data-state")).toBe("open");
+  });
+
+  it("closes on a press outside it in the same shadow root", () => {
+    pressOn(sibling);
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 
-  it("closes on a click in the page", () => {
-    inPage.click();
+  it("closes on a press in the page", () => {
+    pressOn(inPage);
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 });
@@ -1651,4 +1688,487 @@ describe("aria-disabled of a trigger", () => {
       expect(trigger.getAttribute("aria-disabled")).toBe("false");
     },
   );
+});
+
+describe("focus and dismissal", () => {
+  let menu: HeadlessDropdownMenu;
+  let trigger: HTMLElement;
+  let content: HTMLElement;
+  let outside: HTMLButtonElement;
+  let events: string[];
+
+  const item = (value: string) => menu.querySelector<HTMLElement>(`[value="${value}"]`)!;
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const pressOn = (target: Element) =>
+    target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, composed: true }));
+  const press = (key: string) =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+    );
+
+  const ITEMS = `
+    <hp-dropdown-menu-label>File</hp-dropdown-menu-label>
+    <hp-dropdown-menu-item value="a">A</hp-dropdown-menu-item>
+    <hp-dropdown-menu-item value="b">B</hp-dropdown-menu-item>`;
+
+  function mount(items = ITEMS, attributes = "") {
+    const host = document.createElement("div");
+    host.innerHTML = `
+      <div id="scroller" style="overflow: auto">
+        <hp-dropdown-menu ${attributes}>
+          <hp-dropdown-menu-trigger>Menu</hp-dropdown-menu-trigger>
+          <hp-dropdown-menu-content>${items}</hp-dropdown-menu-content>
+        </hp-dropdown-menu>
+      </div>
+      <button>Outside</button>`;
+    menu = host.querySelector("hp-dropdown-menu")!;
+    trigger = host.querySelector("hp-dropdown-menu-trigger")!;
+    content = host.querySelector("hp-dropdown-menu-content")!;
+    outside = host.querySelector("button:last-child")!;
+    events = [];
+    for (const type of ["hp-open", "hp-close", "hp-select", "hp-highlight"]) {
+      host.addEventListener(type, (e) => {
+        if (e.target === menu) events.push(type);
+      });
+    }
+    document.body.replaceChildren(host);
+  }
+
+  beforeEach(() => mount());
+  afterEach(() => document.body.replaceChildren());
+
+  it("sets no aria-activedescendant", () => {
+    menu.openMenu();
+    press("ArrowDown");
+    expect(document.querySelector("[aria-activedescendant]")).toBeNull();
+  });
+
+  it("reports the highlight before hp-open, and only the last item with openMenu('last')", () => {
+    const values: string[] = [];
+    menu.addEventListener("hp-highlight", (e) => values.push((e as CustomEvent).detail.value));
+    menu.openMenu("last");
+    expect(values).toEqual(["b"]);
+    expect(events).toEqual(["hp-highlight", "hp-open"]);
+  });
+
+  it("reports nothing when a handler of hp-highlight closes the menu that opens", () => {
+    menu.addEventListener("hp-highlight", () => menu.close(), { once: true });
+    menu.openMenu();
+    expect(menu.open).toBe(false);
+    expect(content.getAttribute("data-state")).toBe("closed");
+    expect(events).toEqual(["hp-highlight"]);
+  });
+
+  it("highlights and focuses the item under the pointer", () => {
+    menu.openMenu();
+    item("b").dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+    expect(document.activeElement).toBe(item("b"));
+    expect(item("b").hasAttribute("data-highlighted")).toBe(true);
+  });
+
+  it("finds an item by the start of its text", () => {
+    menu.openMenu();
+    press("b");
+    expect(document.activeElement).toBe(item("b"));
+  });
+
+  it("does not take focus from the page when it is open from the start", async () => {
+    mount(ITEMS, "open");
+    await nextFrame();
+    expect(menu.open).toBe(true);
+    expect(content.getAttribute("data-state")).toBe("open");
+    expect(document.activeElement).toBe(document.body);
+
+    // The trigger leads into it.
+    trigger.focus();
+    press("ArrowDown");
+    expect(document.activeElement).toBe(item("a"));
+  });
+
+  describe("keyboard without a focused item", () => {
+    it("focuses the panel when no item is enabled", () => {
+      mount(`<hp-dropdown-menu-item value="a" disabled>A</hp-dropdown-menu-item>`);
+      menu.openMenu();
+      expect(document.activeElement).toBe(content);
+      press("Escape");
+      expect(menu.open).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it("moves into the items after a press on a label moved focus to the panel", () => {
+      menu.openMenu();
+      content.focus(); // what the browser does on that press
+      expect(content.querySelector("[data-highlighted]")).toBeNull();
+      press("ArrowDown");
+      expect(document.activeElement).toBe(item("a"));
+    });
+
+    it("recovers when another focused element of the panel is removed", async () => {
+      mount(`<button>Hint</button>${ITEMS}`);
+      await nextFrame();
+      menu.openMenu();
+      const hint = content.querySelector("button")!;
+      hint.focus();
+      hint.remove();
+      await vi.waitFor(() => expect(document.activeElement).toBe(item("a")));
+    });
+
+    it("moves into a content that replaces the open one", async () => {
+      menu.openMenu();
+      const next = document.createElement("hp-dropdown-menu-content");
+      next.innerHTML = `<hp-dropdown-menu-item value="z">Z</hp-dropdown-menu-item>`;
+      content.replaceWith(next);
+      await vi.waitFor(() => expect(document.activeElement).toBe(item("z")));
+      expect(menu.open).toBe(true);
+    });
+
+    it("keeps focus and the keyboard when the trigger is replaced", () => {
+      menu.openMenu();
+      const next = document.createElement("hp-dropdown-menu-trigger");
+      trigger.replaceWith(next);
+      expect(document.activeElement).toBe(item("a"));
+      press("ArrowDown");
+      press("Enter");
+      expect(events.at(-1)).toBe("hp-close");
+      expect(document.activeElement).toBe(next);
+    });
+
+    describe("on a focused item that is hidden", () => {
+      // The browser then moves focus to the page, without an event that names another element.
+      const hide = (element: HTMLElement) => {
+        element.checkVisibility = () => false;
+        element.blur();
+      };
+      const pressOnPage = (key: string) => {
+        const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+        document.body.dispatchEvent(event);
+        return event;
+      };
+
+      it.each([
+        ["ArrowDown", "b"],
+        ["Home", "b"],
+        ["ArrowUp", "c"],
+        ["End", "c"],
+      ])("goes back into the menu with %s", (key, value) => {
+        mount(`${ITEMS}<hp-dropdown-menu-item value="c">C</hp-dropdown-menu-item>`);
+        menu.openMenu();
+        hide(item("a"));
+        expect(pressOnPage(key).defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(item(value));
+      });
+
+      it("leaves the keys to the page when focus was never in the menu", () => {
+        mount(ITEMS, "open");
+        expect(pressOnPage("ArrowDown").defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(document.body);
+      });
+
+      it("closes the innermost open menu alone with Escape", () => {
+        mount(`
+          <hp-dropdown-menu-item value="a">A
+            <hp-dropdown-menu>
+              <hp-dropdown-menu-trigger>Inner</hp-dropdown-menu-trigger>
+              <hp-dropdown-menu-content>
+                <hp-dropdown-menu-item value="x">X</hp-dropdown-menu-item>
+              </hp-dropdown-menu-content>
+            </hp-dropdown-menu>
+          </hp-dropdown-menu-item>`);
+        const inner = item("a").querySelector<HeadlessDropdownMenu>("hp-dropdown-menu")!;
+        menu.openMenu();
+        inner.openMenu();
+        hide(item("x"));
+        pressOnPage("Escape");
+        expect(inner.open).toBe(false);
+        expect(menu.open).toBe(true);
+        expect(document.activeElement).toBe(inner.querySelector("hp-dropdown-menu-trigger"));
+      });
+
+      it("goes back into the innermost open menu", async () => {
+        mount(`
+          <hp-dropdown-menu-item value="a">A
+            <hp-dropdown-menu>
+              <hp-dropdown-menu-trigger>Inner</hp-dropdown-menu-trigger>
+              <hp-dropdown-menu-content>
+                <hp-dropdown-menu-item value="x">X</hp-dropdown-menu-item>
+                <hp-dropdown-menu-item value="y">Y</hp-dropdown-menu-item>
+              </hp-dropdown-menu-content>
+            </hp-dropdown-menu>
+          </hp-dropdown-menu-item>`);
+        const inner = item("a").querySelector<HeadlessDropdownMenu>("hp-dropdown-menu")!;
+        menu.openMenu();
+        inner.openMenu();
+        hide(item("x"));
+        pressOnPage("ArrowDown");
+        expect(document.activeElement).toBe(item("y"));
+        expect(inner.open).toBe(true);
+      });
+    });
+
+    describe("in a menu whose content arrives after it opened", () => {
+      let late: HTMLElement;
+
+      beforeEach(() => {
+        late = content;
+        late.remove();
+        trigger.focus();
+      });
+
+      it.each([
+        ["Enter", "a"],
+        ["ArrowUp", "b"],
+      ])("starts on the item that %s asked for", async (key, value) => {
+        press(key);
+        expect(menu.open).toBe(true);
+        menu.append(late);
+        await vi.waitFor(() => expect(document.activeElement).toBe(item(value)));
+        expect(item(value).hasAttribute("data-highlighted")).toBe(true);
+        press("Enter");
+        expect(events).toContain("hp-select");
+      });
+
+      it("starts on the last item also when the items come later than the content", async () => {
+        const items = [...late.children];
+        late.replaceChildren();
+        press("ArrowUp");
+        menu.append(late);
+        expect(document.activeElement).toBe(late);
+        late.append(...items);
+        await vi.waitFor(() => expect(document.activeElement).toBe(item("b")));
+      });
+
+      it("starts on the item of the last key pressed before the content arrived", async () => {
+        press("Enter");
+        press("ArrowUp");
+        menu.append(late);
+        await vi.waitFor(() => expect(document.activeElement).toBe(item("b")));
+      });
+
+      it("takes no focus that has left the trigger", () => {
+        press("Enter");
+        outside.focus();
+        menu.append(late);
+        expect(document.activeElement).toBe(outside);
+      });
+
+      it("forgets it when the menu closes", () => {
+        press("Enter");
+        menu.open = false;
+        menu.append(late);
+        expect(document.activeElement).toBe(trigger);
+        press("ArrowUp");
+        menu.close();
+        press("Enter");
+        expect(document.activeElement).toBe(item("a"));
+      });
+    });
+
+    // CSS with a transition of `visibility` keeps the panel hidden in its first frames.
+    it("tries again while the panel cannot take focus yet", async () => {
+      const targets = [content, item("a"), item("b")];
+      for (const target of targets) target.focus = () => {};
+      trigger.focus();
+      menu.openMenu();
+      expect(document.activeElement).toBe(trigger);
+      // Longer than a common delay, whatever the refresh rate of the screen.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      for (const target of targets) delete (target as Partial<HTMLElement>).focus;
+      await vi.waitFor(() => expect(document.activeElement).toBe(item("a")));
+    });
+
+    it("goes to the item of the last key pressed while the panel cannot take focus", async () => {
+      const targets = [content, item("a"), item("b")];
+      for (const target of targets) target.focus = () => {};
+      trigger.focus();
+      press("Enter");
+      press("ArrowUp");
+      for (const target of targets) delete (target as Partial<HTMLElement>).focus;
+      await vi.waitFor(() => expect(document.activeElement).toBe(item("b")));
+    });
+  });
+
+  describe("focus return", () => {
+    it.each<[string, () => void]>([
+      ["Escape", () => press("Escape")],
+      ["Tab", () => press("Tab")],
+      ["Enter on an item", () => press("Enter")],
+      ["a click on an item", () => item("b").click()],
+      ["close()", () => menu.close()],
+      ["toggle()", () => menu.toggle()],
+      ["open set to false", () => void (menu.open = false)],
+    ])("goes to the trigger with %s, before hp-close", (_, close) => {
+      menu.openMenu();
+      let focused: Element | null = null;
+      menu.addEventListener("hp-close", () => (focused = document.activeElement));
+      close();
+      expect(focused).toBe(trigger);
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it("is on the trigger in hp-select, which comes before hp-close", () => {
+      menu.openMenu();
+      events = [];
+      let focused: Element | null = null;
+      menu.addEventListener("hp-select", () => (focused = document.activeElement));
+      press("Enter");
+      expect(focused).toBe(trigger);
+      expect(events).toEqual(["hp-select", "hp-close"]);
+    });
+
+    it.each(["hp-select", "hp-close"])("leaves focus where a handler of %s puts it", (type) => {
+      menu.addEventListener(type, () => outside.focus());
+      menu.openMenu();
+      press("Enter");
+      expect(menu.open).toBe(false);
+      expect(document.activeElement).toBe(outside);
+      expect(events.filter((name) => name === "hp-close")).toHaveLength(1);
+    });
+
+    it("does not move focus that is elsewhere when open is set to false", () => {
+      mount(ITEMS, "open");
+      outside.focus();
+      menu.open = false;
+      expect(document.activeElement).toBe(outside);
+    });
+  });
+
+  describe("outside dismissal", () => {
+    it("closes on a press outside and leaves focus alone", () => {
+      menu.openMenu();
+      pressOn(outside);
+      expect(menu.open).toBe(false);
+      expect(events.at(-1)).toBe("hp-close");
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it("stays open on a press on the trigger or on the panel", () => {
+      menu.openMenu();
+      pressOn(trigger);
+      pressOn(content.querySelector("hp-dropdown-menu-label")!);
+      expect(menu.open).toBe(true);
+    });
+
+    it("stays open after the click of a button outside that opens it", () => {
+      outside.addEventListener("click", () => menu.openMenu());
+      pressOn(outside);
+      outside.click();
+      expect(menu.open).toBe(true);
+    });
+
+    it("closes when focus moves out of the menu and does not take it back", () => {
+      menu.openMenu();
+      item("a").dispatchEvent(
+        new FocusEvent("focusout", { bubbles: true, relatedTarget: outside }),
+      );
+      expect(menu.open).toBe(false);
+      expect(document.activeElement).not.toBe(trigger);
+    });
+
+    it("closes on Escape with focus outside the menu", () => {
+      mount(ITEMS, "open");
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(menu.open).toBe(false);
+    });
+  });
+
+  describe("scroll and resize", () => {
+    it.each<[string, () => EventTarget, string]>([
+      ["a scroll of the page", () => window, "scroll"],
+      ["a scroll of a container", () => document.querySelector("#scroller")!, "scroll"],
+      ["a resize of the window", () => window, "resize"],
+    ])("closes on %s and returns focus without scrolling", async (_, target, type) => {
+      menu.openMenu();
+      await nextFrame();
+      const focus = vi.spyOn(trigger, "focus");
+      target().dispatchEvent(new Event(type));
+      expect(menu.open).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+      expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    });
+
+    it("stays open on the scroll that brings the focused item into view", async () => {
+      menu.openMenu();
+      window.dispatchEvent(new Event("scroll"));
+      expect(menu.open).toBe(true);
+
+      await nextFrame();
+      press("ArrowDown");
+      window.dispatchEvent(new Event("scroll"));
+      expect(menu.open).toBe(true);
+    });
+  });
+
+  describe("nested menu", () => {
+    let inner: HeadlessDropdownMenu;
+    let innerTrigger: HTMLElement;
+
+    beforeEach(() => {
+      mount(`
+        <hp-dropdown-menu-item value="a">A</hp-dropdown-menu-item>
+        <hp-dropdown-menu-item value="b">B
+          <hp-dropdown-menu>
+            <hp-dropdown-menu-trigger>Inner</hp-dropdown-menu-trigger>
+            <hp-dropdown-menu-content>
+              <hp-dropdown-menu-item value="x">X</hp-dropdown-menu-item>
+              <hp-dropdown-menu-item value="y">Y</hp-dropdown-menu-item>
+            </hp-dropdown-menu-content>
+          </hp-dropdown-menu>
+        </hp-dropdown-menu-item>`);
+      inner = item("b").querySelector("hp-dropdown-menu")!;
+      innerTrigger = inner.querySelector("hp-dropdown-menu-trigger")!;
+      menu.openMenu();
+    });
+
+    const selected = () => events.includes("hp-select");
+
+    it.each<[string, () => void]>([
+      ["its trigger is disabled", () => innerTrigger.setAttribute("disabled", "")],
+      ["it is disabled", () => void (inner.disabled = true)],
+    ])("does not activate the item around it when %s", (_, disable) => {
+      disable();
+      innerTrigger.click();
+      // The CSS of a disabled trigger lets the pointer through to the menu.
+      inner.click();
+      innerTrigger.focus();
+      press("Enter");
+      press(" ");
+      expect(selected()).toBe(false);
+      expect(inner.open).toBe(false);
+      expect(menu.open).toBe(true);
+    });
+
+    it("opens with the keys of its trigger, which the menu around it does not get", () => {
+      for (const [key, value] of [
+        ["Enter", "x"],
+        ["ArrowDown", "x"],
+        ["ArrowUp", "y"],
+      ]) {
+        innerTrigger.focus();
+        press(key);
+        expect(document.activeElement, key).toBe(item(value));
+        inner.close();
+      }
+      expect(selected()).toBe(false);
+    });
+
+    it("closes alone with Escape", () => {
+      innerTrigger.click();
+      press("Escape");
+      expect(inner.open).toBe(false);
+      expect(menu.open).toBe(true);
+      expect(document.activeElement).toBe(innerTrigger);
+      press("Escape");
+      expect(menu.open).toBe(false);
+    });
+
+    it("stays open while the pointer crosses the menu around it", () => {
+      innerTrigger.click();
+      for (const target of [innerTrigger, item("b"), item("a")]) {
+        target.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+      }
+      expect(inner.open).toBe(true);
+      item("y").dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+      expect(document.activeElement).toBe(item("y"));
+    });
+  });
 });

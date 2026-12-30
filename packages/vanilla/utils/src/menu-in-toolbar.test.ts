@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const loaders = import.meta.glob<unknown>("../../*/src/index.ts");
 for (const path of Object.keys(loaders)) if (!path.includes("/utils/")) await loaders[path]();
@@ -41,41 +41,35 @@ describe("hp-dropdown-menu inside hp-toolbar", () => {
     document.activeElement!.dispatchEvent(
       new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
     );
-  const highlighted = (trigger: HTMLElement) =>
-    document
-      .getElementById(trigger.getAttribute("aria-activedescendant") ?? "")
-      ?.getAttribute("value");
-
   afterEach(() => {
     document.removeEventListener("hp-select", onSelect);
     document.body.innerHTML = "";
   });
 
-  it.each([
-    ["vertical", "ArrowDown", "ArrowUp"],
-    ["horizontal", "ArrowRight", "ArrowLeft"],
-  ])(
+  it.each(["vertical", "horizontal"])(
     "leaves the keys of the open menu to the menu in a %s toolbar",
-    async (orientation, next, previous) => {
+    async (orientation) => {
       const trigger = await mount(orientation);
       press("Enter");
       expect(menu().open).toBe(true);
+      expect(document.activeElement).toBe(item("x"));
 
-      press(next);
-      expect(highlighted(trigger)).toBe("y");
-      expect(document.activeElement).toBe(trigger);
+      const moves = [
+        ["ArrowDown", "y"],
+        ["ArrowDown", "z"],
+        ["ArrowUp", "y"],
+        // Left and right are for submenus: here they do nothing.
+        ["ArrowRight", "y"],
+        ["ArrowLeft", "y"],
+        ["End", "z"],
+        ["Home", "x"],
+        ["ArrowDown", "y"],
+      ];
+      for (const [key, value] of moves) {
+        press(key);
+        expect(document.activeElement, key).toBe(item(value));
+      }
 
-      press(next);
-      expect(highlighted(trigger)).toBe("z");
-      press(previous);
-      expect(highlighted(trigger)).toBe("y");
-      press("End");
-      expect(highlighted(trigger)).toBe("z");
-      press("Home");
-      expect(highlighted(trigger)).toBe("x");
-      expect(document.activeElement).toBe(trigger);
-
-      press(next);
       press("Enter");
       expect(selected).toEqual(["y"]);
       expect(menu().open).toBe(false);
@@ -95,19 +89,44 @@ describe("hp-dropdown-menu inside hp-toolbar", () => {
     expect(menu().open).toBe(false);
   });
 
-  it("still moves focus into the menu that an arrow key of the toolbar opens", async () => {
-    const trigger = await mount("vertical");
+  // The toolbar must not move focus from the trigger with the key that opened the menu.
+  it.each([
+    ["ArrowDown", "x"],
+    ["ArrowUp", "z"],
+  ])("opens the menu of a vertical toolbar with %s", async (key, value) => {
+    await mount("vertical");
 
-    press("ArrowDown");
+    press(key);
     expect(menu().open).toBe(true);
-    expect(highlighted(trigger)).toBe("x");
-    expect(document.activeElement).toBe(item("x"));
-
-    press("ArrowDown");
-    expect(highlighted(trigger)).toBe("y");
-    expect(document.activeElement).toBe(item("y"));
+    expect(document.activeElement).toBe(item(value));
 
     press("Enter");
-    expect(selected).toEqual(["y"]);
+    expect(selected).toEqual([value]);
+  });
+
+  describe("tab stop after the menu closes", () => {
+    const pressOn = (target: Element) =>
+      target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, composed: true }));
+
+    it.each<[string, () => void]>([
+      ["Escape", () => press("Escape")],
+      ["Tab", () => press("Tab")],
+      ["Enter on an item", () => press("Enter")],
+      ["a click on an item", () => item("y").click()],
+      ["a press outside", () => pressOn(document.body)],
+      ["a resize", () => window.dispatchEvent(new Event("resize"))],
+      ["open set to false", () => void (menu().open = false)],
+    ])("is on the trigger with %s", async (_, close) => {
+      const trigger = await mount("horizontal");
+      press("Enter");
+      press("ArrowDown");
+      close();
+      expect(menu().open).toBe(false);
+
+      // The toolbar checks its tab stop once per frame.
+      await vi.waitFor(() =>
+        expect([...document.querySelectorAll('hp-toolbar [tabindex="0"]')]).toEqual([trigger]),
+      );
+    });
   });
 });

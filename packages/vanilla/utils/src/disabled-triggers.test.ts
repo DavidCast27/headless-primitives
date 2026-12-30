@@ -34,6 +34,8 @@ interface Case {
 
 const escape = (content: Element) => press(content, "Escape");
 const outsideClick = () => document.body.click();
+const outsidePress = () =>
+  document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
 const backdropClick = () => document.querySelector<HTMLElement>("[data-hp-backdrop]")!.click();
 const setOpen = (root: any) => (root.open = true);
 
@@ -50,7 +52,7 @@ const cases: Case[] = [
   { name: "drawer", keys: buttonKeys, open: (r) => r.show(), dismiss: { escape, backdropClick } },
   { name: "popover", keys: buttonKeys, open: (r) => r.open(), dismiss: { escape, outsideClick } },
   { name: "select", keys: menuKeys, open: setOpen, dismiss: { escape, outsideClick } },
-  { name: "dropdown-menu", keys: menuKeys, open: setOpen, dismiss: { escape, outsideClick } },
+  { name: "dropdown-menu", keys: menuKeys, open: setOpen, dismiss: { escape, outsidePress } },
   { name: "collapsible", keys: buttonKeys, open: setOpen, dismiss: {} },
 ];
 

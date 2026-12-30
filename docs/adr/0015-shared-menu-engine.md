@@ -11,7 +11,7 @@
 
 ## Decision
 
-El comportamiento vive en un motor compartido, `MenuController`, en `@headless-primitives/utils`. `menubar` es su primer consumidor.
+El comportamiento vive en un motor compartido, `MenuController`, en `@headless-primitives/utils`. `menubar` es su primer consumidor y `dropdown-menu` el segundo.
 
 | Tema            | Decisión                                                                                  |
 | --------------- | ----------------------------------------------------------------------------------------- |
@@ -42,7 +42,7 @@ El elemento enfocado es el que el lector de pantalla anuncia y el que recibe las
 ### Negativa
 
 - ❌ `utils` gana API pública (`MenuController`, `MenuControllerOptions` y `Typeahead`), con su compromiso de versionado.
-- ❌ Hasta que migren los otros dos menús, la librería mantiene tres implementaciones.
+- ❌ Hasta que migre `context-menu`, la librería mantiene dos implementaciones.
 - ❌ Más diseño por adelantado: la API se fijó con un solo consumidor real y puede necesitar ajustes al migrar.
 - ❌ Quien usa separadores instala e importa un paquete más.
 

@@ -1,32 +1,58 @@
 import {
   HeadlessElement,
+  MenuController,
   customElement,
-  RovingTabindex,
   getScrollParents,
-  startPositionLoop,
+  ownPart,
   syncTriggerTabindex,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { DropdownMenuSelectDetail, DropdownMenuHighlightDetail } from "./types.js";
 
+const ITEM = "hp-dropdown-menu-item";
+
+/** How long to wait for a panel that a transition still hides, and that cannot take focus. */
+const FOCUS_TIMEOUT_MS = 500;
+
+type Edge = "first" | "last";
+
+/** Where focus goes when a key brings it back into the menu. */
+const EDGE_OF_KEY: Partial<Record<string, Edge>> = {
+  ArrowDown: "first",
+  Home: "first",
+  ArrowUp: "last",
+  End: "last",
+};
+
+/** The element inside the panel that has focus, with what is needed to replace it. */
+interface PanelFocus {
+  element: Element;
+  /** The menu that the element belongs to: this one, or one nested in it. */
+  owner: Element | null;
+  /** Position among the items of this menu, or -1. */
+  index: number;
+}
+
 @customElement("hp-dropdown-menu")
 export class HeadlessDropdownMenu extends HeadlessElement {
   private _open = false;
-  private _prevOpen = false;
+  /** Between connectedCallback and disconnectedCallback. An upgrade sets attributes before. */
+  private _isActive = false;
+  private _reportedOpen = false;
+  /** The item to start on, until one has focus. */
+  private _edge: Edge = "first";
+  /** The menu opened without a content, which gets focus when it arrives. */
+  private _isFocusPending = false;
   private _trigger: HeadlessDropdownMenuTrigger | null = null;
   private _content: HeadlessDropdownMenuContent | null = null;
-  private _items: HeadlessDropdownMenuItem[] = [];
-  private _activeIndex: number = -1;
-  private _highlighted: HeadlessDropdownMenuItem | null = null;
-  private _scrollParents: EventTarget[] = [];
-  private _openController: AbortController | null = null;
-  // Never disconnected: an item removed while the menu is out of the document
-  // must lose its click listener too.
-  private _itemObserver = new MutationObserver((records) => this._onMutations(records));
-  private _boundItems = new Set<HeadlessDropdownMenuItem>();
-  private _boundTrigger: HeadlessDropdownMenuTrigger | null = null;
-  private _boundContent: HeadlessDropdownMenuContent | null = null;
+  /** Drives the content of the moment, while the root is in the document. */
+  private _controller: MenuController | null = null;
+  private _openScope: AbortController | null = null;
+  private _panelFocus: PanelFocus | null = null;
+  private _isMovingWithList = false;
   private _listHighlightReported = false;
+  private _isScrollFromFocus = false;
+  private _itemObserver = new MutationObserver((records) => this._onMutations(records));
 
   private _disabled = false;
 
@@ -45,327 +71,154 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   }
   set open(v: boolean) {
     this._open = Boolean(v);
-    this._sync();
+    this._sync(this._isActive);
   }
 
   connectedCallback() {
     super.connectedCallback();
+    this._isActive = true;
     this.setAttribute("data-hp-component", "dropdown-menu");
-    this._setupRefs();
-    this._bind();
+    const options = { signal: this.signal };
+    this.addEventListener("click", this._onClick, options);
+    this.addEventListener("focusin", this._onFocusIn, options);
+    this.addEventListener("pointermove", this._onPointerMove, { ...options, capture: true });
+    this._itemObserver.observe(this, { childList: true, subtree: true });
+    // A menu that is open from the start does not take focus from the page.
     this._sync();
     requestAnimationFrame(() => this._sync());
-    this._itemObserver.observe(this, { childList: true, subtree: true });
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._removeGlobalListeners();
+    this._isActive = false;
+    this._itemObserver.disconnect();
+    this._destroyController();
+    this._panelFocus = null;
   }
 
-  private _setupRefs() {
-    this._trigger = this.querySelector("hp-dropdown-menu-trigger");
-    this._content = this.querySelector("hp-dropdown-menu-content");
-    this._items = Array.from(this.querySelectorAll("hp-dropdown-menu-item"));
-  }
-
-  private _bind() {
-    this._bindParts();
-    this._bindItems();
-  }
+  // Parts
 
   // The listeners are on the trigger and the content of the moment, once: either
   // may arrive after the root, or be replaced.
   private _bindParts() {
-    if (this._trigger !== this._boundTrigger) {
-      this._boundTrigger?.removeEventListener("click", this._onTriggerClick);
-      this._boundTrigger?.removeEventListener("keydown", this._onTriggerKeyDown);
-      this._trigger?.addEventListener("click", this._onTriggerClick);
-      this._trigger?.addEventListener("keydown", this._onTriggerKeyDown);
-      this._boundTrigger = this._trigger;
+    const trigger = ownPart(this, "hp-dropdown-menu-trigger") as HeadlessDropdownMenuTrigger | null;
+    if (trigger !== this._trigger) {
+      this._trigger?.removeEventListener("click", this._onTriggerClick);
+      this._trigger?.removeEventListener("keydown", this._onTriggerKeyDown);
+      trigger?.addEventListener("click", this._onTriggerClick);
+      trigger?.addEventListener("keydown", this._onTriggerKeyDown);
+      this._trigger = trigger;
     }
-    if (this._content !== this._boundContent) {
-      this._boundContent?.removeEventListener("keydown", this._onMenuKeyDown);
-      this._content?.addEventListener("keydown", this._onMenuKeyDown);
-      this._boundContent = this._content;
-    }
+
+    const content = ownPart(this, "hp-dropdown-menu-content") as HeadlessDropdownMenuContent | null;
+    if (content !== this._content || !this._isActive) this._destroyController();
+    this._content = content;
+    if (content && this._isActive) this._controller ??= this._createController(content);
   }
 
-  // Called by the trigger and the content when they connect. When the definitions
+  // Called by the trigger and the content when they connect or leave. When the definitions
   // are loaded before the markup, the root connects before its children exist.
   private _syncParts() {
-    const trigger = this.querySelector("hp-dropdown-menu-trigger");
-    const content = this.querySelector("hp-dropdown-menu-content");
-    const arrived =
-      (trigger && trigger !== this._boundTrigger) || (content && content !== this._boundContent);
-    if (arrived && this.isConnected) {
-      this._sync();
-      return;
-    }
-    // A part that left, or a root that is out of the document: only the listeners
-    // change. _sync() would run the opening of an open root again.
-    this._setupRefs();
+    if (this._isActive) this._sync();
+    else this._bindParts();
+  }
+
+  private _createController(content: HTMLElement): MenuController {
+    // oxlint-disable-next-line typescript/no-this-alias
+    const root = this;
+    return new MenuController({
+      content,
+      // Read on each use, so that replacing the trigger keeps the panel and its focus.
+      get trigger() {
+        return root._trigger ?? undefined;
+      },
+      // The trigger again, but before `hp-close`, whose handler may move focus elsewhere.
+      returnFocus: () => this._trigger,
+      placement: "bottom-start",
+      itemSelector: ITEM,
+      onOpenChange: (open) => {
+        if (open) return;
+        this._endOpen();
+        this._panelFocus = null;
+        this.open = false;
+      },
+      onActivate: (item) => this._activateItem(item as HeadlessDropdownMenuItem),
+      onHighlight: (item) => this._onHighlight(item as HeadlessDropdownMenuItem | null),
+    });
+  }
+
+  private _destroyController() {
+    this._controller?.destroy();
+    this._controller = null;
+    this._endOpen();
+  }
+
+  private _endOpen() {
+    this._openScope?.abort();
+    this._openScope = null;
+  }
+
+  // State
+
+  /** Brings the parts and the panel in line with `open`. */
+  private _sync(moveFocus = false) {
+    // sync structure refs on every cycle (SSR/hydration safety)
     this._bindParts();
+    const controller = this._controller;
+    if (!this._open && controller?.isOpen) {
+      // Comes back here through onOpenChange, with the panel closed.
+      controller.close({ restoreFocus: this._holdsFocus() });
+      return;
+    }
+
+    this._syncAttributes();
+    if (!this._open) {
+      this._edge = "first";
+      this._isFocusPending = false;
+    } else if (!controller) {
+      this._isFocusPending ||= moveFocus;
+    } else if (!controller.isOpen) {
+      // The user may have moved on while the content was on its way.
+      const isWaiting = this._isFocusPending && this._trigger?.contains(this._activeElement);
+      this._isFocusPending = false;
+      controller.open();
+      this._listenWhileOpen();
+      if (moveFocus || isWaiting) this._focusEdge(this._edge);
+    }
+    // A handler of hp-highlight may have closed the menu again.
+    if (this._open === this._reportedOpen) return;
+    this._reportedOpen = this._open;
+    this.emit(this._open ? "open" : "close");
   }
 
-  // One click listener on each item of this menu, none on the items that left it
-  // or that belong to a nested hp-dropdown-menu.
-  private _bindItems() {
-    const own = new Set(this._items.filter((item) => item.closest("hp-dropdown-menu") === this));
-    for (const item of own) item.addEventListener("click", this._onItemClick);
-    const left = [...this._boundItems].filter((item) => !own.has(item));
-    this._boundItems = own;
-    if (left.length === 0) return;
-    // In a later task. When a click listener of the page removes the item, this
-    // runs before the click reaches the listener of the menu, which must still run.
-    setTimeout(() => {
-      for (const item of left) {
-        if (!this._boundItems.has(item)) item.removeEventListener("click", this._onItemClick);
+  private _syncAttributes() {
+    if (this._trigger) {
+      this._trigger.setAttribute("role", "button");
+      this._trigger.setAttribute("aria-haspopup", "menu");
+      this._trigger.setAttribute("aria-expanded", String(this._open));
+      this._syncDisabled();
+    }
+
+    const content = this._content;
+    if (!content) return;
+    if (!this._open) {
+      // Focus that a press outside is about to take must not be in a hidden panel meanwhile.
+      if (this._holdsFocus()) this._activeElement?.blur();
+      // hp-toolbar makes the focused item its tab stop. The items leave the tab order before
+      // the panel is marked closed: Tab must not stop on an item of a panel that fades out, and
+      // the browser takes focus from an item whose tabindex is written in a closed panel.
+      for (const item of this._items) {
+        if (item.getAttribute("tabindex") !== "-1") item.setAttribute("tabindex", "-1");
       }
-    });
-  }
-
-  private _setupRoving() {
-    if (!this._content) return;
-    const focusables = this._items.filter((i) => !i.disabled);
-    new RovingTabindex(focusables as unknown as HTMLElement[], (el) => {
-      const idx = this._items.indexOf(el as unknown as HeadlessDropdownMenuItem);
-      this._setActiveIndex(idx);
-    });
-    // Initialize tabindexes
-    focusables.forEach((el, idx) => {
-      el.setAttribute("tabindex", idx === 0 ? "0" : "-1");
-    });
-  }
-
-  private _computePosition() {
-    if (!this._trigger || !this._content) return;
-    const gap = 6;
-    const rootRect = this.getBoundingClientRect();
-    const triggerRect = this._trigger.getBoundingClientRect();
-
-    const left = triggerRect.left - rootRect.left;
-    const top = triggerRect.top - rootRect.top + triggerRect.height + gap;
-    this._content.style.left = `${left}px`;
-    this._content.style.top = `${top}px`;
-  }
-
-  private _onTriggerClick = (e: Event) => {
-    if (this.disabled || (e.currentTarget as HeadlessDropdownMenuTrigger).disabled) return;
-    e.stopPropagation();
-    this.toggle();
-  };
-
-  private _onTriggerKeyDown = (e: KeyboardEvent) => {
-    if (this.disabled || (e.currentTarget as HeadlessDropdownMenuTrigger).disabled) return;
-    // Enter or Space held down acts once: the press that opened the menu must not
-    // select as well, and the press that selected must not open the menu again.
-    if (e.repeat && (e.key === "Enter" || e.key === " ")) {
-      e.preventDefault();
-      return;
     }
-    // Focus stays on the trigger while the menu is open, so the keys of the menu
-    // arrive here and not on the content.
-    if (this.open) {
-      this._onMenuKeyDown(e);
-      // They belong to the menu: hp-toolbar, which has the trigger as an item, must
-      // not move focus with the same key. Escape is left to a dialog around the menu,
-      // which looks at whether it was cancelled.
-      if (e.defaultPrevented && e.key !== "Escape") e.stopPropagation();
-      return;
-    }
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      this.openMenu();
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      this.openMenu("first");
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      this.openMenu("last");
-    }
-  };
-
-  private _onMenuKeyDown = (e: KeyboardEvent) => {
-    if (!this.open) return;
-    this._flushItemChanges();
-    const activeItem = this._items[this._activeIndex];
-    switch (e.key) {
-      case "ArrowDown":
-      case "ArrowRight":
-        e.preventDefault();
-        this._moveActive(1);
-        break;
-      case "ArrowUp":
-      case "ArrowLeft":
-        e.preventDefault();
-        this._moveActive(-1);
-        break;
-      case "Home":
-        e.preventDefault();
-        this._moveToEdge("first");
-        break;
-      case "End":
-        e.preventDefault();
-        this._moveToEdge("last");
-        break;
-      case "Enter":
-      case " ":
-        e.preventDefault();
-        if (activeItem && !activeItem.disabled) {
-          this._activateItem(activeItem);
-        }
-        break;
-      case "Escape":
-        e.preventDefault();
-        this.close();
-        break;
-      case "Tab":
-        // Tab closes the menu (different from select)
-        this.close();
-        break;
-    }
-  };
-
-  private _onItemClick = (e: Event) => {
-    const item = e.currentTarget as HeadlessDropdownMenuItem;
-    // A click inside a nested hp-dropdown-menu belongs to that menu. The path is used
-    // because a listener that ran before this one may have detached the target.
-    const root = e
-      .composedPath()
-      .find((node) => node instanceof Element && node.localName === "hp-dropdown-menu");
-    if (root !== this || item.disabled) return;
-    this._activateItem(item);
-  };
-
-  private _onMutations(records: MutationRecord[]) {
-    const hasItem = (node: Node) =>
-      node instanceof Element &&
-      (node.matches("hp-dropdown-menu-item") ||
-        node.querySelector("hp-dropdown-menu-item") !== null);
-    const changed = records.some(
-      (record) =>
-        Array.from(record.addedNodes).some(hasItem) ||
-        Array.from(record.removedNodes).some(hasItem),
-    );
-    if (changed) this._syncItems();
-  }
-
-  // The observer reports after the current task. A key press that comes before
-  // that asks for the pending changes here.
-  private _flushItemChanges() {
-    const records = this._itemObserver.takeRecords();
-    if (records.length) this._onMutations(records);
-  }
-
-  // Items that arrive or leave after connection, for example a list rendered from
-  // a request: they get what _sync() gives the items that were there from the start.
-  private _syncItems() {
-    const previous = this._items[this._activeIndex] ?? null;
-    const previousIndex = this._activeIndex;
-    this._setupRefs();
-    this._bindItems();
-    for (const item of this._items) {
-      item.setAttribute("role", "menuitem");
-      item.setAttribute("aria-disabled", String(item.disabled));
-    }
-
-    // The highlight stays on its item, whatever its new position.
-    this._activeIndex = previous ? this._items.indexOf(previous) : -1;
-    if (previous && this._activeIndex === -1) {
-      this._trigger?.removeAttribute("aria-activedescendant");
-      this._markHighlighted(null);
-    }
-    if (!this._open) return;
-    this._setupRoving();
-    if (this._activeIndex !== -1) return;
-
-    // The highlighted item left, or there was none. When the menu was rendered
-    // again, the item with the same value takes over, the one in the same place
-    // first. Otherwise the highlight goes where it is when the menu opens.
-    const same = (item?: HeadlessDropdownMenuItem) =>
-      !!previous && !!item && !item.disabled && item.value === previous.value;
-    const sameIndex = same(this._items[previousIndex])
-      ? previousIndex
-      : this._items.findIndex(same);
-    if (sameIndex >= 0) {
-      this._setActiveIndex(sameIndex, true);
-      return;
-    }
-    const startIndex = this._items.findIndex((i) => !i.disabled);
-    if (startIndex >= 0) this._setActiveIndex(startIndex, true);
-  }
-
-  private _activateItem(item: HeadlessDropdownMenuItem) {
-    const detail: DropdownMenuSelectDetail = {
-      value: item.value,
-      label: item.textContent?.trim() || null,
-      item: item,
-    };
-    this.emit("select", detail);
-    this.close();
-  }
-
-  private _emitHighlight() {
-    const active = this._items[this._activeIndex] || null;
-    const detail: DropdownMenuHighlightDetail = {
-      value: active ? active.value : null,
-      label: active ? active.textContent?.trim() || null : null,
-      item: active,
-    };
-    this.emit("highlight", detail);
-  }
-
-  private _moveActive(delta: number) {
-    const enabled = this._items.filter((i) => !i.disabled);
-    if (enabled.length === 0) return;
-    const current = this._items[this._activeIndex];
-    let idx = enabled.indexOf(current as HeadlessDropdownMenuItem);
-    if (idx === -1) idx = 0;
-    const next = (idx + delta + enabled.length) % enabled.length;
-    const target = enabled[next];
-    this._setActiveIndex(this._items.indexOf(target));
-  }
-
-  private _moveToEdge(edge: "first" | "last") {
-    const enabled = this._items.filter((i) => !i.disabled);
-    if (enabled.length === 0) return;
-    const target = edge === "first" ? enabled[0] : enabled[enabled.length - 1];
-    this._setActiveIndex(this._items.indexOf(target));
-  }
-
-  // data-highlighted is on the item that aria-activedescendant names while the menu
-  // is open, and on no item while it is closed. Focus is not on the item, so this is
-  // what the page styles.
-  private _markHighlighted(item: HeadlessDropdownMenuItem | null) {
-    if (item !== this._highlighted) this._highlighted?.removeAttribute("data-highlighted");
-    item?.setAttribute("data-highlighted", "");
-    this._highlighted = item;
-  }
-
-  private _setActiveIndex(index: number, fromList = false) {
-    if (!this._trigger || !this._content) return;
-    if (index < 0 || index >= this._items.length) return;
-    this._activeIndex = index;
-    const active = this._items[index];
-    if (active) {
-      if (!active.id) active.id = `hp-dropdown-menu-item-${active.hpId}`;
-      this._trigger.setAttribute("aria-activedescendant", active.id);
-      this._markHighlighted(this._open ? active : null);
-      // Scroll into view
-      active.scrollIntoView({ block: "nearest" });
-      // A change of the list reports the new highlight at most once per task, which
-      // is over when a timer has run: a handler that renders the list again in
-      // response must not block the page.
-      if (fromList) {
-        if (this._listHighlightReported) return;
-        this._listHighlightReported = true;
-        setTimeout(() => {
-          this._listHighlightReported = false;
-        });
-      }
-      this._emitHighlight();
-    }
+    content.setAttribute("role", "menu");
+    // Not a tab stop, but it keeps the keyboard working when no item has focus.
+    content.setAttribute("tabindex", "-1");
+    content.removeAttribute("data-hp-overlay-content");
+    content.setAttribute("data-state", this._open ? "open" : "closed");
+    content.setAttribute("aria-hidden", this._open ? "false" : "true");
+    if (!content.id) content.id = `hp-dropdown-menu-content-${this.hpId}`;
+    this._trigger?.setAttribute("aria-controls", content.id);
   }
 
   private _syncDisabled() {
@@ -375,118 +228,257 @@ export class HeadlessDropdownMenu extends HeadlessElement {
     this._trigger.setAttribute("aria-disabled", String(disabled));
   }
 
-  private _sync() {
-    // sync structure refs on every cycle (SSR/hydration safety)
-    this._setupRefs();
-    this._bindParts();
-
-    // trigger ARIA/state
-    if (this._trigger) {
-      this._trigger.setAttribute("role", "button");
-      this._trigger.setAttribute("aria-haspopup", "menu");
-      this._trigger.setAttribute("aria-expanded", String(this._open));
-      this._syncDisabled();
+  /** Torn down when the menu closes and also when it leaves the document while open. */
+  private _listenWhileOpen() {
+    this._openScope = new AbortController();
+    const { signal } = this._openScope;
+    // Keys with focus outside the menu. The ones it uses do not get here from inside.
+    document.addEventListener("keydown", this._onGlobalKeydown, { signal });
+    const options = { signal, passive: true };
+    for (const parent of this._trigger ? getScrollParents(this._trigger) : []) {
+      parent.addEventListener("scroll", this._onScroll, options);
     }
-
-    // On close, the items leave the tab order before the panel is marked closed. Tab,
-    // which closes the menu, must not stop on an item of a panel that fades out, and
-    // the browser takes focus from an item whose tabindex is written in a closed panel.
-    if (!this._open && this._prevOpen) {
-      for (const item of this._items) item.setAttribute("tabindex", "-1");
-    }
-
-    // content ARIA/state
-    if (this._content) {
-      this._content.setAttribute("role", "menu");
-      this._content.removeAttribute("data-hp-overlay-content");
-      this._content.setAttribute("data-state", this._open ? "open" : "closed");
-      this._content.setAttribute("aria-hidden", this._open ? "false" : "true");
-      if (!this._content.id) this._content.id = `hp-dropdown-menu-content-${this.hpId}`;
-      if (this._trigger) {
-        this._trigger.setAttribute("aria-controls", this._content.id);
-      }
-    }
-
-    // items ARIA
-    for (const item of this._items) {
-      item.setAttribute("role", "menuitem");
-      item.setAttribute("aria-disabled", String(item.disabled));
-    }
-    if (!this._open) this._markHighlighted(null);
-
-    // roving setup when open
-    if (this._open) {
-      this._setupRoving();
-      const startIndex = this._items.findIndex((i) => !i.disabled);
-      if (startIndex >= 0) this._setActiveIndex(startIndex);
-
-      // Per-open AbortController so global listeners + position loop tear down
-      // automatically on close() OR if the host disconnects without close().
-      this._openController?.abort();
-      this._openController = new AbortController();
-      const sig = this._openController.signal;
-
-      this._computePosition();
-      startPositionLoop(() => this._computePosition(), sig);
-
-      document.addEventListener("click", this._onClickOutside, { signal: sig });
-      document.addEventListener("keydown", this._onGlobalKeydown, { signal: sig });
-
-      if (this._trigger) {
-        this._scrollParents = getScrollParents(this._trigger);
-        for (const parent of this._scrollParents) {
-          parent.addEventListener("scroll", this._onScrollOrResize, {
-            signal: sig,
-            passive: true,
-          } as AddEventListenerOptions);
-        }
-      }
-      window.addEventListener("resize", this._onScrollOrResize, {
-        signal: sig,
-        passive: true,
-      });
-      if (!this._prevOpen) this.emit("open");
-    } else {
-      this._removeGlobalListeners();
-      if (this._prevOpen) this.emit("close");
-    }
-    this._prevOpen = this._open;
+    window.addEventListener("resize", this._dismiss, options);
   }
-
-  private _removeGlobalListeners() {
-    this._openController?.abort();
-    this._openController = null;
-    this._scrollParents = [];
-  }
-
-  private _onClickOutside = (e: MouseEvent) => {
-    if (!this._open || !this._trigger || !this._content) return;
-    // The path, not `target`: in a shadow root the target seen from the document is the host
-    if (!e.composedPath().includes(this)) this.close();
-  };
 
   private _onGlobalKeydown = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && this._open) {
+    if (!this._open) return;
+    if (e.key === "Escape") {
+      // The nested menu closes first, as with focus inside it.
+      if (this._isFocusNowhere() && this._openNestedContent) return;
       e.preventDefault();
       this.close();
+      return;
     }
+    // The browser takes focus from an item that is hidden, and nothing reports it.
+    const edge = EDGE_OF_KEY[e.key];
+    if (!edge || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    if (!this._panelFocus || !this._isFocusNowhere() || this._openNestedContent) return;
+    e.preventDefault();
+    this._focusEdge(edge);
   };
 
-  private _onScrollOrResize = () => {
-    if (this._open) this.close();
+  private _onScroll = () => {
+    if (!this._isScrollFromFocus) this._dismiss();
   };
+
+  private _dismiss = () => {
+    // The page must not scroll back to a trigger that the user scrolled away from.
+    if (this._holdsFocus()) this._trigger?.focus({ preventScroll: true });
+    this.open = false;
+  };
+
+  // Trigger
+
+  /** Whether this menu is inside another one, which would act on the same click or key. */
+  private get _isNested(): boolean {
+    return !!this.parentElement?.closest('[role="menu"]');
+  }
+
+  // A click on a nested menu, but not in its panel, is not a click on the item around it. Also
+  // when its trigger is disabled, and then ignores the click or lets the pointer through.
+  private _onClick = (e: Event) => {
+    if (this._isNested && !this._content?.contains(e.target as Node)) e.stopPropagation();
+  };
+
+  private _onTriggerClick = (e: Event) => {
+    if (this.disabled || (e.currentTarget as HeadlessDropdownMenuTrigger).disabled) return;
+    e.stopPropagation();
+    this.toggle();
+  };
+
+  private _onTriggerKeyDown = (e: KeyboardEvent) => {
+    const isPress = e.key === "Enter" || e.key === " ";
+    if (this.disabled || (e.currentTarget as HeadlessDropdownMenuTrigger).disabled) {
+      if (isPress && this._isNested) e.stopPropagation();
+      return;
+    }
+    if (e.key === "Tab") {
+      this.open = false;
+      return;
+    }
+    if (isPress || e.key === "ArrowDown" || e.key === "ArrowUp") {
+      // Enter or Space held down acts once: the press that selected must not open the menu again.
+      if (!(e.repeat && isPress)) this.openMenu(e.key === "ArrowUp" ? "last" : "first");
+    } else if (e.key === "Escape" && this._open) {
+      this.close();
+    } else {
+      return;
+    }
+    // The key is used up: hp-toolbar would move focus out of the menu with it, and a dialog or
+    // a menu around this one would act on it too.
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  // Items
+
+  private get _items(): HeadlessDropdownMenuItem[] {
+    const items = this._content?.querySelectorAll<HeadlessDropdownMenuItem>(ITEM) ?? [];
+    return [...items].filter((item) => item.closest("hp-dropdown-menu") === this);
+  }
+
+  private _activateItem(item: HeadlessDropdownMenuItem) {
+    const detail: DropdownMenuSelectDetail = {
+      value: item.value,
+      label: item.textContent?.trim() || null,
+      item: item,
+    };
+    // Before the event: a dialog that a handler opens returns focus to where it was, and by
+    // then the item is hidden.
+    this._trigger?.focus({ preventScroll: true });
+    this.emit("select", detail);
+    this.open = false;
+  }
+
+  private _onHighlight(item: HeadlessDropdownMenuItem | null) {
+    if (!item) return;
+    this._edge = "first";
+    this._ignoreScrollFromFocus();
+    // A change of the list reports the new highlight at most once per task, which
+    // is over when a timer has run: a handler that renders the list again in
+    // response must not block the page.
+    if (this._isMovingWithList) {
+      if (this._listHighlightReported) return;
+      this._listHighlightReported = true;
+      setTimeout(() => {
+        this._listHighlightReported = false;
+      });
+    }
+    const detail: DropdownMenuHighlightDetail = {
+      value: item.value,
+      label: item.textContent?.trim() || null,
+      item: item,
+    };
+    this.emit("highlight", detail);
+  }
+
+  /** The browser scrolls to an item that gets focus, and reports it before the next frame. */
+  private _ignoreScrollFromFocus() {
+    this._isScrollFromFocus = true;
+    requestAnimationFrame(() => {
+      this._isScrollFromFocus = false;
+    });
+  }
+
+  private get _openNestedContent(): Element | null {
+    return this._content?.querySelector('hp-dropdown-menu-content[data-state="open"]') ?? null;
+  }
+
+  // While a nested menu is open, the pointer crosses this one on its way to that panel. Moving
+  // focus to the items below it would close the nested menu.
+  private _onPointerMove = (e: Event) => {
+    const nested = this._openNestedContent;
+    if (nested && !nested.contains(e.target as Node)) e.stopPropagation();
+  };
+
+  // Focus
+
+  /** Inside a shadow root, `document.activeElement` is only the host. */
+  private get _activeElement(): HTMLElement | null {
+    return (this.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement | null;
+  }
+
+  private _isFocusNowhere(): boolean {
+    return (document.activeElement ?? document.body) === document.body;
+  }
+
+  private _holdsFocus(): boolean {
+    return this._content?.contains(this._activeElement ?? null) ?? false;
+  }
+
+  /** Focuses an item or, without one that can take it, the panel. */
+  private _focusEdge(edge: Edge, deadline = performance.now() + FOCUS_TIMEOUT_MS) {
+    const scope = this._openScope;
+    this._edge = edge;
+    this._controller?.open(edge);
+    if (this._openScope !== scope || this._holdsFocus()) return;
+    this._content?.focus({ preventScroll: true });
+    if (this._holdsFocus() || performance.now() > deadline) return;
+    // CSS with a transition of `visibility` keeps the panel hidden for a while.
+    const before = this._activeElement;
+    requestAnimationFrame(() => {
+      const isCurrent = this._openScope === scope && this._activeElement === before;
+      if (scope && isCurrent) this._focusEdge(this._edge, deadline);
+    });
+  }
+
+  private _onFocusIn = (e: Event) => {
+    const element = e.target as Element;
+    this._panelFocus = this._content?.contains(element)
+      ? {
+          element,
+          owner: element.closest("hp-dropdown-menu"),
+          index: this._items.findIndex((item) => item.contains(element)),
+        }
+      : null;
+  };
+
+  // Items that arrive or leave while the menu is open, for example a list rendered from a
+  // request. The controller finds them by itself, but focus does not follow them.
+  private _onMutations(records: MutationRecord[]) {
+    if (!this._controller?.isOpen) return;
+    const hasItem = (node: Node) =>
+      node instanceof Element && (node.matches(ITEM) || node.querySelector(ITEM) !== null);
+    const focus = this._panelFocus;
+    const isRemoved = records.some((record) =>
+      [...record.removedNodes].some((node) => node.contains(focus?.element ?? null)),
+    );
+    if (focus && isRemoved && this._isFocusLost(focus)) {
+      this._moveWithList(focus);
+    } else if (this._activeElement === this._content) {
+      // There was no item to focus when the menu opened.
+      if (records.some((record) => [...record.addedNodes].some(hasItem))) this._moveWithList(null);
+    } else if (focus) {
+      focus.index = this._items.findIndex((item) => item.contains(focus.element));
+    }
+  }
+
+  /** Removing the focused element leaves focus nowhere, and the keyboard would stop working. */
+  private _isFocusLost({ owner }: PanelFocus): boolean {
+    if (!this._isFocusNowhere()) return false;
+    // From a frame without focus, this would take focus from the page the user is working in.
+    if (window.parent !== window && !document.hasFocus()) return false;
+    // A nested menu that is still there recovers its own focus.
+    return owner === this || !this.contains(owner);
+  }
+
+  /**
+   * When the menu was rendered again, the item with the same value takes over, the one in the
+   * same place first. Otherwise focus goes where it is when the menu opens.
+   */
+  private _moveWithList(previous: PanelFocus | null) {
+    const items = this._items;
+    const { element, index = -1 } = previous ?? {};
+    const candidates = [items.find((item) => item === element)];
+    if (element instanceof HeadlessDropdownMenuItem) {
+      const isSame = (item?: HeadlessDropdownMenuItem) => item?.value === element.value;
+      candidates.push(
+        [items[index]].find(isSame),
+        items.find((i) => !i.disabled && isSame(i)),
+      );
+    }
+    this._isMovingWithList = true;
+    candidates.find((item) => item && !item.disabled)?.focus();
+    if (!this._holdsFocus() || this._activeElement === this._content) this._focusEdge(this._edge);
+    this._isMovingWithList = false;
+  }
 
   // Public API
-  openMenu(edge?: "first" | "last") {
+  openMenu(edge?: Edge) {
     if (this.disabled) return;
+    if (this._controller?.isOpen) {
+      if (edge) this._focusEdge(edge);
+      return;
+    }
+    if (!this._open || edge) this._edge = edge ?? "first";
     this.open = true;
-    if (edge) this._moveToEdge(edge);
   }
 
   close() {
-    this.open = false;
-    // return focus to trigger
+    // return focus to trigger, before `hp-close`
     this._trigger?.focus();
+    this.open = false;
   }
 
   toggle() {
@@ -567,18 +559,21 @@ export class HeadlessDropdownMenuItem extends HeadlessElement {
   }
   set disabled(v: boolean) {
     this._disabled = Boolean(v);
-    // hp-dropdown-menu writes the attribute first; keep it current from then on.
-    if (this.hasAttribute("aria-disabled")) {
-      this.setAttribute("aria-disabled", String(this._disabled));
-    }
+    if (this.isConnected) this._syncDisabled();
   }
 
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "dropdown-menu-item");
+    this.setAttribute("role", "menuitem");
     if (!this.id) this.id = `hp-dropdown-menu-item-${this.hpId}`;
-    // Ensure focusability for roving tabindex
+    // The menu focuses it from code, so it is never a tab stop
     if (!this.hasAttribute("tabindex")) this.setAttribute("tabindex", "-1");
+    this._syncDisabled();
+  }
+
+  private _syncDisabled() {
+    this.setAttribute("aria-disabled", String(this._disabled));
   }
 }
 

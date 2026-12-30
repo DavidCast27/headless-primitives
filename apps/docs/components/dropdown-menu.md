@@ -1,6 +1,6 @@
 # Dropdown Menu <span class="hp-badge">Nuevo</span>
 
-El componente `hp-dropdown-menu` muestra un menú de acciones al hacer clic en un trigger. Implementa el patrón [WAI-ARIA Menu Button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) con popup anchored, roving tabindex y separadores.
+El componente `hp-dropdown-menu` muestra un menú de acciones al hacer clic en un trigger. Implementa el patrón [WAI-ARIA Menu Button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) con un panel anclado al trigger, foco real en los items, búsqueda por tecleo y separadores.
 
 ## Demostración
 
@@ -137,9 +137,9 @@ bun add @headless-primitives/dropdown-menu
 
 ## Features
 
-- ⌨️ `Enter`/`Space`, flechas, `Home`, `End`, `Escape`, `Tab`.
+- ⌨️ `Enter`/`Space`, flechas, `Home`, `End`, `Escape`, `Tab` y búsqueda por tecleo.
 - ♿️ `role="button"` + `aria-haspopup="menu"` en trigger, `role="menu"` + `role="menuitem"` automáticos.
-- 🎨 Sin estilos visuales (Headless) — posicionamiento computado automático.
+- 🎨 Sin estilos visuales (Headless) — el panel se coloca debajo del trigger, o encima si no cabe, y respeta RTL.
 - 📏 Separadores y labels de sección disponibles.
 - 🔒 Items deshabilitables individualmente.
 
@@ -172,20 +172,20 @@ Contenedor raíz.
 
 #### Métodos
 
-| Método            | Descripción                                  |
-| ----------------- | -------------------------------------------- |
-| `openMenu(edge?)` | Abre el menú. `edge`: `"first"` \| `"last"`. |
-| `close()`         | Cierra y devuelve foco al trigger.           |
-| `toggle()`        | Alterna abierto/cerrado.                     |
+| Método            | Descripción                                                                                                          |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `openMenu(edge?)` | Abre el menú y enfoca un item. `edge`: `"first"` (por defecto) \| `"last"`.                                          |
+| `close()`         | Cierra y devuelve foco al trigger.                                                                                   |
+| `toggle()`        | Alterna abierto/cerrado. Desde el `click` de un botón externo siempre lo abre: al pulsar fuera, el menú ya se cerró. |
 
 #### Eventos
 
-| Evento         | Detalle                  | Descripción                                                                                                                                                |
-| -------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hp-select`    | `{ value, label, item }` | Cuando se activa un item.                                                                                                                                  |
-| `hp-highlight` | `{ value, label, item }` | Cuando un item se destaca: al abrir el menú, al navegar con el teclado o cuando un cambio en los items mueve el destacado (como máximo una vez por tarea). |
-| `hp-open`      | —                        | El menú se abre.                                                                                                                                           |
-| `hp-close`     | —                        | El menú se cierra.                                                                                                                                         |
+| Evento         | Detalle                  | Descripción                                                                                                                                                                     |
+| -------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hp-select`    | `{ value, label, item }` | Cuando se activa un item. El foco ya está en el trigger; si el handler lo mueve, se queda donde lo dejó.                                                                        |
+| `hp-highlight` | `{ value, label, item }` | Cuando un item se destaca: al abrir el menú, al navegar con el teclado, al pasar el puntero o cuando un cambio en los items mueve el destacado (como máximo una vez por tarea). |
+| `hp-open`      | —                        | El menú se abre.                                                                                                                                                                |
+| `hp-close`     | —                        | El menú se cierra.                                                                                                                                                              |
 
 ### `hp-dropdown-menu-trigger`
 
@@ -209,6 +209,7 @@ Popup del menú.
 - `role="menu"` — Siempre presente.
 - `data-state` — `"open"` | `"closed"`.
 - `aria-hidden` — Sincronizado con estado.
+- `tabindex="-1"` — Recibe el foco cuando ningún item puede tenerlo, para que el teclado siga funcionando.
 
 ### `hp-dropdown-menu-item`
 
@@ -225,7 +226,8 @@ Item de acción.
 
 - `role="menuitem"` — Siempre presente.
 - `aria-disabled` — Sincronizado con `disabled`.
-- `data-highlighted` — Presente en el item activo, el que indica `aria-activedescendant` en el trigger, mientras el menú está abierto. El foco no pasa a los items: usa `hp-dropdown-menu-item[data-highlighted]` para estilizar el item que `Enter` activa. `base.css` le da un fondo y el anillo de foco.
+- `tabindex="-1"` — Los items reciben el foco desde el menú y no son paradas de `Tab`.
+- `data-highlighted` — Presente en el item que tiene el foco mientras el menú está abierto, tanto con el teclado como con el puntero. Usa `hp-dropdown-menu-item[data-highlighted]` para estilizar el item que `Enter` activa. `base.css` le da un fondo y el anillo de foco.
 
 ### `hp-dropdown-menu-separator`
 
@@ -241,12 +243,22 @@ Adhiere al [patrón WAI-ARIA APG para Menu Button](https://www.w3.org/WAI/ARIA/a
 
 ### Navegación por teclado
 
-| Tecla             | Acción                                                      |
-| ----------------- | ----------------------------------------------------------- |
-| `Enter` / `Space` | Abre el menú (trigger) o activa el item (content).          |
-| `ArrowDown`       | Abre y foco en primer item (trigger) o siguiente (content). |
-| `ArrowUp`         | Abre y foco en último item (trigger) o anterior (content).  |
-| `Home`            | Primer item.                                                |
-| `End`             | Último item.                                                |
-| `Escape`          | Cierra y foco al trigger.                                   |
-| `Tab`             | Cierra el menú.                                             |
+| Tecla             | Acción                                                       |
+| ----------------- | ------------------------------------------------------------ |
+| `Enter` / `Space` | Abre el menú (trigger) o activa el item (content).           |
+| `ArrowDown`       | Abre y foco en primer item (trigger) o siguiente (content).  |
+| `ArrowUp`         | Abre y foco en último item (trigger) o anterior (content).   |
+| `Home`            | Primer item.                                                 |
+| `End`             | Último item.                                                 |
+| `Escape`          | Cierra y foco al trigger.                                    |
+| `Tab`             | Cierra el menú y pasa al elemento siguiente al trigger.      |
+| Una letra         | Foco en el siguiente item que empieza por el texto tecleado. |
+
+### Foco y cierre
+
+- Al abrir, el foco pasa a un item. Un menú que ya está abierto al cargar la página (`open` en el HTML) no toma el foco.
+- `Escape`, `Tab`, activar un item, `close()` y `open = false` devuelven el foco al trigger antes de `hp-close`.
+- Pulsar fuera, o mover el foco fuera, cierra el menú y no devuelve el foco al trigger.
+- El menú también se cierra cuando la página o un contenedor se desplaza (también si el desplazamiento suave de la página lleva a un item a la vista), o cuando cambia el tamaño de la ventana.
+- En un campo de texto dentro del panel, las teclas de edición y `Enter` son del campo.
+- Con un menú dentro de otro, `Escape` cierra solo el interior.
