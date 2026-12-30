@@ -60,7 +60,7 @@ mkdir -p packages/vanilla/<nombre>/src
   "homepage": "https://davidcast27.github.io/headless-primitives/",
   "bugs": { "url": "https://github.com/DavidCast27/headless-primitives/issues" },
   "scripts": {
-    "build": "vite build && tsc -p tsconfig.build.json && node ../../../scripts/emit-cjs-declarations.mjs",
+    "build": "vite build && vite build --mode umd && tsc -p tsconfig.build.json && node ../../../scripts/emit-cjs-declarations.mjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit"
@@ -123,22 +123,12 @@ Usado solo por `build` para emitir las declaraciones.
 
 ```typescript
 import { defineConfig } from "vitest/config";
-import { resolve } from "path";
+import { libraryConfig } from "../../../scripts/vite-library.mjs";
 
-export default defineConfig({
-  build: {
-    lib: {
-      entry: resolve(__dirname, "src/index.ts"),
-      name: "HeadlessPrimitives<Nombre>",
-      fileName: "index",
-    },
-    target: "esnext",
-  },
-  test: {
-    environment: "happy-dom",
-  },
-});
+export default defineConfig(libraryConfig(__dirname, "HeadlessPrimitives<Nombre>"));
 ```
+
+**Nota:** `build` ejecuta Vite dos veces con esta configuración. `vite build` genera `dist/index.js`, el módulo ES, que importa `lit` y los otros paquetes `@headless-primitives/*` en lugar de incluirlos: todo lo que importe debe estar en `dependencies`. `vite build --mode umd` genera `dist/index.umd.cjs`, que lo incluye todo porque lo carga una etiqueta `<script>`. `pnpm check:packages` comprueba ambas reglas, y que el paquete se puede importar en Node sin DOM.
 
 ---
 

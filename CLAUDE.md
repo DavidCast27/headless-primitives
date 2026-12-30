@@ -39,6 +39,8 @@ Requires **Node >= 24** and **pnpm** (no npm/yarn). Linting uses **Oxlint**, for
 
 **Styles** live in `packages/vanilla/styles/` (optional consumer CSS) and `packages/vanilla/utils/src/base.css` (structural only).
 
+**Build output:** every package's `vite.config.ts` calls `libraryConfig()` from `scripts/vite-library.mjs`, and its `build` script runs Vite twice. `dist/index.js` (ES module) imports `lit` and the other `@headless-primitives/*` packages instead of containing them, so an app has one copy of each and Node can import the package without a DOM. `dist/index.umd.cjs` contains everything, for a `<script>` tag. Whatever the ES module imports must be in `dependencies`. Importing is all that is supported on the server: the components do not render there.
+
 ## Critical Patterns
 
 **Property reactivity:** happy-dom doesn't run Lit's async cycle. Use getter/setter + `_sync()` for properties that update DOM:

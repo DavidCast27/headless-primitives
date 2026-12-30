@@ -42,7 +42,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "vite build && tsc -p tsconfig.build.json && node ../../../scripts/emit-cjs-declarations.mjs",
+    "build": "vite build && vite build --mode umd && tsc -p tsconfig.build.json && node ../../../scripts/emit-cjs-declarations.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

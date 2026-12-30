@@ -186,7 +186,7 @@ packages/vanilla/mi-componente/
 │                         # peerDependencies: lit
 ├── tsconfig.json         # extends: ../../../tsconfig.base.json
 ├── tsconfig.build.json   # Emisión de declaraciones (nodenext), usado por build
-├── vite.config.ts        # Library mode + happy-dom test env
+├── vite.config.ts        # libraryConfig() de scripts/vite-library.mjs + happy-dom test env
 └── src/
     ├── mi-componente.ts  # Implementación con HeadlessElement + @customElement
     ├── mi-componente.test.ts  # Tests (import "./index.js", type-only imports)
@@ -207,6 +207,15 @@ packages/vanilla/mi-componente/
   }
 }
 ```
+
+### Build: dos archivos por paquete
+
+Copia `vite.config.ts`, el script `build` y el bloque `exports` de un paquete existente. El build ejecuta Vite dos veces, porque los dos archivos publicados necesitan lo contrario:
+
+- `dist/index.js` (ES module) **no incluye** `lit` ni los otros paquetes `@headless-primitives/*`: los importa. Así una app tiene una sola copia de Lit y de `utils`, y el paquete se puede importar en Node sin DOM ([#225](https://github.com/DavidCast27/headless-primitives/issues/225)). Todo lo que ese archivo importa debe estar en `dependencies`.
+- `dist/index.umd.cjs` (UMD) **incluye todo**: es el archivo que carga una etiqueta `<script>`, donde nadie resuelve imports.
+
+`pnpm check:packages` falla si un paquete no cumple alguna de las dos reglas o no se puede importar en Node. Importar es lo único soportado en el servidor: los componentes no se renderizan allí.
 
 ---
 

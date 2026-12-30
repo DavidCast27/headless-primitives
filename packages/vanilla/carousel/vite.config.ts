@@ -1,16 +1,4 @@
 import { defineConfig } from "vitest/config";
-import { resolve } from "path";
+import { libraryConfig } from "../../../scripts/vite-library.mjs";
 
-export default defineConfig({
-  build: {
-    lib: {
-      entry: resolve(__dirname, "src/index.ts"),
-      name: "HeadlessPrimitivesCarousel",
-      fileName: "index",
-    },
-    target: "esnext",
-  },
-  test: {
-    environment: "happy-dom",
-  },
-});
+export default defineConfig(libraryConfig(__dirname, "HeadlessPrimitivesCarousel"));
