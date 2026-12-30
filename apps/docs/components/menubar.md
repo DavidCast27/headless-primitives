@@ -594,15 +594,16 @@ Adhiere al [patrón WAI-ARIA APG para Menubar](https://www.w3.org/WAI/ARIA/apg/p
 
 ### Navegación por teclado
 
-| Tecla             | En un trigger                                                         | En un panel                                                   |
-| ----------------- | --------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `←` / `→`         | Trigger anterior o siguiente. Si había un menú abierto, abre el suyo. | Cierra o abre un submenú. Si no hay, pasa al menú de al lado. |
-| `↓`               | Abre el menú y enfoca el primer ítem.                                 | Ítem siguiente, en círculo.                                   |
-| `↑`               | Abre el menú y enfoca el último ítem.                                 | Ítem anterior, en círculo.                                    |
-| `Enter` / `Space` | Abre el menú y enfoca el primer ítem.                                 | Activa el ítem o abre el submenú.                             |
-| `Home` / `End`    | Primer o último trigger.                                              | Primer o último ítem.                                         |
-| `Escape`          | Cierra el menú abierto.                                               | Cierra este panel y enfoca su trigger.                        |
-| `Tab`             | Sale del menubar.                                                     | Cierra todo y sigue desde el menubar.                         |
-| Carácter          | Trigger que empieza así.                                              | Ítem que empieza así.                                         |
+| Tecla                                                 | En un trigger                                                         | En un panel                                                                                                                         |
+| ----------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `←` / `→`                                             | Trigger anterior o siguiente. Si había un menú abierto, abre el suyo. | Cierra o abre un submenú. Si no hay, pasa al menú de al lado.                                                                       |
+| `↓`                                                   | Abre el menú y enfoca el primer ítem.                                 | Ítem siguiente, en círculo.                                                                                                         |
+| `↑`                                                   | Abre el menú y enfoca el último ítem.                                 | Ítem anterior, en círculo.                                                                                                          |
+| `Enter` / `Space`                                     | Abre el menú y enfoca el primer ítem.                                 | Activa el ítem o abre el submenú.                                                                                                   |
+| `Home` / `End`                                        | Primer o último trigger.                                              | Primer o último ítem.                                                                                                               |
+| `Escape`                                              | Cierra el menú abierto.                                               | Cierra este panel y enfoca su trigger.                                                                                              |
+| `Tab`                                                 | Sale del menubar.                                                     | Cierra todo y sigue desde el menubar.                                                                                               |
+| Carácter                                              | Trigger que empieza así.                                              | Ítem que empieza así.                                                                                                               |
+| Con el foco en un control del panel que no es un ítem | No aplica.                                                            | El control recibe las teclas que usa, salvo `Escape` y `Tab`. Desde un campo de una sola línea de texto, `↓` y `↑` van a los ítems. |
 
 En contextos de derecha a izquierda, `←` y `→` se invierten. La barra tiene una sola parada de tabulación mientras haya algún trigger habilitado.
