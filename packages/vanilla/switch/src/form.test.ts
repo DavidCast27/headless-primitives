@@ -264,11 +264,17 @@ describe.each(["fieldset", "hp-fieldset"] as const)("hp-switch in a disabled %s"
 
   it("is disabled with it and enabled with it, and keeps its own disabled", async () => {
     const { form, sw, disable } = await mountIn();
+    const changes = changesOf(sw);
     disable(true);
+    // One by one: two that work would cancel out.
     sw.click();
-    press(sw, " ");
+    expect(sw.checked).toBe(true);
     sw.toggle();
     expect(sw.checked).toBe(true);
+    // The key keeps what it does in the page, such as scrolling.
+    expect(press(sw, " ").defaultPrevented).toBe(false);
+    expect(sw.checked).toBe(true);
+    expect(changes).toEqual([]);
     expect(look(sw)).toEqual(["true", null]);
     expect(entries(form)).toEqual([]);
     expect([sw.disabled, sw.hasAttribute("disabled")]).toEqual([false, false]);
@@ -278,6 +284,7 @@ describe.each(["fieldset", "hp-fieldset"] as const)("hp-switch in a disabled %s"
     expect(entries(form)).toEqual([["alerts", "yes"]]);
     sw.click();
     expect(sw.checked).toBe(false);
+    expect(changes).toEqual([{ checked: false }]);
   });
 
   it("follows it when the markup has it disabled", async () => {
@@ -310,6 +317,40 @@ describe.each(["fieldset", "hp-fieldset"] as const)("hp-switch in a disabled %s"
     disable(true);
     form.append(sw);
     expect(look(sw)).toEqual([null, "-1"]);
+  });
+});
+
+describe("formDisabledCallback of hp-switch", () => {
+  it("does not give back a tabindex that the page removed", async () => {
+    const { sw } = await mount();
+    sw.removeAttribute("tabindex");
+    sw.formDisabledCallback();
+    sw.disabled = false;
+    expect(sw.hasAttribute("tabindex")).toBe(false);
+  });
+
+  // The browser also calls it on an element that is not in the document.
+  it("waits for the switch to connect, and then takes it out of the tab sequence", async () => {
+    const { other } = await mount();
+    const sw = document.createElement("hp-switch") as HeadlessSwitch;
+    sw.disabled = true;
+    sw.formDisabledCallback();
+    expect(sw.hasAttribute("aria-checked")).toBe(false);
+    sw.setAttribute("tabindex", "2");
+    other.append(sw);
+    expect(sw.hasAttribute("tabindex")).toBe(false);
+    sw.disabled = false;
+    expect(sw.getAttribute("tabindex")).toBe("2");
+  });
+});
+
+// Without this, a link around it is followed.
+describe("click on hp-switch", () => {
+  it("has its default action prevented", async () => {
+    const { sw } = await mount();
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    sw.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
   });
 });
 
