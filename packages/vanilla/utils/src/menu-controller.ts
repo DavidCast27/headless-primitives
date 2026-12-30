@@ -4,6 +4,13 @@ const TYPEAHEAD_RESET_MS = 500;
 const SUBMENU_OPEN_DELAY_MS = 100;
 const SUBMENU_CLOSE_DELAY_MS = 300;
 const BOTTOM_START_GAP_PX = 4;
+const inputs = (...types: string[]) => types.map((type) => `input[type="${type}"]`).join(", ");
+const TOGGLE_INPUT = inputs("checkbox", "radio");
+const BUTTON = `button, summary, [role="button"], ${inputs("button", "color", "file", "image", "reset", "submit")}`;
+const PRESSED_INPUT = `${TOGGLE_INPUT}, ${BUTTON}`;
+const SPACE_PRESSES = `${PRESSED_INPUT}, [role="checkbox"], [role="radio"], [role="switch"]`;
+const ENTER_PRESSES = `${BUTTON}, a[href]`;
+const INPUT_WITH_VERTICAL_ARROWS = `input[list], ${inputs("date", "datetime-local", "month", "number", "range", "time", "week")}`;
 const NAVIGATION_KEYS = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"];
 
 /** Clicks that already activated an item. Shared, because a click can outlive its controller. */
@@ -285,7 +292,10 @@ export class MenuController {
 
   private _handleKeyDown = (event: KeyboardEvent): void => {
     if (!this._isOpen || !this._owns(event.target)) return;
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    const [source] = event.composedPath();
+    const isItem = source instanceof Element && source.matches(this._options.itemSelector);
+    if (!isItem && isKeyOfControl(event.key, source)) return;
 
     if (event.key === "Tab") {
       // The browser then moves on from the trigger, so the event must stay untouched.
@@ -370,7 +380,10 @@ export class MenuController {
     this._keepOpen();
 
     const item = this._itemFrom(event.target);
-    if (item && item !== this._highlighted) item.focus({ preventScroll: true });
+    // Focus stays in a field while the user types, wherever the pointer rests.
+    if (item && item !== this._highlighted && !this.root._hasFocusedField()) {
+      item.focus({ preventScroll: true });
+    }
 
     const submenu = this._submenuOf(item);
     this._children.forEach((child) => {
@@ -397,6 +410,9 @@ export class MenuController {
 
   private _scheduleHover(): void {
     if (this._hoverTimer !== undefined) return;
+    // Closing this submenu, or opening it and closing another one, would hide the field.
+    const siblings = this._options.parent?._children ?? [];
+    if ([...siblings].some((child) => child._isOpen && child._hasFocusedField())) return;
     this._hoverTimer = this._isOpen
       ? setTimeout(
           // Focus must not stay in a hidden panel, or the keyboard stops working.
@@ -459,6 +475,16 @@ export class MenuController {
     return this._contains(root.activeElement);
   }
 
+  /** Whether the user is in a field of this panel or of its submenus. */
+  private _hasFocusedField(): boolean {
+    let { activeElement } = this._options.content.getRootNode() as Document | ShadowRoot;
+    if (!this._panelsContain(activeElement)) return false;
+    while (activeElement?.shadowRoot?.activeElement) {
+      ({ activeElement } = activeElement.shadowRoot);
+    }
+    return isField(activeElement);
+  }
+
   // Position
 
   private _updatePosition = (): void => {
@@ -506,6 +532,29 @@ export class MenuController {
       y: rect.top + parent.clientTop - parent.scrollTop,
     };
   }
+}
+
+/** Whether the user types or chooses a value in it, with keys that a menu uses too. */
+function isField(target: EventTarget | null | undefined): target is HTMLElement {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable || target.matches("textarea, select")) return true;
+  return target.matches("input") && !target.matches(PRESSED_INPUT);
+}
+
+/** Whether a control inside the panel, such as a filter or a button, needs the key itself. */
+function isKeyOfControl(key: string, target: EventTarget | undefined): boolean {
+  if (isField(target)) {
+    if (key === "ArrowUp" || key === "ArrowDown") {
+      // In a single line of text they do nothing, so they lead to the items.
+      return !target.matches("input") || target.matches(INPUT_WITH_VERTICAL_ARROWS);
+    }
+    return key !== "Escape" && key !== "Tab";
+  }
+  if (!(target instanceof Element)) return false;
+  return (
+    (key === " " && target.matches(SPACE_PRESSES)) ||
+    (key === "Enter" && target.matches(ENTER_PRESSES))
+  );
 }
 
 function isEnabled(item: HTMLElement): boolean {

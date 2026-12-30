@@ -552,6 +552,56 @@ describe("hp-menubar", () => {
     });
   });
 
+  describe("controls in a panel", () => {
+    function openWith(html: string): HTMLElement {
+      mount(menu("file", "File", html + item("new", "New") + item("open", "Open")) + EDIT);
+      trigger("File").click();
+      const control = panel("File").firstElementChild as HTMLElement;
+      control.focus();
+      return control;
+    }
+
+    it("lets the user type in a field, and keeps the arrows down and up", () => {
+      const field = openWith("<input>");
+      for (const key of [
+        "o",
+        " ",
+        "Backspace",
+        "Home",
+        "End",
+        "Enter",
+        "ArrowLeft",
+        "ArrowRight",
+      ]) {
+        expect(press(key).defaultPrevented, key).toBe(false);
+        expect(document.activeElement, key).toBe(field);
+      }
+      expect(openMenus()).toEqual(["File"]);
+
+      press("ArrowDown");
+      expect(focused()).toBe("New");
+    });
+
+    it("closes with Escape from a field", () => {
+      openWith("<input>");
+      press("Escape");
+      expect(openMenus()).toEqual([]);
+      expect(document.activeElement).toBe(trigger("File"));
+    });
+
+    it("leaves focus in a field when the pointer crosses the items", () => {
+      const field = openWith("<input>");
+      pointer("pointermove", itemOf("open"));
+      expect(document.activeElement).toBe(field);
+    });
+
+    it.each(["<button>B</button>", "<input type='checkbox'>"])("leaves Space to %s", (html) => {
+      const control = openWith(html);
+      expect(press(" ").defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(control);
+    });
+  });
+
   describe("click", () => {
     it("toggles the menu and leaves focus on the trigger", () => {
       mount();
