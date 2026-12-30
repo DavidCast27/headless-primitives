@@ -9,6 +9,7 @@ While the checkbox is checked, its form sends its `name` with its `value`, or wi
 **Check this when you upgrade:**
 
 - A checkbox that already has `name` in its markup now sends an entry while it is checked.
+- `checked="false"` now means not checked, unlike on a native checkbox, and the checkbox removes the attribute. Vue writes it for `:checked="false"` when the package loads after the page is mounted or hydrated. Before, the checkbox was checked.
 - A click on a native `<label>` for the checkbox, or around it, now toggles it and sends one `hp-change`. The label also names it. Before, the label did nothing. If your page toggles the checkbox from a `click` listener on that `<label>`, remove the listener or call `preventDefault()` in it: otherwise each click toggles twice. The same happens with an `hp-label` for the checkbox inside a native `<label>`: keep one of them.
 - `form.reset()` now returns the checkbox to the state it had when it was first added to the document, with or without a `name`. It does not send `hp-change`. If you keep the state yourself, update it on the `reset` event. React resets a form after its `action` function ends.
 - A `<fieldset disabled>` or a disabled `hp-fieldset` around the checkbox now disables it. Before, the user could still change it. Its `disabled` property does not change.
