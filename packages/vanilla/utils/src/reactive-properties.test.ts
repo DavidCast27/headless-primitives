@@ -90,13 +90,36 @@ describe("reactive properties of every registered element", () => {
     ["hp-progress", "max", 50],
   ];
 
-  /** The ARIA and state attributes of `element` and of the elements it renders. */
+  // The state of these two shows in their parts, so they are mounted with them.
+  const steps = [1, 2, 3];
+  const parts: Record<string, string> = {
+    "hp-stepper": `
+      <hp-stepper-list>${steps.map((step) => `<hp-stepper-item>${step}</hp-stepper-item>`).join("")}</hp-stepper-list>
+      ${steps.map((step) => `<hp-stepper-panel>${step}</hp-stepper-panel>`).join("")}
+      <hp-stepper-prev>Previous</hp-stepper-prev>
+      <hp-stepper-next>Next</hp-stepper-next>
+      <hp-stepper-finish>Finish</hp-stepper-finish>`,
+    "hp-carousel": `
+      <hp-carousel-content>${steps.map((step) => `<hp-carousel-item>${step}</hp-carousel-item>`).join("")}</hp-carousel-content>
+      <hp-carousel-previous>Previous</hp-carousel-previous>
+      <hp-carousel-next>Next</hp-carousel-next>
+      ${steps.map((_, index) => `<hp-carousel-dot index="${index}"></hp-carousel-dot>`).join("")}`,
+  };
+
+  /**
+   * The ARIA and state attributes of `element` and of the elements inside it, by position.
+   * The ones that hold an id are left out: each element has its own. An attribute that was
+   * removed and written again is a later one, so they are read in the order of their names.
+   */
   function stateOf(element: Element): string[] {
-    return [element, ...element.querySelectorAll("*")].flatMap((el) =>
+    const holdsId = ["aria-controls", "aria-labelledby", "aria-describedby"];
+    return [element, ...element.querySelectorAll("*")].flatMap((el, position) =>
       el
         .getAttributeNames()
         .filter((name) => name.startsWith("aria-") || name === "data-state")
-        .map((name) => `${el.localName} ${name}="${el.getAttribute(name)}"`),
+        .filter((name) => !holdsId.includes(name))
+        .sort()
+        .map((name) => `${position} ${el.localName} ${name}="${el.getAttribute(name)}"`),
     );
   }
 
@@ -106,6 +129,7 @@ describe("reactive properties of every registered element", () => {
       type Clearable = HTMLElement & Record<string, unknown>;
       const mount = async (assign?: (element: Clearable) => void) => {
         const element = document.createElement(tag) as Clearable;
+        element.innerHTML = parts[tag] ?? "";
         document.body.append(element);
         assign?.(element);
         await new Promise(requestAnimationFrame);
@@ -115,6 +139,7 @@ describe("reactive properties of every registered element", () => {
       const set = await mount((element) => (element[name] = value));
       expect(set[name]).toBe(value);
       expect(set[name]).not.toEqual(neverSet[name]);
+      if (parts[tag]) expect(stateOf(neverSet).length).toBeGreaterThan(10);
 
       const empties: unknown[] = [null, undefined];
       if (typeof value !== "boolean") empties.push("");
