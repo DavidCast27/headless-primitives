@@ -289,7 +289,7 @@ Omitting either causes the component to not resolve in that app.
 ## BUILD & VALIDATION
 
 ```bash
-pnpm --filter "./<name>" run build     # vite build && tsc
+pnpm --filter "./<name>" run build     # vite build, tsc declarations and their .d.cts copies
 pnpm --filter "./<name>" run test      # vitest run
 pnpm --filter "./<name>" run typecheck # tsc --noEmit
 pnpm -C packages/vanilla/utils run test # includes hidden.test.ts: every new tag must be in the [hidden] list of base.css

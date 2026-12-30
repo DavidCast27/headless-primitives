@@ -15,7 +15,7 @@ description: Oxlint, Oxfmt, Vitest con happy-dom, Conventional Commits, requisit
 ## Comandos de validación
 
 ```bash
-pnpm --filter "./<name>" run build      # vite build && tsc
+pnpm --filter "./<name>" run build      # vite build, declaraciones con tsc y sus copias .d.cts
 pnpm --filter "./<name>" run test       # vitest run
 pnpm --filter "./<name>" run typecheck  # tsc --noEmit
 pnpm run lint                           # oxlint (monorepo completo)
