@@ -121,13 +121,23 @@ describe("hp-toolbar tab stop — recovery", () => {
 
   it("checks again on Tab, for changes outside the toolbar", async () => {
     container.hidden = true;
-    await mount(`<button id="a" hidden></button>${buttons("b")}`);
+    // Hidden in a way that cannot be told while the toolbar is not shown
+    await mount(`<button id="a" style="visibility: hidden"></button>${buttons("b")}`);
     expect(stops()).toEqual(["a"]);
     container.hidden = false;
     press("Enter");
     expect(stops()).toEqual(["a"]);
     press("Tab");
-    expect(stops()).toEqual(["a", "b"]);
+    // The toolbar takes back the one that it gave to the first item
+    expect(stops()).toEqual(["b"]);
+  });
+
+  it("stays on the item that got it when the first one can be used again", async () => {
+    await mount(`<button id="a" hidden></button>${buttons("b", "c")}`);
+    expect(stops()).toEqual(["b"]);
+    get("a").hidden = false;
+    await settle();
+    expect(stops()).toEqual(["b"]);
   });
 
   it("does not move focus", async () => {

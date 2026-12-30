@@ -168,6 +168,23 @@ describe("hp-color-swatch", () => {
     });
   });
 
+  describe("order of its attributes", () => {
+    // hp-toolbar takes a tabindex that comes before `data-hp-component` as the author's
+    const isComponentFirst = (swatch: Element) => {
+      const names = swatch.getAttributeNames();
+      return (
+        names.includes("tabindex") && names.indexOf("data-hp-component") < names.indexOf("tabindex")
+      );
+    };
+
+    it("writes data-hp-component before its tabindex", () => {
+      const swatch = document.createElement("hp-color-swatch");
+      swatch.setAttribute("selectable", "");
+      document.body.append(swatch);
+      expect(isComponentFirst(swatch)).toBe(true);
+    });
+  });
+
   describe("selectable in a picker", () => {
     it("is a button pressed while it matches the picker", () => {
       const { picker, swatch } = mountInPicker('value="#ff0000"', 'value="#00ff00" selectable');
