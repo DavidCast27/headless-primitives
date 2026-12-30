@@ -78,6 +78,8 @@ hp-context-menu-content[data-state="open"] {
   border-radius: 6px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   min-width: 160px;
+  max-height: 20rem;
+  overflow-y: auto;
   padding: 4px 0;
   z-index: 100;
 }
@@ -113,7 +115,7 @@ hp-context-menu-separator {
     <div class="p-8 border-2 border-dashed rounded-lg text-center">Clic derecho aquí</div>
   </hp-context-menu-trigger>
   <hp-context-menu-content
-    class="absolute z-50 bg-white border rounded-md shadow-lg min-w-[160px] py-1 data-[state=closed]:hidden"
+    class="absolute z-50 bg-white border rounded-md shadow-lg min-w-[160px] max-h-80 overflow-y-auto py-1 data-[state=closed]:hidden"
   >
     <hp-context-menu-item value="copy" class="px-3 py-1.5 cursor-pointer hover:bg-gray-100"
       >Copiar</hp-context-menu-item
@@ -157,7 +159,7 @@ bun add @headless-primitives/context-menu
 
 - ⌨️ Soporte completo de navegación por teclado (`Shift+F10`, flechas, Enter, Escape, Home, End) y búsqueda por tecleo.
 - ♿️ Accesibilidad WAI-ARIA incorporada (`role="menu"`, foco real en los ítems).
-- 🎨 Sin estilos visuales (Headless) — posicionamiento en las coordenadas del cursor, hacia el otro lado si no cabe en la ventana.
+- 🎨 Sin estilos visuales (Headless) — posicionamiento en las coordenadas del cursor, siempre dentro de la ventana y del contenedor con scroll.
 - 📏 Soporte para separadores y etiquetas de sección para organizar opciones.
 - 🔒 Gestión de estados deshabilitados por ítem o para el menú completo.
 
@@ -211,7 +213,14 @@ Contenedor raíz del menú contextual.
 
 ### `hp-context-menu-content`
 
-Contenedor flotante que alberga los ítems del menú. Su esquina se coloca en el punto exacto del cursor. Se abre hacia la derecha y hacia abajo, o hacia la izquierda con `dir="rtl"`, y cambia de lado si no cabe en la ventana y sí cabe en el otro.
+Contenedor flotante que alberga los ítems del menú. Su esquina se coloca en el punto exacto del cursor. Se abre hacia la derecha y hacia abajo, o hacia la izquierda con `dir="rtl"`, y cambia de lado si no cabe y sí cabe en el otro.
+
+El panel se mantiene dentro de la parte visible de la ventana y de los contenedores que lo recortan (los que tienen un `overflow` distinto de `visible`), así que moverse por los ítems no desplaza esos contenedores:
+
+- Si no cabe en ninguno de los dos lados, se aparta del cursor lo necesario.
+- Si es más grande que esa parte visible, recibe un `max-height` o un `max-width` en línea. Para llegar a todos los ítems necesita `overflow-y: auto`, que `base.css` ya incluye.
+
+Dentro de un elemento con `scale` la posición no es exacta, y el panel puede quedar recortado.
 
 El menú se cierra al presionar fuera de él (`pointerdown`), cuando el foco pasa a un elemento de fuera, al hacer scroll en la página o en un contenedor del trigger y al cambiar el tamaño de la ventana.
 

@@ -75,6 +75,12 @@ export interface MenuControllerOptions {
    */
   anchor?: () => DOMRect;
   placement: "bottom-start" | "inline-end";
+  /**
+   * Keeps the whole panel in the part of the viewport where no ancestor clips it, so that focus on
+   * an item scrolls no ancestor. A panel that is larger than that gets an inline `max-height` or
+   * `max-width`, and its CSS has to let it scroll. Ancestors with a `scale` are not supported.
+   */
+  keepVisible?: boolean;
   itemSelector: string;
   parent?: MenuController;
   /**
@@ -103,6 +109,8 @@ export class MenuController {
   private _typeahead = new Typeahead();
   private _lifetime = new AbortController();
   private _openScope: AbortController | null = null;
+  /** The inline limits that the panel had before `_limit` wrote its own. */
+  private _pageLimits = new Map<"max-width" | "max-height", string>();
   /** Pending hover change: an open while closed, a close while open. */
   private _hoverTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -147,6 +155,11 @@ export class MenuController {
       this._options.onOpenChange(true);
       // The callback may have closed the panel again.
       if (scope.signal.aborted) return;
+
+      // Not on close: the panel would grow while it fades out.
+      const { style } = this._options.content;
+      this._pageLimits.forEach((value, name) => style.setProperty(name, value));
+      this._pageLimits.clear();
 
       this._updatePosition();
       startPositionLoop(this._updatePosition, scope.signal);
@@ -495,11 +508,20 @@ export class MenuController {
   // Position
 
   private _updatePosition = (): void => {
-    const { content, trigger, placement } = this._options;
+    const { content, trigger, placement, keepVisible } = this._options;
     const anchor = this._options.anchor?.() ?? trigger?.getBoundingClientRect();
     if (!anchor) return;
 
+    const area = keepVisible ? visibleArea(content) : viewportArea();
+    if (keepVisible) {
+      this._limit("max-width", content.offsetWidth, area.right - area.left);
+      this._limit("max-height", content.offsetHeight, area.bottom - area.top);
+    }
     const { offsetWidth: width, offsetHeight: height } = content;
+    const pickLeft = (preferred: number, opposite: number) =>
+      pickSide(preferred, opposite, width, area.left, area.right);
+    const pickTop = (preferred: number, opposite: number) =>
+      pickSide(preferred, opposite, height, area.top, area.bottom);
     const isRtl = this._isRtl();
     let left: number;
     let top: number;
@@ -507,23 +529,35 @@ export class MenuController {
       const below = anchor.bottom + BOTTOM_START_GAP_PX;
       const above = anchor.top - BOTTOM_START_GAP_PX - height;
       const rightAligned = anchor.right - width;
-      left = isRtl
-        ? pickSide(rightAligned, anchor.left, width, window.innerWidth)
-        : pickSide(anchor.left, rightAligned, width, window.innerWidth);
-      top = pickSide(below, above, height, window.innerHeight);
+      left = isRtl ? pickLeft(rightAligned, anchor.left) : pickLeft(anchor.left, rightAligned);
+      top = pickTop(below, above);
     } else {
       const right = anchor.right;
       const leftSide = anchor.left - width;
-      left = isRtl
-        ? pickSide(leftSide, right, width, window.innerWidth)
-        : pickSide(right, leftSide, width, window.innerWidth);
-      top = pickSide(anchor.top, anchor.bottom - height, height, window.innerHeight);
+      left = isRtl ? pickLeft(leftSide, right) : pickLeft(right, leftSide);
+      top = pickTop(anchor.top, anchor.bottom - height);
+    }
+    if (keepVisible) {
+      left = Math.max(area.left, Math.min(left, area.right - width));
+      top = Math.max(area.top, Math.min(top, area.bottom - height));
     }
 
     const origin = this._containingBlockOrigin();
     content.style.left = `${left - origin.x}px`;
     content.style.top = `${top - origin.y}px`;
   };
+
+  /** Makes a panel of the given size fit. It stays limited until it opens again. */
+  private _limit(name: "max-width" | "max-height", size: number, available: number): void {
+    // Without any visible part there is nothing to fit in.
+    if (available <= 0 || size <= available) return;
+    const { style } = this._options.content;
+    if (!this._pageLimits.has(name)) this._pageLimits.set(name, style.getPropertyValue(name));
+    // With `box-sizing: content-box`, the limit does not count the padding and the border.
+    const { width, height } = getComputedStyle(this._options.content);
+    const inner = parseFloat(name === "max-width" ? width : height) || size;
+    style.setProperty(name, `${Math.floor(available - (size - inner))}px`);
+  }
 
   /** Where `left: 0; top: 0` puts the panel, in viewport coordinates. */
   private _containingBlockOrigin(): { x: number; y: number } {
@@ -573,8 +607,61 @@ function isEnabled(item: HTMLElement): boolean {
   return item.getAttribute("aria-disabled") !== "true";
 }
 
-/** Returns `preferred` unless it overflows the viewport and `opposite` does not. */
-function pickSide(preferred: number, opposite: number, size: number, viewport: number): number {
-  const fits = (start: number) => start >= 0 && start + size <= viewport;
+/** In viewport coordinates. */
+interface Area {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+function viewportArea(): Area {
+  return { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+}
+
+/** The part of the viewport, without its scrollbars, where no ancestor clips `element`. */
+function visibleArea(element: HTMLElement): Area {
+  const { documentElement: root, body } = document;
+  const area = viewportArea();
+  area.right = root.clientWidth || area.right;
+  area.bottom = root.clientHeight || area.bottom;
+
+  for (let box = clippingParent(element); box && box !== root; box = clippingParent(box)) {
+    // The overflow of the body applies to the viewport, unless the root element has its own.
+    if (box === body && getComputedStyle(root).overflowX === "visible") continue;
+    const { overflowX, overflowY } = getComputedStyle(box);
+    const rect = box.getBoundingClientRect();
+    const left = rect.left + box.clientLeft;
+    const top = rect.top + box.clientTop;
+    // An inline element has no client size and does not clip, whatever its overflow is.
+    if (overflowX !== "visible" && box.clientWidth > 0) {
+      area.left = Math.max(area.left, left);
+      area.right = Math.min(area.right, left + box.clientWidth);
+    }
+    if (overflowY !== "visible" && box.clientHeight > 0) {
+      area.top = Math.max(area.top, top);
+      area.bottom = Math.min(area.bottom, top + box.clientHeight);
+    }
+  }
+  return area;
+}
+
+/** The next ancestor whose overflow applies to `element`. A positioned one skips static ones. */
+function clippingParent(element: Element): Element | null {
+  const { position } = getComputedStyle(element);
+  if (position === "absolute" || position === "fixed") return (element as HTMLElement).offsetParent;
+  const { host = null } = element.getRootNode() as Partial<ShadowRoot>;
+  return element.assignedSlot ?? element.parentElement ?? host;
+}
+
+/** Returns `preferred` unless it does not fit between `min` and `max`, and `opposite` does. */
+function pickSide(
+  preferred: number,
+  opposite: number,
+  size: number,
+  min: number,
+  max: number,
+): number {
+  const fits = (start: number) => start >= min && start + size <= max;
   return !fits(preferred) && fits(opposite) ? opposite : preferred;
 }

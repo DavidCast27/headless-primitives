@@ -2162,6 +2162,29 @@ describe("dismissal and position", () => {
     expect(events).toEqual(["hp-open"]);
   });
 
+  // Outside it, focus on an item would scroll the container, and that closes the menu
+  it("keeps the panel inside a scroll container, and limits its height", () => {
+    menu.close();
+    scroller.getBoundingClientRect = () => new DOMRect(100, 50, 400, 200);
+    Object.defineProperties(scroller, {
+      clientWidth: { value: 400 },
+      clientHeight: { value: 200 },
+    });
+    const limit = () => parseFloat(content().style.maxHeight) || Infinity;
+    Object.defineProperties(content(), {
+      offsetWidth: { value: 150 },
+      offsetHeight: { get: () => Math.min(500, limit()) },
+      offsetParent: { value: scroller },
+    });
+    content().style.boxSizing = "border-box";
+    content().style.height = "500px";
+    rightClick(450, 240);
+
+    expect(content().style.maxHeight).toBe("200px");
+    // From the corner of the container: the panel opens to the left of the pointer
+    expect([content().style.left, content().style.top]).toEqual(["200px", "0px"]);
+  });
+
   it("closes when a menu nested in its trigger opens", () => {
     const inner = document.createElement("hp-context-menu") as any;
     inner.innerHTML = `
