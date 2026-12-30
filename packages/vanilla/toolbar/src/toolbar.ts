@@ -145,6 +145,7 @@ export class HeadlessToolbar extends HeadlessElement {
     this.removeEventListener("focusin", this._handleFocusIn);
     if (this._observer) this._restoreDeparted(this._observer.takeRecords());
     this._observer?.disconnect();
+    this._restoreDefaults();
   }
 
   private _sync() {
@@ -188,6 +189,10 @@ export class HeadlessToolbar extends HeadlessElement {
     if (items.length === 0) return;
     const arrived = this._takeArrived(items);
     this._remember(items);
+    // In a toolbar that is defined late, an item can have focus already
+    const { activeElement } = this.getRootNode() as Document | ShadowRoot;
+    const focused = items.find((el) => el === activeElement);
+    if (focused) return this._use(focused, items);
 
     const defaults = new Set(items.filter((el) => this._isOwnDefault(el)));
     // A stop inside a popup is lost when it closes
@@ -382,6 +387,19 @@ export class HeadlessToolbar extends HeadlessElement {
     }
   }
 
+  // A toolbar that is removed does not see its items leave. A component that is used
+  // again elsewhere needs the tabindex="0" that it gave itself. The toolbar takes it
+  // again if it is connected again.
+  private _restoreDefaults() {
+    for (const el of this._getItems()) {
+      const isDefault = originalTabindex.get(el) === "0" && !authorStops.has(el);
+      const isOwn = el.hasAttribute("data-hp-component") && !el.closest(GROUP);
+      if (isDefault && isOwn && el.getAttribute("tabindex") === "-1") {
+        el.setAttribute("tabindex", "0");
+      }
+    }
+  }
+
   // Checking once per frame keeps the page responsive even if other code
   // answers each write with another one.
   private _handleMutations = (records: MutationRecord[]) => {
@@ -434,10 +452,12 @@ export class HeadlessToolbar extends HeadlessElement {
 
   private _handleFocusIn = (e: FocusEvent) => {
     const items = this._getItems();
-    if (items.length === 0) return;
-
     const target = e.target as HTMLElement;
-    if (!items.includes(target)) return;
+    if (items.includes(target)) this._use(target, items);
+  };
+
+  // `target` has focus: it is the tab stop, and the only one.
+  private _use(target: HTMLElement, items: HTMLElement[]) {
     this._remember(items);
     // An item in a popup is gone once that closes: the place in the toolbar is its trigger.
     if (!this._isInPopup(target)) this._lastUsed = target;
@@ -448,5 +468,5 @@ export class HeadlessToolbar extends HeadlessElement {
     // When an item receives focus (e.g. via click), update roving tabindex state
     for (const el of items) if (el !== target) setTabindex(el, "-1");
     setTabindex(target, "0");
-  };
+  }
 }

@@ -272,6 +272,88 @@ describe("hp-toolbar first tab stop — items that change later", () => {
   });
 });
 
+describe("hp-toolbar first tab stop — a toolbar that is removed", () => {
+  it.each(["hp-dialog", "hp-dropdown-menu", "hp-button"])(
+    "gives the default back to %s, which is used again elsewhere",
+    async (name) => {
+      const toolbar = await mount(COMPONENTS[name], "last", "with the toolbar");
+      expect(get("t").getAttribute("tabindex")).toBe("-1");
+      toolbar.remove();
+      container.append(toolbar.lastElementChild!);
+      await settle();
+      expect(get("t").getAttribute("tabindex")).toBe("0");
+    },
+  );
+
+  it("takes the default again when the toolbar is connected again", async () => {
+    const toolbar = await mount(COMPONENTS["hp-dialog"], "last", "with the toolbar");
+    toolbar.remove();
+    container.append(toolbar);
+    await settle();
+    expect(stops()).toEqual(["b1"]);
+  });
+
+  it("keeps the tab stop of the user when the toolbar is connected again", async () => {
+    const toolbar = await mount(COMPONENTS["hp-dialog"], "middle", "with the toolbar");
+    get("b2").focus();
+    toolbar.remove();
+    container.append(toolbar);
+    await settle();
+    expect(stops()).toEqual(["b2"]);
+  });
+
+  it("does not give a tab stop to a toggle of a group", async () => {
+    const group = `<hp-toggle-group value="g2">
+      <hp-toggle id="g1" value="g1">1</hp-toggle>
+      <hp-toggle id="g2" value="g2">2</hp-toggle>
+    </hp-toggle-group>`;
+    const toolbar = await mount(group, "last", "with the toolbar");
+    get("b1").focus();
+    const before = ["g1", "g2"].map((id) => get(id).getAttribute("tabindex"));
+    toolbar.remove();
+    expect(
+      ["g1", "g2"].map((id) => toolbar.querySelector(`#${id}`)!.getAttribute("tabindex")),
+    ).toEqual(before);
+  });
+});
+
+// A toolbar that is in the document when it is defined: its items are there, and one of
+// them can have focus. Each test defines the toolbar again, under another name.
+describe("hp-toolbar first tab stop — a toolbar that is defined late", () => {
+  let count = 0;
+
+  function mountUndefined(html: string) {
+    const tag = `hp-toolbar-late-${++count}`;
+    container.innerHTML = `<${tag}>${html}</${tag}>`;
+    return () => {
+      expect(container.firstElementChild!.hasAttribute("role")).toBe(false);
+      customElements.define(tag, class extends (customElements.get("hp-toolbar")!) {});
+      expect(container.firstElementChild!.getAttribute("role")).toBe("toolbar");
+    };
+  }
+  const lateStops = () => [...container.querySelectorAll("[tabindex='0']")].map((el) => el.id);
+
+  it.each([
+    ["a component", "t"],
+    ["a button", "b2"],
+  ])("leaves the tab stop on %s that has focus", async (_, id) => {
+    const define = mountUndefined(layout(COMPONENTS["hp-button"], "last"));
+    get(id).focus();
+    define();
+    expect(get(id).getAttribute("tabindex")).toBe("0");
+    await settle();
+    expect(lateStops()).toEqual([id]);
+    expect(document.activeElement).toBe(get(id));
+  });
+
+  it("gives it to the first item when focus is elsewhere", async () => {
+    const define = mountUndefined(layout(COMPONENTS["hp-button"], "last"));
+    define();
+    await settle();
+    expect(lateStops()).toEqual(["b1"]);
+  });
+});
+
 describe("hp-toolbar first tab stop — a component that leaves and comes back", () => {
   const MOVED: Record<string, string> = {
     "hp-toggle": `<hp-toggle id="t">Toggle</hp-toggle>`,
@@ -458,21 +540,32 @@ describe("hp-toolbar first tab stop — what it leaves alone", () => {
     expect(stops()).toEqual(["b1"]);
   });
 
-  it.each([
-    ["around a button", `<button id="t">Tip</button>`, "t"],
-    ["around a button, without a tabindex of its own", `<button id="t">Tip</button>`, "t"],
-    ["with text", "Info", "b1"],
-  ])("does not write the tabindex of hp-tooltip-trigger %s", async (label, content, expected) => {
-    const html = `<hp-tooltip>
-      <hp-tooltip-trigger id="wrap">${content}</hp-tooltip-trigger>
-      <hp-tooltip-content>Tip</hp-tooltip-content>
-    </hp-tooltip>`;
-    container.innerHTML = `<hp-toolbar>${layout(html, "first")}</hp-toolbar>`;
-    const own = label.includes("without") ? null : "0";
-    if (own === null) get("wrap").removeAttribute("tabindex");
+  const tooltip = (content: string) => `<hp-tooltip>
+    <hp-tooltip-trigger id="wrap">${content}</hp-tooltip-trigger>
+    <hp-tooltip-content>Tip</hp-tooltip-content>
+  </hp-tooltip>`;
+  const stopsBesidesWrapper = () => stops().filter((id) => id !== "wrap");
+
+  it("does not write the tabindex of an hp-tooltip-trigger around a button", async () => {
+    container.innerHTML = `<hp-toolbar>${layout(tooltip(button("t")), "first")}</hp-toolbar>`;
     await settle();
-    expect(get("wrap").getAttribute("tabindex")).toBe(own);
-    expect(stops().filter((id) => id !== "wrap")).toEqual([expected]);
+    expect(get("wrap").getAttribute("tabindex")).toBe("0");
+    expect(stopsBesidesWrapper()).toEqual(["t"]);
+  });
+
+  it("does not give a tabindex to an hp-tooltip-trigger that has none", async () => {
+    container.innerHTML = `<hp-toolbar>${layout(tooltip(button("t")), "first")}</hp-toolbar>`;
+    get("wrap").removeAttribute("tabindex");
+    await settle();
+    expect(get("wrap").hasAttribute("tabindex")).toBe(false);
+    expect(stopsBesidesWrapper()).toEqual(["t"]);
+  });
+
+  it("does not write the tabindex of an hp-tooltip-trigger with text", async () => {
+    container.innerHTML = `<hp-toolbar>${layout(tooltip("Info"), "first")}</hp-toolbar>`;
+    await settle();
+    expect(get("wrap").getAttribute("tabindex")).toBe("0");
+    expect(stopsBesidesWrapper()).toEqual(["b1"]);
   });
 });
 
