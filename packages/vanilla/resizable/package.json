@@ -39,7 +39,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "vite build && tsc -p tsconfig.build.json",
+    "build": "vite build && tsc -p tsconfig.build.json && node ../../../scripts/emit-cjs-declarations.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
