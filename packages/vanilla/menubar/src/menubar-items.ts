@@ -48,14 +48,18 @@ abstract class MenubarItemBase extends HeadlessElement {
   }
 
   /** @internal The panel calls it when the user activates the item. */
-  activate(_source: ActivationSource): void {
-    this.select();
+  activate(_source: ActivationSource, panel: HeadlessElement): void {
+    this.select(panel);
   }
 
   /** Runs `change`, emits `hp-select` and closes the whole menu unless something keeps it open. */
-  protected select({ change, keepOpen = false }: { change?(): void; keepOpen?: boolean } = {}) {
-    // Read first, because a handler of the events may change the item or remove its submenu.
-    const menu = this.closest<HeadlessMenubarMenu>("hp-menubar-menu");
+  protected select(
+    panel: HeadlessElement,
+    { change, keepOpen = false }: { change?(): void; keepOpen?: boolean } = {},
+  ) {
+    // Read first, because a handler of the events may change the item or remove its submenu. From
+    // the panel, because a click listener of the page may have removed the item already.
+    const menu = panel.closest<HeadlessMenubarMenu>("hp-menubar-menu");
     const trigger = menu?.trigger;
     const detail: MenubarSelectDetail = {
       value: this._value,
@@ -66,11 +70,14 @@ abstract class MenubarItemBase extends HeadlessElement {
     // the item is hidden.
     if (!keepOpen) trigger?.focus({ preventScroll: true });
     change?.();
-    const event = this.emit("select", detail);
+    const wasRemoved = !this.isConnected && !panel.contains(this);
+    const events = [this.emit("select", detail)];
+    // From an item that was removed from its panel, the event did not reach the menu.
+    if (wasRemoved) events.push(panel["emit"]("select", detail));
     if (keepOpen) return;
     // Read now, because a handler that replaces the trigger replaces the controller with it.
     const controller = menu?.content?.controller;
-    if (!event.defaultPrevented) {
+    if (!events.some((event) => event.defaultPrevented)) {
       controller?.close({ restoreFocus: true });
       return;
     }
@@ -137,8 +144,8 @@ export class HeadlessMenubarCheckboxItem extends MenubarItemBase {
   }
 
   /** @internal */
-  activate(source: ActivationSource): void {
-    this.select({ change: () => this._toggle(), keepOpen: source === "space" });
+  activate(source: ActivationSource, panel: HeadlessElement): void {
+    this.select(panel, { change: () => this._toggle(), keepOpen: source === "space" });
   }
 
   /** @internal */
@@ -213,8 +220,8 @@ export class HeadlessMenubarRadioGroup extends HeadlessElement {
 @customElement("hp-menubar-radio-item")
 export class HeadlessMenubarRadioItem extends MenubarItemBase {
   /** @internal */
-  activate(source: ActivationSource): void {
-    this.select({
+  activate(source: ActivationSource, panel: HeadlessElement): void {
+    this.select(panel, {
       change: () => this._group?.choose(this.value),
       keepOpen: source === "space",
     });

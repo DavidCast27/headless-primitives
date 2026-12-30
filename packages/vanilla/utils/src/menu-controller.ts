@@ -6,6 +6,9 @@ const SUBMENU_CLOSE_DELAY_MS = 300;
 const BOTTOM_START_GAP_PX = 4;
 const NAVIGATION_KEYS = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"];
 
+/** Clicks that already activated an item. Shared, because a click can outlive its controller. */
+const activatingClicks = new WeakSet<Event>();
+
 /** Finds elements by the start of their text as the user types. */
 export class Typeahead {
   private _text = "";
@@ -103,6 +106,7 @@ export class MenuController {
     const { content } = options;
     const { signal } = this._lifetime;
     content.addEventListener("keydown", this._handleKeyDown, { signal });
+    content.addEventListener("click", this._handleClickCapture, { capture: true, signal });
     content.addEventListener("click", this._handleClick, { signal });
     content.addEventListener("focusin", this._handleFocusIn, { signal });
     content.addEventListener("focusout", this._handleFocusOut, { signal });
@@ -208,11 +212,7 @@ export class MenuController {
   }
 
   private _isUsable(item: HTMLElement): boolean {
-    return (
-      this._owns(item) &&
-      item.getAttribute("aria-disabled") !== "true" &&
-      (item.checkVisibility?.() ?? true)
-    );
+    return this._owns(item) && isEnabled(item) && (item.checkVisibility?.() ?? true);
   }
 
   /** Events from nested panels bubble through this one, but belong to their own controller. */
@@ -257,9 +257,28 @@ export class MenuController {
     if (this._isOpen && !this._itemFrom(event.relatedTarget)) this._highlight(null);
   };
 
-  private _handleClick = (event: MouseEvent): void => {
+  /**
+   * Runs before the listeners of the page, which can stop the click, or take its target or the
+   * item out of the panel. The item is activated after its own listeners, unless one inside it
+   * stopped the click.
+   */
+  private _handleClickCapture = (event: MouseEvent): void => {
     const item = this._itemFrom(event.target);
-    if (this._isOpen && item) this._activate(item, "pointer");
+    if (!item) return;
+    const activate = (current: Event) => {
+      if (current !== event || !this._isOpen || !isEnabled(item)) return;
+      activatingClicks.add(event);
+      this._activate(item, "pointer");
+    };
+    item.addEventListener("click", activate);
+    setTimeout(() => item.removeEventListener("click", activate));
+  };
+
+  /** For a listener of the item that enabled it, or that led to a new controller for the panel. */
+  private _handleClick = (event: MouseEvent): void => {
+    if (!this._isOpen || activatingClicks.has(event)) return;
+    const item = this._itemFrom(event.target);
+    if (item) this._activate(item, "pointer");
   };
 
   // Keyboard
@@ -487,6 +506,10 @@ export class MenuController {
       y: rect.top + parent.clientTop - parent.scrollTop,
     };
   }
+}
+
+function isEnabled(item: HTMLElement): boolean {
+  return item.getAttribute("aria-disabled") !== "true";
 }
 
 /** Returns `preferred` unless it overflows the viewport and `opposite` does not. */

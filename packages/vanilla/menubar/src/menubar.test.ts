@@ -859,6 +859,123 @@ describe("hp-menubar", () => {
     });
   });
 
+  describe("a click listener of the page on the item", () => {
+    const listeners: [string, (event: Event, element: HTMLElement) => void][] = [
+      ["stops the click", (event) => event.stopPropagation()],
+      ["replaces the child that was clicked", (_, element) => (element.innerHTML = "<b>on</b>")],
+      ["removes the item", (_, element) => element.remove()],
+    ];
+    const inMenu = item("a", "<b>A</b>") + item("z", "Z");
+
+    describe.each([
+      ["a menu", inMenu],
+      ["a submenu", sub("Share", inMenu, "open")],
+    ])("in %s", (_, items) => {
+      it.each(listeners)("%s, and the item is still selected", (_name, listener) => {
+        mount(menu("file", "File", items));
+        const element = itemOf("a");
+        const onSelect = vi.fn((event: Event) => (event as CustomEvent).detail);
+        const onItemSelect = vi.fn();
+        bar().addEventListener("hp-select", onSelect);
+        element.addEventListener("hp-select", onItemSelect);
+        element.addEventListener("click", (event) => listener(event, element));
+        trigger("File").click();
+
+        element.querySelector("b")!.click();
+
+        expect(onSelect).toHaveBeenCalledOnce();
+        expect(onSelect).toHaveReturnedWith(expect.objectContaining({ value: "a", item: element }));
+        expect(onItemSelect).toHaveBeenCalledOnce();
+        expect(openMenus()).toEqual([]);
+        expect(document.activeElement).toBe(trigger("File"));
+      });
+    });
+
+    it("replaces the trigger of the menu, and the item is still selected", () => {
+      mount();
+      const onSelect = vi.fn();
+      bar().addEventListener("hp-select", onSelect);
+      itemOf("new").addEventListener("click", () => {
+        trigger("File").replaceWith(trigger("File").cloneNode(true));
+      });
+      trigger("File").click();
+      itemOf("new").click();
+      expect(onSelect).toHaveBeenCalledOnce();
+      expect(openMenus()).toEqual([]);
+    });
+
+    describe("on a checkbox or radio item that it or a handler removes", () => {
+      const CHECKABLE = menu(
+        "view",
+        "View",
+        `<hp-menubar-checkbox-item value="ruler">Ruler</hp-menubar-checkbox-item>
+        <hp-menubar-radio-group value="light">
+          <hp-menubar-radio-item value="dark">Dark</hp-menubar-radio-item>
+        </hp-menubar-radio-group>`,
+      );
+
+      function setup(value: string) {
+        mount(CHECKABLE);
+        const log: string[] = [];
+        const element = byValue(value);
+        const group = document.querySelector<HeadlessMenubarRadioGroup>("hp-menubar-radio-group")!;
+        for (const type of ["hp-change", "hp-select"]) {
+          element.addEventListener(type, () => log.push(`item ${type}`));
+          bar().addEventListener(type, () => log.push(`bar ${type}`));
+        }
+        trigger("View").click();
+        return { element, group, log };
+      }
+
+      it("reports the change of a removed checkbox item only on the item", () => {
+        const { element, log } = setup("ruler");
+        element.addEventListener("click", () => element.remove());
+        element.click();
+        expect(log).toEqual(["item hp-change", "item hp-select", "bar hp-select"]);
+        expect((element as HeadlessMenubarCheckboxItem).checked).toBe(true);
+        expect(openMenus()).toEqual([]);
+      });
+
+      it("selects a removed radio item without changing its group", () => {
+        const { element, group, log } = setup("dark");
+        element.addEventListener("click", () => element.remove());
+        element.click();
+        expect(log).toEqual(["item hp-select", "bar hp-select"]);
+        expect(group.value).toBe("light");
+        expect(openMenus()).toEqual([]);
+      });
+
+      it.each(["ruler", "dark"])("selects %s when an hp-change handler removes it", (value) => {
+        const { element, log } = setup(value);
+        bar().addEventListener("hp-change", () => element.remove());
+        element.click();
+        expect(log.filter((entry) => entry.endsWith("select"))).toEqual([
+          "item hp-select",
+          "bar hp-select",
+        ]);
+        expect(openMenus()).toEqual([]);
+      });
+
+      it("reports hp-select once when an hp-change handler removes the menubar", () => {
+        const { element, log } = setup("ruler");
+        const menubar = bar();
+        menubar.addEventListener("hp-change", () => menubar.remove());
+        element.click();
+        expect(log.filter((entry) => entry === "bar hp-select")).toHaveLength(1);
+      });
+    });
+
+    it("keeps the menu open when hp-select of a removed item is prevented", () => {
+      mount();
+      bar().addEventListener("hp-select", (event) => event.preventDefault());
+      const element = itemOf("new");
+      element.addEventListener("click", () => element.remove());
+      trigger("File").click();
+      element.click();
+      expect(openMenus()).toEqual(["File"]);
+    });
+  });
+
   describe("focus during an activation", () => {
     const SHARE = menu(
       "file",

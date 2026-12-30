@@ -492,6 +492,96 @@ describe("MenuController", () => {
       expect(controller.isOpen).toBe(true);
     });
 
+    describe("with a click listener of the page on the item", () => {
+      const listeners: [string, (event: Event, item: HTMLElement) => void][] = [
+        ["stops the click", (event) => event.stopPropagation()],
+        ["replaces the child that was clicked", (_, item) => (item.innerHTML = "<b>on</b>")],
+        ["removes the item", (_, item) => item.remove()],
+        ["prevents the default", (event) => event.preventDefault()],
+      ];
+
+      it.each(listeners)("activates once when it %s", (_, listener) => {
+        const { controller, items, onActivate } = createMenu(["A"]);
+        const [item] = items;
+        item.innerHTML = "<b>off</b>";
+        item.addEventListener("click", (event) => listener(event, item));
+        controller.open("first");
+        item.querySelector("b")!.click();
+        expect(onActivate).toHaveBeenCalledExactlyOnceWith(item, "pointer");
+      });
+
+      it("does not activate when it disables the item or closes the menu", () => {
+        const { controller, items, onActivate } = createMenu(["A", "B"]);
+        items[0].addEventListener("click", () => items[0].setAttribute("aria-disabled", "true"));
+        items[1].addEventListener("click", () => controller.close());
+        controller.open("first");
+        items[0].click();
+        items[1].click();
+        expect(onActivate).not.toHaveBeenCalled();
+      });
+
+      it("opens a submenu when it stops the click on its trigger", () => {
+        const { root, share, shareTrigger } = createNestedMenus();
+        shareTrigger.addEventListener("click", (event) => event.stopPropagation());
+        root.controller.open("first");
+        shareTrigger.click();
+        expect(share.controller.isOpen).toBe(true);
+        expect(root.onActivate).not.toHaveBeenCalled();
+      });
+    });
+
+    it("activates once when a listener on the item replaces the controller or enables the item", () => {
+      const old = createMenu(["A", "B"]);
+      const { content, trigger, items } = old;
+      const onActivate = vi.fn();
+      items[0].addEventListener("click", () => {
+        old.controller.destroy();
+        const controller = new MenuController({
+          content,
+          trigger,
+          placement: "bottom-start",
+          itemSelector: ITEM,
+          onOpenChange: vi.fn(),
+          onActivate,
+        });
+        controllers.push(controller);
+        controller.open();
+      });
+      items[1].setAttribute("aria-disabled", "true");
+      items[1].addEventListener("click", () => items[1].removeAttribute("aria-disabled"));
+      old.controller.open("first");
+
+      items[1].click();
+      expect(old.onActivate).toHaveBeenCalledExactlyOnceWith(items[1], "pointer");
+      items[0].click();
+      expect(onActivate).toHaveBeenCalledExactlyOnceWith(items[0], "pointer");
+      expect(old.onActivate).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not activate when a button inside the item stops the click, and once afterwards", () => {
+      const { controller, items, onActivate } = createMenu(["A"]);
+      const button = document.createElement("button");
+      items[0].append(button);
+      button.addEventListener("click", (event) => event.stopPropagation());
+      controller.open("first");
+      button.click();
+      button.click();
+      expect(onActivate).not.toHaveBeenCalled();
+      items[0].click();
+      expect(onActivate).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves no listener on an item after its click", () => {
+      const { controller, items } = createMenu(["A"]);
+      const add = vi.spyOn(items[0], "addEventListener");
+      const remove = vi.spyOn(items[0], "removeEventListener");
+      controller.open("first");
+      items[0].click();
+      vi.advanceTimersByTime(0);
+      expect(add).toHaveBeenCalledOnce();
+      expect(remove.mock.calls).toEqual(add.mock.calls);
+    });
+
     it("ignores disabled items", () => {
       const { controller, items, onActivate } = createMenu(["A"]);
       controller.open("first");
