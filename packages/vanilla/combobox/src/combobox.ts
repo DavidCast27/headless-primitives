@@ -99,7 +99,10 @@ export class HeadlessCombobox extends HeadlessElement {
   private _prevOpen = false;
   /** Pending while a scroll that the list caused may still be reported. */
   private _ownScrollFrame: number | null = null;
-  /** The path of a press that began in the combobox and had no click yet, from the root up. */
+  /**
+   * What contained the combobox, and was not closed, at a press that began in it. Null once
+   * the press has its click.
+   */
   private _pressPath: EventTarget[] | null = null;
 
   private _disabled = false;
@@ -532,7 +535,14 @@ export class HeadlessCombobox extends HeadlessElement {
   private _onPress = (event: Event) => {
     const path = event.composedPath();
     const index = path.indexOf(this);
-    this._pressPath = index < 0 ? null : path.slice(index);
+    // Not what is closed already: the trigger of a context menu, for example, has that state
+    // while its content is visible.
+    this._pressPath =
+      index < 0
+        ? null
+        : path
+            .slice(index + 1)
+            .filter((node) => !(node instanceof Element && node.matches('[data-state="closed"]')));
   };
 
   // `data-state` first: a panel of the library is still visible while it fades out.

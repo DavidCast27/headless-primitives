@@ -214,6 +214,38 @@ describe("hp-combobox and a click whose press began inside it", () => {
       expect(combobox.open).toBe(false);
     });
 
+    // hp-context-menu-trigger and hp-hover-card have that state while their content is visible.
+    it("stays open in an element that was already closed at the press", async () => {
+      closePanel();
+      panel.append(combobox);
+      pressInput();
+      clickOn(document.body);
+      await task();
+      expect(combobox.open).toBe(true);
+      expect(events).toEqual(["hp-open"]);
+    });
+
+    it("closes with a panel inside an element that was already closed at the press", async () => {
+      const card = document.createElement("div");
+      card.dataset.state = "closed";
+      document.body.append(card);
+      card.append(panel);
+      panel.append(combobox);
+      pressInput();
+      document.addEventListener("click", closePanel, { once: true });
+      clickOn(document.body);
+      await task();
+      expect(combobox.open).toBe(false);
+    });
+
+    it("stays open when the page writes data-state on the combobox itself", async () => {
+      pressInput();
+      combobox.dataset.state = "closed";
+      clickOn(document.body);
+      await task();
+      expect(combobox.open).toBe(true);
+    });
+
     it("stays open in a panel that stays open", async () => {
       panel.append(combobox);
       pressInput();
