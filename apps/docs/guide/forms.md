@@ -1,8 +1,8 @@
 # Formularios
 
-Estos componentes envían su valor con el formulario que los contiene cuando tienen `name`: `hp-radio-group`, `hp-select` y `hp-color-picker`. La página de cada componente dice qué envía y cuándo.
+Estos componentes envían su valor con el formulario que los contiene cuando tienen `name`: `hp-checkbox`, `hp-radio-group`, `hp-switch`, `hp-select` y `hp-color-picker`. La página de cada componente dice qué envía y cuándo.
 
-`hp-radio-group` lo hace con [`ElementInternals`](https://developer.mozilla.org/es/docs/Web/API/ElementInternals), la API del navegador para que un elemento propio participe en formularios. El componente no añade ningún `<input>` a la página. `hp-select` y `hp-color-picker` usan un `<input type="hidden">`, así que lo que sigue no los afecta.
+`hp-checkbox`, `hp-radio-group` y `hp-switch` lo hacen con [`ElementInternals`](https://developer.mozilla.org/es/docs/Web/API/ElementInternals), la API del navegador para que un elemento propio participe en formularios. No añaden ningún `<input>` a la página. `hp-select` y `hp-color-picker` usan un `<input type="hidden">`, así que lo que sigue no los afecta.
 
 ## Navegadores
 
@@ -31,5 +31,6 @@ Se comprobó la versión 3.0.2 con `hp-radio-group` en Chromium sin la API, no e
 
 - El polyfill añade un `<input type="hidden">` justo después del componente. Tenlo en cuenta en selectores como `:last-child` o `+`.
 - El atributo `form="id"` no funciona: el componente tiene que estar dentro del formulario.
+- Un `<label>` nativo no activa `hp-checkbox` ni `hp-switch`. Usa `hp-label` con `for`.
 - Un cambio de `name` por código se aplica un momento después, no en la misma tarea.
 - **Con renderizado en el servidor, importa el polyfill y los componentes después de la hidratación.** Si los importas antes, el input añadido no coincide con el HTML del servidor. Cuando el componente es el último hijo de su contenedor, React vuelve a crear el árbol en el cliente, y Vue elimina el input y no se envía nada hasta el siguiente cambio.
