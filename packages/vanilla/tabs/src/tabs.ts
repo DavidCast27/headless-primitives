@@ -9,17 +9,19 @@ function getItemValue(el: HTMLElement): string {
   return (el as TabTrigger | TabPanel).value ?? el.getAttribute("value") ?? "";
 }
 
+// The root that each tab and panel connected to: the nearest one, so that nested tabs stay
+// apart. A part that leaves the page can no longer find it, and the root still has to drop
+// the references to that part.
+const partRoots = new WeakMap<HTMLElement, Tabs>();
+
 /**
- * Tells the root of a tab or panel that its value or its id may have changed. The root is
- * the nearest one, so that nested tabs stay apart.
+ * Tells the root of a tab or panel that its value or its id may have changed. A part has
+ * no root here until it connects: while it is upgraded, its attributes arrive one by one
+ * before that, and a report with only some of them would unlink it for nothing.
  */
 function partChanged(el: HTMLElement) {
-  el.closest<Tabs>("hp-tabs")?.["_partChanged"]?.(el);
+  partRoots.get(el)?.["_partChanged"]?.(el);
 }
-
-// The root that each connected tab and panel belongs to. A part that leaves the page can
-// no longer find it, and the root still has to drop the references to that part.
-const partRoots = new WeakMap<HTMLElement, Tabs>();
 
 function partConnected(el: HTMLElement) {
   const root = el.closest<Tabs>("hp-tabs");

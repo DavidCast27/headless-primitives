@@ -839,6 +839,83 @@ describe("references between a tab and its panel", () => {
       expect(panel(root, "v7").getAttribute("data-state")).toBe("selected");
     });
 
+    // happy-dom does not upgrade an element that is already on the page as a browser does.
+    // So these helpers take a connected part back to where its upgrade starts: on the page
+    // with its attributes, with no reaction run yet and its value still the default. Then
+    // they run the reactions as a browser does: the attributes in the order of the markup,
+    // and the connection last.
+    type Part = HTMLElement & {
+      value: string;
+      connectedCallback(): void;
+      disconnectedCallback(): void;
+      attributeChangedCallback(name: string, old: string | null, value: string | null): void;
+    };
+
+    function beforeUpgrade(parts: Part[]) {
+      for (const part of parts) part.disconnectedCallback();
+      for (const part of parts) part.value = "";
+    }
+
+    function upgrade(el: Part, order: string[]) {
+      for (const name of order) el.attributeChangedCallback(name, null, el.getAttribute(name));
+      el.connectedCallback();
+    }
+
+    it.each([
+      ["before", ["id", "value"]],
+      ["after", ["value", "id"]],
+    ])(
+      "does not sync or unlink for a part that is upgraded with its id %s its value",
+      async (_position, order) => {
+        const root = mount(
+          `
+          <hp-tab-list>
+            <hp-tab id="t0" value="v0">V0</hp-tab>
+            <hp-tab id="t1" value="v1">V1</hp-tab>
+          </hp-tab-list>
+          <hp-tab-panel id="p0" value="v0">Panel 0</hp-tab-panel>
+          <hp-tab-panel id="p1" value="v1">Panel 1</hp-tab-panel>
+        `,
+          "v1",
+        );
+        await waitForUpdate(root);
+        const tabs = own(root, "hp-tab") as Part[];
+        const panels = own(root, "hp-tab-panel") as Part[];
+        beforeUpgrade([...tabs, ...panels]);
+
+        // The root is upgraded first, and has linked the parts from their attributes.
+        expectPair(tabs[0], panels[0]);
+        expectPair(tabs[1], panels[1]);
+
+        const sync = spyOnSync(root);
+        const references = new MutationObserver(() => {});
+        references.observe(root, {
+          subtree: true,
+          attributeFilter: ["aria-controls", "aria-labelledby"],
+        });
+        for (const part of [...tabs, ...panels]) upgrade(part, order);
+
+        expect(sync).not.toHaveBeenCalled();
+        expect(references.takeRecords()).toHaveLength(0);
+        references.disconnect();
+        expect(tabs.map((el) => el.id)).toEqual(["t0", "t1"]);
+        expect(tabs.map((el) => el.value)).toEqual(["v0", "v1"]);
+        expect(tabs.map((el) => el.getAttribute("aria-selected"))).toEqual(["false", "true"]);
+        expect(panels.map((el) => el.getAttribute("data-state"))).toEqual([
+          "unselected",
+          "selected",
+        ]);
+        expectPair(tabs[0], panels[0]);
+        expectPair(tabs[1], panels[1]);
+
+        // Once it is connected, a part reports again.
+        tabs[0].value = "v9";
+        expect(sync).toHaveBeenCalledTimes(1);
+        expect(tabs[0].hasAttribute("aria-controls")).toBe(false);
+        expect(panels[0].hasAttribute("aria-labelledby")).toBe(false);
+      },
+    );
+
     it("does not sync when a part reports what the root already has", async () => {
       const root = mount();
       await waitForUpdate(root);
