@@ -1,4 +1,5 @@
-// Type checks a consumer of the packed packages. Run it after `pnpm build`.
+// Checks a consumer of the packed packages: what `require` loads, and the types that ES module
+// and CommonJS code get. Run it after `pnpm build`.
 // It needs no network: the tarballs are extracted and external dependencies are linked.
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -15,18 +16,16 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-// ESM consumers must get types, so these run in strict mode. CommonJS consumers only have to
-// keep compiling: they get `any`, which strict mode would reject.
+// index.ts resolves through the `import` condition and index.cts through `require`. Both run in
+// strict mode, which rejects a package that resolves without declarations.
 const CONSUMERS = [
-  { moduleResolution: "bundler", module: "esnext", file: "index.ts", strict: true },
-  { moduleResolution: "node16", module: "node16", file: "index.ts", strict: true },
-  { moduleResolution: "nodenext", module: "nodenext", file: "index.ts", strict: true },
-  { moduleResolution: "node16", module: "node16", file: "index.cts", strict: false },
+  { moduleResolution: "bundler", module: "esnext", file: "index.ts" },
+  { moduleResolution: "node16", module: "node16", file: "index.ts" },
+  { moduleResolution: "nodenext", module: "nodenext", file: "index.ts" },
+  { moduleResolution: "bundler", module: "preserve", file: "index.cts" },
+  { moduleResolution: "node16", module: "node16", file: "index.cts" },
+  { moduleResolution: "nodenext", module: "nodenext", file: "index.cts" },
 ];
-// Published ESM declarations before this check existed, so node16 CommonJS never compiled.
-const ESM_ONLY = new Set(
-  ["stepper", "tabs", "utils"].map((name) => `@headless-primitives/${name}`),
-);
 
 const root = resolve(import.meta.dirname, "..");
 const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
@@ -83,25 +82,41 @@ try {
     }
   }
 
+  // Node resolves `require` by itself here, so this does not depend on how a manifest is read.
+  const requireFromConsumer = createRequire(join(consumer, "index.cjs"));
+  for (const { manifest } of packages) {
+    let resolved;
+    try {
+      resolved = requireFromConsumer.resolve(manifest.name);
+    } catch (error) {
+      resolved = error.code;
+    }
+    if (resolved.endsWith(".cjs")) continue;
+    failed = true;
+    process.stderr.write(
+      `require("${manifest.name}") should resolve to a CommonJS file, got ${resolved}\n`,
+    );
+  }
+
+  // Fails when the package resolves but exports nothing.
+  const hasExports = (index) =>
+    `export const e${index}: keyof typeof p${index} extends never ? never : true = true;`;
   const source = packages.flatMap(({ manifest }, index) => [
     `import * as p${index} from "${manifest.name}";`,
-    // Fails when the package resolves but exports nothing.
-    `export const e${index}: keyof typeof p${index} extends never ? never : true = true;`,
+    hasExports(index),
   ]);
   writeFileSync(join(consumer, "package.json"), JSON.stringify({ type: "module" }));
   writeFileSync(join(consumer, "index.ts"), `${source.join("\n")}\n`);
-  const commonJs = packages
-    .filter(({ manifest }) => !ESM_ONLY.has(manifest.name))
-    .flatMap(({ manifest }, index) => [
-      `import * as p${index} from "${manifest.name}";`,
-      `import r${index} = require("${manifest.name}");`,
-      `export const v${index} = [p${index}, r${index}];`,
-    ]);
+  const commonJs = packages.flatMap(({ manifest }, index) => [
+    `import p${index} = require("${manifest.name}");`,
+    hasExports(index),
+  ]);
   writeFileSync(join(consumer, "index.cts"), `${commonJs.join("\n")}\n`);
 
   for (const { file, ...options } of CONSUMERS) {
     const compilerOptions = {
       ...options,
+      strict: true,
       target: "esnext",
       lib: ["esnext", "dom", "dom.iterable"],
       noEmit: true,
@@ -129,7 +144,7 @@ try {
 
 if (failed) process.exit(1);
 process.stdout.write(
-  `Type checked consumers of ${packages.length} packages: ${CONSUMERS.map(
+  `Checked consumers of ${packages.length} packages: require resolves, and types for ${CONSUMERS.map(
     ({ moduleResolution, file }) => `${moduleResolution} ${file}`,
   ).join(", ")}.\n`,
 );

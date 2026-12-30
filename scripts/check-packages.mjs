@@ -12,10 +12,13 @@ const REGISTERS_ELEMENT = [
   /^\s*@customElement\(/m,
   /^(?![ \t]*(?:\/\/|\/\*|\*)).*\bcustomElements\.define\(/m,
 ];
-// Published declarations before the nested shape, and CommonJS consumers already resolved them.
-const FLAT_TYPES_PACKAGES = new Set(
-  ["stepper", "tabs", "utils"].map((name) => `@headless-primitives/${name}`),
-);
+// The packages are ES modules ("type": "module"), so the extension of a file tells its format.
+// TypeScript reads declarations the same way: a `require` that got index.d.ts would fail to
+// compile under node16, and one that got no declarations at all would be `any`.
+const ENTRY_CONDITIONS = [
+  { condition: "import", code: /\.m?js$/, types: /\.d\.m?ts$/, format: "an ES module" },
+  { condition: "require", code: /\.cjs$/, types: /\.d\.cts$/, format: "a CommonJS" },
+];
 // Implements the decorator, so its `define` call registers nothing on import.
 const ELEMENT_HELPER = "packages/vanilla/utils/src/custom-element.ts";
 
@@ -92,34 +95,52 @@ function checkDeclaration(dir, file, files) {
       if (!/\.([cm]?js|json|css)$/.test(specifier)) {
         return [`${file} imports "${specifier}" without a file extension`];
       }
+      // TypeScript rejects a CommonJS declaration that loads an ES module one.
+      if (file.endsWith(".d.cts") && /\.m?js$/.test(specifier)) {
+        return [`${file} is CommonJS, but imports the ES module "${specifier}"`];
+      }
       const target = posix.join(posix.dirname(file), specifier).replace(/\.([cm]?)js$/, ".d.$1ts");
       if (files.includes(target)) return [];
       return [`${file} imports "${specifier}", but ${target} is not published`];
     });
 }
 
-/** The declaration file TypeScript would pick up for a published target. */
-function declarationFor(target) {
-  return posix.normalize(target).replace(/(\.d)?\.([cm]?)[jt]s$/, ".d.$2ts");
+/** TypeScript accepts a `types` that names JavaScript, and then the package has no types. */
+function checkTypesTargets(targets) {
+  return targets
+    .filter(([field]) => field === "types" || field.endsWith('["types"]'))
+    .filter(([, target]) => !DECLARATION_FILE.test(target))
+    .map(([field, target]) => `${field} points to ${target}, which is not a declaration file`);
 }
 
-/** Declarations are ESM, so CommonJS consumers must not reach them. */
-function checkTypeConditions(manifest, files) {
+/** Both `import` and `require` must reach code and declarations of their own module format. */
+function checkEntryPoint(manifest) {
   const entry = manifest.exports?.["."];
-  if (!entry) return ['exports["."] is required for a package with TypeScript sources'];
+  if (entry === null || typeof entry !== "object") {
+    return ['exports["."] is required for a package with TypeScript sources'];
+  }
 
-  const esmTypes = entry.import?.types ?? entry.types;
-  if (!DECLARATION_FILE.test(esmTypes ?? "")) {
-    return ['exports["."] should give ESM consumers a declaration file'];
+  const errors = [];
+  if ("types" in entry) {
+    errors.push('exports["."].types serves both formats: move it into "import" and "require"');
   }
-  // A flat entry hands the same declarations to everyone.
-  if (typeof entry.import !== "object") {
-    return FLAT_TYPES_PACKAGES.has(manifest.name) ? [] : ['types should be nested under "import"'];
+  for (const { condition, code, types, format } of ENTRY_CONDITIONS) {
+    const field = `exports["."].${condition}`;
+    const target = entry[condition];
+    if (target === null || typeof target !== "object") {
+      errors.push(`${field} should be an object with "types" and "default"`);
+      continue;
+    }
+    // Conditions match in order, and a `default` listed first would hide the declarations.
+    if (Object.keys(target)[0] !== "types") errors.push(`${field} should list "types" first`);
+    if (!types.test(target.types ?? "")) {
+      errors.push(`${field}.types should be ${format} declaration file, found ${target.types}`);
+    }
+    if (!code.test(target.default ?? "")) {
+      errors.push(`${field}.default should be ${format} file, found ${target.default}`);
+    }
   }
-  const fallback = entry.require ?? entry.types;
-  if (!fallback) return ["CommonJS consumers need a require or types condition"];
-  if (!files.includes(declarationFor(fallback))) return [];
-  return [`CommonJS consumers would get ESM declarations through ${fallback}`];
+  return errors;
 }
 
 function checkPackage({ dir, manifest }) {
@@ -131,7 +152,9 @@ function checkPackage({ dir, manifest }) {
     .filter((field) => manifest[field])
     .map((field) => [field, manifest[field]]);
 
-  for (const [field, target] of [...targets, ...exportTargets(manifest.exports)]) {
+  const allTargets = [...targets, ...exportTargets(manifest.exports)];
+
+  for (const [field, target] of allTargets) {
     if (files.includes(posix.normalize(target))) continue;
     const reason = existsSync(join(root, dir, target)) ? 'excluded by "files"' : "does not exist";
     errors.push(`${field} points to ${target}, which is not published (${reason})`);
@@ -139,7 +162,7 @@ function checkPackage({ dir, manifest }) {
 
   if (sourceFiles(dir, "src/**/*.ts").length > 0) {
     if (!manifest.types) errors.push('"types" is required for a package with TypeScript sources');
-    errors.push(...checkTypeConditions(manifest, files));
+    errors.push(...checkTypesTargets(allTargets), ...checkEntryPoint(manifest));
   }
 
   for (const file of files.filter((path) => DECLARATION_FILE.test(path))) {
