@@ -336,6 +336,38 @@ describe("reset of the form around hp-radio-group", () => {
     expect(changes).toEqual([]);
   });
 
+  it("goes through form.reset(), after the listeners of the reset event", async () => {
+    const { form, group, b } = await mount();
+    b.click();
+    let seen = "";
+    form.addEventListener("reset", () => (seen = group.value), { once: true });
+    form.reset();
+    expect(seen).toBe("b");
+    expect(group.value).toBe("a");
+    b.click();
+    form.addEventListener("reset", (event) => event.preventDefault(), { once: true });
+    form.reset();
+    expect(group.value).toBe("b");
+  });
+
+  it("does not take a later change of the attribute as the default", async () => {
+    const { form, group } = await mount();
+    group.setAttribute("value", "c");
+    form.reset();
+    expect(group.value).toBe("a");
+  });
+
+  it("gives a clone the selection that it was copied with as its default", async () => {
+    const { form, group, b } = await mount();
+    b.click();
+    await group.updateComplete;
+    const clone = group.cloneNode(true) as HeadlessRadioGroup;
+    form.append(clone);
+    clone.value = "c";
+    form.reset();
+    expect([group.value, clone.value]).toEqual(["a", "b"]);
+  });
+
   it("leaves nothing checked when the group started like that", async () => {
     const { form, group, b } = await mount(`name="plan"`);
     b.click();
@@ -381,6 +413,16 @@ describe("hp-radio-group restored by the browser", () => {
 });
 
 describe("hp-radio-group in a disabled fieldset", () => {
+  it("still sends from the first legend, and not from the second", async () => {
+    const group = (name: string) =>
+      `<legend><hp-radio-group name="${name}" value="a"><hp-radio value="a"></hp-radio></hp-radio-group></legend>`;
+    document.body.innerHTML = `<form><fieldset disabled>${group("first")}${group("second")}</fieldset></form>`;
+    await settle();
+    expect(entries(document.querySelector("hp-radio-group")!.closest("form"))).toEqual([
+      ["first", "a"],
+    ]);
+  });
+
   async function mountIn(tag: "fieldset" | "hp-fieldset", groupAttrs = `name="plan" value="a"`) {
     document.body.innerHTML = `
       <form><${tag}>

@@ -20,26 +20,47 @@ function createInternals(element: HTMLElement) {
   } as unknown as ElementInternals;
 }
 
+// After the listeners of the page, as in browsers. happy-dom resets only native controls.
+function resetControls(event: Event) {
+  if (event.defaultPrevented) return;
+  for (const control of controlsOf(event.target)) control.formResetCallback?.();
+}
+
 export function installFakeInternals() {
+  document.addEventListener("reset", resetControls);
   HTMLElement.prototype.attachInternals = function () {
     return createInternals(this);
   };
 }
 
 export function removeFakeInternals() {
+  document.removeEventListener("reset", resetControls);
   delete (HTMLElement.prototype as Partial<HTMLElement>).attachInternals;
 }
 
 /** The state that the browser would keep to restore the element. */
 export const savedState = (element: Element) => recorded.get(element)?.state;
 
+type Control = HTMLElement & { form?: unknown; formResetCallback?(): void };
+
+const controlsOf = (form: EventTarget | null) =>
+  Array.from(document.querySelectorAll<Control>("*")).filter(
+    (element) => recorded.has(element) && element.form === form,
+  );
+
+// A <fieldset> does not disable what is in its first <legend>.
+function isDisabled(control: Element) {
+  if (control.hasAttribute("disabled")) return true;
+  return Array.from(document.querySelectorAll("fieldset[disabled]")).some(
+    (fieldset) =>
+      fieldset.contains(control) && !fieldset.querySelector(":scope > legend")?.contains(control),
+  );
+}
+
 /** What the form would send for its form-associated custom elements. */
 export function entries(form: Element | null): [string, string][] {
-  return Array.from(document.querySelectorAll<HTMLElement & { form?: unknown }>("*"))
-    .filter((element) => recorded.has(element) && element.form === form)
-    .filter(
-      (element) => !element.hasAttribute("disabled") && !element.closest("fieldset[disabled]"),
-    )
-    .map((element) => [element.getAttribute("name"), recorded.get(element)!.value] as const)
+  return controlsOf(form)
+    .filter((control) => !isDisabled(control))
+    .map((control) => [control.getAttribute("name"), recorded.get(control)!.value] as const)
     .filter((entry): entry is [string, string] => Boolean(entry[0]) && entry[1] !== null);
 }
