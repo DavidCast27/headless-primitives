@@ -124,7 +124,7 @@ export class HeadlessMyComponent extends HeadlessElement {
 4. **Use `this.emit("event", detail)`** — never `new CustomEvent()` directly (prefix `hp-` is auto-added).
 5. **Use `this.hpId`** for unique instance IDs (based on `uuid`), never `Math.random()`.
 6. **Control visibility via `data-state`** — never inline `display`, `visibility`, `opacity`, or `zIndex`.
-7. **Inline styles only for computed coordinates** (popover positioning, dialog centering).
+7. **Inline styles only for computed positioning values**: coordinates (popover positioning, dialog centering) and what a panel needs to fit where it is placed (size limits, `right`, margin), which is removed on close.
 8. **`index.ts` only re-exports** — no `customElements.define()` calls.
 9. **Every component must have tests** covering ARIA, disabled states, keyboard interaction, and custom events.
 10. **No UI frameworks in primitives** — React, Vue, Svelte, Angular, Astro are prohibited in primitive source code.

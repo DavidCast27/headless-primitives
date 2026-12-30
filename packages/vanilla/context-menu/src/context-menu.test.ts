@@ -1280,6 +1280,17 @@ describe("items added or removed after connection", () => {
     expect(menu.open).toBe(false);
   });
 
+  // Otherwise the browser scrolls the container for a `scroll-padding`, and the menu closes.
+  it("scrolls no ancestor to the item that takes over from a removed one", async () => {
+    await mount(TWO_ITEMS);
+    menu.open = true;
+    key("End");
+    const focus = vi.spyOn(content.querySelector<HTMLElement>('[value="a"]')!, "focus");
+    content.querySelector('[value="c"]')!.remove();
+    await settle();
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+  });
+
   it("leaves the click on an item of a nested menu to that menu", async () => {
     await mount();
     const inner = document.createElement("hp-context-menu") as any;
@@ -2160,6 +2171,29 @@ describe("dismissal and position", () => {
     await new Promise((resolve) => setTimeout(resolve, 40));
     expect(position()).toEqual(["30px", "40px"]);
     expect(events).toEqual(["hp-open"]);
+  });
+
+  // Outside it, focus on an item would scroll the container, and that closes the menu
+  it("keeps the panel inside a scroll container, and limits its height", () => {
+    menu.close();
+    scroller.getBoundingClientRect = () => new DOMRect(100, 50, 400, 200);
+    Object.defineProperties(scroller, {
+      clientWidth: { value: 400 },
+      clientHeight: { value: 200 },
+    });
+    const limit = () => parseFloat(content().style.maxHeight) || Infinity;
+    Object.defineProperties(content(), {
+      offsetWidth: { value: 150 },
+      offsetHeight: { get: () => Math.min(500, limit()) },
+      offsetParent: { value: scroller },
+    });
+    content().style.boxSizing = "border-box";
+    content().style.height = "500px";
+    rightClick(450, 240);
+
+    expect(content().style.maxHeight).toBe("200px");
+    // From the corner of the container: the panel opens to the left of the pointer
+    expect([content().style.left, content().style.top]).toEqual(["200px", "0px"]);
   });
 
   it("closes when a menu nested in its trigger opens", () => {
