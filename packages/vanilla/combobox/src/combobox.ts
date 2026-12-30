@@ -161,6 +161,8 @@ export class HeadlessCombobox extends HeadlessElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._removeGlobalListeners();
+    if (this._ownScrollFrame !== null) cancelAnimationFrame(this._ownScrollFrame);
+    this._ownScrollFrame = null;
   }
 
   private _setupRefs() {
@@ -447,10 +449,11 @@ export class HeadlessCombobox extends HeadlessElement {
       }
     }
 
+    // Before the highlight, which scrolls to where its option is.
+    if (this._open) this._computePosition();
     this._syncOptions();
 
     if (this._open) {
-      this._computePosition();
       this._startPositionLoop();
       if (!this._isGlobalListenerBound) {
         document.addEventListener("click", this._onClickOutside);

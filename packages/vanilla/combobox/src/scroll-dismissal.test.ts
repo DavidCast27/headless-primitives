@@ -50,6 +50,7 @@ describe("hp-combobox and the scroll around it", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     // happy-dom keeps the listeners of a combobox that is removed while it is open
     combobox.open = false;
     document.body.replaceChildren();
@@ -162,5 +163,28 @@ describe("hp-combobox and the scroll around it", () => {
     open();
     press("ArrowDown");
     expect(scrollIntoView.mock.calls).toEqual([[{ block: "nearest", behavior: "instant" }]]);
+  });
+
+  it("cancels the pending frame when it leaves the document", async () => {
+    open();
+    await twoFrames();
+    const request = vi.spyOn(globalThis, "requestAnimationFrame");
+    const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
+    press("ArrowDown");
+    expect(request).toHaveBeenCalledTimes(1);
+    const frame = request.mock.results[0].value;
+    combobox.remove();
+    expect(cancel).toHaveBeenCalledWith(frame);
+  });
+
+  // The gap is written as `top`. Written after the scroll, it moves the option out of view again.
+  it("puts the list in its place before it scrolls to the highlighted option", () => {
+    const content = combobox.querySelector<HTMLElement>("hp-combobox-content")!;
+    let top = "";
+    vi.spyOn(option("apple"), "scrollIntoView").mockImplementation(() => {
+      top = content.style.top;
+    });
+    open();
+    expect(top).toBe("6px");
   });
 });

@@ -45,6 +45,7 @@ describe("hp-select and the scroll around it", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     // happy-dom keeps the listeners of a select that is removed while it is open
     select.open = false;
     document.body.replaceChildren();
@@ -129,5 +130,28 @@ describe("hp-select and the scroll around it", () => {
     trigger.click();
     press("ArrowDown");
     expect(scrollIntoView.mock.calls).toEqual([[{ block: "nearest", behavior: "instant" }]]);
+  });
+
+  it("cancels the pending frame when it leaves the document", async () => {
+    trigger.click();
+    await twoFrames();
+    const request = vi.spyOn(globalThis, "requestAnimationFrame");
+    const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
+    press("ArrowDown");
+    expect(request).toHaveBeenCalledTimes(1);
+    const frame = request.mock.results[0].value;
+    select.remove();
+    expect(cancel).toHaveBeenCalledWith(frame);
+  });
+
+  // The gap is written as `top`. Written after the scroll, it moves the option out of view again.
+  it("puts the list in its place before it scrolls to the highlighted option", () => {
+    const content = select.querySelector<HTMLElement>("hp-select-content")!;
+    let top = "";
+    vi.spyOn(item("a"), "scrollIntoView").mockImplementation(() => {
+      top = content.style.top;
+    });
+    trigger.click();
+    expect(top).toBe("6px");
   });
 });

@@ -127,6 +127,8 @@ export class HeadlessSelect extends HeadlessElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._removeGlobalListeners();
+    if (this._highlightScrollFrame !== null) cancelAnimationFrame(this._highlightScrollFrame);
+    this._highlightScrollFrame = null;
   }
 
   private _setupRefs() {
@@ -594,13 +596,14 @@ export class HeadlessSelect extends HeadlessElement {
       const startIndex = selected
         ? this._items.indexOf(selected)
         : this._items.findIndex((i) => !i.disabled);
+      // Before the highlight, which scrolls to where its item is.
+      this._computePosition();
       if (startIndex >= 0) this._setActiveIndex(startIndex);
 
       this._openController?.abort();
       this._openController = new AbortController();
       const sig = this._openController.signal;
 
-      this._computePosition();
       startPositionLoop(() => this._computePosition(), sig);
 
       document.addEventListener("click", this._onClickOutside, { signal: sig });
