@@ -204,6 +204,90 @@ describe("hp-toolbar — label without a value", () => {
   });
 });
 
+// The label takes the place of an aria-label that the author wrote. Clearing the label leaves
+// the toolbar as if it had never been set, so that aria-label comes back.
+describe("hp-toolbar — label over an aria-label of the author", () => {
+  function mount(attributes: string): HeadlessToolbar {
+    container.innerHTML = `<hp-toolbar ${attributes}><button>A</button></hp-toolbar>`;
+    return container.querySelector("hp-toolbar") as HeadlessToolbar;
+  }
+
+  it.each([null, undefined, ""])("gives it back when label is %j", (empty) => {
+    const el = mount('aria-label="Text formatting"');
+    el.label = "Editing";
+    expect(el.getAttribute("aria-label")).toBe("Editing");
+    Object.assign(el, { label: empty });
+    expect(el.getAttribute("aria-label")).toBe("Text formatting");
+  });
+
+  it.each([
+    'aria-label="Text formatting" label="Editing"',
+    'label="Editing" aria-label="Text formatting"',
+  ])("gives it back when the markup has both: %s", (attributes) => {
+    const el = mount(attributes);
+    expect(el.getAttribute("aria-label")).toBe("Editing");
+    el.removeAttribute("label");
+    expect(el.getAttribute("aria-label")).toBe("Text formatting");
+  });
+
+  it("gives it back the way Vue clears a text property", () => {
+    const el = mount('aria-label="Text formatting"');
+    el.label = "Editing";
+    el.label = "";
+    el.removeAttribute("label");
+    expect(el.getAttribute("aria-label")).toBe("Text formatting");
+  });
+
+  it("gives it back each time the label is cleared", () => {
+    const el = mount('aria-label="Text formatting"');
+    for (const label of ["Editing", "Review"]) {
+      el.label = label;
+      expect(el.getAttribute("aria-label")).toBe(label);
+      el.label = "";
+      expect(el.getAttribute("aria-label")).toBe("Text formatting");
+    }
+  });
+
+  it("gives it back over aria-labelledby, as before the label", () => {
+    const el = mount('aria-label="Text formatting" aria-labelledby="heading"');
+    el.label = "Editing";
+    el.label = "";
+    expect(el.getAttribute("aria-label")).toBe("Text formatting");
+  });
+
+  it("gives back the one that the author wrote last, also while the label was set", () => {
+    const el = mount('aria-label="Text formatting" label="Editing"');
+    el.setAttribute("aria-label", "Review");
+    el.label = "";
+    expect(el.getAttribute("aria-label")).toBe("Review");
+  });
+
+  it("keeps the label as the name while it has a value", () => {
+    const el = mount('aria-label="Text formatting" label="Editing"');
+    el.setAttribute("aria-label", "Review");
+    el.orientation = "vertical";
+    expect(el.getAttribute("aria-label")).toBe("Editing");
+    el.label = "";
+    expect(el.getAttribute("aria-label")).toBe("Review");
+  });
+
+  it("restores the default name when the author removed it while the label was set", () => {
+    const el = mount('aria-label="Text formatting" label="Editing"');
+    el.removeAttribute("aria-label");
+    el.label = "";
+    expect(el.getAttribute("aria-label")).toBe("Toolbar");
+  });
+
+  it("does not take the default name for one of the author", () => {
+    const el = mount("");
+    expect(el.getAttribute("aria-label")).toBe("Toolbar");
+    el.setAttribute("aria-labelledby", "heading");
+    el.label = "Editing";
+    el.label = "";
+    expect(el.hasAttribute("aria-label")).toBe(false);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Roving tabindex
 // ---------------------------------------------------------------------------

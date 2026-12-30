@@ -61,6 +61,8 @@ export class HeadlessToolbar extends HeadlessElement {
   private _label = "";
   // The aria-label that _sync() wrote last: any other one is the author's.
   private _ownLabel: string | null = null;
+  // The aria-label that the author wrote last, which the label takes the place of.
+  private _authorLabel: string | null = null;
   private _lastUsed: HTMLElement | null = null;
   private _observer: MutationObserver | null = null;
   private _checkPending = false;
@@ -117,15 +119,20 @@ export class HeadlessToolbar extends HeadlessElement {
   private _sync() {
     this.setAttribute("orientation", this._orientation);
     this.setAttribute("aria-orientation", this._orientation);
+    // The name waits for the toolbar to connect: before that, the attributes of the markup
+    // may not all be there, and the aria-label of the author is one of them.
+    if (!this.isConnected) return;
     const current = this.getAttribute("aria-label");
-    const isAuthored = current !== null && current !== this._ownLabel;
-    // Without a label, the author's aria-label stays. A label that was cleared goes back to
-    // the default name, or to none when aria-labelledby gives the name.
-    if (this._label || !isAuthored) {
-      this._ownLabel = this._label || (this.hasAttribute("aria-labelledby") ? null : "Toolbar");
-      if (this._ownLabel === null) this.removeAttribute("aria-label");
-      else if (current !== this._ownLabel) this.setAttribute("aria-label", this._ownLabel);
-    }
+    // Also when the author removed it. One that reads the same as the last one written here
+    // cannot be told apart, and is not taken as the author's.
+    if (current !== this._ownLabel) this._authorLabel = current;
+    // The label is the name while it has a value. Without one, the name is the author's
+    // aria-label, then the one that aria-labelledby gives, then the default one.
+    const unlabelled =
+      this._authorLabel ?? (this.hasAttribute("aria-labelledby") ? null : "Toolbar");
+    this._ownLabel = this._label || unlabelled;
+    if (this._ownLabel === null) this.removeAttribute("aria-label");
+    else if (current !== this._ownLabel) this.setAttribute("aria-label", this._ownLabel);
   }
 
   private _getItems(): HTMLElement[] {
