@@ -97,6 +97,8 @@ export class HeadlessCombobox extends HeadlessElement {
   private _isGlobalListenerBound = false;
   private _suppressFocusOpen = false;
   private _prevOpen = false;
+  /** Pending while the scroll to the highlighted option has not been reported yet. */
+  private _highlightScrollFrame: number | null = null;
 
   private _disabled = false;
   private _placeholder = "";
@@ -344,8 +346,19 @@ export class HeadlessCombobox extends HeadlessElement {
     }
     this._syncHighlighted();
 
-    active.scrollIntoView({ block: "nearest" });
+    this._scrollToHighlighted(active);
     this._emitHighlight();
+  }
+
+  // The scroll may reach the page or a container of the input, which report it before the
+  // next frame: until then a scroll does not close the list. It is instant so that it is over
+  // by that frame, also where the page sets `scroll-behavior: smooth`.
+  private _scrollToHighlighted(option: HeadlessComboboxOption) {
+    if (this._highlightScrollFrame !== null) cancelAnimationFrame(this._highlightScrollFrame);
+    this._highlightScrollFrame = requestAnimationFrame(() => {
+      this._highlightScrollFrame = null;
+    });
+    option.scrollIntoView({ block: "nearest", behavior: "instant" });
   }
 
   private _moveActive(delta: number) {
@@ -431,11 +444,11 @@ export class HeadlessCombobox extends HeadlessElement {
         document.addEventListener("keydown", this._onGlobalKeydown);
         this._scrollParents = this._getScrollParents(this._inputElement || this);
         for (const parent of this._scrollParents) {
-          parent.addEventListener("scroll", this._onScrollOrResize, {
+          parent.addEventListener("scroll", this._onScroll, {
             passive: true,
           } as AddEventListenerOptions);
         }
-        window.addEventListener("resize", this._onScrollOrResize, { passive: true });
+        window.addEventListener("resize", this._dismiss, { passive: true });
         this._isGlobalListenerBound = true;
       }
       if (!this._prevOpen) this.emit("open");
@@ -463,10 +476,10 @@ export class HeadlessCombobox extends HeadlessElement {
     document.removeEventListener("click", this._onClickOutside);
     document.removeEventListener("keydown", this._onGlobalKeydown);
     for (const parent of this._scrollParents) {
-      parent.removeEventListener("scroll", this._onScrollOrResize);
+      parent.removeEventListener("scroll", this._onScroll);
     }
     this._scrollParents = [];
-    window.removeEventListener("resize", this._onScrollOrResize);
+    window.removeEventListener("resize", this._dismiss);
     this._isGlobalListenerBound = false;
   }
 
@@ -486,7 +499,11 @@ export class HeadlessCombobox extends HeadlessElement {
     }
   };
 
-  private _onScrollOrResize = () => {
+  private _onScroll = () => {
+    if (this._highlightScrollFrame === null) this._dismiss();
+  };
+
+  private _dismiss = () => {
     if (this._open) this.close();
   };
 
