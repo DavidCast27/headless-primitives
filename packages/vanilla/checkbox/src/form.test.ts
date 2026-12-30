@@ -354,3 +354,90 @@ describe("checked of hp-checkbox set to an empty value", () => {
     expect(entries(form)).toEqual([]);
   });
 });
+
+// Vue writes this for `:checked="false"` when the element is not defined yet.
+describe('checked="false" on hp-checkbox', () => {
+  const state = (checkbox: HeadlessCheckbox) => [
+    checkbox.checked,
+    checkbox.getAttribute("aria-checked"),
+    checkbox.getAttribute("data-state"),
+  ];
+  const off = [false, "false", "unchecked"];
+  const on = [true, "true", "checked"];
+
+  it("is not checked, sends nothing, and is the state after a reset", async () => {
+    const { form, checkbox } = await mount(`name="terms" checked="false"`);
+    expect(state(checkbox)).toEqual(off);
+    expect(entries(form)).toEqual([]);
+    checkbox.checked = true;
+    expect(entries(form)).toEqual([["terms", "on"]]);
+    form.reset();
+    expect(state(checkbox)).toEqual(off);
+    expect(entries(form)).toEqual([]);
+  });
+
+  it("changes with each click, and hp-change finds the attribute up to date", async () => {
+    const { checkbox } = await mount(`checked="false"`);
+    const seen: unknown[] = [];
+    checkbox.addEventListener("hp-change", (e) =>
+      seen.push([(e as CustomEvent).detail.checked, checkbox.getAttribute("checked")]),
+    );
+    checkbox.click();
+    await settle();
+    checkbox.click();
+    checkbox.click();
+    expect(seen).toEqual([
+      [true, ""],
+      [false, null],
+      [true, ""],
+    ]);
+    await settle();
+    expect(checkbox.getAttribute("checked")).toBe("");
+  });
+
+  it("clears a checked one, and the other values of the attribute still work", async () => {
+    const { form, checkbox } = await mount();
+    checkbox.setAttribute("checked", "false");
+    expect(state(checkbox)).toEqual(off);
+    expect(entries(form)).toEqual([]);
+    checkbox.setAttribute("checked", "");
+    expect(state(checkbox)).toEqual(on);
+    checkbox.setAttribute("checked", "false");
+    checkbox.removeAttribute("checked");
+    expect(state(checkbox)).toEqual(off);
+    checkbox.setAttribute("checked", "true");
+    expect(state(checkbox)).toEqual(on);
+    checkbox.setAttribute("checked", "mixed");
+    expect(state(checkbox)).toEqual(["mixed", "mixed", "mixed"]);
+    checkbox.setAttribute("checked", "false");
+    expect(state(checkbox)).toEqual(off);
+  });
+
+  it("is removed at once, and the attribute stays as it is after that", async () => {
+    const { checkbox } = await mount(`checked="false"`);
+    expect(checkbox.hasAttribute("checked")).toBe(false);
+    const writes: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => writes.push(...records));
+    observer.observe(checkbox, { attributeFilter: ["checked"] });
+    checkbox.setAttribute("checked", "false");
+    expect(checkbox.hasAttribute("checked")).toBe(false);
+    await settle();
+    observer.disconnect();
+    // The one above and its removal.
+    expect(writes).toHaveLength(2);
+    expect(checkbox.hasAttribute("checked")).toBe(false);
+  });
+
+  it("is not checked either in a clone, or when it is set out of the document", async () => {
+    const { other, checkbox } = await mount(`name="terms" checked="false"`);
+    const clone = checkbox.cloneNode(true) as HeadlessCheckbox;
+    other.append(clone);
+    expect(state(clone)).toEqual(off);
+    clone.checked = true;
+    clone.remove();
+    clone.setAttribute("checked", "false");
+    other.append(clone);
+    expect(state(clone)).toEqual(off);
+    expect(entries(other)).toEqual([]);
+  });
+});

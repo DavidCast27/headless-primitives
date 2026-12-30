@@ -214,13 +214,13 @@ Control con `role="checkbox"`, soporte para estados `true`, `false` y `mixed`, a
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo                 | Por Defecto | Descripción                                                                                            |
-| -------------------- | -------------------- | ----------- | ------------------------------------------------------------------------------------------------------ |
-| `checked`            | `boolean \| "mixed"` | `false`     | Estado del checkbox. Puede ser `"mixed"` para indeterminado.                                           |
-| `name`               | `string`             | `""`        | Nombre con el que se envía el checkbox. Sin `name`, no se envía nada. Ver [Formularios](#formularios). |
-| `value`              | `string`             | `""`        | Lo que se envía mientras el checkbox está marcado. Si está vacío, se envía `on`.                       |
-| `disabled`           | `boolean`            | `false`     | Quita `tabindex`, añade `aria-disabled`. No se envía nada.                                             |
-| `required`           | `boolean`            | `false`     | Escribe `aria-required="true"`. No valida el formulario.                                               |
+| Atributo / Propiedad | Tipo                 | Por Defecto | Descripción                                                                                                                                          |
+| -------------------- | -------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checked`            | `boolean \| "mixed"` | `false`     | Estado del checkbox. Puede ser `"mixed"` para indeterminado. A diferencia de un checkbox nativo, el atributo `checked="false"` significa sin marcar. |
+| `name`               | `string`             | `""`        | Nombre con el que se envía el checkbox. Sin `name`, no se envía nada. Ver [Formularios](#formularios).                                               |
+| `value`              | `string`             | `""`        | Lo que se envía mientras el checkbox está marcado. Si está vacío, se envía `on`.                                                                     |
+| `disabled`           | `boolean`            | `false`     | Quita `tabindex`, añade `aria-disabled`. No se envía nada.                                                                                           |
+| `required`           | `boolean`            | `false`     | Escribe `aria-required="true"`. No valida el formulario.                                                                                             |
 
 #### Métodos
 

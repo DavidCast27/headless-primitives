@@ -86,21 +86,18 @@ export class HeadlessCheckbox extends FormAssociatedElement {
 
   attributeChangedCallback(name: string, _old: string | null, next: string | null) {
     super.attributeChangedCallback(name, _old, next);
-    if (!this.isConnected || name !== "checked") return;
-    if (next === null) this._checked = false;
-    else if (next === "mixed") this._checked = "mixed";
-    else this._checked = true;
-    this._sync();
+    if (name !== "checked") return;
+    // Unlike in HTML, "false" is false: Vue writes it when the element is not defined yet.
+    // Without the attribute, this runs again.
+    if (next === "false") return this.removeAttribute("checked");
+    this._checked = next === "mixed" ? next : next !== null;
+    if (this.isConnected) this._sync();
   }
 
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "checkbox");
     if (!this.hasAttribute("role")) this.setAttribute("role", "checkbox");
-    // Read initial checked from attribute
-    const attr = this.getAttribute("checked");
-    if (attr === "mixed") this._checked = "mixed";
-    else if (attr !== null) this._checked = true;
     // The attribute follows the state, so it does not keep the default.
     this._defaultChecked ??= this._checked;
     this._syncDisabled();
