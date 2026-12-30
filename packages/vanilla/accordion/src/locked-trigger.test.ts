@@ -81,11 +81,11 @@ describe("aria-disabled of the open trigger in a single-panel accordion", () => 
     expect(locked()).toEqual([]);
   });
 
-  it("is set on every trigger that cannot collapse its panel when code opens two", async () => {
+  it("moves to the item that code opens, which closes the other one", async () => {
     await mount(itemHtml("a") + itemHtml("b") + itemHtml("c"));
     trigger("a").click();
     item("b").open = true;
-    expect(locked()).toEqual(["a", "b"]);
+    expect(locked()).toEqual(["b"]);
     trigger("c").click();
     expect(locked()).toEqual(["c"]);
   });
