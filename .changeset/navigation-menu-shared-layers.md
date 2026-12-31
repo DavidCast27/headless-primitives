@@ -35,7 +35,7 @@ The keyboard can now reach the links of an open `hp-navigation-menu` panel, and 
 - `open()`, `toggle()` and `value` work from the click of a button outside: that click no longer closes the panel.
 - A press on the trigger of an `hp-popover`, `hp-select` or `hp-dropdown-menu` closes the panel.
 - A drag that starts inside and ends outside, or the other way round, no longer closes it. For example, when you select text.
-- A click inside the panel no longer closes it when the menu is in a shadow root.
+- A click inside the panel no longer closes it when the menu is in an open shadow root.
 - While an `hp-dialog`, `hp-alert-dialog` or `hp-drawer` is open inside the panel, a pointer that leaves does not close the panel.
 - A panel that is open but hidden by something around it ignores Escape. So does one inside an element with `inert`: when your page opens a modal of its own and sets `inert` on the rest, the key is for that modal.
 - An item, a trigger or a content that is added later takes the state of the menu: if its `value` is the one of the menu, it is open.
