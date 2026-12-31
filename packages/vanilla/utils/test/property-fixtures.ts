@@ -216,7 +216,7 @@ export const declarations: Record<string, Declaration> = {
   "hp-navigation-menu.delay": delay,
   "hp-navigation-menu.value": text("b"),
   // An empty one shows nothing in the boxes.
-  "hp-pin-input.placeholder": { value: "-", real: [""] },
+  "hp-pin-input.placeholder": { value: "-", real: [""], clearsWithAttribute: true },
   "hp-pin-input.type": oneOf("alphanumeric"),
   "hp-popover.align": oneOf("end"),
   "hp-progress.value": { value: 30 },

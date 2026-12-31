@@ -403,6 +403,17 @@ describe("every property with cleared, wrong and early values", () => {
     });
   }
 
+  // The cases compare elements of one class, so they do not see a value that is never sent.
+  it("has a fixture that sends a value for every form element", async () => {
+    const silent: string[] = [];
+    for (const [tag, ctor] of elements) {
+      if (!(ctor as { formAssociated?: boolean }).formAssociated) continue;
+      const { state } = await mount({ property: "", tag, name: "", attribute: "-" });
+      if (state.at(-1) === "form: []") silent.push(tag);
+    }
+    expect(silent).toEqual([]);
+  });
+
   it("lists only properties that exist", () => {
     const names = Object.values(knownFailures).flatMap((block) => Object.keys(block));
     const exists = (line: string) =>

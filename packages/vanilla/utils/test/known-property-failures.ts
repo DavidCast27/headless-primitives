@@ -142,6 +142,7 @@ export const knownFailures: Record<string, Record<string, string>> = {
     'hp-pin-input.length = "wrong" after another value': "#281",
     "hp-pin-input.length cleared by Vue": "#281",
     "hp-pin-input.placeholder = 7": "throws",
+    "hp-pin-input.placeholder cleared by Vue": "#281",
   },
 
   popover: {
