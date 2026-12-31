@@ -1,5 +1,16 @@
 # @headless-primitives/playground
 
+## 0.0.9
+
+### Patch Changes
+
+- Updated dependencies [3c60788]
+  - @headless-primitives/avatar@1.2.1
+  - @headless-primitives/breadcrumb@1.2.1
+  - @headless-primitives/label@1.2.1
+  - @headless-primitives/progress@1.3.1
+  - @headless-primitives/separator@1.2.1
+
 ## 0.0.8
 
 ### Patch Changes
