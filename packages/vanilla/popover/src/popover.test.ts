@@ -172,6 +172,11 @@ describe("hp-popover trigger and content that connect after the root", () => {
 
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
+  // happy-dom 20 keeps the answer of a query on the root until the new child has connected, so
+  // the child does not find itself in the root, as it does in a browser. Any other change in
+  // the root first, like the white space of the markup, drops that answer.
+  const appendTo = (root: HTMLElement, part: HTMLElement) => root.append("\n", part);
+
   // The order of the parser when the definitions are loaded before the markup:
   // the root connects with no children, then each child connects.
   const mountRootFirst = () => {
@@ -201,7 +206,7 @@ describe("hp-popover trigger and content that connect after the root", () => {
     popover = document.createElement("hp-popover") as HeadlessPopover;
     content = document.createElement("hp-popover-content") as HeadlessPopoverContent;
     document.body.replaceChildren(popover);
-    popover.append(content);
+    appendTo(popover, content);
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 
@@ -287,9 +292,9 @@ describe("hp-popover trigger and content that connect after the root", () => {
     trigger = document.createElement("hp-popover-trigger") as HeadlessPopoverTrigger;
     content = document.createElement("hp-popover-content") as HeadlessPopoverContent;
     document.body.replaceChildren(popover);
-    popover.append(trigger);
+    appendTo(popover, trigger);
     trigger.click();
-    popover.append(content);
+    appendTo(popover, content);
     expect(content.getAttribute("data-state")).toBe("open");
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     expect(trigger.getAttribute("aria-controls")).toBe(content.id);
@@ -318,7 +323,7 @@ describe("hp-popover trigger and content that connect after the root", () => {
     // A browser disconnects and connects an element that moves; happy-dom reports nothing.
     const move = (part: HTMLElement, root: HTMLElement) => {
       part.remove();
-      root.append(part);
+      appendTo(root, part);
     };
 
     it("releases a trigger that moves to another root", () => {

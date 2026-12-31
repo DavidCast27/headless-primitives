@@ -1356,6 +1356,52 @@ describe("items added or removed after connection", () => {
     });
   });
 
+  describe("a select nested in an item", () => {
+    let inner: any;
+    const innerItem = (value: string) => inner.querySelector(`[value="${value}"]`) as HTMLElement;
+
+    beforeEach(async () => {
+      await mount(
+        "value=a",
+        `<hp-select-item value="a">A<hp-select value="p">
+          <hp-select-trigger></hp-select-trigger>
+          <hp-select-content><hp-select-item value="p">P</hp-select-item><hp-select-item value="q">Q</hp-select-item></hp-select-content>
+        </hp-select></hp-select-item><hp-select-item value="c">C</hp-select-item>`,
+      );
+      inner = content.querySelector("hp-select");
+    });
+
+    it("keeps its selected option when the one around it opens, selects and closes", () => {
+      const expectKept = () => {
+        expect(innerItem("p").getAttribute("aria-selected")).toBe("true");
+        expect(innerItem("q").getAttribute("aria-selected")).toBe("false");
+      };
+      // Written after both are ready, so that the order in which they connect does not count.
+      inner.value = "p";
+      select.open = true;
+      expectKept();
+      select.select("c");
+      expectKept();
+      expect(select.open).toBe(false);
+    });
+
+    it("gives no option to the arrow keys of the one around it", () => {
+      select.open = true;
+      const trigger = select.querySelector("hp-select-trigger")!;
+      const reached = ["ArrowDown", "ArrowDown", "End", "Home"].map((key) => {
+        trigger.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+        return select.querySelector("[data-highlighted]")?.getAttribute("value");
+      });
+      expect(reached).toEqual(["c", "a", "c", "a"]);
+    });
+
+    it("gives no value to select() of the one around it", () => {
+      select.select("q");
+      expect(select.value).toBe("a");
+      expect(changes).toEqual([]);
+    });
+  });
+
   it("leaves the click on an item of a nested select to that select", async () => {
     await mount();
     const outerItem = content.querySelector("hp-select-item")!;

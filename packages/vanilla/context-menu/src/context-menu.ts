@@ -16,10 +16,14 @@ const EDGE_OF_KEY: Partial<Record<string, "first" | "last">> = {
   End: "last",
 };
 
+/**
+ * The open menu, or the last one that opened of several. Not a static field: the build turns one
+ * into a static block, and Safari before 16.4 then rejects the whole file.
+ */
+let currentOpen: HeadlessContextMenu | null = null;
+
 @customElement("hp-context-menu")
 export class HeadlessContextMenu extends HeadlessElement {
-  static _currentOpen: HeadlessContextMenu | null = null;
-
   private _open = false;
   /** Whether hp-open was the last of hp-open and hp-close to be emitted. */
   private _reportedOpen = false;
@@ -190,7 +194,7 @@ export class HeadlessContextMenu extends HeadlessElement {
   // Another open menu, which closes when this one opens. One whose content has this menu in it
   // stays open.
   private _otherOpen(): HeadlessContextMenu | null {
-    const other = HeadlessContextMenu._currentOpen;
+    const other = currentOpen;
     return other === this || other?._content?.contains(this) ? null : other;
   }
 
@@ -275,7 +279,8 @@ export class HeadlessContextMenu extends HeadlessElement {
     const controller = this._controller;
     if (controller && !controller.isOpen) {
       this._otherOpen()?.close();
-      HeadlessContextMenu._currentOpen = this;
+      // oxlint-disable-next-line typescript/no-this-alias
+      currentOpen = this;
       this._previousFocus ??= this._focusedElement();
       this._lastItem = null;
       this._startOpenScope();
@@ -344,7 +349,7 @@ export class HeadlessContextMenu extends HeadlessElement {
   private _endOpenScope() {
     this._openScope?.abort();
     this._openScope = null;
-    if (HeadlessContextMenu._currentOpen === this) HeadlessContextMenu._currentOpen = null;
+    if (currentOpen === this) currentOpen = null;
   }
 
   // Without an item that can take focus, the content does
