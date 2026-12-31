@@ -1,6 +1,6 @@
-import { isWithin } from "./composed-tree.js";
+import { deepActiveElement, isWithin } from "./composed-tree.js";
 import { isComposing } from "./keyboard.js";
-import { openOldLayers } from "./old-layers.js";
+import { hasOldLayerThatTakesUsed, isOldLayerOnTop } from "./old-layers.js";
 
 /** Why a layer closes. */
 export type LayerCloseReason =
@@ -31,13 +31,34 @@ export interface LayerRecord {
   readonly pressEvent: "click" | "pointerdown";
   readonly closesWithOthers: boolean;
   readonly holdsParent: boolean;
+  /** Its place: a layer that opens later has a higher one. It keeps it when it is moved. */
+  readonly order: number;
+  /**
+   * The open layers around it. By the time an element knows that it was removed, the document no
+   * longer says it.
+   */
+  readonly around: Set<LayerRecord>;
   content(): HTMLElement | null;
   backdrop(): HTMLElement | null;
+  /** Whether this opening has not ended. Also `true` while the element is out of the document. */
+  isOpen(): boolean;
   isActive(): boolean;
+  /** Whether the scroll of now is its own, and closes neither it nor the layers around it. */
+  ignoresScroll(): boolean;
   contains(path: Path): boolean;
   requestClose(reason: LayerCloseReason, event?: Event): void;
+  /** `press` has ended without a click. The focus that left with it counts now. */
+  pressLost(press: LayerPress): void;
   /** Called by the copy that removes the last record inside, which can be another copy. */
   layersInsideClosed(): void;
+}
+
+/** @internal */
+export interface LayerPress {
+  /** What it touched when it ended. */
+  endPath: Path | null;
+  /** What it closes, decided when it started. */
+  closes: readonly LayerRecord[];
 }
 
 /**
@@ -48,19 +69,17 @@ export interface LayerRecord {
 export interface LayerRegistry {
   /** The version of the copy that created it. */
   readonly version: number;
-  /** Open layers. The last one is on top, except that a layer is above the one that contains it. */
+  /** How many layers have opened. It gives the `order` of the next one. */
+  opened: number;
+  /** By `order`. The last one is on top, except that a layer is above the one that contains it. */
   readonly open: LayerRecord[];
   /** Events that a copy has already decided on. */
   readonly decided: WeakSet<Event>;
-  /** The press in progress: what it touched when it started and ended, and what it closes. */
-  press: {
-    readonly startPath: Path;
-    endPath: Path | null;
-    readonly closes: readonly LayerRecord[];
-  } | null;
+  /** The one of a pointer that has started, until its click. */
+  press: LayerPress | null;
+  /** The ones whose click has been sent. They close their layers in the next task. */
+  readonly clicked: Set<LayerPress>;
 }
-
-type Press = NonNullable<LayerRegistry["press"]>;
 
 /** The time to wait for the click after the pointer is released. A drag gives none. */
 const CLICK_TIMEOUT_MS = 1000;
@@ -72,7 +91,14 @@ const LAYERS = Symbol.for("headless-primitives.layers");
 /** @internal */
 export function layerRegistry(): LayerRegistry {
   const shared = document as { [LAYERS]?: LayerRegistry };
-  return (shared[LAYERS] ??= { version: 1, open: [], decided: new WeakSet(), press: null });
+  return (shared[LAYERS] ??= {
+    version: 1,
+    opened: 0,
+    open: [],
+    decided: new WeakSet(),
+    press: null,
+    clicked: new Set(),
+  });
 }
 
 // The order
@@ -104,25 +130,20 @@ export function layersInside(outer: LayerRecord): LayerRecord[] {
 export const hasHoldingLayersInside = (outer: LayerRecord) =>
   layerRegistry().open.some((layer) => layer.holdsParent && isInside(layer, outer));
 
-const layersAround = (inner: LayerRecord) =>
-  layerRegistry().open.filter((layer) => isInside(inner, layer));
-
-/**
- * What was around each layer when it entered. By the time an element knows that it was removed,
- * the document no longer says it.
- */
-const aroundAtEntry = new WeakMap<LayerRecord, LayerRecord[]>();
-
 /** The open layers of this copy. */
 const ownLayers = new Set<LayerRecord>();
 let escapeListener: AbortController | null = null;
 
-/** Puts `record` on top, or under the first of `above` that is still open. */
-export function enterLayer(record: LayerRecord, above: readonly LayerRecord[]) {
+/** Puts `record` in its place, which is on top if it has just opened. */
+export function enterLayer(record: LayerRecord) {
   const { open } = layerRegistry();
-  const next = above.find((layer) => open.includes(layer));
-  open.splice(next ? open.indexOf(next) : open.length, 0, record);
-  aroundAtEntry.set(record, layersAround(record));
+  const above = open.findIndex((layer) => layer.order > record.order);
+  open.splice(above === -1 ? open.length : above, 0, record);
+  record.around.clear();
+  for (const other of open) {
+    if (isInside(record, other)) record.around.add(other);
+    if (isInside(other, record)) other.around.add(record);
+  }
 
   ownLayers.add(record);
   if (escapeListener) return;
@@ -131,23 +152,21 @@ export function enterLayer(record: LayerRecord, above: readonly LayerRecord[]) {
     capture: true,
     signal: escapeListener.signal,
   });
+  document.addEventListener("keydown", handleUsedKeyDown, { signal: escapeListener.signal });
 }
 
-/** Takes `record` out. Returns the layers that were above it. */
-export function leaveLayer(record: LayerRecord): LayerRecord[] {
+export function leaveLayer(record: LayerRecord) {
   const { open } = layerRegistry();
-  const around = [...(aroundAtEntry.get(record) ?? []), ...layersAround(record)];
   const index = open.indexOf(record);
-  const above = open.slice(index + 1);
-  if (index !== -1) open.splice(index, 1);
-  if (record.holdsParent) tellWhenEmpty(around);
+  if (index === -1) return;
+  open.splice(index, 1);
+  if (record.holdsParent) tellWhenEmpty([...record.around]);
 
   ownLayers.delete(record);
   if (!ownLayers.size) {
     escapeListener?.abort();
     escapeListener = null;
   }
-  return above;
 }
 
 const maybeEmpty = new Set<LayerRecord>();
@@ -173,6 +192,8 @@ function tellWhenEmpty(layers: LayerRecord[]) {
 
 /** The layer whose root decides on an Escape when the key gets there. */
 const decidesAtRoot = new WeakMap<Event, LayerRecord>();
+/** The layer that has used an Escape, and closes when the key gets to the document. */
+const closesAtDocument = new WeakMap<Event, LayerRecord>();
 
 /** On the document and on capture: no other element has seen the key yet. */
 function handleKeyDown(event: KeyboardEvent) {
@@ -191,33 +212,52 @@ function handleKeyDown(event: KeyboardEvent) {
     if (layer !== top && layer.closesWithOthers) layer.requestClose("escape", event);
   }
   if (!top) return;
-  // A widget in it can use the key first.
-  if (path.includes(top.root)) decidesAtRoot.set(event, top);
+  // A widget in it can use the key first. A layer that closes also then does not wait for it.
+  if (path.includes(top.root) && !top.closesWithOthers) decidesAtRoot.set(event, top);
   else decideOnEscape(top, event);
 }
 
-/** For the root of `record`, when an Escape bubbles to it. */
+/**
+ * For the root of `record`, when an Escape bubbles to it. The key goes on, cancelled: a framework
+ * can hear for the elements of the layer from an element around it, and it can stop the key.
+ */
 export function handleRootKeyDown(record: LayerRecord, event: KeyboardEvent) {
-  if (decidesAtRoot.get(event) !== record || layerRegistry().decided.has(event)) return;
-  decideOnEscape(record, event);
+  if (decidesAtRoot.get(event) !== record) return;
+  const { open } = layerRegistry();
+  const path = event.composedPath();
+  if (event.defaultPrevented || isOldLayerOnTop(record, open, path)) return;
+  event.preventDefault();
+  if (hasOldLayerThatTakesUsed(path, open)) closeWithEscape(record, event);
+  else closesAtDocument.set(event, record);
+}
+
+/** On the document, when an Escape bubbles to it. */
+function handleUsedKeyDown(event: KeyboardEvent) {
+  const top = closesAtDocument.get(event);
+  if (top) closeWithEscape(top, event);
 }
 
 function decideOnEscape(top: LayerRecord, event: KeyboardEvent) {
-  layerRegistry().decided.add(event);
-  if (event.defaultPrevented) {
+  const { decided, open } = layerRegistry();
+  decided.add(event);
+  if (event.defaultPrevented || isOldLayerOnTop(top, open, event.composedPath())) {
     if (top.closesWithOthers) top.requestClose("escape", event);
     return;
   }
-  if (isOldLayerOnTop(top, event.composedPath())) return;
   event.preventDefault();
+  closeWithEscape(top, event);
+}
+
+function closeWithEscape(top: LayerRecord, event: KeyboardEvent) {
   event.stopPropagation();
   if (top.escape === "close") top.requestClose("escape", event);
 }
 
 /**
- * Whether the key is for something native: a modal that is not around `top`, or the popover
- * with the focus if it is neither around `top` nor inside it. A modal inside `top` is over it
- * too. If the layer closed first, the modal would stay open and hidden, and the page inert.
+ * Whether the key is for something native that is over `top`. A modal inside `top` is over it: if
+ * the layer closed first, the modal would stay open and hidden, and the page inert. Of two modals
+ * where only one is around `top`, the other is over it if it has the focus. A popover counts only
+ * with the focus, and not inside `top`.
  */
 function isNativeOnTop(top: LayerRecord, path: Path): boolean {
   const matches = (target: EventTarget, selector: string) => {
@@ -231,40 +271,21 @@ function isNativeOnTop(top: LayerRecord, path: Path): boolean {
   const modals = [...document.querySelectorAll("dialog[open]"), ...path].filter((target) =>
     matches(target, "dialog:modal"),
   );
-  const popovers = path.filter((target) => matches(target, ":popover-open"));
+  // A manual one does not use the key.
+  const popovers = path.filter(
+    (target) => matches(target, ":popover-open") && (target as HTMLElement).popover !== "manual",
+  );
   const isAround = (native: EventTarget) => isWithin(top.root, native as Element);
+  const isInside = (native: EventTarget) => isWithin(native as Element, top.content());
+  const isInModal = modals.some(isAround);
   return (
-    modals.some((modal) => !isAround(modal)) ||
-    popovers.some((popover) => !isAround(popover) && !isWithin(popover as Element, top.content()))
-  );
-}
-
-/**
- * Whether the key is for an overlay of a package that does not use this order yet: one inside
- * `top`, one that has the focus, or a hover card or a tooltip, which take the key from anywhere.
- */
-function isOldLayerOnTop(top: LayerRecord, path: Path): boolean {
-  const scopes = [top.root.getRootNode(), ...path].filter(
-    (scope) => scope instanceof Document || scope instanceof ShadowRoot,
-  );
-  const shared = layerRegistry().open.map((layer) => layer.content());
-  return openOldLayers(new Set([document, ...scopes]), shared).some(
-    ({ root, content, takesAnyEscape }) =>
-      !isWithin(top.root, content) &&
-      (takesAnyEscape || path.includes(root) || isWithin(content, top.content())),
+    modals.some(
+      (modal) => !isAround(modal) && (!isInModal || path.includes(modal) || isInside(modal)),
+    ) || popovers.some((popover) => !isAround(popover) && !isInside(popover))
   );
 }
 
 // Presses
-
-/** The presses whose click has been sent. */
-const clicked = new WeakSet<Press>();
-
-/** Whether a press has started and its click has not been sent. */
-export function isPressInProgress(): boolean {
-  const { press } = layerRegistry();
-  return press !== null && !clicked.has(press);
-}
 
 let hearsPresses = false;
 
@@ -275,12 +296,15 @@ let hearsPresses = false;
 export function listenForPresses() {
   if (hearsPresses || typeof document === "undefined") return;
   hearsPresses = true;
-  document.addEventListener("pointerdown", handlePointerDown, true);
-  document.addEventListener("pointerup", handleRelease, true);
-  // The menu of the system can keep the release for itself.
-  document.addEventListener("contextmenu", handleRelease, true);
-  document.addEventListener("pointercancel", handlePointerCancel, true);
-  document.addEventListener("click", handleClick, true);
+  // Before the page can stop them on the document.
+  window.addEventListener("pointerdown", handlePointerDown, true);
+  window.addEventListener("pointerup", handleRelease, true);
+  // No click comes after these two.
+  window.addEventListener("contextmenu", losePress, true);
+  window.addEventListener("pointercancel", losePress, true);
+  window.addEventListener("pointerover", handleLostRelease, true);
+  window.addEventListener("keydown", handleLostRelease, true);
+  window.addEventListener("click", handleClick, true);
 }
 
 /** Whether this copy is the first one that gets `event`. */
@@ -315,15 +339,16 @@ function closeWithPress(layers: readonly LayerRecord[], event: Event) {
   for (const layer of layers) layer.requestClose("outside-press", event);
 }
 
-function endPress(press: Press) {
+/** The press in progress ends without a click. */
+function losePress() {
   const registry = layerRegistry();
-  if (registry.press === press) registry.press = null;
+  const { press } = registry;
+  registry.press = null;
+  if (press) for (const layer of layersFromTop()) layer.pressLost(press);
 }
 
-function startPress(event: Event): Press {
-  const startPath = event.composedPath();
-  const press = { startPath, endPath: null, closes: closedByPress(startPath, layersFromTop()) };
-  layerRegistry().press = press;
+function startPress(event: Event): LayerPress {
+  const press = { endPath: null, closes: closedByPress(event.composedPath(), layersFromTop()) };
   closeWithPress(
     press.closes.filter((layer) => layer.pressEvent === "pointerdown"),
     event,
@@ -332,35 +357,71 @@ function startPress(event: Event): Press {
 }
 
 function handlePointerDown(event: Event) {
-  if (claim(event)) startPress(event);
+  if (claim(event)) layerRegistry().press = startPress(event);
 }
 
-function handleRelease(event: Event) {
+function handleRelease(event: PointerEvent) {
   const { press } = layerRegistry();
   if (!press || !claim(event)) return;
+  // Only the main button gives a click.
+  if (event.button > 0) return losePress();
   press.endPath = event.composedPath();
-  setTimeout(() => endPress(press), CLICK_TIMEOUT_MS);
+  setTimeout(() => {
+    if (layerRegistry().press === press) losePress();
+  }, CLICK_TIMEOUT_MS);
 }
 
-function handlePointerCancel() {
-  layerRegistry().press = null;
+/**
+ * The page does not get the release when an alert or the list of a native select opens with the
+ * press. The pointer with no button down, or a new key, says that it is over.
+ */
+function handleLostRelease(event: PointerEvent | KeyboardEvent) {
+  const isOver =
+    event instanceof KeyboardEvent
+      ? !event.repeat
+      : event.buttons === 0 && !layerRegistry().press?.endPath;
+  if (isOver) losePress();
 }
+
+/** Takes `record` out of what the presses that have not ended close. */
+export function keepOpenInPress(record: LayerRecord) {
+  const { press, clicked } = layerRegistry();
+  for (const current of press ? [press, ...clicked] : clicked) {
+    current.closes = current.closes.filter((layer) => layer !== record);
+  }
+}
+
+/** Whether `event` is the click that a label sends to its control after its own. */
+function isFromLabel(event: Event): boolean {
+  const [target] = event.composedPath();
+  return [...layerRegistry().clicked].some(({ endPath }) =>
+    endPath?.some((element) => element instanceof HTMLLabelElement && element.control === target),
+  );
+}
+
+const focusAtClick = new WeakMap<Event, Element | null>();
+
+/** What had the focus when `event`, a click, arrived. */
+export const focusedAt = (event: Event | undefined) => (event && focusAtClick.get(event)) ?? null;
 
 function handleClick(event: MouseEvent) {
-  const { press: current, decided } = layerRegistry();
-  // A keyboard, assistive technology and code send a click with nothing before it. One in the
-  // middle of a press is not the click of that press.
-  if (event.detail === 0 ? current && !decided.has(event) : !current) return;
-  if (current) clicked.add(current);
+  // In every copy: the one that decides is not always the one of the layer that closes.
+  focusAtClick.set(event, deepActiveElement());
   if (!claim(event)) return;
+  const registry = layerRegistry();
+  // A keyboard, assistive technology and code send a click with nothing before it: each one is a
+  // press of its own, also in the middle of the one of a pointer.
+  const isAlone = event.detail === 0;
+  if (isAlone && isFromLabel(event)) return;
+  const press = isAlone ? startPress(event) : registry.press;
+  if (!press) return;
+  if (!isAlone) registry.press = null;
 
-  const press = current ?? startPress(event);
-  clicked.add(press);
-  press.endPath ??= event.composedPath();
-  const { endPath } = press;
+  const endPath = (press.endPath ??= event.composedPath());
+  registry.clicked.add(press);
   // The handlers of the page run first: one of them can close the layer, or open another.
   setTimeout(() => {
-    endPress(press);
+    registry.clicked.delete(press);
     closeWithPress(closedByPress(endPath, press.closes), event);
   });
 }

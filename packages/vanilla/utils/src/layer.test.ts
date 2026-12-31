@@ -85,8 +85,8 @@ function escape(target: EventTarget = document.body, init: KeyboardEventInit = {
   return event;
 }
 
-function pointer(type: string, target: EventTarget) {
-  target.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true }));
+function pointer(type: string, target: EventTarget, init: PointerEventInit = {}) {
+  target.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true, ...init }));
 }
 
 function click(target: EventTarget, detail = 1) {
@@ -209,6 +209,29 @@ describe("the Escape key", () => {
     expect(closed).toEqual(["inner escape", "outer escape", "beside escape"]);
   });
 
+  it("closes first the layer that a shadow root or a slot puts inside", () => {
+    const outer = new Panel("outer");
+    const shadow = add("div", outer.content).attachShadow({ mode: "open" });
+    new Panel("in shadow", {}, { parent: shadow as unknown as ParentNode }).open();
+    outer.open();
+    escape();
+    expect(closed).toEqual(["in shadow escape"]);
+
+    // The host is not in the content, but the slot that shows its child is.
+    const host = add("div", document.body);
+    const around = new Panel(
+      "around slot",
+      {},
+      { parent: host.attachShadow({ mode: "open" }) as unknown as ParentNode },
+    );
+    const slotted = new Panel("in slot", {}, { parent: host }).open();
+    // happy-dom does not have this property.
+    Object.defineProperty(slotted.root, "assignedSlot", { value: add("slot", around.content) });
+    around.open();
+    escape();
+    expect(closed).toEqual(["in shadow escape", "in slot escape"]);
+  });
+
   it("is used by a layer that blocks it", () => {
     new Panel("a").open();
     const alert = new Panel("alert", { escape: "block" }).open();
@@ -257,11 +280,24 @@ describe("the Escape key", () => {
     expect(closed).toEqual([]);
   });
 
-  it("closes, also cancelled, a layer that closes with the others", () => {
-    const { field } = new Panel("tip", { closesWithOthers: true }).open();
-    field.addEventListener("keydown", (event) => event.preventDefault());
-    escape(field);
+  it("closes a layer that closes with the others, whatever uses it", () => {
+    const { trigger } = new Panel("tip", { closesWithOthers: true }).open();
+    const use = vi.fn((event: Event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    trigger.addEventListener("keydown", use);
+    escape(trigger);
     expect(closed).toEqual(["tip escape"]);
+    expect(use, "it is for one of them").not.toHaveBeenCalled();
+
+    panels[0].open();
+    window.addEventListener("keydown", (event) => event.preventDefault(), {
+      capture: true,
+      once: true,
+    });
+    escape(trigger);
+    expect(closed).toEqual(["tip escape", "tip escape"]);
   });
 
   it("cannot be cancelled or stopped by the page around the layer", () => {
@@ -278,12 +314,45 @@ describe("the Escape key", () => {
     expect(heard).not.toHaveBeenCalled();
   });
 
-  it("reaches the root before an element around it can stop it", () => {
+  // As React does, with one listener on the element where it renders.
+  it("goes from the layer to the elements around it, which can stop it", async () => {
     const around = add("div", document.body);
-    around.addEventListener("keydown", (event) => event.stopPropagation());
-    const { field } = new Panel("a", {}, { parent: around }).open();
+    const LayerClass = await anotherCopy();
+    const outer = new Panel("outer", {}, { parent: around, LayerClass }).open();
+    const { field } = new Panel("a", {}, { parent: outer.content }).open();
+    const heard = vi.fn((event: Event) => {
+      expect(event.defaultPrevented).toBe(true);
+      expect(closed, "it closes later").toEqual([]);
+      event.stopPropagation();
+    });
+    around.addEventListener("keydown", heard, { once: true });
     escape(field);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(closed).toEqual([]);
+
+    const reads = vi.fn();
+    around.addEventListener("keydown", reads);
+    escape(field);
+    expect(reads).toHaveBeenCalledTimes(1);
     expect(closed).toEqual(["a escape"]);
+  });
+
+  it("closes the layer that was on top when it was sent", async () => {
+    const around = add("div", document.body);
+    const LayerClass = await anotherCopy();
+    const below = new Panel("below", {}, { parent: around, LayerClass }).open();
+    const top = new Panel("top", {}, { parent: around }).open();
+    const later = new Panel("later", {}, { parent: around, LayerClass });
+    around.addEventListener("keydown", () => later.open(), { once: true });
+    escape(top.field);
+    expect(closed).toEqual(["top escape"]);
+    later.layer.close();
+
+    top.open();
+    around.addEventListener("keydown", () => top.layer.close(), { once: true });
+    escape(top.field);
+    expect(closed).toEqual(["top escape"]);
+    expect(below.layer.isOpen).toBe(true);
   });
 
   it("closes nothing else when a handler in the top layer closes it from code", () => {
@@ -297,13 +366,19 @@ describe("the Escape key", () => {
 
   it.each(["the layer", "the page"])("is cancelled and stopped, with the focus on %s", (focus) => {
     const heard = vi.fn();
-    const around = add("div", document.body);
-    around.addEventListener("keydown", heard);
-    const { field } = new Panel("a", {}, { parent: around }).open();
-    around.append(outside);
+    window.addEventListener("keydown", heard);
+    outside.addEventListener("keydown", heard);
+    const { field } = new Panel("a").open();
     expect(escape(focus === "the layer" ? field : outside).defaultPrevented).toBe(true);
+    window.removeEventListener("keydown", heard);
     expect(closed).toEqual(["a escape"]);
     expect(heard).not.toHaveBeenCalled();
+  });
+
+  it("is used by a layer that blocks it, with the focus in it", () => {
+    const { field } = new Panel("a", { escape: "block" }).open();
+    expect(escape(field).defaultPrevented).toBe(true);
+    expect(closed).toEqual([]);
   });
 
   // happy-dom does not have the two selectors.
@@ -346,6 +421,30 @@ describe("the Escape key", () => {
       expect(closed).toEqual([]);
       dialog.remove();
       escape();
+      expect(closed).toEqual(["a escape"]);
+    });
+
+    it("closes a layer inside one of two modals, unless the other one has the focus", () => {
+      const [first, second] = [1, 2].map(() => native("dialog:modal", document.body));
+      const { content, field } = new Panel("a", {}, { parent: second }).open();
+      expect(escape(add("button", first)).defaultPrevented).toBe(false);
+      expect(closed).toEqual([]);
+      const inside = native("dialog:modal", content);
+      expect(escape().defaultPrevented, "it is over the layer").toBe(false);
+      inside.remove();
+      for (const target of [field, document.body]) {
+        panels[0].open();
+        expect(escape(target).defaultPrevented).toBe(true);
+      }
+      expect(closed).toEqual(["a escape", "a escape"]);
+    });
+
+    it("closes the layer with the focus in a manual popover, which does not use it", () => {
+      new Panel("a").open();
+      const popover = native(":popover-open", document.body);
+      // happy-dom does not have this property.
+      Object.assign(popover, { popover: "manual" });
+      escape(add("button", popover));
       expect(closed).toEqual(["a escape"]);
     });
 
@@ -404,20 +503,65 @@ describe("a press", () => {
     expect(closed).toEqual(["a outside-press"]);
   });
 
-  it("is over when the browser cancels it", async () => {
-    new Panel("a").open();
+  const key = (init: KeyboardEventInit) =>
+    outside.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, ...init }));
+
+  it.each<[string, () => void]>([
+    ["the browser cancels it", () => pointer("pointercancel", outside)],
+    ["a context menu opens", () => pointer("contextmenu", outside)],
+    ["another button is released", () => pointer("pointerup", outside, { button: 2 })],
+    ["the pointer comes back with no button down", () => pointer("pointerover", outside)],
+    ["a key is pressed", () => key({})],
+  ])("is over when %s", async (_when, end) => {
+    const panel = new Panel("a", { focusOut: "ignore" }).open();
     pointer("pointerdown", outside);
-    pointer("pointercancel", outside);
+    end();
     click(outside);
     await task();
     expect(closed).toEqual([]);
+    panel.layer.close();
+
+    const other = new Panel("b").open();
+    other.field.focus();
+    pointer("pointerdown", outside);
+    end();
+    outside.focus();
+    expect(closed).toEqual(["b focus-out"]);
   });
 
-  it.each(["pointerup", "contextmenu"])("is over one second after %s", (release) => {
+  it("goes on with a key that is held, a button that is down, and after its release", async () => {
+    new Panel("a").open();
+    pointer("pointerdown", outside);
+    key({ repeat: true });
+    pointer("pointerover", outside, { buttons: 1 });
+    pointer("pointerup", outside);
+    pointer("pointerover", outside);
+    click(outside);
+    await task();
+    expect(closed).toEqual(["a outside-press"]);
+  });
+
+  it("does not close a layer that the page asks to open while it lasts", async () => {
+    new Panel("below").open();
+    const panel = new Panel("a").open();
+    outside.addEventListener("pointerdown", () => panel.open(), { once: true });
+    await press(outside);
+    expect(closed).toEqual(["below outside-press"]);
+    outside.addEventListener("click", () => panel.open());
+    await press(outside);
+    expect(closed).toEqual(["below outside-press"]);
+    click(outside, 0);
+    await task();
+    expect(closed).toEqual(["below outside-press"]);
+    await press(document.body);
+    expect(closed).toEqual(["below outside-press", "a outside-press"]);
+  });
+
+  it("is over one second after its release", () => {
     vi.useFakeTimers();
     new Panel("a").open();
     pointer("pointerdown", outside);
-    pointer(release, outside);
+    pointer("pointerup", outside);
     vi.advanceTimersByTime(999);
     expect(layerRegistry().press).not.toBeNull();
     vi.advanceTimersByTime(1);
@@ -426,30 +570,65 @@ describe("a press", () => {
     vi.runAllTimers();
     expect(closed).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);
+
+    pointer("pointerdown", outside);
+    pointer("pointerup", outside);
+    vi.advanceTimersByTime(500);
+    pointer("pointerdown", outside);
+    vi.advanceTimersByTime(500);
+    expect(layerRegistry().press, "it is another one").not.toBeNull();
   });
 
+  // A browser gives the second click the detail of the first one.
   it.each([0, 1])("includes the second click of a label, with detail %i", async (detail) => {
+    const label = add("label", document.body);
+    const control = add("input", document.body);
+    label.htmlFor = control.id = "control";
     const later = new Panel("later");
     new Panel("a").open();
-    outside.addEventListener("click", () => later.open(), { once: true });
-    pointer("pointerdown", outside);
-    pointer("pointerup", outside);
-    click(outside);
-    click(outside, detail);
+    label.addEventListener("click", (event) => {
+      event.preventDefault();
+      later.open();
+    });
+    if (detail) {
+      pointer("pointerdown", label);
+      pointer("pointerup", label);
+    }
+    click(label, detail);
+    click(control, detail);
+    await task();
+    expect(closed).toEqual(["a outside-press"]);
+    click(control, 0);
+    await task();
+    expect(closed).toEqual(["a outside-press", "later outside-press"]);
+  });
+
+  it("is another one with each click from code, in the same task", async () => {
+    const panel = new Panel("a");
+    panel.trigger.addEventListener("click", () => panel.open());
+    panel.trigger.click();
+    outside.click();
+    expect(closed).toEqual([]);
     await task();
     expect(closed).toEqual(["a outside-press"]);
   });
 
-  it("does not take a click from code for its own", async () => {
+  it("goes on after a click from code, which is another one", async () => {
     new Panel("a").open();
     pointer("pointerdown", outside);
+    const later = new Panel("later").open();
     click(outside, 0);
     await task();
-    expect(closed).toEqual([]);
+    expect(closed).toEqual(["later outside-press", "a outside-press"]);
+    for (const panel of [panels[0], later]) panel.open();
+    pointer("pointerdown", outside);
+    later.layer.close();
+    later.open();
+    click(later.field, 0);
     pointer("pointerup", outside);
     click(outside);
     await task();
-    expect(closed).toEqual(["a outside-press"]);
+    expect(closed.slice(2)).toEqual(["a outside-press"]);
   });
 
   it.each(["pointerdown", "click"])("does not close the layer that its %s opens", async (type) => {
@@ -572,6 +751,16 @@ describe("a press", () => {
     expect(closed).toEqual(["menu outside-press"]);
   });
 
+  it("is seen when the page stops its events before the document", async () => {
+    new Panel("a").open();
+    const stop = (event: Event) => event.stopPropagation();
+    const types = ["pointerdown", "pointerup", "click"];
+    for (const type of types) window.addEventListener(type, stop, true);
+    await press(outside);
+    for (const type of types) window.removeEventListener(type, stop, true);
+    expect(closed).toEqual(["a outside-press"]);
+  });
+
   it("is seen when the page stops its events", async () => {
     new Panel("a").open();
     for (const type of ["pointerdown", "pointerup", "click", "focusin"]) {
@@ -620,6 +809,16 @@ describe("the focus that leaves", () => {
     expect(closed).toEqual(["a focus-out"]);
   });
 
+  it("counts for each opening", () => {
+    const panel = new Panel("a").open();
+    panel.field.focus();
+    panel.layer.close();
+    outside.focus();
+    panel.open();
+    add("button", document.body).focus();
+    expect(closed, "it was inside only the time before").toEqual([]);
+  });
+
   it("does not close when it goes to a layer inside, whatever counts as inside there", () => {
     const outer = new Panel("outer").open();
     const isInside = (path: readonly EventTarget[]) => path.includes(outside);
@@ -648,6 +847,47 @@ describe("the focus that leaves", () => {
     outside.addEventListener("click", () => outside.focus());
     press(true);
     expect(closed).toEqual(["a focus-out"]);
+  });
+
+  it("counts after a press that ends without its click", async () => {
+    const LayerClass = await anotherCopy();
+    const panel = new Panel("a").open();
+    const other = new Panel("b", {}, { LayerClass });
+    const pressOutside = (back: boolean) => {
+      panel.field.focus();
+      pointer("pointerdown", outside, { button: 2 });
+      outside.focus();
+      if (back) panel.field.focus();
+      expect(closed).toEqual([]);
+      pointer("pointerup", outside, { button: 2 });
+    };
+    pressOutside(true);
+    expect(closed, "it came back").toEqual([]);
+    pressOutside(false);
+    expect(closed).toEqual(["a focus-out"]);
+
+    closed = [];
+    other.open();
+    other.field.focus();
+    pointer("pointerdown", outside);
+    outside.focus();
+    other.layer.close();
+    other.open();
+    pointer("pointercancel", outside);
+    expect(closed, "it left the opening before").toEqual([]);
+
+    // A press that the layer ignores, and then another one with the focus already outside.
+    other.layer.close();
+    const ignores = new Panel("c", { outsidePress: "ignore" }).open();
+    ignores.field.focus();
+    pointer("pointerdown", outside);
+    outside.focus();
+    pointer("pointerup", outside);
+    click(outside);
+    await task();
+    pointer("pointerdown", outside);
+    pointer("contextmenu", outside);
+    expect(closed).toEqual([]);
   });
 
   it("counts in the handler of a click from the keyboard, also for another copy", async () => {
@@ -804,6 +1044,40 @@ describe("a close", () => {
       expect(document.activeElement).toBe(outside);
     });
 
+    it("to what was pressed, when an overlay inside takes it from there", async () => {
+      const LayerClass = await anotherCopy();
+      for (const copy of [Layer, LayerClass]) {
+        const panel = new Panel("a", {}, { LayerClass: copy }).open();
+        const giveBack = () => panel.field.focus();
+        document.addEventListener("click", giveBack, { once: true });
+        pointer("pointerdown", outside);
+        outside.focus();
+        pointer("pointerup", outside);
+        click(outside);
+        expect(document.activeElement).toBe(panel.field);
+        await task();
+        expect(document.activeElement).toBe(outside);
+      }
+      expect(closed).toEqual(["a outside-press", "a outside-press"]);
+
+      // Nothing had the focus.
+      outside.blur();
+      const panel = new Panel("b").open();
+      document.addEventListener("click", () => panel.field.focus(), { once: true });
+      await press(outside);
+      expect(document.activeElement).toBe(panel.trigger);
+    });
+
+    it("each time that the layer closes", () => {
+      const panel = new Panel("a");
+      for (let times = 0; times < 2; times++) {
+        panel.open();
+        panel.field.focus();
+        escape(panel.field);
+        expect(document.activeElement).toBe(panel.trigger);
+      }
+    });
+
     it("to the trigger, without a scroll, or nowhere with null", () => {
       const panel = new Panel("a").open();
       const focus = vi.spyOn(panel.trigger, "focus");
@@ -829,6 +1103,20 @@ describe("a close", () => {
     await task();
     expect(closed).toEqual(["a disabled"]);
   });
+
+  it("does not follow a `disabled` that is written again", async () => {
+    const panel = new Panel("a");
+    panel.root.setAttribute("disabled", "");
+    panel.open();
+    panel.root.setAttribute("disabled", "");
+    await task();
+    expect(closed).toEqual([]);
+    panel.root.removeAttribute("disabled");
+    await task();
+    panel.root.setAttribute("disabled", "");
+    await task();
+    expect(closed).toEqual(["a disabled"]);
+  });
 });
 
 describe("a scroll and a resize", () => {
@@ -837,6 +1125,7 @@ describe("a scroll and a resize", () => {
   it("close the layer when what scrolls holds its trigger", () => {
     const scroller = add("div", document.body);
     const sibling = add("div", document.body);
+    scroller.style.overflow = sibling.style.overflow = "auto";
     const panel = new Panel("a", {}, { parent: scroller }).open();
     scroll(sibling);
     scroll(panel.content);
@@ -851,9 +1140,35 @@ describe("a scroll and a resize", () => {
     expect(closed).toEqual(["a scroll", "a scroll", "a resize"]);
   });
 
+  it("do nothing when only code can scroll what holds the trigger", () => {
+    const scroller = add("div", document.body);
+    scroller.style.overflow = "hidden";
+    new Panel("a", {}, { parent: scroller }).open();
+    scroll(scroller);
+    expect(closed).toEqual([]);
+    scroll(document);
+    expect(closed).toEqual(["a scroll"]);
+  });
+
+  it("do nothing when what scrolls is the trigger, or the root of a layer without one", () => {
+    const panel = new Panel("a").open();
+    for (const element of [panel.root, panel.trigger]) element.style.overflow = "auto";
+    scroll(panel.trigger);
+    expect(closed).toEqual([]);
+    scroll(panel.root);
+    expect(closed).toEqual(["a scroll"]);
+    const area = new Panel("b", { trigger: undefined }).open();
+    area.root.style.overflow = "auto";
+    scroll(area.root);
+    expect(closed).toEqual(["a scroll"]);
+    scroll(document);
+    expect(closed).toEqual(["a scroll", "b scroll"]);
+  });
+
   it("are seen in a shadow root, which they do not leave", () => {
     const shadow = add("div", document.body).attachShadow({ mode: "open" });
     const scroller = add("div", shadow as unknown as ParentNode);
+    scroller.style.overflowY = "scroll";
     new Panel("a", {}, { parent: scroller }).open();
     scroll(scroller);
     expect(closed).toEqual(["a scroll"]);
@@ -884,6 +1199,17 @@ describe("a scroll and a resize", () => {
     await frame();
     scroll(document);
     expect(closed).toEqual(["a scroll"]);
+  });
+
+  it("do nothing to the layers around the one that ignores a scroll", async () => {
+    const LayerClass = await anotherCopy();
+    const outer = new Panel("outer").open();
+    const inner = new Panel("inner", {}, { parent: outer.content, LayerClass }).open();
+    new Panel("beside").open();
+    inner.layer.ignoreScroll(() => scroll(document));
+    expect(closed).toEqual(["beside scroll"]);
+    inner.layer.ignoreScroll(() => window.dispatchEvent(new Event("resize")));
+    expect(closed.slice(1)).toEqual(["inner parent", "outer resize"]);
   });
 
   it("do nothing while a modal is open inside", () => {
@@ -925,6 +1251,49 @@ describe("an element that moves or leaves", () => {
     expect(closed).toEqual(["b escape", "b outside-press", "a outside-press"]);
   });
 
+  it("keeps its place among the others, whatever the order in which they come back", () => {
+    const wrapper = add("div", document.body);
+    // The document has them in the opposite order.
+    const c = new Panel("c", {}, { parent: wrapper });
+    const b = new Panel("b", {}, { parent: wrapper });
+    const a = new Panel("a", {}, { parent: wrapper });
+    for (const panel of [a, b, c]) panel.open();
+    b.moveTo(wrapper);
+    wrapper.remove();
+    for (const { layer } of [c, a]) layer.disconnect();
+    document.body.append(wrapper);
+    for (const { layer } of [c, a]) layer.reconnect();
+    for (let times = 0; times < 3; times++) escape();
+    expect(closed).toEqual(["c escape", "b escape", "a escape"]);
+  });
+
+  it("closes when it comes back, if the one around it closed while both were out", async () => {
+    const LayerClass = await anotherCopy();
+    const outer = new Panel("outer").open();
+    const inner = new Panel("inner", {}, { parent: outer.content, LayerClass }).open();
+    const last = new Panel("last", {}, { parent: inner.content }).open();
+    const both = [outer, inner, last];
+    const leaveAndReturn = (whileOut: () => void) => {
+      outer.root.remove();
+      for (const { layer } of both) layer.disconnect();
+      whileOut();
+      document.body.append(outer.root);
+      for (const { layer } of both) layer.reconnect();
+    };
+    leaveAndReturn(() => {});
+    expect(closed).toEqual([]);
+    leaveAndReturn(() => outer.layer.close());
+    expect(closed).toEqual(["inner parent", "last parent"]);
+    expect(layerRegistry().open).toEqual([]);
+
+    for (const panel of both) panel.open();
+    last.remove();
+    outer.layer.close();
+    document.body.append(last.root);
+    last.layer.reconnect();
+    expect(last.layer.isOpen, "it comes back somewhere else").toBe(true);
+  });
+
   it("closes with the press that was in progress when it was moved", async () => {
     const panel = new Panel("a").open();
     pointer("pointerdown", outside);
@@ -938,10 +1307,13 @@ describe("an element that moves or leaves", () => {
   it("leaves nothing behind when it is removed", async () => {
     vi.useFakeTimers();
     const listeners = watchListeners();
+    const stopObserving = vi.spyOn(MutationObserver.prototype, "disconnect");
     const panel = new Panel("a").open();
     expect(listeners()).toEqual(expect.arrayContaining(["keydown", "focusin", "scroll", "resize"]));
+    expect(stopObserving).not.toHaveBeenCalled();
     panel.remove();
     expect(listeners()).toEqual([]);
+    expect(stopObserving).toHaveBeenCalledTimes(1);
     expect(layerRegistry().open).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);
 
@@ -1002,8 +1374,10 @@ describe("the listeners of the page", () => {
     expect(listeners().sort()).toEqual([
       "click",
       "contextmenu",
+      "keydown",
       "pointercancel",
       "pointerdown",
+      "pointerover",
       "pointerup",
     ]);
   });
@@ -1045,11 +1419,29 @@ describe("hasLayersInside and onLayersInsideClosed", () => {
     inner.moveTo(document.body);
     await task();
     expect(onLayersInsideClosed).toHaveBeenCalledTimes(1);
+    inner.layer.close();
+    await task();
+    expect(onLayersInsideClosed, "it was no longer inside").toHaveBeenCalledTimes(1);
+    inner.open();
     inner.moveTo(wrapper);
     wrapper.remove();
     inner.layer.disconnect();
     await task();
     expect(onLayersInsideClosed).toHaveBeenCalledTimes(2);
+  });
+
+  it("tell a layer that opened after the one inside, and once", async () => {
+    const LayerClass = await anotherCopy();
+    const onLayersInsideClosed = vi.fn();
+    const outer = new Panel("outer", { onLayersInsideClosed });
+    const inner = new Panel("inner", {}, { parent: outer.content, LayerClass }).open();
+    outer.open();
+    inner.remove();
+    await task();
+    expect(onLayersInsideClosed).toHaveBeenCalledTimes(1);
+    inner.layer.close();
+    await task();
+    expect(onLayersInsideClosed).toHaveBeenCalledTimes(1);
   });
 
   it("do not call a layer that closes too", async () => {
@@ -1228,6 +1620,14 @@ describe("two copies of the module", () => {
     expect(first.layer.isOpen, "the press started before it").toBe(true);
   });
 
+  it("know the backdrop of each other", async () => {
+    const LayerClass = await anotherCopy();
+    const outer = new Panel("outer", { modal: true }, { LayerClass }).open();
+    new Panel("inner", { modal: true }, { parent: outer.content }).open();
+    await press(outer.backdrop);
+    expect(closed).toEqual(["inner outside-press"]);
+  });
+
   it("tell each other that the last layer inside has closed", async () => {
     const LayerClass = await anotherCopy();
     const onLayersInsideClosed = vi.fn();
@@ -1243,7 +1643,7 @@ describe("two copies of the module", () => {
     const key = Symbol.for("headless-primitives.layers");
     const shared = document as unknown as Record<symbol, unknown>;
     const before = shared[key];
-    const newer = { version: 2, open: [], decided: new WeakSet(), press: null, more: "kept" };
+    const newer = { ...layerRegistry(), version: 2, open: [], press: null, more: "kept" };
     shared[key] = newer;
     try {
       const panel = new Panel("a").open();
@@ -1299,6 +1699,40 @@ describe("overlays of packages that do not use Layer", () => {
     expect(closed).toEqual(["a escape"]);
   });
 
+  it.each(["dialog", "menubar"])("do not keep it for an open %s without the focus", (name) => {
+    const panel = new Panel("a").open();
+    const { button } = overlay(name, panel.content);
+    expect(escape(button).defaultPrevented).toBe(false);
+    expect(closed).toEqual([]);
+    escape();
+    expect(closed).toEqual(["a escape"]);
+  });
+
+  it("do not get it when they are around and close also with a used one", () => {
+    const heard = vi.fn();
+    const around = add("div", document.body);
+    around.addEventListener("keydown", heard);
+    const shadow = add("div", around).attachShadow({ mode: "open" });
+    const { root, content } = overlay("navigation-menu", shadow as unknown as ParentNode);
+    const panel = new Panel("a", {}, { parent: content }).open();
+    escape(panel.field);
+    expect(closed).toEqual(["a escape"]);
+    expect(heard).not.toHaveBeenCalled();
+
+    // With its package on Layer, the key goes on.
+    const own = new Panel("new", { root, content: () => content }).open();
+    panel.open();
+    escape(panel.field);
+    expect(closed).toEqual(["a escape", "a escape"]);
+    expect(heard).toHaveBeenCalledTimes(1);
+    own.layer.close();
+
+    content.dataset.state = "closed";
+    panel.open();
+    escape(panel.field);
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
   it("keep it when they have the focus, unless the top layer is inside them", () => {
     const { button, root } = overlay("dropdown-menu", document.body);
     new Panel("a").open();
@@ -1312,6 +1746,32 @@ describe("overlays of packages that do not use Layer", () => {
     new Panel("inside", {}, { parent: around.content }).open();
     escape(around.button);
     expect(closed).toEqual(["a escape", "inside escape"]);
+  });
+
+  it("keep it also in a shadow root, with the focus or beside the top layer", () => {
+    const shadow = () =>
+      add("div", document.body).attachShadow({ mode: "open" }) as unknown as ParentNode;
+    const { button, root } = overlay("dropdown-menu", shadow());
+    const panel = new Panel("a").open();
+    expect(escape(button).defaultPrevented).toBe(false);
+    root.remove();
+    panel.layer.close();
+
+    const parent = shadow();
+    const { content } = overlay("tooltip", parent);
+    new Panel("b", {}, { parent }).open();
+    expect(escape().defaultPrevented).toBe(false);
+    expect(closed).toEqual([]);
+    content.dataset.state = "closed";
+    escape();
+    expect(closed).toEqual(["b escape"]);
+  });
+
+  it("do not keep open a layer that closes with the others", () => {
+    const { button } = overlay("dropdown-menu", document.body);
+    new Panel("tip", { closesWithOthers: true }).open();
+    expect(escape(button).defaultPrevented).toBe(false);
+    expect(closed).toEqual(["tip escape"]);
   });
 
   it.each(["hover-card", "tooltip"])("keep it when they are an open %s anywhere", (name) => {
