@@ -17,6 +17,7 @@ Headless Primitives is a monorepo of accessible, unstyled Web Components built o
 | Test all            | `pnpm test`                                |
 | Test single package | `pnpm -C packages/vanilla/button run test` |
 | Test with coverage  | `pnpm test:coverage`                       |
+| Test in a browser   | `pnpm test:browser` (after a build)        |
 | Lint                | `pnpm lint`                                |
 | Format              | `pnpm format`                              |
 | Typecheck           | `pnpm typecheck` (builds utils first)      |
@@ -26,7 +27,7 @@ Requires **Node >= 24** and **pnpm** (no npm/yarn). Linting uses **Oxlint**, for
 
 ## Architecture
 
-**Monorepo layout:** pnpm workspaces — `packages/vanilla/*` (components), `apps/playground` (visual dev), `apps/docs` (VitePress).
+**Monorepo layout:** pnpm workspaces — `packages/vanilla/*` (components), `apps/playground` (visual dev), `apps/docs` (VitePress), `tests/browser` (Playwright tests on the built packages).
 
 **Every component** extends `HeadlessElement` from `@headless-primitives/utils`, which extends `LitElement` with Light DOM (`createRenderRoot` returns `this`). Key utilities: `HeadlessElement.emit()` (auto-prefixes `hp-`), `HeadlessElement.hpId` (UUID-based), `FocusTrap`, `RovingTabindex`, `customElement()` decorator (SSR-safe).
 
