@@ -18,5 +18,6 @@
 - With a submenu opened by the pointer and the focus still on the item that opens it, one Escape closes only the submenu. Before, it closed the whole menu.
 - One Escape closes only what opened last: with a popover open beside the menu, one key does not close both.
 - An Escape that an element inside the menu has cancelled does not close it.
+- A handler of `hp-select` that focuses a field and removes it, as a copy to the clipboard does, no longer loses the focus: it goes to the trigger.
 - When your page opens a modal of its own and sets `inert` on the rest, the Escape is for that modal.
 - `Tab` with Option, which Safari uses to reach every control, closes the menu.
