@@ -294,3 +294,4 @@ export default defineConfig({
 | [0010](docs/adr/0010-headlesselement-lit-migration.md)        | Migración completa a HeadlessElement + Lit         |
 | [0011](docs/adr/0011-uuid-uid-and-property-sync-pattern.md)   | UUID para IDs y patrón @property + \_sync()        |
 | [0016](docs/adr/0016-form-participation-element-internals.md) | Formularios con ElementInternals, sin input oculto |
+| [0017](docs/adr/0017-shared-layers.md)                        | Un orden compartido para lo que se abre encima     |

@@ -1,0 +1,81 @@
+# ADR 0017 — Un orden compartido para las capas
+
+**Status:** Accepted
+**Date:** 2026-12-31
+**Deciders:** David Castrillón
+**Related issues:** [#272](https://github.com/DavidCast27/headless-primitives/issues/272), [#278](https://github.com/DavidCast27/headless-primitives/issues/278), [#279](https://github.com/DavidCast27/headless-primitives/issues/279), [#300](https://github.com/DavidCast27/headless-primitives/issues/300)
+
+## Context
+
+Doce componentes abren algo sobre la página: `dialog`, `alert-dialog`, `drawer`, `popover`, `select`, `combobox`, `dropdown-menu`, `context-menu`, `menubar`, `navigation-menu`, `hover-card` y `tooltip`. Cada uno decide por su cuenta cuándo se cierra: con Escape, con una pulsación fuera, cuando el foco sale o cuando la página se desplaza.
+
+Un arreglo llega a una sola de esas copias. "Un Escape cierra dos capas" se reportó varias veces, y ningún componente puede evitarlo solo, porque ninguno sabe qué capa se abrió la última.
+
+Ese orden no puede vivir en una variable del módulo. Cada paquete fija la versión de `utils` con la que se publicó y cada bundle UMD lleva la suya, así que una página puede tener varias copias a la vez.
+
+## Decision
+
+Una clase, `Layer`, en `@headless-primitives/utils`, decide cuándo se cierra una capa. Todas las capas abiertas de la página están en un único orden, guardado en `document` bajo una clave de `Symbol.for()`, como ya hace el bloqueo del scroll.
+
+| Tema                   | Decisión                                                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Forma                  | Clase simple que el componente crea y a la que delega. No registra elementos. Lo que cambia por componente es una opción  |
+| Orden                  | La última que se abrió está encima, pero una capa siempre está encima de la que la contiene                               |
+| Escape                 | Cierra solo la de encima. Se cancela y se detiene, para que nada más lo use                                               |
+| Quién decide           | Con el foco dentro de la capa, su raíz, cuando la tecla sube: un widget puede usarla antes. Si no, `document`, en captura |
+| Pulsación fuera        | Se decide cuando empieza, contra las capas abiertas en ese momento: el gesto que abre una capa nunca la cierra            |
+| `click` o al presionar | Con `click`, tiene que empezar y terminar fuera. Los menús usan `pointerdown`                                             |
+| Capas dentro           | Se cierran antes que la que las contiene, la de encima primero                                                            |
+| Foco                   | Vuelve antes de `onClose` y solo si se perdería. Una pulsación o una tecla fuera nunca lo mueven                          |
+| Elemento movido        | La capa sigue abierta y conserva su lugar                                                                                 |
+| Versiones              | Los campos del registro y de sus entradas solo se añaden: nunca cambian ni se quitan                                      |
+
+El componente conserva lo que es suyo: `data-state` y ARIA, los nombres de sus eventos, sus demoras y lo que hace cada tecla. `Layer` le avisa con `onClose(reason)`, y ahí escribe su estado y emite.
+
+El registro es interno. La API pública es `Layer` con sus tipos.
+
+### Paquetes que todavía no usan `Layer`
+
+Una página puede tener un paquete nuevo junto a uno anterior, que no está en el orden. Para ellos se mantiene la consulta por etiqueta al DOM, aislada en `old-layers.ts`: la capa les deja el Escape si están abiertos dentro de ella, si tienen el foco o si son un `hover-card` o un `tooltip`, y los cierra cuando se cierra ella.
+
+## Consequences
+
+### Positiva
+
+- ✅ Un arreglo llega a todos los componentes que usan la clase.
+- ✅ Una tecla o una pulsación cierra lo mismo con una copia de `utils` que con varias.
+- ✅ Un componente nuevo obtiene el comportamiento con opciones, sin listeners propios.
+- ✅ Los `stopPropagation()` de la página no ocultan una pulsación ni un cambio de foco.
+
+### Negativa
+
+- ❌ Los nombres y el significado de los campos del registro quedan fijos: una versión futura tiene que convivir con ellos.
+- ❌ Con `click`, la capa se cierra una tarea después. Un test que comprueba el estado justo después de `click()` tiene que esperar.
+- ❌ Cada copia escucha las pulsaciones de la página desde la primera capa que se crea, aunque ninguna esté abierta.
+- ❌ El botón Atrás de Android no cierra una capa: solo llega a los mecanismos nativos.
+- ❌ Conviven dos sistemas hasta que los doce componentes usen `Layer`.
+
+## Alternatives Considered
+
+### 1. Los mecanismos nativos: `popover="auto"`, `closedby` y `CloseWatcher`
+
+❌ Rechazado por ahora. `closedby` y `CloseWatcher` están en todos los navegadores solo desde diciembre de 2026, así que haría falta mantener también el código propio. Un componente no puede mantener abierto un `popover="auto"`, y ninguno de los tres cierra cuando el foco sale. `Layer` puede usarlos por dentro más adelante, sin cambios en los componentes.
+
+### 2. Una clase base con todo el comportamiento
+
+❌ Rechazado: la herencia de JavaScript es simple, y un componente como `hp-select` también tiene que poder extender `FormAssociatedElement` (ADR 0016).
+
+### 3. Un reactive controller de Lit
+
+❌ Rechazado por lo mismo que en ADR 0010 y ADR 0015. Además, el comportamiento no depende del ciclo de actualización de Lit.
+
+### 4. Consultar el DOM para saber qué está abierto
+
+❌ Rechazado: es lo que hace `nested-overlays.ts`. Conoce cada componente por su etiqueta, no dice cuál de dos capas contiguas se abrió la última y no ve dentro de un shadow root.
+
+## Related Decisions
+
+- **ADR 0010** (HeadlessElement / Lit migration) — Los componentes delegan en clases simples.
+- **ADR 0013** (Alert Dialog como paquete separado) — `alert-dialog` usa el Escape y no se cierra: es una opción de `Layer`.
+- **ADR 0015** (Motor de menú compartido) — `MenuController` usará una `Layer` por panel.
+- **ADR 0016** (Formularios con ElementInternals) — Otra pieza compartida de `utils`.
