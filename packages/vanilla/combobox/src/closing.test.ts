@@ -26,6 +26,11 @@ function press(key: string, init: KeyboardEventInit = {}, target: Element = inpu
   return event;
 }
 
+function type(text: string) {
+  input.value = text;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 /** A press of a mouse on something that does not take the focus. */
 function click(target: Element) {
   const init = { bubbles: true, cancelable: true, composed: true };
@@ -105,6 +110,118 @@ describe("when the focus leaves", () => {
     click(option("banana"));
     expect(combobox.value).toBe("banana");
     expect(events).toEqual(["hp-open", "hp-change", "hp-close"]);
+  });
+});
+
+describe("Tab", () => {
+  it.each([{}, { shiftKey: true }, { altKey: true }])(
+    "closes, and leaves the key to the browser, with %o",
+    (init) => {
+      input.focus();
+      expect(press("Tab", init).defaultPrevented).toBe(false);
+      expect(combobox.open).toBe(false);
+      expect(combobox.value).toBeNull();
+      expect(events).toEqual(["hp-open", "hp-close"]);
+      expect(document.activeElement).toBe(input);
+    },
+  );
+
+  it.each([
+    ["ArrowDown", "banana"],
+    ["Home", "apple"],
+  ])("chooses the option that %s reached", (key, value) => {
+    input.focus();
+    press(key);
+    press("Tab");
+    expect(combobox.value).toBe(value);
+    expect(combobox.open).toBe(false);
+    expect(events).toEqual(["hp-open", "hp-change", "hp-close"]);
+  });
+
+  it("chooses no disabled option", () => {
+    input.focus();
+    press("End");
+    press("Tab");
+    expect(combobox.value).toBeNull();
+    expect(combobox.open).toBe(false);
+  });
+
+  it("chooses nothing after the text changes", () => {
+    input.focus();
+    press("ArrowDown");
+    type("a");
+    press("Tab");
+    expect(combobox.value).toBeNull();
+    expect(combobox.open).toBe(false);
+  });
+
+  it("chooses nothing in a list that opened again", () => {
+    input.focus();
+    press("ArrowDown");
+    press("Escape");
+    press("ArrowDown");
+    press("Tab");
+    expect(combobox.value).toBeNull();
+    expect(combobox.open).toBe(false);
+  });
+
+  it("chooses nothing that openCombobox() highlighted", () => {
+    input.focus();
+    combobox.close();
+    combobox.openCombobox("first");
+    press("Tab");
+    expect(combobox.value).toBeNull();
+  });
+
+  it.each([{ ctrlKey: true }, { metaKey: true }])("does nothing with %o", (init) => {
+    input.focus();
+    press("ArrowDown");
+    press("Tab", init);
+    expect(combobox.open).toBe(true);
+    expect(combobox.value).toBeNull();
+  });
+
+  it("does nothing while the list is closed", () => {
+    input.focus();
+    press("ArrowDown");
+    combobox.close();
+    events.length = 0;
+    press("Tab");
+    expect(events).toEqual([]);
+  });
+});
+
+describe("a key that an input method uses", () => {
+  const COMPOSING = [{ isComposing: true }, { keyCode: 229 }];
+  const KEYS = ["Enter", "Escape", "ArrowDown", "ArrowUp", "Home", "End", "Tab"];
+
+  it.each(COMPOSING.flatMap((init) => KEYS.map((key) => ({ key, init }))))(
+    "does nothing: $key with $init",
+    ({ key, init }) => {
+      input.focus();
+      type("a");
+      press("ArrowDown");
+      const highlighted = input.getAttribute("aria-activedescendant");
+      expect(press(key, init).defaultPrevented).toBe(false);
+      expect(combobox.open).toBe(true);
+      expect(combobox.value).toBeNull();
+      expect(input.getAttribute("aria-activedescendant")).toBe(highlighted);
+      expect(events).toEqual(["hp-open"]);
+    },
+  );
+
+  it("does not open the list", () => {
+    input.focus();
+    press("Escape");
+    press("ArrowDown", { isComposing: true });
+    expect(combobox.open).toBe(false);
+  });
+
+  it("is followed by keys that work", () => {
+    input.focus();
+    press("Enter", { isComposing: true });
+    press("Enter");
+    expect(combobox.value).toBe("apple");
   });
 });
 
@@ -252,6 +369,7 @@ describe("aria-activedescendant", () => {
   it.each([
     ["Escape", () => press("Escape")],
     ["a choice", () => press("Enter")],
+    ["Tab", () => press("Tab")],
     ["the focus that leaves", () => outside.focus()],
     ["close()", () => combobox.close()],
     ["open = false", () => (combobox.open = false)],

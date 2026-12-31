@@ -1,6 +1,8 @@
-import { HeadlessElement, Layer, customElement } from "@headless-primitives/utils";
+import { HeadlessElement, Layer, customElement, isComposing } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { ComboboxChangeDetail, ComboboxHighlightDetail } from "./types.js";
+
+const HIGHLIGHT_KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
 
 @customElement("hp-combobox-input")
 export class HeadlessComboboxInput extends HeadlessElement {
@@ -91,6 +93,8 @@ export class HeadlessCombobox extends HeadlessElement {
   private _inputValue = "";
   private _highlightedIndex = -1;
   private _highlighted: HeadlessComboboxOption | null = null;
+  /** The option that the keys highlighted, while the list is open and the text is the same. */
+  private _keyChoice: HeadlessComboboxOption | null = null;
   private _rafId: number | null = null;
   private _isInputBound = false;
   private _isContentBound = false;
@@ -150,6 +154,7 @@ export class HeadlessCombobox extends HeadlessElement {
     else this._layer.close();
     // What closes with it can run code of the page, which can open it again.
     this._open = this._layer.isOpen;
+    if (!this._open) this._keyChoice = null;
     this._sync();
   }
 
@@ -248,6 +253,7 @@ export class HeadlessCombobox extends HeadlessElement {
   private _onInput = () => {
     if (!this._inputElement) return;
     this._inputValue = this._inputElement.value;
+    this._keyChoice = null;
     if (!this._open) {
       this.open = true;
     } else {
@@ -262,7 +268,7 @@ export class HeadlessCombobox extends HeadlessElement {
   };
 
   private _onInputKeyDown = (event: KeyboardEvent) => {
-    if (this.disabled) return;
+    if (this.disabled || isComposing(event)) return;
     const key = event.key;
     if (key === "ArrowDown") {
       event.preventDefault();
@@ -292,8 +298,28 @@ export class HeadlessCombobox extends HeadlessElement {
           this._selectOption(option);
         }
       }
+    } else if (key === "Tab") {
+      this._leaveWithTab(event);
+    }
+    if (this._open && HIGHLIGHT_KEYS.includes(key)) {
+      this._keyChoice = this._filteredOptions[this._highlightedIndex] ?? null;
     }
   };
+
+  // The event stays untouched: the browser moves the focus on from the input. The highlighted
+  // option is selected, as with Enter, only when the keys took the highlight there. Where the
+  // list put it, on opening or while the user types, is not a choice of the user.
+  private _leaveWithTab(event: KeyboardEvent) {
+    // Ctrl+Tab and Meta+Tab are shortcuts of the browser or the system: the focus stays here.
+    // Alt+Tab is not one of them: on macOS it moves the focus as Tab does.
+    if (!this._open || event.ctrlKey || event.metaKey) return;
+    const highlighted = this._filteredOptions[this._highlightedIndex];
+    if (highlighted && !highlighted.disabled && highlighted === this._keyChoice) {
+      this._selectOption(highlighted);
+    } else {
+      this.close();
+    }
+  }
 
   private _onOptionClick = (event: MouseEvent) => {
     const target = (event.target as HTMLElement).closest(
