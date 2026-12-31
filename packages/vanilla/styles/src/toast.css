@@ -17,7 +17,7 @@ hp-toast {
   font-size: var(--hp-font-size-sm);
   /* Animaciones — reutiliza @keyframes hp-toast-in/out de base.css (Req 14.4) */
   animation: hp-toast-in var(--hp-duration-slow) var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1))
-    backwards;
+    both;
 }
 
 /* Animación de salida via data-state (Req 14.4) */

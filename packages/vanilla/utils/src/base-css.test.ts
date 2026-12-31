@@ -357,6 +357,9 @@ describe("opening animations", () => {
     // The last frame is the `transform` that centres the content, which it has without animation.
     "hp-dialog-in",
     "hp-tooltip-in",
+    // A toast has the same fault, but its `transform` also places its absolute children.
+    "hp-toast-in",
+    "hp-toast-in-center",
   ]);
 
   const openings = sheets.flatMap(({ file, css }) =>
@@ -369,7 +372,7 @@ describe("opening animations", () => {
 
   it("leave nothing applied to the open panel", () => {
     expect(openings.map(({ parts }) => parts[0])).toEqual(
-      expect.arrayContaining(["hp-overlay-in", "hp-overlay-in-up", "hp-toast-in", "hp-panel-in"]),
+      expect.arrayContaining(["hp-overlay-in", "hp-overlay-in-up", "hp-panel-in"]),
     );
 
     const filled = openings
@@ -403,17 +406,7 @@ describe("opening animations", () => {
     },
   );
 
-  // The `transform` that the animation left on the toast also placed its absolute children, such as
-  // a close button of the consumer.
-  it("leaves the toast as the containing block of its absolute children", () => {
-    const positions = readDeclarations(baseCss, ["position"])
-      .filter(({ selector }) => selector === "hp-toast")
-      .map(({ value }) => value);
-
-    expect(positions).toEqual(["relative"]);
-  });
-
-  it.each(["hp-overlay-out", "hp-overlay-out-up", "hp-hover-card-out", "hp-toast-out"])(
+  it.each(["hp-overlay-out", "hp-overlay-out-up", "hp-hover-card-out"])(
     "%s starts from the transform of the panel",
     (name) => {
       expect(readFrame(name, "to")).toContain("transform");

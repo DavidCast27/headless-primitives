@@ -1312,10 +1312,8 @@ hp-toast-container[data-position="bottom-center"] {
   transform: translateX(-50%);
 }
 
-/* Toast individual — pointer-events auto para permitir interacción. `position` sitúa en el toast
-   a sus hijos absolutos, como un botón de cierre del consumidor. */
+/* Toast individual — pointer-events auto para permitir interacción */
 hp-toast {
-  position: relative;
   pointer-events: auto;
 }
 
@@ -2168,11 +2166,12 @@ hp-context-menu-label {
 
 /* --- @keyframes --- */
 
-/* An entry has no `to` and is applied with `backwards`: it ends in the panel's own style, without a
+/* An entry of a panel has no `to` and is applied with `backwards`: it ends in the panel's own style, without a
    jump, and leaves nothing applied. A `transform` left on an open panel makes it the containing
    block of a modal inside, whose backdrop then covers the panel and not the window; an `opacity`
    left on it lets the page show over that backdrop. An exit starts from the panel's `transform`.
-   The dialog and the tooltip keep theirs: it is the one that centres them. */
+   The dialog and the tooltip keep theirs: it is the one that centres them. The toast keeps it too:
+   that `transform` is what places its absolute children. */
 
 /* Backdrop */
 @keyframes hp-backdrop-in {
@@ -2307,6 +2306,11 @@ hp-toast-container[data-position="bottom-center"] {
     opacity: 0;
     transform: translateX(var(--hp-toast-slide, 110%));
   }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 /* --- Tree View --- */
@@ -2381,6 +2385,7 @@ hp-tree-item[expanded]:not([data-state="closed"]) > hp-tree-group {
 @keyframes hp-toast-out {
   from {
     opacity: 1;
+    transform: translateX(0);
   }
 
   to {
@@ -2399,6 +2404,11 @@ hp-toast-container[data-position="bottom-center"] hp-toast {
   from {
     opacity: 0;
     transform: scale(var(--hp-toast-scale-from, 0.92));
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 
@@ -2551,7 +2561,7 @@ hp-hover-card-content[data-state="closed"][data-side] {
 
 /* Toast */
 hp-toast {
-  animation: hp-toast-in var(--hp-duration-slow) var(--hp-ease-out) backwards;
+  animation: hp-toast-in var(--hp-duration-slow) var(--hp-ease-out) both;
 }
 
 hp-toast[data-state="closed"] {
@@ -2560,7 +2570,7 @@ hp-toast[data-state="closed"] {
 
 hp-toast-container[data-position="top-center"] hp-toast,
 hp-toast-container[data-position="bottom-center"] hp-toast {
-  animation: hp-toast-in-center var(--hp-duration-slow) var(--hp-ease-out) backwards;
+  animation: hp-toast-in-center var(--hp-duration-slow) var(--hp-ease-out) both;
 }
 
 /* Paneles: fade-in al aparecer desde display:none — requiere @starting-style */
