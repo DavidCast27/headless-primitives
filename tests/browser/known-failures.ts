@@ -14,6 +14,18 @@ const CLOSES_WITH_INERT = "the inert one closes, so that this one does not close
  * It is for every browser. `known-failures-by-browser.ts` has what is different in one.
  */
 export const knownFailures: Record<string, KnownFailures> = {
+  dialog: {},
+
+  "dialog without a backdrop": {},
+
+  "alert-dialog": {},
+
+  drawer: {},
+
+  "drawer without a backdrop": {},
+
+  popover: {},
+
   select: {
     S10: "#276",
     S11: "#279",
