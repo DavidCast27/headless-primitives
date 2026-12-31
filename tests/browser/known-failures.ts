@@ -76,7 +76,6 @@ export const knownFailures: Record<string, KnownFailures> = {
   },
 
   select: {
-    S4: "#263",
     S10: "#276",
     S11: "#279",
     X2: "a handler of the page that stops the click hides the press",

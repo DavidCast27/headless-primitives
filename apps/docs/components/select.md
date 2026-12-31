@@ -206,6 +206,10 @@ Contenedor raíz con gestión de estado y formularios.
 | `hp-open`      | —                        | Cuando el popup se abre.                                                                                                                                    |
 | `hp-close`     | —                        | Cuando el popup se cierra.                                                                                                                                  |
 
+#### Cierre con un clic fuera
+
+Un clic fuera cierra la lista y deja el foco en el control pulsado. Si el foco sigue en un control de la lista, pasa al trigger.
+
 #### Cierre al hacer scroll
 
 La lista se cierra al hacer scroll en la página o en un contenedor del trigger, y al cambiar el tamaño de la ventana. El scroll dentro de la lista no la cierra.
