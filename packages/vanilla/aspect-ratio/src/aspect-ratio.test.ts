@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import baseCss from "@headless-primitives/utils/base.css?raw";
 import "./index.js";
 import type { HeadlessAspectRatio } from "./aspect-ratio.js";
 
-// CSS engines may serialize "16/9" as "16 / 9"
+// CSS engines serialize "16/9" as "16 / 9"
 const styleRatio = (el: HTMLElement) => el.style.aspectRatio.replace(/\s/g, "");
 
 const mount = (html: string) => {
@@ -21,6 +21,7 @@ describe("hp-aspect-ratio", () => {
 
   afterEach(() => {
     document.body.innerHTML = "";
+    vi.restoreAllMocks();
   });
 
   it("sets data-hp-component", () => {
@@ -38,18 +39,25 @@ describe("hp-aspect-ratio", () => {
     expect(styleRatio(el)).toBe("16/9");
   });
 
-  it.each(["4/3", "2.35/1", ".5/1", " 16 / 9 "])("accepts %j", (ratio) => {
+  it.each([
+    ["4/3", "4/3"],
+    ["2.35/1", "2.35/1"],
+    [".5/1", "0.5/1"],
+    [" 16 / 9 ", "16/9"],
+  ])("accepts %j", (ratio, expected) => {
     el.setAttribute("ratio", ratio);
     expect(el.ratio).toBe(ratio);
-    expect(styleRatio(el)).toBe(ratio.replace(/\s/g, ""));
+    expect(styleRatio(el)).toBe(expected);
   });
 
-  // No styleRatio helper here: stripping whitespace would hide what CSS receives
+  // Checks what the style receives, not what it returns: happy-dom accepts any whitespace that `\s`
+  // matches, and browsers reject the value
   it.each(["16\u00a0/\u00a09", "16\u2009/\u20099", "16\v/\v9", "\ufeff16/9", " 16 / 9 "])(
     "writes a CSS-safe value to the style for %j",
     (ratio) => {
+      const write = vi.spyOn(CSSStyleDeclaration.prototype, "aspectRatio", "set");
       el.setAttribute("ratio", ratio);
-      expect(el.style.aspectRatio).toBe("16/9");
+      expect(write).toHaveBeenLastCalledWith("16/9");
     },
   );
 
