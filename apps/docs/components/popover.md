@@ -138,7 +138,7 @@ bun add @headless-primitives/popover
 
 ## Features
 
-- ⌨️ `Escape` cierra el popover y, si el foco está en el contenido, lo devuelve al trigger.
+- ⌨️ `Escape` cierra el popover y, si el foco está en el contenido o en ningún elemento, lo lleva al trigger.
 - ♿️ `role="dialog"`, `aria-expanded` y `aria-controls` gestionados automáticamente.
 - 🎨 Sin estilos visuales (Headless) — posicionamiento computado automático.
 - 📐 Alineamiento horizontal configurable (`start` / `end`) con flip vertical automático.
@@ -179,6 +179,12 @@ Contenedor principal que coordina trigger y content con posicionamiento computad
 | `open()`   | Abre el popover.               |
 | `close()`  | Cierra el popover.             |
 | `toggle()` | Alterna el estado del popover. |
+
+Puedes llamarlos desde el clic de un botón que está fuera del popover: el clic que lo abre no lo cierra.
+
+#### Al moverlo en el DOM
+
+Un popover abierto que se mueve, o que se quita y se vuelve a añadir, sigue abierto. No emite ningún evento.
 
 ### `hp-popover-trigger`
 
@@ -237,11 +243,25 @@ Adhiere al [patrón WAI-ARIA APG para Dialog (Non-modal)](https://www.w3.org/WAI
 | Tecla             | Acción                                                                                                                                                   |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Enter` / `Space` | Abre/cierra el popover desde el trigger.                                                                                                                 |
-| `Escape`          | Cierra el popover. Si el foco está en el contenido, lo devuelve al trigger.                                                                              |
+| `Escape`          | Cierra el popover. Si el foco está en el contenido o en ningún elemento, lo lleva al trigger.                                                            |
 | `Tab`             | Recorre los elementos focusables del popover y continúa con el resto de la página. El popover sigue abierto, salvo que mover el foco desplace la página. |
 
 Al abrirse, el popover no mueve el foco. Desde el trigger, `Tab` lo lleva al contenido.
 
-`Escape` cierra un solo nivel. Si lo usa un componente abierto dentro del popover, como un `hp-select` o un `hp-dialog`, se cierra ese componente y el popover sigue abierto. Si el popover está dentro de un `hp-dialog`, el primer `Escape` cierra el popover y el siguiente, el diálogo.
+`Escape` cierra un solo nivel. Si lo usa un componente abierto dentro del popover, como un `hp-select` o un `hp-dialog`, se cierra ese componente y el popover sigue abierto. Si el popover está dentro de un `hp-dialog`, el primer `Escape` cierra el popover y el siguiente, el diálogo. El `Escape` que cancela un texto en composición, por ejemplo en japonés, tampoco lo cierra.
+
+### Clic fuera
+
+Un clic cierra el popover si empieza y termina fuera de él y de su trigger. Seleccionar texto del contenido y soltar el botón fuera no lo cierra. Se cierra después de los manejadores de ese clic, así que un test que comprueba el estado tiene que esperar una tarea después de `click()`.
+
+`stopPropagation()` no evita que un clic fuera lo cierre. Si tienes un panel propio en `<body>`, como un selector de fechas, y quieres que el popover siga abierto al usarlo, llama a `open()` en el clic del panel:
+
+```js
+datePicker.addEventListener("click", () => popover.open());
+```
+
+Vale si la llamada ocurre durante ese clic. Si un botón de fuera alterna el popover después de una espera, como un `fetch`, el clic ya lo ha cerrado y `toggle()` lo abre otra vez: lee el estado antes de la espera y llama después a `open()` o a `close()`.
+
+Al cerrarse, el popover cierra antes lo que esté abierto dentro, como otro popover o un `hp-select`, y cada uno emite su `hp-close`.
 
 Mientras haya un `hp-dialog`, `hp-alert-dialog` o `hp-drawer` abierto dentro del popover, hacer scroll o cambiar el tamaño de la ventana no lo cierra.

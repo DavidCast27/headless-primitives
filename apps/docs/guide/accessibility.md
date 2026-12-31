@@ -119,7 +119,7 @@ Los componentes `hp-dialog`, `hp-drawer` y `hp-alert-dialog` mueven el foco auto
 
 Al cerrarse, el foco regresa al elemento que lo tenía antes de abrir, normalmente el trigger.
 
-`hp-popover` no mueve el foco al abrirse: queda en el trigger y `Tab` lo lleva al contenido. Al cerrarse, el foco regresa al trigger solo si estaba dentro del contenido.
+`hp-popover` no mueve el foco al abrirse: queda en el trigger y `Tab` lo lleva al contenido. Al cerrarse, el foco regresa al trigger solo si estaba dentro del contenido o, con `Escape`, si no estaba en ningún elemento.
 
 ### Focus ring
 

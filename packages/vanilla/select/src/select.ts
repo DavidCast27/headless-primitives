@@ -637,7 +637,12 @@ export class HeadlessSelect extends HeadlessElement {
   private _onClickOutside = (e: MouseEvent) => {
     if (!this._open || !this._trigger || !this._content) return;
     // The path, not `target`: in a shadow root the target seen from the document is the host
-    if (!e.composedPath().includes(this)) this.close();
+    if (e.composedPath().includes(this)) return;
+    // Not close(): the press has already moved focus to what the user wants to use.
+    this.open = false;
+    // Focus that is still in the list would be lost with it.
+    const { activeElement } = this.getRootNode() as Document | ShadowRoot;
+    if (this._content.contains(activeElement)) this._trigger.focus({ preventScroll: true });
   };
 
   private _onGlobalKeydown = (e: KeyboardEvent) => {

@@ -9,16 +9,13 @@
  */
 import {
   HeadlessElement,
+  Layer,
   customElement,
-  getScrollParents,
   positionOverlay,
   startPositionLoop,
   syncTriggerTabindex,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-
-/** The open content of an hp-dialog, hp-alert-dialog or hp-drawer. */
-const OPEN_MODAL = '[aria-modal="true"][data-state="open"]';
 
 @customElement("hp-popover")
 export class HeadlessPopover extends HeadlessElement {
@@ -30,10 +27,17 @@ export class HeadlessPopover extends HeadlessElement {
   private _isOpen = false;
   /** Element inside the trigger that had focus when the popover opened. */
   private _opener: HTMLElement | null = null;
-  private _scrollParents: EventTarget[] = [];
-  private _openController: AbortController | null = null;
-  /** Escapes that a component nested in the content used: they do not close the popover. */
-  private _nestedEscapes = new WeakSet<Event>();
+  /** Stops the position loop. */
+  private _positioning: AbortController | null = null;
+  private _layer: Layer = new Layer({
+    root: this,
+    // Open before its content arrives, it still closes with an Escape or a scroll.
+    content: () => this._content ?? this,
+    trigger: () => this._trigger,
+    focusOut: "ignore",
+    returnFocus: () => this._returnFocus(),
+    onClose: () => this._close(),
+  });
 
   connectedCallback() {
     super.connectedCallback();
@@ -42,6 +46,9 @@ export class HeadlessPopover extends HeadlessElement {
     this._content = this.querySelector("hp-popover-content");
     this._setupTrigger();
     this._setupContent();
+    // Moved, or removed and added again, while open: it stays open.
+    this._layer.reconnect();
+    if (this._isOpen) this._showOpen();
   }
 
   // Called by the trigger and the content when they connect. When the definitions
@@ -65,9 +72,8 @@ export class HeadlessPopover extends HeadlessElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._openController?.abort();
-    this._openController = null;
-    this._scrollParents = [];
+    this._layer.disconnect();
+    this._positioning?.abort();
   }
 
   private _setupTrigger() {
@@ -119,40 +125,14 @@ export class HeadlessPopover extends HeadlessElement {
   };
 
   private _open() {
+    // Also when it is open: then the press in progress does not close it.
+    this._layer.open();
     if (this._isOpen) return;
     this._isOpen = true;
     const active = this._activeElement();
     this._opener = active && this._trigger?.contains(active) ? active : null;
 
     this._showOpen();
-
-    // Bind global listeners and the position loop to a per-opening
-    // AbortController so they get released on close() OR torn down
-    // automatically if the element is disconnected without close().
-    this._openController?.abort();
-    this._openController = new AbortController();
-    const sig = this._openController.signal;
-
-    startPositionLoop(() => this._computePosition(), sig);
-
-    document.addEventListener("click", this._handleClickOutside, { signal: sig });
-    this.addEventListener("keydown", this._handleInsideEscape, { signal: sig });
-    document.addEventListener("keydown", this._handleEscape, { signal: sig });
-
-    if (this._trigger) {
-      this._scrollParents = getScrollParents(this._trigger);
-      for (const parent of this._scrollParents) {
-        parent.addEventListener("scroll", this._handleScrollOrResize, {
-          signal: sig,
-          passive: true,
-        } as AddEventListenerOptions);
-      }
-    }
-    window.addEventListener("resize", this._handleScrollOrResize, {
-      signal: sig,
-      passive: true,
-    });
-
     this.emit("open");
   }
 
@@ -168,11 +148,20 @@ export class HeadlessPopover extends HeadlessElement {
       this._trigger.setAttribute("aria-expanded", "true");
       this._trigger.setAttribute("aria-controls", this._content.id || "");
     }
+
+    this._positioning?.abort();
+    if (!this.isConnected) return;
+    this._positioning = new AbortController();
+    startPositionLoop(() => this._computePosition(), this._positioning.signal);
   }
 
   private _close() {
-    if (!this._isOpen) return;
+    // Closes the layers inside and gives the focus back, so it goes before the state changes.
+    // A listener of the page that runs then can close the popover, and open it again.
+    this._layer.close();
+    if (!this._isOpen || this._layer.isOpen) return;
     this._isOpen = false;
+    this._positioning?.abort();
 
     if (this._content) {
       this._content.setAttribute("data-state", "closed");
@@ -183,8 +172,6 @@ export class HeadlessPopover extends HeadlessElement {
       this._trigger.removeAttribute("aria-controls");
     }
 
-    this._removeGlobalListeners();
-    this._returnFocus();
     this.emit("close");
   }
 
@@ -193,77 +180,19 @@ export class HeadlessPopover extends HeadlessElement {
     return (this.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement | null;
   }
 
-  /**
-   * Focus inside the content would be lost when it is hidden: send it back to the trigger.
-   * Focus anywhere else stays where it is, for example on the element clicked outside.
-   */
+  /** To the element inside the trigger that opened the popover, or to the trigger. */
   private _returnFocus() {
     const opener = this._opener;
     this._opener = null;
-    const active = this._activeElement();
-    if (!active || !this._trigger || !this._content?.contains(active)) return;
     // Scroll also closes the popover, and focus must not scroll the page back
     const options = { preventScroll: true };
-    if (opener && this._trigger.contains(opener)) {
+    if (opener && this._trigger?.contains(opener)) {
       opener.focus(options);
       // It may be disabled or hidden by now, or a shadow host that does not take focus
       if (this._activeElement() === opener) return;
     }
-    this._trigger.focus(options);
+    this._trigger?.focus(options);
   }
-
-  private _removeGlobalListeners() {
-    this._openController?.abort();
-    this._openController = null;
-    this._scrollParents = [];
-  }
-
-  private _handleClickOutside = (event: Event) => {
-    if (!this._isOpen) return;
-    // The path, not `target`: in a shadow root the target seen from the document is the host
-    const path = event.composedPath();
-    if (
-      this._trigger &&
-      this._content &&
-      !path.includes(this._trigger) &&
-      !path.includes(this._content)
-    ) {
-      this._close();
-    }
-  };
-
-  /**
-   * An Escape from the trigger or the content, on the popover itself: there it arrives
-   * after the components nested in the content and before a dialog around the popover.
-   */
-  private _handleInsideEscape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || !this._isOpen) return;
-    if (event.defaultPrevented) {
-      // A nested component (a select, a dialog, another popover) used it to close itself.
-      this._nestedEscapes.add(event);
-    } else {
-      // Cancelled, so that a dialog around the popover does not close as well. The popover
-      // closes on the document: an overlay that its hp-close opens does not get this key.
-      event.preventDefault();
-    }
-  };
-
-  private _handleEscape = (event: KeyboardEvent) => {
-    if (event.key === "Escape" && this._isOpen) {
-      // An Escape from outside the popover closes it also when cancelled: it may be the
-      // one that closed a dialog around the popover.
-      if (this._nestedEscapes.has(event)) return;
-      event.preventDefault();
-      this._close();
-    }
-  };
-
-  private _handleScrollOrResize = () => {
-    // A dialog, alert dialog or drawer opened from the content would stay open inside
-    // the closed popover: the popover stays open until it is closed.
-    if (this._content?.querySelector(OPEN_MODAL)) return;
-    if (this._isOpen) this._close();
-  };
 
   /** Public API */
   open() {

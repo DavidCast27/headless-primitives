@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./index.js";
 import type { HeadlessSelect } from "./select.js";
 
@@ -2206,6 +2206,100 @@ describe("hp-select in a shadow root", () => {
   it("closes on a click in the page", () => {
     inPage.click();
     expect(content.getAttribute("data-state")).toBe("closed");
+  });
+});
+
+describe("focus after the list closes", () => {
+  let select: HeadlessSelect;
+  let trigger: HTMLElement;
+  let inside: HTMLInputElement;
+  let outside: HTMLInputElement;
+  let focused: Element[];
+
+  const pressEscape = () =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+
+  beforeEach(() => {
+    select = document.createElement("hp-select") as HeadlessSelect;
+    select.innerHTML = `
+      <hp-select-trigger><hp-select-value></hp-select-value></hp-select-trigger>
+      <hp-select-content>
+        <input />
+        <hp-select-item value="a">A</hp-select-item>
+      </hp-select-content>`;
+    outside = document.createElement("input");
+    document.body.replaceChildren(select, outside);
+    trigger = select.querySelector("hp-select-trigger")!;
+    inside = select.querySelector("input")!;
+    trigger.focus();
+    trigger.click();
+    focused = [];
+    document.addEventListener("focusin", noteFocus);
+  });
+
+  const noteFocus = (event: Event) => focused.push(event.target as Element);
+
+  afterEach(() => {
+    document.removeEventListener("focusin", noteFocus);
+    document.body.replaceChildren();
+  });
+
+  it("stays on the control that a click outside pressed", () => {
+    // The browser moves focus on the press, before the click.
+    outside.focus();
+    outside.click();
+    expect(select.open).toBe(false);
+    expect(document.activeElement).toBe(outside);
+    expect(focused).toEqual([outside]);
+  });
+
+  it("stays on no element when a click outside pressed none", () => {
+    trigger.blur();
+    document.body.click();
+    expect(select.open).toBe(false);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("goes to the trigger when a click outside leaves it in the list, which is now hidden", () => {
+    // What is pressed can cancel the press to keep focus where it is, as a toolbar does.
+    inside.focus();
+    outside.click();
+    expect(select.open).toBe(false);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("does not scroll to the trigger after a click outside", () => {
+    const focus = vi.spyOn(trigger, "focus");
+    inside.focus();
+    outside.click();
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+  });
+
+  it("goes to the trigger from the hidden list in a shadow root", () => {
+    select.close();
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    document.body.append(host);
+    root.append(select, outside);
+    trigger.click();
+    expect(select.open).toBe(true);
+    inside.focus();
+    outside.click();
+    expect(select.open).toBe(false);
+    expect(root.activeElement).toBe(trigger);
+  });
+
+  it.each([
+    ["Escape", pressEscape],
+    ["close()", () => select.close()],
+    ["choosing an item", () => select.querySelector<HTMLElement>("hp-select-item")!.click()],
+  ])("goes to the trigger after %s", (_name, act) => {
+    outside.focus();
+    act();
+    expect(select.open).toBe(false);
+    expect(document.activeElement).toBe(trigger);
   });
 });
 
