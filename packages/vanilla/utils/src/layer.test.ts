@@ -2182,6 +2182,50 @@ describe("two copies of the module", () => {
   });
 });
 
+describe("a modal of the page that is not inside or around the layer", () => {
+  function pageModal(mark = "aria-modal") {
+    const modal = add("div", document.body);
+    modal.setAttribute(mark, "true");
+    return { modal, button: add("button", modal) };
+  }
+
+  it.each(["close", "block"] as const)("keeps its Escape from a modal, with %s", (use) => {
+    new Panel("a", { modal: true, escape: use }).open();
+    const { modal, button } = pageModal();
+    // With `new FocusTrap()` of its own.
+    const trapped = pageModal("data-hp-focus-trap");
+    expect(escape(button).defaultPrevented).toBe(false);
+    expect(escape(trapped.button).defaultPrevented).toBe(false);
+    expect(closed).toEqual([]);
+    // The key of any other place is for the layer.
+    expect(escape().defaultPrevented).toBe(true);
+    expect(closed).toEqual(use === "close" ? ["a escape"] : []);
+    modal.remove();
+    trapped.modal.remove();
+  });
+
+  it("does not keep it when the layer is inside", () => {
+    const { modal, button } = pageModal();
+    new Panel("a", { modal: true }, { parent: modal }).open();
+    expect(escape(button).defaultPrevented).toBe(true);
+    expect(closed).toEqual(["a escape"]);
+  });
+
+  it("does not keep it when it is another layer", () => {
+    const below = new Panel("below", { modal: true }).open();
+    below.content.setAttribute("aria-modal", "true");
+    new Panel("top", { modal: true }).open();
+    escape(below.field);
+    expect(closed).toEqual(["top escape"]);
+  });
+
+  it("does not keep it from a layer that is not a modal", () => {
+    new Panel("a").open();
+    escape(pageModal().button);
+    expect(closed).toEqual(["a escape"]);
+  });
+});
+
 describe("overlays of packages that do not use Layer", () => {
   function overlay(name: string, parent: ParentNode) {
     const root = document.createElement(`hp-${name}`);

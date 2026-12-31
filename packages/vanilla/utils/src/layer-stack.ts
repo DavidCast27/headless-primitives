@@ -216,7 +216,7 @@ function handleKeyDown(event: KeyboardEvent) {
   const top =
     (isForOldLayer && holding.find((layer) => isInOldLayerThatCloses(layer, open, path))) || free;
   const highest = top ?? active.at(0);
-  if (highest && isNativeOnTop(highest, path)) {
+  if (highest && (isNativeOnTop(highest, path) || isPageModalOnTop(highest, open, path))) {
     decided.add(event);
     return;
   }
@@ -326,6 +326,23 @@ function isNativeOnTop(top: LayerRecord, path: Path): boolean {
     modals.some(
       (modal) => !isAround(modal) && (!isInModal || path.includes(modal) || isInside(modal)),
     ) || popovers.some((popover) => !isAround(popover) && !isInside(popover))
+  );
+}
+
+/**
+ * Whether the key comes from a modal of the page, or a focus trap, beside `top`, which is a modal
+ * too. The trap of `top` leaves the focus there, so the key is not for `top` either. The page may
+ * not set `inert`.
+ */
+function isPageModalOnTop(top: LayerRecord, open: readonly LayerRecord[], path: Path): boolean {
+  if (!top.modal || path.includes(top.root)) return false;
+  const holder = path.find((target) =>
+    matches(target, '[data-hp-focus-trap], [aria-modal="true"]'),
+  );
+  return (
+    holder !== undefined &&
+    !isWithin(top.root, holder as Element) &&
+    !open.some((layer) => layer.content() === holder)
   );
 }
 
