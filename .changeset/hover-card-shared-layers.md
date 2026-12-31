@@ -9,7 +9,9 @@
 - **`open = false` also closes what is open inside the card**, such as an `hp-popover`, `hp-select` or `hp-dialog`, and each one emits its own event. Before, it stayed open and hidden, and it was there again the next time. If you closed it first, you do not need to. An overlay of your own, marked with `data-hp-overlay-content`, is not closed.
 - **When something around the card closes, such as an `hp-popover`, the card closes too** and emits `hp-open-change`. Before, it stayed open and hidden.
 - **An Escape with the focus inside the card goes on to the elements around it**, already cancelled, and the card closes when the key gets to `window`. Before, the key stopped at the card. If a listener of yours closes something else with Escape, check `event.defaultPrevented`. One that calls `stopPropagation()` keeps the card open.
-- **A click outside with no `pointerdown` before it closes the card**, such as `element.click()` or the click of assistive technology. A simulated one with a `detail` above 0 closes nothing.
+- **A click outside with no `pointerdown` before it closes the card**, such as `element.click()` or the click of assistive technology. So does `Enter` or `Space` on a button elsewhere, also while the pointer holds the card open. A simulated click with a `detail` above 0 and no `pointerdown` closes nothing.
+- **A click inside `<hp-hover-card>` but outside its trigger and its content closes the card.** Before, everything inside the element counted as the card.
+- With an overlay of your own open in the card, and the card inside an `hp-popover`, one Escape closes the popover and the card. Cancel the key in your overlay to use it there.
 - A `disabled` attribute set on an open `<hp-hover-card>`, which has no such property, closes it.
 
 **Fixed**

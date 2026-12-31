@@ -176,7 +176,7 @@ card.addEventListener("hp-open-change", (event) => {
 card.open = true; // abre sin demora y sin emitir
 ```
 
-Una tarjeta abierta desde código se cierra igual que las demás: cuando el puntero o el foco salen de ella, con `Escape` o con un clic fuera. El clic fuera cuenta aunque otro componente detenga su propagación, y también si no viene de un puntero, como `element.click()`. La tarjeta se cierra después de los manejadores de ese clic: si uno de ellos asigna `open`, como en un botón que alterna la tarjeta, decide él. Arrastrar desde fuera hasta la tarjeta, o al revés, no es un clic fuera.
+Una tarjeta abierta desde código se cierra igual que las demás: cuando el puntero o el foco salen de ella, con `Escape` o con un clic fuera. El clic fuera cuenta aunque otro componente detenga su propagación, y también si no viene de un puntero, como `element.click()` o pulsar `Enter` en un botón de la página. Lo que pongas dentro de `<hp-hover-card>` pero fuera del trigger y del contenido también está fuera. La tarjeta se cierra después de los manejadores de ese clic: si uno de ellos asigna `open`, como en un botón que alterna la tarjeta, decide él. Arrastrar desde fuera hasta la tarjeta, o al revés, no es un clic fuera.
 
 Cada `Escape` cierra solo lo que se abrió en último lugar. Si el foco está fuera de la tarjeta, la tecla que la cierra no llega a tu página. Si está dentro, sigue su camino ya cancelada (`defaultPrevented`) y la tarjeta se cierra cuando llega a `window`; un elemento de la tarjeta puede cancelarla para dejarla abierta. Si tu página abre un modal propio y pone `inert` en el resto, la tecla es para ese modal.
 
@@ -190,7 +190,7 @@ Cada `Escape` cierra solo lo que se abrió en último lugar. Si el foco está fu
 
 Mientras un overlay siga abierto, ni un clic fuera ni `Escape` cierran la tarjeta. Si el overlay se cierra con ese mismo clic fuera, como un popover o un select, la tarjeta se cierra también; `Escape` actúa primero sobre el overlay. **`open = false` sí la cierra, y cierra antes los overlays de la librería que tenga dentro**: cada uno emite su evento.
 
-Un overlay propio se detecta si marca su contenido con `data-hp-overlay-content` y `data-state="open"`. La tarjeta lo espera igual, pero no puede cerrarlo: ciérralo antes de asignar `open = false`, o quedará oculto y abierto dentro de ella.
+Un overlay propio se detecta si marca su contenido con `data-hp-overlay-content` y `data-state="open"`. La tarjeta lo espera igual, salvo si está dentro de otro componente que se cierra con esa tecla o ese clic, como un popover: entonces un solo `Escape` cierra los dos, a menos que tu overlay cancele la tecla. La tarjeta tampoco puede cerrar tu overlay: ciérralo antes de asignar `open = false`, o quedará oculto y abierto dentro de ella.
 
 Al cerrarse con el foco dentro del contenido, el foco vuelve al trigger, o al primer control de este que pueda recibirlo. Un clic en el trigger cancela una apertura pendiente.
 
