@@ -8,7 +8,7 @@ In `base.css`, the opening animation of `hp-popover-content` leaves nothing appl
 
 - A popover moves if it has a `transform` of yours. Remove it if you do not want that.
 - **A popover can become invisible.** If a rule of yours that wins over `base.css` sets `opacity: 0` in every state, the open popover was visible before and now it is not. Set `opacity: 1` for `[data-state="open"]`, or remove the rule.
-- If you redefine `@keyframes hp-overlay-in` or `hp-overlay-in-up`, or set only `animation-name`, and rely on the last frame to place the open popover, it loses that position. Put it in the style of the panel, or set `animation-fill-mode: both`.
+- If you redefine `@keyframes hp-overlay-in` or `hp-overlay-in-up`, or set only `animation-name`, and rely on the last frame to place the open popover, it loses that position. Put it in the style of the panel.
 
 `hp-hover-card-content` already applied its own `transform` and `opacity`, but jumped to them when its animation ended. Now it does not.
 
