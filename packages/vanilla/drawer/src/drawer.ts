@@ -9,8 +9,7 @@
 import {
   FocusTrap,
   HeadlessElement,
-  closeOverlaysIn,
-  dismissOverlayOnTopIn,
+  Layer,
   ownPart,
   customElement,
   lockPageScroll,
@@ -36,9 +35,22 @@ export class HeadlessDrawer extends HeadlessElement {
   private _focusTrap: FocusTrap | null = null;
   private _previousScrollPosition = 0;
   private _setupDone = false;
-  // The trigger and the backdrop that have the click listener of this drawer.
+  // The trigger that has the click listener of this drawer, and the backdrop that has its state.
   private _boundTrigger: HTMLElement | null = null;
   private _boundBackdrop: HTMLElement | null = null;
+  private _layer: Layer = new Layer({
+    root: this,
+    // Open before its content arrives, it still closes with an Escape.
+    content: () => this._content ?? this,
+    trigger: () => this._trigger,
+    backdrop: () => this._backdrop,
+    modal: true,
+    focusOut: "ignore",
+    scroll: "ignore",
+    // The focus trap gives it back.
+    returnFocus: null,
+    onClose: () => this._hide(),
+  });
 
   private _position: DrawerPosition = "left";
 
@@ -62,8 +74,9 @@ export class HeadlessDrawer extends HeadlessElement {
     this.setAttribute("data-hp-component", "drawer");
     this.addEventListener("hp-hide", this._hide);
     this._setup();
-    // Inserted again while open (a move): disconnectedCallback released the focus trap
-    // and the scroll lock.
+    // Inserted again while open (a move): it stays open, unless the layer around it closed in
+    // the meantime. disconnectedCallback released the focus trap and the scroll lock.
+    this._layer.reconnect();
     if (this._isOpen) {
       lockPageScroll(this);
       this._focusTrap?.activate();
@@ -73,6 +86,7 @@ export class HeadlessDrawer extends HeadlessElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._layer.disconnect();
     // The focus trap listens on the document and the scroll lock is on the body, so
     // they outlive the element unless they are released here. The element stays open:
     // connectedCallback takes them again when it was only moved.
@@ -83,9 +97,8 @@ export class HeadlessDrawer extends HeadlessElement {
     this._setupDone = false;
     this.removeEventListener("click", this._markPath, true);
     this.removeEventListener("keydown", this._markPath, true);
-    this._content?.removeEventListener("keydown", this._handleKeyDown);
-    // The trigger and the backdrop keep their listener: _bindParts() knows that they
-    // have it, so inserting the drawer again adds none.
+    // The trigger keeps its listener: _bindParts() knows that it has it, so inserting the
+    // drawer again adds none.
     this.removeEventListener("hp-hide", this._hide);
   }
 
@@ -102,7 +115,6 @@ export class HeadlessDrawer extends HeadlessElement {
       // Inserted again while open (a move), the content stays open.
       content.setAttribute("data-state", this._isOpen ? "open" : "closed");
       if (!this._isOpen) content.setAttribute("aria-hidden", "true");
-      content.addEventListener("keydown", this._handleKeyDown);
       this._focusTrap = new FocusTrap(content);
       this._syncPosition();
     }
@@ -110,9 +122,9 @@ export class HeadlessDrawer extends HeadlessElement {
     this._bindParts();
   }
 
-  // The click listeners are on the trigger and the backdrop of the moment, once. The
-  // two are told apart by reference: a mark in the DOM outlives a move and is copied
-  // by cloneNode(), and the listeners are not. The trigger also calls this when it
+  // The click listener is on the trigger of the moment, once. The trigger and the backdrop
+  // are told apart by reference: a mark in the DOM outlives a move and is copied by
+  // cloneNode(), and the listener is not. The trigger also calls this when it
   // connects and when it leaves: it may arrive after the drawer, be replaced, or move
   // to another drawer.
   private _bindParts() {
@@ -121,14 +133,12 @@ export class HeadlessDrawer extends HeadlessElement {
     const trigger = this._trigger;
 
     if (backdrop !== this._boundBackdrop) {
-      this._boundBackdrop?.removeEventListener("click", this._handleBackdropClick);
       this._boundBackdrop = backdrop;
       if (backdrop) {
         backdrop.setAttribute("data-hp-backdrop", "");
         backdrop.setAttribute("data-hp-drawer-backdrop", "");
         // A backdrop copied from an open drawer says open: it takes the state of this one.
         backdrop.setAttribute("data-state", this._isOpen ? "open" : "closed");
-        backdrop.addEventListener("click", this._handleBackdropClick);
       }
     }
 
@@ -170,6 +180,8 @@ export class HeadlessDrawer extends HeadlessElement {
   // Also the click listener of the trigger: a disabled one does not open.
   private _show = (event?: Event) => {
     if ((event?.currentTarget as HeadlessDrawerTrigger | undefined)?.disabled) return;
+    // Also when it is open: then the press in progress does not close it.
+    this._layer.open();
     if (this._isOpen) return;
     this._setup();
     this._isOpen = true;
@@ -201,10 +213,11 @@ export class HeadlessDrawer extends HeadlessElement {
   private _hide = (event?: Event) => {
     const path = event?.composedPath() as Element[] | undefined;
     if (path && path.find((node) => node.localName === "hp-drawer") !== this) return;
-    if (!this._isOpen) return;
+    // Closes what is open inside first. A listener of the page that runs then can close it, and
+    // open it again.
+    this._layer.close();
+    if (!this._isOpen || this._layer.isOpen) return;
     this._isOpen = false;
-    // No dialog, alert dialog or drawer stays open inside a hidden one.
-    closeOverlaysIn(this._content);
 
     const content = this._content;
     const backdrop = this._backdrop;
@@ -254,21 +267,6 @@ export class HeadlessDrawer extends HeadlessElement {
   get isOpen() {
     return this._isOpen;
   }
-
-  // A click outside the content. With a dialog, an alert dialog or a drawer open inside
-  // this one, the click is for the one on top: its backdrop is only as big as this content.
-  private _handleBackdropClick = () => {
-    if (!dismissOverlayOnTopIn(this._content)) this._hide();
-  };
-
-  private _handleKeyDown = (event: KeyboardEvent) => {
-    // A component nested in the content (an open select, a dialog) cancels the Escape
-    // that it uses to close itself. An alert dialog cancels it and stays open.
-    if (event.key === "Escape" && !event.defaultPrevented) {
-      event.preventDefault();
-      this._hide();
-    }
-  };
 }
 
 @customElement("hp-drawer-trigger")
