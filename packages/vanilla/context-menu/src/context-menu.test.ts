@@ -1098,7 +1098,9 @@ describe("items added or removed after connection", () => {
 
   // The observer that reports new items runs after the current task. A real click
   // cannot come before it, so the tests wait for it before they click.
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+  // The second timer comes after the ones that the component has set by then, also when the
+  // machine is so busy that all of them are late.
+  const settle = () => new Promise((resolve) => setTimeout(() => setTimeout(resolve), 30));
   const key = (name: string) => pressKey(name);
   const activeId = () => focusedItem()?.id ?? null;
   // A browser delivers the records in a microtask, before any other input. happy-dom

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from "vitest";
 import "./index.js";
 import type { HeadlessDropdownMenu } from "./dropdown-menu.js";
 
@@ -648,7 +648,9 @@ describe("items added or removed after connection", () => {
 
   // The observer that reports new items runs after the current task. A real click
   // cannot come before it, so the tests wait for it before they click.
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+  // The second timer comes after the ones that the component has set by then, also when the
+  // machine is so busy that all of them are late.
+  const settle = () => new Promise((resolve) => setTimeout(() => setTimeout(resolve), 30));
   const key = (name: string) =>
     document.activeElement!.dispatchEvent(
       new KeyboardEvent("keydown", { key: name, bubbles: true }),
@@ -1978,10 +1980,15 @@ describe("focus and dismissal", () => {
       const targets = [content, item("a"), item("b")];
       for (const target of targets) target.focus = () => {};
       trigger.focus();
+      const start = performance.now();
+      const clock = vi.spyOn(performance, "now").mockReturnValue(start);
+      onTestFinished(() => void clock.mockRestore());
       menu.openMenu();
       expect(document.activeElement).toBe(trigger);
       // Longer than a common delay, whatever the refresh rate of the screen.
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      clock.mockReturnValue(start + 300);
+      await nextFrame();
+      await nextFrame();
       for (const target of targets) delete (target as Partial<HTMLElement>).focus;
       await vi.waitFor(() => expect(document.activeElement).toBe(item("a")));
     });
