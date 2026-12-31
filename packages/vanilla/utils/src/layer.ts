@@ -103,6 +103,8 @@ export class Layer {
   private _gaveFocusBack = false;
   /** Whether the focus was last inside. */
   private _hadFocus = false;
+  /** Whether the `disabled` property was set when it opened, until its attribute has come. */
+  private _openedDisabled = false;
   private _ignoredScroll: object | null = null;
 
   constructor(options: LayerOptions) {
@@ -130,6 +132,7 @@ export class Layer {
     if (!this._options.content()) return;
     this._record = this._createRecord();
     this._hadFocus = false;
+    this._openedDisabled = (this._options.root as { disabled?: unknown }).disabled === true;
     this._enter();
   }
 
@@ -227,7 +230,14 @@ export class Layer {
     root.addEventListener("keydown", (event) => handleRootKeyDown(record, event), { signal });
 
     // The page can write again the value that it had when the layer opened.
-    let wasDisabled = root.hasAttribute("disabled");
+    let wasDisabled = root.hasAttribute("disabled") || this._openedDisabled;
+    if (this._openedDisabled) {
+      // Lit writes the attribute in a microtask, so by the next task it is there or never comes.
+      setTimeout(() => {
+        this._openedDisabled = false;
+        wasDisabled = root.hasAttribute("disabled");
+      });
+    }
     const disabled = new MutationObserver(() => {
       const isDisabled = root.hasAttribute("disabled");
       if (isDisabled && !wasDisabled) this._closeFor("disabled");

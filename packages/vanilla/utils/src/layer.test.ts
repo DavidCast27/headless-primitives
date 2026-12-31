@@ -1376,6 +1376,63 @@ describe("a close", () => {
     expect(closed).toEqual(["a disabled"]);
   });
 
+  // Lit writes the attribute of a property in a later microtask.
+  describe("with the property set before it opens, and the attribute after", () => {
+    const setDisabled = (panel: Panel, disabled: boolean) => {
+      Object.assign(panel.root, { disabled });
+      queueMicrotask(() => {
+        const isDisabled = Boolean((panel.root as { disabled?: boolean }).disabled);
+        panel.root.toggleAttribute("disabled", isDisabled);
+      });
+    };
+
+    it("stays open, and closes with the next `disabled`", async () => {
+      const panel = new Panel("a");
+      setDisabled(panel, true);
+      panel.open();
+      await task();
+      expect(panel.root.hasAttribute("disabled")).toBe(true);
+      expect(closed).toEqual([]);
+      setDisabled(panel, false);
+      await task();
+      setDisabled(panel, true);
+      await task();
+      expect(closed).toEqual(["a disabled"]);
+    });
+
+    it("stays open when it opens before it is in the document", async () => {
+      const panel = new Panel("a");
+      panel.remove();
+      Object.assign(panel.root, { disabled: true });
+      panel.open();
+      await task();
+      panel.moveTo(document.body);
+      setDisabled(panel, true);
+      await task();
+      expect(panel.root.hasAttribute("disabled")).toBe(true);
+      expect(closed).toEqual([]);
+    });
+
+    it("closes with a later `disabled` when the first one was undone at once", async () => {
+      const panel = new Panel("a");
+      setDisabled(panel, true);
+      panel.open();
+      setDisabled(panel, false);
+      await task();
+      setDisabled(panel, true);
+      await task();
+      expect(closed).toEqual(["a disabled"]);
+    });
+
+    it("closes when it was open before, also if it is moved meanwhile", async () => {
+      const panel = new Panel("a").open();
+      setDisabled(panel, true);
+      panel.moveTo(add("div", document.body));
+      await task();
+      expect(closed).toEqual(["a disabled"]);
+    });
+  });
+
   it("does not follow a `disabled` that is written again", async () => {
     const panel = new Panel("a");
     panel.root.setAttribute("disabled", "");
