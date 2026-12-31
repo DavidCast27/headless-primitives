@@ -1,7 +1,7 @@
 /**
  * What `reactive-properties.test.ts` finds wrong today, with its issue or the reason. The list
  * only gets shorter: a line whose case passes fails the test, and so does a line that matches
- * no case.
+ * no case. A case that fails in only one moment says which, so the other cannot break unseen.
  *
  * There is one block for each component. Leave a block that you empty, as `{}`, and the blank
  * line between two blocks, so that branches that fix neighbouring components merge without a
@@ -14,9 +14,9 @@ export const knownFailures: Record<string, Record<string, string>> = {
     "hp-accordion-item.open = undefined": "#281",
     'hp-accordion-item.open = ""': "#281",
     "hp-accordion-item.open = 1": "#281",
-    "hp-accordion-item.value = null": "no value is generated again",
-    "hp-accordion-item.value = undefined": "no value is generated again",
-    'hp-accordion-item.value = ""': "no value is generated again",
+    "hp-accordion-item.value = null after another value": "no value is generated again",
+    "hp-accordion-item.value = undefined after another value": "no value is generated again",
+    'hp-accordion-item.value = "" after another value': "no value is generated again",
   },
 
   avatar: {
@@ -26,14 +26,18 @@ export const knownFailures: Record<string, Record<string, string>> = {
     "hp-avatar.delay = NaN": "any value is stored",
     'hp-avatar.delay = "wrong"': "any value is stored",
     "hp-avatar.delay before it is defined": "applied after the element connects",
-    "hp-avatar.state = null": "any value is stored",
-    "hp-avatar.state = undefined": "any value is stored",
-    'hp-avatar.state = ""': "any value is stored",
-    "hp-avatar.state cleared by Vue": "any value is stored",
+    "hp-avatar.state = null after another value": "any value is stored",
+    "hp-avatar.state = undefined after another value": "any value is stored",
+    'hp-avatar.state = "" after another value': "any value is stored",
+    "hp-avatar.state cleared by Vue after another value": "any value is stored",
     'hp-avatar.state = "wrong"': "any value is stored",
   },
 
   badge: {
+    'hp-badge.variant = "success" on the first render': "lost when the element connects",
+    'hp-badge.variant = "warning" on the first render': "lost when the element connects",
+    'hp-badge.variant = "danger" on the first render': "lost when the element connects",
+    'hp-badge.size = "sm" on the first render': "lost when the element connects",
     "hp-badge.variant before it is connected": "lost when the element connects",
     "hp-badge.size before it is connected": "lost when the element connects",
   },
@@ -49,7 +53,7 @@ export const knownFailures: Record<string, Record<string, string>> = {
 
   carousel: {
     'hp-carousel.label = ""': "an empty name is written",
-    "hp-carousel.label cleared by Vue": "an empty name is written",
+    "hp-carousel.label cleared by Vue on the first render": "an empty name is written",
     "hp-carousel-dot.index = null": "null, undefined and NaN are stored",
     "hp-carousel-dot.index = undefined": "null, undefined and NaN are stored",
     "hp-carousel-dot.index = NaN": "null, undefined and NaN are stored",
@@ -63,17 +67,17 @@ export const knownFailures: Record<string, Record<string, string>> = {
   },
 
   collapsible: {
-    "hp-collapsible.open = 1": "written as it is in aria-expanded",
+    "hp-collapsible.open = 1 after another value": "written as it is in aria-expanded",
   },
 
   combobox: {
     "hp-combobox-option.value = null": "null and undefined are stored",
     "hp-combobox-option.value = undefined": "null and undefined are stored",
-    "hp-combobox-option.value cleared by Vue": "null and undefined are stored",
-    "hp-combobox.value = null": "#281",
-    "hp-combobox.value = undefined": "#281",
-    'hp-combobox.value = ""': "#281",
-    "hp-combobox.value cleared by Vue": "#281",
+    "hp-combobox-option.value cleared by Vue after another value": "null and undefined are stored",
+    "hp-combobox.value = null after another value": "#281",
+    "hp-combobox.value = undefined after another value": "#281",
+    'hp-combobox.value = "" after another value': "#281",
+    "hp-combobox.value cleared by Vue after another value": "#281",
     "hp-combobox.value before it is connected": "the input stays empty",
   },
 
@@ -107,17 +111,20 @@ export const knownFailures: Record<string, Record<string, string>> = {
   },
 
   meter: {
+    "hp-meter.low cleared by Vue": "#281",
+    "hp-meter.high cleared by Vue": "#281",
+    "hp-meter.optimum cleared by Vue": "#281",
     "hp-meter.max cleared by Vue": "#281",
   },
 
   "navigation-menu": {
     "hp-navigation-menu-item.value = null": "#281",
     "hp-navigation-menu-item.value = undefined": "#281",
-    'hp-navigation-menu-item.value = ""': "#281",
-    "hp-navigation-menu-item.value cleared by Vue": "#281",
+    'hp-navigation-menu-item.value = "" after another value': "#281",
+    "hp-navigation-menu-item.value cleared by Vue after another value": "#281",
     "hp-navigation-menu.value = null": "null and undefined are stored",
     "hp-navigation-menu.value = undefined": "null and undefined are stored",
-    "hp-navigation-menu.value cleared by Vue": "null and undefined are stored",
+    "hp-navigation-menu.value cleared by Vue after another value": "null and undefined are stored",
     "hp-navigation-menu.delay = 0": "#281",
     "hp-navigation-menu.closeDelay = null": "#281",
     "hp-navigation-menu.closeDelay = undefined": "#281",
@@ -129,13 +136,11 @@ export const knownFailures: Record<string, Record<string, string>> = {
 
   "pin-input": {
     "hp-pin-input.length = null": "#281",
-    "hp-pin-input.length = undefined": "#281",
+    "hp-pin-input.length = undefined after another value": "#281",
     'hp-pin-input.length = ""': "#281",
-    "hp-pin-input.length = NaN": "#281",
-    'hp-pin-input.length = "wrong"': "#281",
+    "hp-pin-input.length = NaN after another value": "#281",
+    'hp-pin-input.length = "wrong" after another value': "#281",
     "hp-pin-input.length cleared by Vue": "#281",
-    'hp-pin-input.placeholder = ""': "an empty text is shown",
-    "hp-pin-input.placeholder cleared by Vue": "an empty text is shown",
     "hp-pin-input.placeholder = 7": "throws",
   },
 
@@ -143,7 +148,7 @@ export const knownFailures: Record<string, Record<string, string>> = {
     "hp-popover.align = null": "any value is stored",
     "hp-popover.align = undefined": "any value is stored",
     'hp-popover.align = ""': "any value is stored",
-    "hp-popover.align cleared by Vue": "any value is stored",
+    "hp-popover.align cleared by Vue on the first render": "any value is stored",
     'hp-popover.align = "wrong"': "any value is stored",
   },
 
@@ -184,10 +189,10 @@ export const knownFailures: Record<string, Record<string, string>> = {
   },
 
   tabs: {
-    "hp-tabs.value = null": "#281",
-    "hp-tabs.value = undefined": "#281",
-    'hp-tabs.value = ""': "#281",
-    "hp-tabs.value cleared by Vue": "#281",
+    "hp-tabs.value = null after another value": "#281",
+    "hp-tabs.value = undefined after another value": "#281",
+    'hp-tabs.value = "" after another value': "#281",
+    "hp-tabs.value cleared by Vue after another value": "#281",
   },
 
   toast: {
@@ -232,9 +237,9 @@ export const knownFailures: Record<string, Record<string, string>> = {
   },
 
   tree: {
-    "hp-tree-item.value = null": "no value is generated again",
-    "hp-tree-item.value = undefined": "no value is generated again",
-    'hp-tree-item.value = ""': "no value is generated again",
+    "hp-tree-item.value = null after another value": "no value is generated again",
+    "hp-tree-item.value = undefined after another value": "no value is generated again",
+    'hp-tree-item.value = "" after another value': "no value is generated again",
     "hp-tree-item.expanded = null": "#281",
     "hp-tree-item.expanded = undefined": "#281",
     'hp-tree-item.expanded = ""': "#281",

@@ -6,6 +6,9 @@
  * markup has it.
  */
 export const fixtures = [
+  // Checked and with a name, so that the form sends them. Before the fieldset, which has a switch.
+  `<hp-checkbox name="n" checked=""></hp-checkbox>`,
+  `<hp-switch name="n" checked=""></hp-switch>`,
   // Inside its group, a toggle takes `pressed` from it, and a color element the color.
   `<hp-toggle value="a">A</hp-toggle>`,
   `<hp-color-area></hp-color-area>`,
@@ -24,7 +27,6 @@ export const fixtures = [
     <hp-carousel-previous>Previous</hp-carousel-previous><hp-carousel-next>Next</hp-carousel-next>
     <hp-carousel-dot index="0"></hp-carousel-dot><hp-carousel-dot index="1"></hp-carousel-dot><hp-carousel-dot index="2"></hp-carousel-dot>
   </hp-carousel>`,
-  `<hp-checkbox name="n"></hp-checkbox>`,
   `<hp-collapsible><hp-collapsible-trigger>A</hp-collapsible-trigger><hp-collapsible-content>a</hp-collapsible-content></hp-collapsible>`,
   `<hp-color-picker>
     <hp-color-area></hp-color-area><hp-color-slider></hp-color-slider><hp-color-input></hp-color-input>
@@ -64,7 +66,8 @@ export const fixtures = [
     </hp-menubar-menu>
     <hp-menubar-menu value="edit"><hp-menubar-trigger>Edit</hp-menubar-trigger><hp-menubar-content><hp-menubar-item>Cut</hp-menubar-item></hp-menubar-content></hp-menubar-menu>
   </hp-menubar>`,
-  `<hp-meter><hp-meter-track><hp-meter-fill></hp-meter-fill></hp-meter-track></hp-meter>`,
+  // In these ranges, `low`, `high` and `optimum` change the state.
+  `<hp-meter value="60" low="40" high="80" optimum="90"><hp-meter-track><hp-meter-fill></hp-meter-fill></hp-meter-track></hp-meter>`,
   `<hp-navigation-menu>
     <hp-navigation-menu-list>
       <hp-navigation-menu-item><hp-navigation-menu-trigger>A</hp-navigation-menu-trigger><hp-navigation-menu-content>a</hp-navigation-menu-content></hp-navigation-menu-item>
@@ -90,7 +93,6 @@ export const fixtures = [
     <hp-stepper-panel>1</hp-stepper-panel><hp-stepper-panel>2</hp-stepper-panel><hp-stepper-panel>3</hp-stepper-panel>
     <hp-stepper-prev>Previous</hp-stepper-prev><hp-stepper-next>Next</hp-stepper-next><hp-stepper-finish>Finish</hp-stepper-finish>
   </hp-stepper>`,
-  `<hp-switch name="n"></hp-switch>`,
   // Without a value, the root takes the one of its first tab, and which one that is depends on
   // what is defined first. So the first tab is tested in a root that has one.
   `<hp-tabs value="a"><hp-tab-list><hp-tab value="a">A</hp-tab></hp-tab-list><hp-tab-panel value="a">a</hp-tab-panel></hp-tabs>`,
@@ -111,12 +113,19 @@ export const fixtures = [
 export interface Declaration {
   /** A right value that is not the default. */
   value: unknown;
-  /** The property only takes some texts, so another one is wrong. */
-  oneOf?: boolean;
+  /** The property only takes some texts. These are the others, besides `value` and the default. */
+  oneOf?: string[];
   /** These values are ignored: the last one stays, instead of the default. */
   ignores?: "wrong" | "wrong and empty";
   /** Values that clear other properties and that this one takes as they are: `""` or `0`. */
   real?: unknown[];
+  /** Vue also removes the attribute, and that clears it although the value before is real. */
+  clearsWithAttribute?: boolean;
+  /**
+   * Something that is right stays after the value is cleared. So the element is compared with
+   * one that had the value and got the default, and not with one that never had it.
+   */
+  leavesTrace?: boolean;
   /** Its effect is decided when the element connects, and a later value does not change it. */
   atStart?: boolean;
   /** How to read it, when it does not return what was assigned. */
@@ -129,15 +138,16 @@ export interface Declaration {
 export const KEPT = Symbol("kept");
 
 const text = (value: string): Declaration => ({ value });
-const oneOf = (value: string): Declaration => ({ value, oneOf: true });
+const oneOf = (value: string, ...others: string[]): Declaration => ({ value, oneOf: others });
 // Nothing tells a delay of 0 from the 0 that Vue assigns to clear a number.
 const delay: Declaration = { value: 600, real: [0] };
-const color: Declaration = { value: "#ff0000", oneOf: true, ignores: "wrong and empty" };
+const color: Declaration = { value: "#ff0000", oneOf: [], ignores: "wrong and empty" };
 // `form=""` leaves the element without a form, as in HTML. Without `ElementInternals` the
 // property has nothing to return.
 const form: Declaration = {
   value: "f",
   real: [""],
+  clearsWithAttribute: true,
   read: (element) => element.getAttribute("form"),
 };
 
@@ -149,13 +159,13 @@ export const declarations: Record<string, Declaration> = {
   "hp-accordion-item.value": text("x"),
   "hp-aspect-ratio.ratio": oneOf("16/9"),
   "hp-avatar.delay": { ...delay, atStart: true },
-  // Not "loaded": the avatar also hides its fallback then, but not for an assigned value.
-  "hp-avatar.state": oneOf("error"),
-  "hp-badge.size": oneOf("lg"),
-  "hp-badge.variant": oneOf("info"),
+  // Without "loaded": the avatar also hides its fallback then, but not for an assigned value.
+  "hp-avatar.state": oneOf("error", "idle"),
+  "hp-badge.size": oneOf("lg", "sm"),
+  "hp-badge.variant": oneOf("info", "success", "warning", "danger"),
   "hp-breadcrumb.label": text("Trail"),
-  "hp-callout.live": oneOf("assertive"),
-  "hp-callout.severity": oneOf("warning"),
+  "hp-callout.live": oneOf("assertive", "off"),
+  "hp-callout.severity": oneOf("warning", "success", "error"),
   "hp-carousel.activeIndex": {
     value: 1,
     ignores: "wrong and empty",
@@ -173,35 +183,40 @@ export const declarations: Record<string, Declaration> = {
   "hp-color-area.brightnessLabel": text("B"),
   "hp-color-area.saturationLabel": text("S"),
   "hp-color-area.value": color,
-  "hp-color-input.format": oneOf("rgb"),
+  "hp-color-input.format": oneOf("rgb", "hsl", "hex"),
   "hp-color-input.label": text("Accent"),
   "hp-color-input.value": color,
-  "hp-color-picker.format": oneOf("rgb"),
+  "hp-color-picker.format": oneOf("rgb", "hsl"),
   "hp-color-picker.value": color,
-  "hp-color-slider.channel": oneOf("alpha"),
+  "hp-color-slider.channel": oneOf("alpha", "saturation", "brightness"),
   "hp-color-slider.value": color,
   "hp-color-swatch.value": { ...color, ignores: "wrong" },
   "hp-combobox.value": text("b"),
+  // The next item became the active one, and it stays active.
+  "hp-command-item.disabled": { value: true, leavesTrace: true },
   "hp-command-item.value": text("x"),
-  "hp-command.filter": oneOf("exact"),
+  "hp-command.filter": oneOf("exact", "none"),
   "hp-command.search": text("ban"),
   // It is the active item. A value with no item waits for one and changes nothing.
-  "hp-command.value": { value: "b", oneOf: true, ignores: "wrong and empty" },
-  "hp-drawer.position": oneOf("right"),
+  "hp-command.value": { value: "b", oneOf: [], ignores: "wrong and empty" },
+  "hp-drawer.position": oneOf("right", "top", "bottom"),
   "hp-hover-card.align": oneOf("end"),
   "hp-hover-card.closeDelay": delay,
   "hp-hover-card.defaultOpen": { value: true, atStart: true },
+  // The side and the alignment that it had stay on the content.
+  "hp-hover-card.open": { value: true, leavesTrace: true },
   "hp-hover-card.openDelay": delay,
   "hp-label.htmlFor": text("f"),
   "hp-menubar-menu.value": text("file"),
   "hp-menubar.value": text("edit"),
-  "hp-meter.high": { value: 80, real: [0] },
-  "hp-meter.low": { value: 20, real: [0] },
-  "hp-meter.optimum": { value: 50, real: [0] },
+  "hp-meter.high": { value: 70, real: [0], clearsWithAttribute: true },
+  "hp-meter.low": { value: 70, real: [0], clearsWithAttribute: true },
+  "hp-meter.optimum": { value: 90, real: [0], clearsWithAttribute: true },
   "hp-navigation-menu.closeDelay": delay,
   "hp-navigation-menu.delay": delay,
   "hp-navigation-menu.value": text("b"),
-  "hp-pin-input.placeholder": text("-"),
+  // An empty one shows nothing in the boxes.
+  "hp-pin-input.placeholder": { value: "-", real: [""] },
   "hp-pin-input.type": oneOf("alphanumeric"),
   "hp-popover.align": oneOf("end"),
   "hp-progress.value": { value: 30 },
@@ -220,7 +235,7 @@ export const declarations: Record<string, Declaration> = {
     ],
   },
   "hp-scroll-area-scrollbar.orientation": oneOf("horizontal"),
-  "hp-scroll-area.orientation": oneOf("horizontal"),
+  "hp-scroll-area.orientation": oneOf("horizontal", "both"),
   "hp-select.value": text("b"),
   "hp-separator.orientation": oneOf("vertical"),
   "hp-skeleton.as": text("circle"),
@@ -239,7 +254,13 @@ export const declarations: Record<string, Declaration> = {
   "hp-switch.form": form,
   "hp-tab.value": text("a"),
   "hp-tabs.value": text("b"),
-  "hp-toast-container.position": oneOf("top-left"),
+  "hp-toast-container.position": oneOf(
+    "top-left",
+    "top-center",
+    "top-right",
+    "bottom-left",
+    "bottom-center",
+  ),
   "hp-toast.duration": delay,
   "hp-toggle-group.orientation": oneOf("vertical"),
   "hp-toggle-group.type": oneOf("multiple"),

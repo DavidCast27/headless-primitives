@@ -138,6 +138,8 @@ interface Case {
   assign: (element: Target) => void;
   /** What the property has to be, or `KEPT`. */
   expected: unknown;
+  /** Another right value: it has to look the same whenever it is assigned. */
+  isRight?: boolean;
 }
 
 const properties = elements.flatMap(([tag, ctor]) =>
@@ -151,6 +153,8 @@ const properties = elements.flatMap(([tag, ctor]) =>
     };
   }),
 );
+
+const MOMENTS = ["on the first render", "after another value"];
 
 const frames = async (count: number) => {
   while (count--) await new Promise(requestAnimationFrame);
@@ -187,9 +191,10 @@ function stateOf(form: HTMLFormElement): string[] {
     if (!element.children.length) shown.push(`text: ${element.textContent}`);
     return shown.map((line) => withoutUuids(`${position} ${element.localName} ${line}`));
   });
+  // The browser sends every value as text.
   // happy-dom creates a form behind a proxy. This is the object that its controls return.
   const owner = form.firstElementChild!.closest("form");
-  return [...state, `form: ${JSON.stringify(entries(owner))}`];
+  return [...state, `form: ${JSON.stringify(entries(owner).map((entry) => entry.map(String)))}`];
 }
 
 /** The lines that are only in one of the two states. */
@@ -223,7 +228,8 @@ function casesOf(
   byDefault: unknown,
   declaration: Declaration,
 ) {
-  const { value, oneOf, ignores, real = [], more = [] } = declaration;
+  const { value, oneOf, ignores, real = [], clearsWithAttribute, more = [] } = declaration;
+  const isClearedByVue = (empty: unknown) => !real.includes(empty) || clearsWithAttribute;
   const wrong = ignores ? KEPT : byDefault;
   const cleared = ignores === "wrong and empty" ? KEPT : byDefault;
   const assigning = (assigned: unknown, expected: unknown): Case => ({
@@ -255,9 +261,12 @@ function casesOf(
     }
   } else if (typeof value === "number") {
     cases.push(assigning(NaN, cleared), assigning("wrong", wrong), assigning(String(value), value));
-    cases.push(real.includes(0) ? assigning(0, 0) : clearedByVue(0));
+    if (real.includes(0)) cases.push(assigning(0, 0));
+    if (isClearedByVue(0)) cases.push(clearedByVue(0));
   } else if (typeof value === "string") {
-    cases.push(clearedByVue(""), oneOf ? assigning("wrong", wrong) : assigning(7, "7"));
+    if (isClearedByVue("")) cases.push(clearedByVue(""));
+    cases.push(oneOf ? assigning("wrong", wrong) : assigning(7, "7"));
+    for (const other of oneOf ?? []) cases.push({ ...assigning(other, other), isRight: true });
   }
   return [...cases, ...more.map(([assigned, expected]) => assigning(assigned, expected))];
 }
@@ -312,7 +321,7 @@ describe("every property with cleared, wrong and early values", () => {
     const read = declarations[property]?.read ?? ((element) => (element as Target)[name]);
     const byDefault = read(neverSet.element);
     const declaration = declarationOf(property, byDefault);
-    const { value, atStart } = declaration;
+    const { value, atStart, leavesTrace } = declaration;
     const assign = (assigned: unknown) => (element: Target) => void (element[name] = assigned);
 
     const set = await mount(target, { after: [assign(value)] });
@@ -320,7 +329,7 @@ describe("every property with cleared, wrong and early values", () => {
     expect(read(set.element), `the value that is declared for ${property}`).toEqual(value);
     expect(value).not.toEqual(byDefault);
 
-    const failures: Record<string, string[]> = {};
+    const failures = new Map<string, Map<string, string[]>>();
     const check = async (
       label: string,
       moment: string,
@@ -352,23 +361,28 @@ describe("every property with cleared, wrong and early values", () => {
         problems.push(String(error));
       }
       if (!problems.length) return;
-      (failures[label] ??= []).push(...problems.map((text) => `${moment}: ${text}`));
+      if (!failures.has(label)) failures.set(label, new Map());
+      failures.get(label)!.set(moment, problems);
     };
 
     // The state of an element that has the right value, by moment and value.
     const references = new Map<string, string[]>();
-    for (const { label, assign: assignCase, expected } of casesOf(target, byDefault, declaration)) {
-      for (const moment of ["on the first render", "after another value"]) {
-        const first = moment === "on the first render";
+    for (const { label, assign: assignCase, expected, isRight } of casesOf(
+      target,
+      byDefault,
+      declaration,
+    )) {
+      for (const moment of MOMENTS) {
+        const first = moment === MOMENTS[0];
         const run = (last: (element: Target) => void) =>
           mount(target, first ? { before: last } : { after: [assign(value), last] });
         const right = expected !== KEPT ? expected : first ? byDefault : value;
-        // The default of a boolean is a value that can be assigned. The one of the others can
-        // only be seen in an element that never had another.
-        const isCleared = right === byDefault && typeof right !== "boolean";
-        const key = `${moment} ${typeof right} ${String(right)}`;
+        const key = `${isRight ? "" : moment} ${typeof right} ${String(right)}`;
         if (!references.has(key)) {
-          references.set(key, isCleared ? neverSet.state : (await run(assign(right))).state);
+          let { state } = neverSet;
+          if (isRight) ({ state } = await mount(target, { after: [assign(right)] }));
+          else if (right !== byDefault || leavesTrace) ({ state } = await run(assign(right)));
+          references.set(key, state);
         }
         await check(label, moment, right, references.get(key)!, () => run(assignCase));
       }
@@ -377,11 +391,16 @@ describe("every property with cleared, wrong and early values", () => {
     const connected = await mount(target, { before: assign(value) });
     if (atStart) expect(connected.state).not.toEqual(neverSet.state);
     const reference = atStart ? connected.state : set.state;
-    await check("before it is connected", "then", value, reference, async () => connected);
-    await check("before it is defined", "then", value, reference, () =>
+    await check("before it is connected", "", value, reference, async () => connected);
+    await check("before it is defined", "", value, reference, () =>
       mount(target, { early: { [name]: value } }),
     );
-    return failures;
+    // A case that is wrong in only one of the two moments says which, so that the other is kept.
+    return Array.from(failures, ([label, moments]) => {
+      const [moment] = moments.keys();
+      const isPartial = moment !== "" && moments.size < MOMENTS.length;
+      return [isPartial ? `${label} ${moment}` : label, Object.fromEntries(moments)] as const;
+    });
   }
 
   it("lists only properties that exist", () => {
@@ -394,7 +413,7 @@ describe("every property with cleared, wrong and early values", () => {
   });
 
   it.each(properties)("$property", { timeout: 30_000 }, async (target) => {
-    const failures = Object.entries(await failuresOf(target));
+    const failures = await failuresOf(target);
     const listed = Object.values(knownFailures)
       .flatMap((block) => Object.keys(block))
       .filter((line) => line.startsWith(`${target.property} `));
