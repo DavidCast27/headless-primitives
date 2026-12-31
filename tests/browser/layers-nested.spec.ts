@@ -215,7 +215,9 @@ for (const { outer, inner } of pairsOf("N6")) {
       await closeInner(check, pair);
       await checkStates(check, pair, { outer: "open", inner: "closed" });
       await check(pair.outer.focused).toHaveCount(1);
-      if (inner.returnsFocusTo === "trigger") await check(pair.inner.trigger).toBeFocused();
+      if (inner.returnsFocusTo === "trigger") {
+        await check(pair.inner.pressedTrigger).toBeFocused();
+      }
       if (isModal(outer)) {
         await turnWheel(page);
         await pair.outer.settledState();

@@ -24,5 +24,8 @@ export default defineConfig({
         launchOptions: { executablePath: process.env.HP_CHROMIUM || undefined },
       },
     },
+    // `pnpm test:browser` leaves these two out. They run in a workflow of their own.
+    { name: "firefox", use: { browserName: "firefox" } },
+    { name: "webkit", use: { browserName: "webkit" } },
   ],
 });

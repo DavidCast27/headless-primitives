@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type PlaywrightWorkerOptions } from "@playwright/test";
+import { failuresByBrowser } from "../known-failures-by-browser.js";
 import { knownFailures } from "../known-failures.js";
 import { layers, layerVariants, type LayerSubject } from "../subjects/layers.js";
 
@@ -7,8 +8,11 @@ const KNOWN_FAILURE_TIMEOUT = 1000;
 
 const allLayers = [...layers, ...layerVariants];
 
+type BrowserName = PlaywrightWorkerOptions["browserName"];
+
 interface CellArgs {
   page: Page;
+  browserName: BrowserName;
   /**
    * Call it when the case is ready, and use the `expect` that it returns for what the rule says.
    * A cell of `known-failures.ts` has to fail after this call: a fault in the preparation is
@@ -16,6 +20,12 @@ interface CellArgs {
    */
   judge(): typeof expect;
 }
+
+/** What fails today on the component `name` in this browser. */
+const failuresOf = (browser: BrowserName, name: string): Record<string, string | null> => ({
+  ...knownFailures[name],
+  ...(browser !== "chromium" && failuresByBrowser[browser][name]),
+});
 
 /**
  * The checks of one group of rules, named with a letter. Each cell is a rule on a component, and
@@ -48,12 +58,15 @@ export function ruleGroup(letter: string) {
     ) {
       const id = way ? `${rule} ${way}` : rule;
       cells.add(`${name}: ${rule}`).add(`${name}: ${id}`);
-      const known = knownFailures[name]?.[id] ?? knownFailures[name]?.[rule];
 
-      const run = async ({ page }: { page: Page }) => {
+      const run = async ({ page, browserName }: Pick<CellArgs, "page" | "browserName">) => {
+        const failures = failuresOf(browserName, name);
+        // `null` says that it works in this browser, so it wins over a line for the whole rule.
+        const known = failures[id] === undefined ? failures[rule] : failures[id];
         let isJudged = false;
         await body({
           page,
+          browserName,
           judge() {
             isJudged = true;
             if (!known) return expect;
@@ -74,11 +87,11 @@ export function ruleGroup(letter: string) {
         );
 
       test(`the lists of rules ${letter} name only what exists`, () => {
-        const failures = Object.entries(knownFailures).map(
-          ([name, list]) => [`${name}: `, list] as [string, object],
+        const failures = [knownFailures, ...Object.values(failuresByBrowser)].flatMap((lists) =>
+          Object.entries(lists).map(([name, list]) => [`${name}: `, list] as [string, object]),
         );
         const skips = allLayers.map(({ skip }) => ["", skip] as [string, object]);
-        expect(unknown(failures, cells), "known-failures.ts").toEqual([]);
+        expect(unknown(failures, cells), "known-failures*.ts").toEqual([]);
         expect(unknown(skips, rules), "skip, in subjects/layers.ts").toEqual([]);
         const only = allLayers.flatMap((subject) => subject.only?.[letter] ?? []);
         expect(

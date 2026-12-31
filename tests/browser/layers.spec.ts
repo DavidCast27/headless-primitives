@@ -1,7 +1,15 @@
 /** The rules that one layer keeps when it is the only one on the page. */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { ruleGroup } from "./lib/cells.js";
-import { layerMarkup, LayerOnPage, loadStage, pressPage, watchKeys } from "./lib/layer.js";
+import {
+  isWebKit,
+  layerMarkup,
+  LayerOnPage,
+  loadStage,
+  pressPage,
+  pressTab,
+  watchKeys,
+} from "./lib/layer.js";
 import type { LayerSubject } from "./subjects/layers.js";
 
 const { layersOf, cell, checkLists } = ruleGroup("S");
@@ -69,31 +77,76 @@ for (const subject of layersOf("S1")) {
   }
 }
 
+/** Writes a character with an input method in `field`, which has the focus. */
+async function compose(field: Locator, browserName: string) {
+  if (browserName !== "chromium") {
+    await field.evaluate((element: HTMLInputElement) => {
+      element.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      element.value = "か";
+      const init = { bubbles: true, data: "か", inputType: "insertCompositionText" };
+      element.dispatchEvent(new CompositionEvent("compositionupdate", init));
+      element.dispatchEvent(new InputEvent("input", { ...init, isComposing: true }));
+    });
+    return;
+  }
+  // Playwright has no input method. Chromium turns this into real events.
+  const devtools = await field.page().context().newCDPSession(field.page());
+  await devtools.send("Input.imeSetComposition", {
+    text: "か",
+    selectionStart: 1,
+    selectionEnd: 1,
+  });
+}
+
+/** The Escape that cancels what compose() wrote. */
+async function cancelComposition(field: Locator, browserName: string) {
+  if (browserName !== "chromium") {
+    // Only an event from code can be part of a composition here. Safari ends the composition
+    // first, so its key says it only with the code.
+    const isSafari = browserName === "webkit";
+    await field.evaluate((element, isSafari) => {
+      const end = () =>
+        element.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "" }));
+      if (isSafari) end();
+      element.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          code: "Escape",
+          keyCode: 229,
+          isComposing: !isSafari,
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+        }),
+      );
+      if (!isSafari) end();
+    }, isSafari);
+    return;
+  }
+  const devtools = await field.page().context().newCDPSession(field.page());
+  await devtools.send("Input.dispatchKeyEvent", {
+    type: "rawKeyDown",
+    key: "Escape",
+    code: "Escape",
+    windowsVirtualKeyCode: 229,
+  });
+}
+
 // S2: an Escape that an input method uses is not for the layer.
 for (const subject of layersOf("S2")) {
   test(
-    ...cell(subject, "S2", "", "Escape in a composition does nothing", async ({ page, judge }) => {
+    ...cell(subject, "S2", "", "Escape in a composition does nothing", async (args) => {
+      const { page, browserName, judge } = args;
       const layer = await show(page, subject, { withField: true });
       const field = layer.part(subject.textField!);
       await layer.open();
       await field.click();
-      // Playwright has no input method. Chromium turns these into real events.
-      const devtools = await page.context().newCDPSession(page);
-      await devtools.send("Input.imeSetComposition", {
-        text: "か",
-        selectionStart: 1,
-        selectionEnd: 1,
-      });
+      await compose(field, browserName);
       await expect(field).toHaveValue("か");
       await layer.expectOpen();
 
       const lastKey = await watchKeys(page);
-      await devtools.send("Input.dispatchKeyEvent", {
-        type: "rawKeyDown",
-        key: "Escape",
-        code: "Escape",
-        windowsVirtualKeyCode: 229,
-      });
+      await cancelComposition(field, browserName);
       expect((await lastKey()).composing).toBe(true);
       const check = judge();
       check((await lastKey()).used, "the layer used the key").toBe(false);
@@ -172,23 +225,28 @@ for (const subject of layersOf("S5")) {
 }
 
 /** Presses `Tab` or `Shift+Tab` where it moves the focus out of the layer. */
-async function tabOutOf(layer: LayerOnPage, key: string) {
+async function tabOutOf(layer: LayerOnPage, key: "Tab" | "Shift+Tab") {
   const [first, last] = [layer.part("first"), layer.part("last")];
   // The lists, the menus and the tooltip have one tab stop, which has the focus after opening.
   if (await last.count()) {
     if (key === "Tab") await last.focus();
     else if (layer.subject.expects.tabOut === "trap") await first.focus();
-    // The trigger is before the content. A trigger with a button inside can be two tab stops.
-    else await layer.root.locator('[tabindex="0"], button, a').first().focus();
+    else {
+      // Safari moves on from the last press if the focus does not change. The others go straight
+      // from the trigger, as a user who never was in the content.
+      if (isWebKit(layer.page)) await first.focus();
+      // The trigger is before the content. A trigger with a button inside can be two tab stops.
+      await layer.root.locator('[tabindex="0"], button, a').first().focus();
+    }
   }
-  await layer.page.keyboard.press(key);
+  await pressTab(layer.page, key);
 }
 
 // S6: Tab past its last element, and Shift+Tab before its first one.
 for (const subject of layersOf("S6")) {
   const { tabOut } = subject.expects;
   const result = { close: "closes it", stay: "leaves it open", trap: "goes around" }[tabOut];
-  for (const key of ["Tab", "Shift+Tab"]) {
+  for (const key of ["Tab", "Shift+Tab"] as const) {
     test(
       ...cell(subject, "S6", key, `${key} past its end ${result}`, async ({ page, judge }) => {
         const layer = await show(page, subject);
@@ -218,7 +276,8 @@ for (const subject of layersOf("S7")) {
   const checkReturn = async (layer: LayerOnPage, check: typeof expect) => {
     await layer.page.keyboard.press("Escape");
     await layer.checkCloses(check);
-    await check(layer.part(returnsFocusTo)).toBeFocused();
+    const target = returnsFocusTo === "trigger" ? layer.pressedTrigger : layer.part(returnsFocusTo);
+    await check(target).toBeFocused();
   };
 
   test(
@@ -261,7 +320,7 @@ for (const subject of layersOf("S8")) {
       check((await lastKey()).used, "something used the key").toBe(false);
       await page.locator("#control").click();
       await check(page.locator("#control")).toBeFocused();
-      await page.keyboard.press("Tab");
+      await pressTab(page);
       await check(page.locator("#next-control")).toBeFocused();
       await page.mouse.wheel(0, 200);
       await check.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);

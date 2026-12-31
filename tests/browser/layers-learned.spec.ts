@@ -185,23 +185,29 @@ for (const subject of layersOf("X3").filter(closesWithPress)) {
   }
 }
 
+/**
+ * With its own style it takes room, also on the systems that draw it over the page. WebKit needs
+ * the style before it shows the page.
+ */
+const SCROLLBAR = `<style>
+  ::-webkit-scrollbar { width: 16px; background: #ddd; }
+  ::-webkit-scrollbar-thumb { background: #555; }
+</style>`;
+
 // X4: a press on the scrollbar of the page is not a press outside. A modal hides it.
 for (const subject of layersOf("X4").filter(leavesPageInReach)) {
   const closes = subject.expects.pressEvent === "pointerdown";
   const title = `a press on the scrollbar ${closes ? "closes it" : "does nothing"}`;
   test(
-    ...cell(subject, "X4", "", title, async ({ page, judge }) => {
-      const layer = await show(page, subject);
-      // With its own style it takes room, also on the systems that draw it over the page.
-      await page.addStyleTag({
-        content: `::-webkit-scrollbar { width: 16px; background: #ddd; }
-          ::-webkit-scrollbar-thumb { background: #555; }`,
-      });
+    ...cell(subject, "X4", "", title, async ({ page, browserName, judge }) => {
+      test.skip(browserName === "firefox", "Firefox shows no scrollbar without a window");
+      await loadStage(page, SCROLLBAR + layerMarkup(subject, "layer"), [subject.package]);
+      const layer = new LayerOnPage(page, subject, "layer");
       await layer.open();
       const width = await page.evaluate(() => innerWidth - document.documentElement.clientWidth);
-      expect(width, "the scrollbar").toBe(16);
+      expect(width, "the scrollbar").toBeGreaterThan(0);
       // Its thumb is at the top, so the press does not scroll.
-      await page.mouse.click(page.viewportSize()!.width - 8, 20);
+      await page.mouse.click(page.viewportSize()!.width - width / 2, 20);
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
       const check = judge();
@@ -284,6 +290,8 @@ for (const subject of layersOf("X6")) {
 }
 
 // X7: the window loses the focus and gets it back. The user did nothing in the page.
+const ALWAYS_FOCUSED =
+  "Playwright tells every page that it has the focus, and only Chromium can stop";
 for (const subject of layersOf("X7")) {
   const leaveAndComeBack = async ({ page }: LayerOnPage) => {
     // Playwright tells every page that it has the focus.
@@ -298,7 +306,9 @@ for (const subject of layersOf("X7")) {
   };
 
   test(
-    ...cell(subject, "X7", "open", "another window does not close it", async ({ page, judge }) => {
+    ...cell(subject, "X7", "open", "another window does not close it", async (args) => {
+      const { page, browserName, judge } = args;
+      test.skip(browserName !== "chromium", ALWAYS_FOCUSED);
       const layer = await show(page, subject);
       await layer.open();
       const states = await layer.watchStates();
@@ -312,7 +322,8 @@ for (const subject of layersOf("X7")) {
   if (subject.opensOnFocus) {
     const title = "coming back from another window does not open it";
     test(
-      ...cell(subject, "X7", "closed", title, async ({ page, judge }) => {
+      ...cell(subject, "X7", "closed", title, async ({ page, browserName, judge }) => {
+        test.skip(browserName !== "chromium", ALWAYS_FOCUSED);
         const layer = await show(page, subject);
         await layer.open();
         await page.keyboard.press("Escape");
@@ -544,7 +555,8 @@ test.describe("on a touch screen", () => {
       const closes = subject.expects.pressEvent === "pointerdown";
       const title = `a scroll with the finger ${closes ? "closes it" : "does nothing"}`;
       test(
-        ...cell(subject, "X11", "scroll", title, async ({ page, judge }) => {
+        ...cell(subject, "X11", "scroll", title, async ({ page, browserName, judge }) => {
+          test.skip(browserName !== "chromium", "Playwright can only tap, and Chromium can drag");
           const layer = await show(page, subject);
           await layer.open();
           const devtools = await page.context().newCDPSession(page);

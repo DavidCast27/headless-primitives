@@ -96,7 +96,8 @@ const items = (tag: string, id: string, { inner = "", withField }: MarkupOptions
 
 const clickTrigger = (layer: LayerOnPage) => layer.trigger.click();
 const hoverTrigger = (layer: LayerOnPage) => layer.trigger.hover();
-const clickFirst = (layer: LayerOnPage) => layer.part("first").click();
+/** A press on a button gives it no focus in Safari. */
+const clickField = (layer: LayerOnPage) => layer.part("field").click();
 const pressArrowDown = (layer: LayerOnPage) => layer.page.keyboard.press("ArrowDown");
 
 const ONLY_THE_TRIGGER_IS_DISABLED = "the component has no `disabled`, only its trigger";
@@ -125,7 +126,7 @@ const modal = (
       </hp-${name}-content>
     </hp-${name}>`,
   open: clickTrigger,
-  focusInside: clickFirst,
+  focusInside: clickField,
   textField: "field",
   returnsFocusTo: "trigger",
 });
@@ -189,7 +190,7 @@ const popover: LayerSubject = {
       <hp-popover-content id="${id}-content" class="panel">${panel(id, inner)}</hp-popover-content>
     </hp-popover>`,
   open: clickTrigger,
-  focusInside: clickFirst,
+  focusInside: clickField,
   openFromCode: (root) => root.open(),
   closeFromCode: (root) => root.close(),
   textField: "field",
@@ -401,7 +402,7 @@ const navigationMenu: LayerSubject = {
     await layer.page.keyboard.press("Enter");
   },
   openWithHover: hoverTrigger,
-  focusInside: clickFirst,
+  focusInside: clickField,
   canHaveOther: true,
   openFromCode: (root) => root.open("products"),
   closeFromCode: (root) => root.close(),
@@ -433,7 +434,7 @@ const hoverCard: LayerSubject = {
     </hp-hover-card>`,
   open: (layer) => layer.tabToTrigger(),
   openWithHover: hoverTrigger,
-  focusInside: clickFirst,
+  focusInside: clickField,
   opensOnFocus: true,
   openFromCode: (root) => (root.open = true),
   closeFromCode: (root) => (root.open = false),

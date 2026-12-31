@@ -57,6 +57,29 @@ Las reglas de cierre (Escape, clic fuera, `Tab`, devolución del foco...) son la
 
 Si un test falla en la CI, el job `Browser Tests` guarda el informe en el artefacto `playwright-report`.
 
+### Firefox y WebKit
+
+`pnpm run test:browser` y los Pull Requests usan solo Chromium. El workflow **Firefox and WebKit** ejecuta los mismos tests en los otros dos una vez a la semana. No bloquea ningún Pull Request, y guarda el informe de cada navegador como artefacto. Una vez que está en `main`, también se puede iniciar a mano sobre cualquier rama:
+
+```bash
+gh workflow run browsers.yml --ref mi-rama
+```
+
+No hace falta instalar esos navegadores: Playwright usa versiones propias, así que un Firefox o un Safari que ya tengas no sirve. WebKit se ejecuta en macOS porque solo allí un clic y `Tab` mueven el foco como en Safari.
+
+Lo que falla en Chromium suele fallar también en los otros, así que los tres comparten `known-failures.ts`. **`known-failures-by-browser.ts`** tiene solo las diferencias de cada uno:
+
+- Un caso con su issue o su motivo falla solo en ese navegador.
+- Un caso con `null` está en `known-failures.ts`, pero en ese navegador funciona.
+
+Si tu cambio arregla un componente, borra sus líneas de `known-failures.ts` como siempre: con eso cambian los tres navegadores, y no tienes que ejecutar los otros. Borra también las líneas de ese componente en `known-failures-by-browser.ts` que tu cambio arregla, y las que tienen `null` si has borrado su caso de `known-failures.ts`. Los Pull Requests no comprueban si las primeras todavía fallan: si dudas, inicia el workflow sobre tu rama.
+
+Si el workflow falla después, el informe dice cuál de estos casos es:
+
+- **Un test que tenía que fallar ha pasado**: borra su línea de `known-failures-by-browser.ts`. Si el caso está en `known-failures.ts` y solo se ha arreglado en ese navegador, añádelo con `null`.
+- **Un test falla y su línea ya no está en `known-failures.ts`**: el arreglo no funciona en ese navegador. Corrígelo, o añade el caso a `known-failures-by-browser.ts` con su motivo.
+- **Un test falla y nunca ha estado en una lista**: es algo nuevo que solo pasa en ese navegador, por un cambio de un componente, del test o de la versión del navegador. Corrígelo. Si no se puede ahora, abre un issue y añade el caso a `known-failures-by-browser.ts` con su número. Si el fallo es del test o de Playwright, adapta el test o sáltalo allí con el motivo en el código.
+
 ## Reglas para Agentes de IA
 
 Si estás usando un agente de IA (Copilot, Cursor, etc.) para contribuir, lee obligatoriamente el archivo `AGENTS.md` en la raíz del proyecto.
