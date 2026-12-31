@@ -884,4 +884,92 @@ for (const subject of layersOf("X18").filter(
   });
 }
 
+/**
+ * Opens a plain `<div>` that the page uses as a modal: it covers the window, sets `inert` on the
+ * rest of the page, and closes with an Escape that nothing else used.
+ */
+async function openPageModal(page: Page, focus: "in it" | "on the page") {
+  await page.evaluate((focus) => {
+    for (const element of document.body.children) element.toggleAttribute("inert", true);
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div id="page-modal" role="dialog" aria-modal="true" aria-label="Of the page"
+        style="position: fixed; inset: 0; z-index: 2147483647; background: #fff">
+        <button id="page-modal-button" tabindex="0">In the modal</button></div>`,
+    );
+    const modal = document.querySelector<HTMLElement>("#page-modal")!;
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !event.defaultPrevented) modal.hidden = true;
+    });
+    if (focus === "in it") modal.querySelector("button")!.focus();
+    else (document.activeElement as HTMLElement | null)?.blur();
+  }, focus);
+  await expect(page.locator(focus === "in it" ? "#page-modal-button" : "body")).toBeFocused();
+}
+
+// X19: a modal of the page makes the open layer inert. The key is for the modal.
+for (const subject of layersOf("X19")) {
+  const { tabOut, closesWithOthers } = subject.expects;
+  const title = `Escape is for the modal, and the layer ${closesWithOthers ? "also closes" : "stays"}`;
+  // The others close when the focus goes to the modal.
+  const ways =
+    tabOut === "close" ? (["on the page"] as const) : (["in it", "on the page"] as const);
+  for (const focus of ways) {
+    test(
+      ...cell(subject, "X19", `focus ${focus}`, title, async ({ page, judge }) => {
+        const layer = await show(page, subject);
+        // From code: one that opened with the focus of its trigger closes when it loses it.
+        await layer.openFromCode();
+        await openPageModal(page, focus);
+        expect(await layer.settledState()).toBe("open");
+
+        const lastKey = await watchKeys(page);
+        await page.keyboard.press("Escape");
+        const check = judge();
+        check((await lastKey()).used, "a layer used the key").toBe(false);
+        await check(page.locator("#page-modal"), "the modal closes").toBeHidden();
+        if (closesWithOthers) await layer.checkCloses(check);
+        else check(await layer.settledState()).toBe("open");
+      }),
+    );
+  }
+}
+
+// X20: a press on that modal closes no dialog: not one that is inert, and not with the layer
+// around it.
+for (const subject of layersOf("X20")) {
+  const checkPress = async (
+    { page, judge }: { page: Page; judge: () => typeof expect },
+    [outer, inner]: readonly [LayerSubject, LayerSubject],
+  ) => {
+    const markup = layerMarkup(outer, "outer", { inner: layerMarkup(inner, "inner") });
+    await loadStage(page, markup, [...new Set([outer.package, inner.package])]);
+    const both = [new LayerOnPage(page, outer, "outer"), new LayerOnPage(page, inner, "inner")];
+    for (const layer of both) await layer.open();
+    await openPageModal(page, "on the page");
+    const modals = both.filter((layer) => isModal(layer.subject));
+    for (const layer of modals) expect(await layer.settledState(), layer.id).toBe("open");
+
+    await pressPage(page);
+    const check = judge();
+    for (const layer of modals) {
+      check(await layer.settledState(), layer.id).toBe("open");
+      // One that closed around it would hide it.
+      await check(layer.content, layer.id).toBeVisible();
+    }
+  };
+
+  const title = "a press on a modal of the page does not close the dialog";
+  test(
+    ...cell(subject, "X20", "in a dialog", title, (args) => checkPress(args, [DIALOG, subject])),
+  );
+  if (subject.expects.contains) {
+    test(
+      ...cell(subject, "X20", "around a dialog", title, (args) =>
+        checkPress(args, [subject, DIALOG]),
+      ),
+    );
+  }
+}
+
 checkLists();

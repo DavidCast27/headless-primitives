@@ -284,6 +284,54 @@ describe("the Escape key", () => {
     expect(closed).toEqual([]);
   });
 
+  describe("with a layer that is inert", () => {
+    it("is left to the page, whatever the component says", () => {
+      const parent = add("div", document.body);
+      const shadow = add("div", parent).attachShadow({ mode: "open" }) as unknown as ParentNode;
+      const { root, content } = new Panel("a", { isActive: () => true }, { parent: shadow }).open();
+      for (const inert of [content, root, parent]) {
+        inert.toggleAttribute("inert", true);
+        for (const target of [document.body, outside]) {
+          expect(escape(target).defaultPrevented).toBe(false);
+        }
+        expect(closed).toEqual([]);
+        inert.toggleAttribute("inert", false);
+      }
+      escape();
+      expect(closed).toEqual(["a escape"]);
+    });
+
+    it("is left to the page when what is inert is around the slot that shows it", () => {
+      const host = add("div", document.body);
+      const { root } = new Panel("a", {}, { parent: host }).open();
+      const around = add("div", host.attachShadow({ mode: "open" }) as unknown as ParentNode);
+      // happy-dom does not have this property.
+      Object.defineProperty(root, "assignedSlot", { value: add("slot", around) });
+      around.toggleAttribute("inert", true);
+      expect(escape().defaultPrevented).toBe(false);
+      expect(closed).toEqual([]);
+    });
+
+    it("is not used by one that blocks it", () => {
+      const { root } = new Panel("alert", { escape: "block" }).open();
+      root.toggleAttribute("inert", true);
+      expect(escape().defaultPrevented).toBe(false);
+    });
+
+    it("closes the next one that is not", () => {
+      new Panel("a").open();
+      new Panel("inert").open().root.toggleAttribute("inert", true);
+      expect(escape().defaultPrevented).toBe(true);
+      expect(closed).toEqual(["a escape"]);
+    });
+
+    it("closes one that closes with the others, and is still for the page", () => {
+      new Panel("tip", { closesWithOthers: true }).open().root.toggleAttribute("inert", true);
+      expect(escape().defaultPrevented).toBe(false);
+      expect(closed).toEqual(["tip escape"]);
+    });
+  });
+
   it("does nothing when a widget in the layer cancels it", () => {
     const { field } = new Panel("a").open();
     field.addEventListener("keydown", (event) => event.preventDefault());
@@ -565,6 +613,18 @@ describe("the Escape key", () => {
       expect(closed).toEqual(["a escape"]);
     });
 
+    it("closes a layer inside a modal that is in something inert, which it is not", () => {
+      const parent = add("div", document.body);
+      parent.toggleAttribute("inert", true);
+      const dialog = native("dialog:modal", parent);
+      const panel = new Panel("a", {}, { parent: dialog }).open();
+      expect(escape().defaultPrevented).toBe(true);
+      expect(closed).toEqual(["a escape"]);
+      panel.open();
+      dialog.toggleAttribute("inert", true);
+      expect(escape().defaultPrevented, "the modal itself is inert").toBe(false);
+    });
+
     it("closes the layer in a browser that does not know the selectors", () => {
       known = [];
       new Panel("a").open();
@@ -821,6 +881,14 @@ describe("a press", () => {
     new Panel("hidden", { modal: true, isActive: () => false }).open();
     await press(outside);
     expect(closed).toEqual(["a outside-press"]);
+  });
+
+  it("stops at a modal that is inert, and does not close it with the layer around it", async () => {
+    const outer = new Panel("outer").open();
+    new Panel("modal", { modal: true }, { parent: outer.content }).open();
+    outer.root.toggleAttribute("inert", true);
+    await press(outside);
+    expect(closed).toEqual([]);
   });
 
   it("closes a modal only on a backdrop", async () => {
@@ -1942,6 +2010,25 @@ describe("two copies of the module", () => {
       expect(closed).toEqual(["inner escape", "inner escape"]);
       escape(outer.field);
       expect(closed).toEqual(["inner escape", "inner escape", "outer escape"]);
+    }
+  });
+
+  it("leave to the page the Escape of an inert layer, whichever copy it comes from", async () => {
+    const LayerClass = await anotherCopy();
+    for (const [first, second] of [
+      [Layer, LayerClass],
+      [LayerClass, Layer],
+    ]) {
+      const outer = new Panel("outer", {}, { LayerClass: first }).open();
+      const inner = new Panel("inner", {}, { LayerClass: second, parent: outer.content }).open();
+      outer.root.toggleAttribute("inert", true);
+      const event = escape();
+      expect(event.defaultPrevented).toBe(false);
+      expect(closed).toEqual([]);
+      // A copy that does not know about `inert` must not decide after this one.
+      expect(layerRegistry().decided.has(event)).toBe(true);
+      inner.layer.close();
+      outer.layer.close();
     }
   });
 

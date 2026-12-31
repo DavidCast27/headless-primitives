@@ -5,6 +5,7 @@ const INNER_STAYS_OPEN = "it closes, and leaves the inner one open";
 const OUTER_USES_ESCAPE = "one Escape closes both: it does not look at the inner one";
 const NAVIGATION_MENU_INSIDE =
   "one Escape closes both: the inner one gets the key after the outer one";
+const INERT_USES_ESCAPE = "it takes the Escape of the modal of the page that makes it inert";
 
 /**
  * What fails today, for each entry of `subjects/layers.ts`. A test that is here has to fail:
@@ -47,7 +48,9 @@ export const knownFailures: Record<string, KnownFailures> = {
     "S1 after a press on the page": "#274",
   },
 
-  popover: {},
+  popover: {
+    "X20 around a dialog": "it closes: the dialog in it is not in the shared order of the layers",
+  },
 
   select: {
     S10: "#276",
@@ -60,6 +63,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X17 pointerdown": "#279",
     X18: "#279",
     "X8 focus on the page": "the page gets the Escape that closes it",
+    X19: INERT_USES_ESCAPE,
   },
 
   combobox: {
@@ -77,6 +81,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X17 pointerdown": "#279",
     X18: "#279",
     "X8 focus on the page": "the page gets the Escape that closes it",
+    X19: INERT_USES_ESCAPE,
   },
 
   "dropdown-menu": {
@@ -93,6 +98,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X13 opened first": "it takes the Escape of the popover that opened after it",
     "X17 pointerdown": "the focus that the press takes to the button closes it",
     "X8 focus on the page": "the page gets the Escape that closes it",
+    X19: INERT_USES_ESCAPE,
   },
 
   "context-menu": {
@@ -111,6 +117,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X13 opened first": "it takes the Escape of the popover that opened after it",
     "X17 pointerdown": "the focus that the press takes to the button closes it",
     "X8 focus on the page": "the page gets the Escape that closes it",
+    X19: INERT_USES_ESCAPE,
   },
 
   menubar: {
@@ -170,6 +177,8 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X17 pointerdown": "the click that opens it also closes it",
     X18: "the click that opens it also closes it",
     "X8 focus on the page": "the page gets the Escape that closes it",
+    X19: INERT_USES_ESCAPE,
+    "X20 around a dialog": "it closes with a press on the modal, and hides the dialog in it",
   },
 
   "hover-card": {
@@ -183,11 +192,13 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X3 from outside": "it takes a press that only starts or ends outside for one outside",
     "X13 opened first": "it takes the Escape of the popover that opened after it",
     "X17 only a click": "it closes only with a press that starts with pointerdown",
+    X19: INERT_USES_ESCAPE,
   },
 
   tooltip: {
     S9: "#283",
     X7: "it closes and opens with the focus of the window",
     "X13 opened first": "it stops the Escape, and the popover does not get it",
+    X19: INERT_USES_ESCAPE,
   },
 };
