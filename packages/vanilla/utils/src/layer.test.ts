@@ -2232,6 +2232,25 @@ describe("overlays of packages that do not use Layer", () => {
     }
   });
 
+  it("do not take it with the focus in them, also with a free layer beside them", () => {
+    for (const name of ["dialog", "drawer", "navigation-menu"]) {
+      const free = new Panel("free").open();
+      const { root, content, button } = overlay(name, document.body);
+      const panel = new Panel("a", {}, { parent: add("div", content) }).open();
+      panel.root.toggleAttribute("inert", true);
+      expect(escape(button).defaultPrevented, name).toBe(true);
+      expect(closed, name).toEqual(["a escape"]);
+      // With the focus out of them, the free one is the layer on top.
+      panel.open();
+      expect(escape().defaultPrevented, name).toBe(true);
+      expect(closed, name).toEqual(["a escape", "free escape"]);
+      closed = [];
+      panel.layer.close();
+      free.layer.close();
+      root.remove();
+    }
+  });
+
   it("get the Escape of an inert layer when they stay open with it", () => {
     for (const name of ["alert-dialog", "hover-card"]) {
       const { root, content, button } = overlay(name, document.body);

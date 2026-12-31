@@ -210,9 +210,11 @@ function handleKeyDown(event: KeyboardEvent) {
   const inert = active.filter(isInert);
   const holding = inert.filter((layer) => layer.holdsParent);
   const isHeld = (layer: LayerRecord) => holding.some((inner) => isInside(inner, layer));
+  const free = active.find((layer) => !inert.includes(layer) && !isHeld(layer));
+  // If no layer uses the key, an old one can close with it, and close the inert one inside.
+  const isForOldLayer = !free || isOldLayerOnTop(free, open, path);
   const top =
-    active.find((layer) => !inert.includes(layer) && !isHeld(layer)) ??
-    holding.find((layer) => isInOldLayerThatCloses(layer, open, path));
+    (isForOldLayer && holding.find((layer) => isInOldLayerThatCloses(layer, open, path))) || free;
   const highest = top ?? active.at(0);
   if (highest && isNativeOnTop(highest, path)) {
     decided.add(event);
