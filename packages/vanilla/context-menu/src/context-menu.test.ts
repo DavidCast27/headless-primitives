@@ -2180,6 +2180,18 @@ describe("dismissal and position", () => {
     expect(events).toEqual(["hp-open", "hp-select", "last listener", "hp-close"]);
   });
 
+  it("gives focus back when a listener of hp-select focuses a field and removes it", () => {
+    menu.addEventListener("hp-select", () => {
+      const field = document.createElement("textarea");
+      document.body.append(field);
+      field.focus();
+      field.remove();
+    });
+    pressKey("Enter");
+    expect(menu.open).toBe(false);
+    expect(document.activeElement).toBe(input);
+  });
+
   it("stays open when the panel itself scrolls", () => {
     content().dispatchEvent(new Event("scroll"));
     expect(menu.open).toBe(true);

@@ -890,6 +890,21 @@ describe("MenuController", () => {
       },
     );
 
+    it("focuses the trigger, if asked, when the focus is lost while an item is activated", () => {
+      const field = document.createElement("input");
+      document.body.append(field);
+      const { controller, trigger, onActivate } = createMenu(["A"]);
+      onActivate.mockImplementation(() => {
+        field.focus();
+        field.remove();
+        controller.close({ restoreFocus: true });
+      });
+      controller.open("first");
+      press("Enter");
+      expect(controller.isOpen).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    });
+
     it("leaves open the menu that the page opens again while an item is activated", () => {
       const field = document.createElement("input");
       document.body.append(field);

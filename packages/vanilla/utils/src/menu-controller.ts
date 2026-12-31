@@ -213,9 +213,8 @@ export class MenuController {
     this._closeSubmenus();
     const scope = this._openScope;
     if (!this._isOpen) return;
-    // What the listener that closed it did with the focus stays.
-    const pending = this._pendingClose;
-    if (pending) restoreFocus = this._isFocusLostBy(pending.reason, pending.event);
+    // A listener that ran while the item was activated can have moved the focus out: it stays.
+    if (this._pendingClose && this._isFocusElsewhere()) restoreFocus = false;
     // Closes what other components have open inside. A listener of the page that runs then can
     // close this menu too, or destroy it.
     this._layer.close();
@@ -253,6 +252,12 @@ export class MenuController {
     // The menu around a submenu that closes with it takes the focus out of both.
     if (this._options.parent && reason !== "escape") return false;
     return this._panelsContain(this._activeElement());
+  }
+
+  /** Whether an element outside the panels has the focus. */
+  private _isFocusElsewhere(): boolean {
+    const focused = deepActiveElement(this._options.content);
+    return !!focused && focused !== document.body && !this._panelsContain(this._activeElement());
   }
 
   private _closeSubmenus(): void {

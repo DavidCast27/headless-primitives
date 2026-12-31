@@ -1219,6 +1219,26 @@ describe("hp-menubar", () => {
       expect(changes).toEqual([{ value: "" }]);
     });
 
+    it.each<[string, (menubar: HeadlessMenubar) => void]>([
+      [
+        "replaces the trigger",
+        () => trigger("File").replaceWith(create("<hp-menubar-trigger>File</hp-menubar-trigger>")),
+      ],
+      ["moves the menubar", (menubar) => document.body.append(menubar)],
+    ])("stays where a handler moved it when the handler also %s", (_, act) => {
+      const menubar = mount(SHARE);
+      const outside = document.createElement("input");
+      document.body.append(outside);
+      enterItem("new");
+      menubar.addEventListener("hp-select", () => {
+        outside.focus();
+        act(menubar);
+      });
+      press("Enter");
+      expect(document.activeElement).toBe(outside);
+      expect(openMenus()).toEqual([]);
+    });
+
     it("stays on another item that a handler focused", () => {
       mount(SHARE);
       enterItem("new");

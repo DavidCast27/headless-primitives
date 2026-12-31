@@ -11,7 +11,7 @@
 - **The Escape that closes the menu now reaches your page, already cancelled.** Before, with the focus in the menu, the menu stopped it. If a `keydown` handler of yours, around the menu, on `document` or on `window`, closes something with Escape, make it ignore a key with `event.defaultPrevented`. The menu closes when the key reaches `window`, so these handlers still find it open.
 - **`stopPropagation()` on that key, above the menu, now keeps the menu open.** This includes a handler of a React app mounted on `document`. Do not stop the key, or call `close()` there.
 - **Setting `disabled` closes the open menu**, and emits `hp-close` once. Before, the menu stayed open and its items still worked.
-- **With the focus outside `<hp-context-menu>`, your page does not get the Escape that closes the menu.** Before, it got it, already cancelled. With the focus in the trigger area, it still does.
+- **With the focus outside `<hp-context-menu>`, your page does not get the Escape that closes the menu.** Before, it got it. With the focus in the trigger area, it still does.
 
 **Fixed**
 
