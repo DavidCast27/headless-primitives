@@ -31,6 +31,12 @@ hp-fieldset[aria-disabled="true"] {
   pointer-events: none;
 }
 
+/* The controls in the legend stay enabled */
+hp-fieldset[data-state="disabled"] > :is(legend, hp-fieldset-legend) {
+  cursor: auto;
+  pointer-events: auto;
+}
+
 /* Leyenda — etiqueta descriptiva del grupo */
 hp-fieldset-legend {
   display: block;

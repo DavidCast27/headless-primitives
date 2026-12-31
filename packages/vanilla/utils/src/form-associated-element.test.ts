@@ -142,6 +142,26 @@ describe("FormAssociatedElement in a fieldset", () => {
       `<fieldset disabled><legend></legend><legend>${CONTROL}</legend></fieldset>`,
       true,
     ],
+    [
+      "the first legend of a disabled hp-fieldset",
+      `<hp-fieldset disabled><hp-fieldset-legend>${CONTROL}</hp-fieldset-legend></hp-fieldset>`,
+      false,
+    ],
+    [
+      "the first legend, a native one, of a disabled hp-fieldset",
+      `<hp-fieldset disabled><legend>${CONTROL}</legend></hp-fieldset>`,
+      false,
+    ],
+    [
+      "the second legend of a disabled hp-fieldset",
+      `<hp-fieldset disabled><legend></legend><hp-fieldset-legend>${CONTROL}</hp-fieldset-legend></hp-fieldset>`,
+      true,
+    ],
+    [
+      "an hp-fieldset-legend in a disabled <fieldset>, where it is no legend",
+      `<fieldset disabled><hp-fieldset-legend>${CONTROL}</hp-fieldset-legend></fieldset>`,
+      true,
+    ],
     ["a disabled hp-fieldset", `<hp-fieldset disabled>${CONTROL}</hp-fieldset>`, true],
     ["an enabled hp-fieldset", `<hp-fieldset>${CONTROL}</hp-fieldset>`, false],
   ])("knows whether it is disabled by %s", (_, html, expected) => {

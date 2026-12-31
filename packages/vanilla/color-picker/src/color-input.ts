@@ -8,6 +8,8 @@ import type { ColorFormat } from "./types.js";
 const INPUT_ATTRIBUTE = "data-hp-color-input";
 /** Marks an input disabled by the component, not by the consumer. Also works in cloned markup. */
 const DISABLED_MARKER = "data-hp-auto-disabled";
+/** Matches an input whose `disabled` was written by an `hp-fieldset`, which will remove it. */
+const DISABLED_BY_FIELDSET = "[data-hp-fieldset-disabled~='disabled']";
 /** Marks an input whose `aria-invalid` is ours, and holds the value of the consumer, if any. */
 const INVALID_MARKER = "data-hp-auto-invalid";
 /** Types worth adopting. Others hold no free text, and some erase a color written to them. */
@@ -122,7 +124,8 @@ export class HeadlessColorInput extends ColorElement {
   }
 
   private _syncDisabled(input: HTMLInputElement): void {
-    if (this.isDisabled && !input.disabled) {
+    if (this.isDisabled && (!input.disabled || input.matches(DISABLED_BY_FIELDSET))) {
+      // Also when it is already disabled: hp-fieldset sees the write and keeps it.
       input.disabled = true;
       input.setAttribute(DISABLED_MARKER, "");
     } else if (!this.isDisabled && input.hasAttribute(DISABLED_MARKER)) {

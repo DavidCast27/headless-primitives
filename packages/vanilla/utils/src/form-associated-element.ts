@@ -1,6 +1,5 @@
+import { FIELDSET_SELECTOR, isInDisabledFieldset } from "./disabled-fieldset.js";
 import { HeadlessElement } from "./headless-element.js";
-
-type Fieldset = Element & { disabled?: boolean };
 
 // Not a field: a subclass with one of the same name would replace it.
 const attached = new WeakMap<Element, ElementInternals>();
@@ -58,21 +57,13 @@ export class FormAssociatedElement extends HeadlessElement {
 
   /**
    * Whether a disabled `<fieldset>` or `hp-fieldset` around the element disables it. As in
-   * HTML, a `<fieldset>` does not disable what is in its first `<legend>`.
+   * HTML, neither disables what is in its first legend.
    *
    * Without the API nothing reports when a `<fieldset>` is enabled again, so it does not count.
    */
   protected get isInDisabledFieldset(): boolean {
-    const fieldsets = this.internals?.setFormValue ? "fieldset, hp-fieldset" : "hp-fieldset";
-    let fieldset = this.parentElement?.closest<Fieldset>(fieldsets);
-    while (fieldset) {
-      const legend = Array.from(fieldset.children).find((child) => child.localName === "legend");
-      // Before its upgrade, hp-fieldset has only the attribute.
-      const isDisabled = fieldset.disabled ?? fieldset.hasAttribute("disabled");
-      if (isDisabled && !legend?.contains(this)) return true;
-      fieldset = fieldset.parentElement?.closest<Fieldset>(fieldsets);
-    }
-    return false;
+    const hasApi = Boolean(this.internals?.setFormValue);
+    return isInDisabledFieldset(this, hasApi ? `fieldset, ${FIELDSET_SELECTOR}` : undefined);
   }
 
   /**
@@ -86,11 +77,11 @@ export class FormAssociatedElement extends HeadlessElement {
     super.connectedCallback();
     // The browser only reports the native fieldset.
     const onChange = () => this.formDisabledCallback();
-    let fieldset = this.closest("hp-fieldset");
+    let fieldset = this.closest(FIELDSET_SELECTOR);
     while (fieldset) {
       fieldset.addEventListener("hp-disable", onChange, { signal: this.signal });
       fieldset.addEventListener("hp-enable", onChange, { signal: this.signal });
-      fieldset = fieldset.parentElement?.closest("hp-fieldset") ?? null;
+      fieldset = fieldset.parentElement?.closest(FIELDSET_SELECTOR) ?? null;
     }
   }
 }

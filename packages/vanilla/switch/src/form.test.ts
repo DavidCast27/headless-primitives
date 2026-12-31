@@ -320,6 +320,23 @@ describe.each(["fieldset", "hp-fieldset"] as const)("hp-switch in a disabled %s"
   });
 });
 
+describe("hp-switch in the legend of a disabled hp-fieldset", () => {
+  // As in HTML.
+  it.each(["legend", "hp-fieldset-legend"])("is sent from the first <%s>", async (legend) => {
+    document.body.innerHTML = `
+      <form><hp-fieldset>
+        <${legend}><hp-switch name="plan" value="a" checked></hp-switch></${legend}>
+      </hp-fieldset></form>`;
+    await settle();
+    document.querySelector<HTMLElement & { disabled: boolean }>("hp-fieldset")!.disabled = true;
+    await settle();
+    const element = document.querySelector("hp-switch")!;
+    expect(element.getAttribute("aria-disabled")).toBeNull();
+    expect(element.getAttribute("tabindex")).toBe("0");
+    expect(entries(document.querySelector("form"))).toEqual([["plan", "a"]]);
+  });
+});
+
 describe("formDisabledCallback of hp-switch", () => {
   it("does not give back a tabindex that the page removed", async () => {
     const { sw } = await mount();
