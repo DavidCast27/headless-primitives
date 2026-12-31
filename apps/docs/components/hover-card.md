@@ -164,7 +164,7 @@ Contenedor que controla el estado.
 | ---------------- | ------------------- | ------------------------------------ |
 | `hp-open-change` | `{ open: boolean }` | El usuario abrió o cerró la tarjeta. |
 
-Se emite al abrir por puntero o foco, y al cerrar porque se fueron, con `Escape` o con un clic fuera. **No** se emite al asignar `open`, ni por `default-open`. El evento burbujea: con tarjetas anidadas, comprueba `event.target`.
+Se emite al abrir por puntero o foco, y al cerrar porque se fueron, con `Escape`, con un clic fuera o porque se cerró el componente que la contiene, como un popover. **No** se emite al asignar `open`, ni por `default-open`. El evento burbujea: con tarjetas anidadas, comprueba `event.target`.
 
 ```js
 const card = document.querySelector("hp-hover-card");
@@ -176,7 +176,9 @@ card.addEventListener("hp-open-change", (event) => {
 card.open = true; // abre sin demora y sin emitir
 ```
 
-Una tarjeta abierta desde código se cierra igual que las demás: cuando el puntero o el foco salen de ella, con `Escape` o con un clic fuera. El clic fuera cuenta aunque otro componente detenga su propagación. Si tu manejador asigna `open`, como en un botón que alterna la tarjeta, decide él.
+Una tarjeta abierta desde código se cierra igual que las demás: cuando el puntero o el foco salen de ella, con `Escape` o con un clic fuera. El clic fuera cuenta aunque otro componente detenga su propagación, y también si no viene de un puntero, como `element.click()`. La tarjeta se cierra después de los manejadores de ese clic: si uno de ellos asigna `open`, como en un botón que alterna la tarjeta, decide él. Arrastrar desde fuera hasta la tarjeta, o al revés, no es un clic fuera.
+
+Cada `Escape` cierra solo lo que se abrió en último lugar. Si el foco está fuera de la tarjeta, la tecla que la cierra no llega a tu página. Si está dentro, sigue su camino ya cancelada (`defaultPrevented`) y la tarjeta se cierra cuando llega a `window`; un elemento de la tarjeta puede cancelarla para dejarla abierta. Si tu página abre un modal propio y pone `inert` en el resto, la tecla es para ese modal.
 
 #### Qué la mantiene abierta
 
@@ -186,9 +188,11 @@ Una tarjeta abierta desde código se cierra igual que las demás: cuando el punt
 - Una pulsación que empezó en el contenido, por ejemplo al seleccionar texto, hasta que se suelta.
 - Un overlay abierto dentro del contenido: diálogo, popover, select, dropdown menu, combobox, context menu o navigation menu, sin importar cómo se abrió ni dónde esté el foco. Al cerrarse, la tarjeta vuelve a mirar el puntero y el foco y se cierra con `close-delay`. Una hover card anidada no cuenta: sigue sus propios retardos.
 
-Mientras un overlay siga abierto, ni un clic fuera ni `Escape` cierran la tarjeta. Si el overlay se cierra con ese mismo clic fuera, como un popover o un select, la tarjeta se cierra también; `Escape` actúa primero sobre el overlay. **`open = false` sí la cierra**, y el overlay queda oculto dentro de ella aunque siga abierto (un diálogo mantiene además el scroll bloqueado), así que ciérralo antes. Un overlay propio se detecta si marca su contenido con `data-hp-overlay-content` y `data-state="open"`.
+Mientras un overlay siga abierto, ni un clic fuera ni `Escape` cierran la tarjeta. Si el overlay se cierra con ese mismo clic fuera, como un popover o un select, la tarjeta se cierra también; `Escape` actúa primero sobre el overlay. **`open = false` sí la cierra, y cierra antes los overlays de la librería que tenga dentro**: cada uno emite su evento.
 
-Al cerrarse con el foco dentro del contenido, el foco vuelve al trigger. Un clic en el trigger cancela una apertura pendiente.
+Un overlay propio se detecta si marca su contenido con `data-hp-overlay-content` y `data-state="open"`. La tarjeta lo espera igual, pero no puede cerrarlo: ciérralo antes de asignar `open = false`, o quedará oculto y abierto dentro de ella.
+
+Al cerrarse con el foco dentro del contenido, el foco vuelve al trigger, o al primer control de este que pueda recibirlo. Un clic en el trigger cancela una apertura pendiente.
 
 ### `hp-hover-card-trigger`
 
@@ -196,7 +200,7 @@ Envuelve el elemento que abre la tarjeta, normalmente un enlace.
 
 #### Atributos ARIA gestionados automáticamente
 
-- `tabindex="0"` — Solo si no contiene ningún elemento enfocable. Un `tabindex` escrito por ti nunca se toca.
+- `tabindex="0"` — Solo si el teclado no llega a ningún elemento de su interior: está vacío, solo tiene texto, o sus controles están ocultos, deshabilitados, dentro de `inert` o tienen `tabindex="-1"`. Un `tabindex` escrito por ti nunca se toca.
 - `data-state` — `"open"` | `"closed"`.
 
 Si contiene algo más alto que el texto, como una imagen o un avatar, dale `display: inline-block` para que la tarjeta no lo tape. No le pongas `display: contents`: sin caja propia no hay dónde anclar la tarjeta.
@@ -244,4 +248,4 @@ No existe un patrón WAI-ARIA APG para este componente. La tarjeta es una ayuda 
 | `Shift` `Tab` | Vuelve del contenido al trigger.                                                                             |
 | `Escape`      | Cierra la tarjeta o cancela la apertura pendiente. Si el foco estaba dentro, vuelve al trigger.              |
 
-Solo abre el foco visible (`:focus-visible`), así que un clic o un toque no la abren por foco.
+Solo abre el foco visible (`:focus-visible`), así que un clic o un toque no la abren por foco. También cuenta el de un control dentro del shadow root de otro elemento. Si ese shadow root es cerrado (`mode: "closed"`), el navegador no dice cómo llegó el foco, y la tarjeta lo trata como foco del teclado: un clic de ratón en ese control también la mantiene abierta.
