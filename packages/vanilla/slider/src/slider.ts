@@ -24,6 +24,12 @@ function toStep(value: unknown): number {
   return step > 0 ? Math.max(0.001, step) : 1;
 }
 
+/** The id that a slider generates for its label. A clone brings the one of the original. */
+const GENERATED_LABEL_ID = /^hp-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}-label$/;
+
+/** Lists what a disabled `hp-fieldset` wrote on a control, such as the thumb. */
+const FIELDSET_MARK = "data-hp-fieldset-disabled";
+
 @customElement("hp-slider")
 export class HeadlessSlider extends HeadlessElement {
   // The value that was asked for: see `_value`.
@@ -161,7 +167,15 @@ export class HeadlessSlider extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "slider");
 
-    // Read initial attribute values from DOM before building
+    // A slider that is moved keeps its state: the attributes only say where it started.
+    if (!this._rail) this._readAttributes();
+
+    this._connectParts();
+    this._sync();
+    requestAnimationFrame(() => this._sync());
+  }
+
+  private _readAttributes() {
     const rawMin = this.getAttribute("min");
     if (rawMin !== null) this._min = toNumber(rawMin) ?? 0;
 
@@ -186,22 +200,11 @@ export class HeadlessSlider extends HeadlessElement {
 
     const rawSuffix = this.getAttribute("value-suffix");
     if (rawSuffix !== null) this._valueSuffix = rawSuffix;
-
-    this._buildDOM();
-    this._sync();
-    requestAnimationFrame(() => this._sync());
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._releaseDrag();
-    this._track = null;
-    this._range = null;
-    this._thumb = null;
-    this._rail = null;
-    this._header = null;
-    this._labelEl = null;
-    this._output = null;
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -237,8 +240,64 @@ export class HeadlessSlider extends HeadlessElement {
 
   // ── DOM Building ─────────────────────────────────────────────────────────
 
+  /** The generated part with that name in this slider, also one that a clone brought. */
+  private _findPart<T extends HTMLElement>(name: string): T | null {
+    const parts = this.querySelectorAll<T>(`[data-hp-slider-${name}]`);
+    return Array.from(parts).find((part) => part.closest(this.localName) === this) ?? null;
+  }
+
+  /**
+   * Uses the parts that are already here, or builds them. After a move they are the ones of
+   * this slider. A clone brings copies of the ones of the original, without their listeners.
+   */
+  private _connectParts() {
+    const ownThumb = this._thumb;
+    this._rail = this._findPart("rail");
+    this._track = this._findPart("track");
+    this._range = this._findPart("range");
+    this._thumb = this._findPart("thumb");
+    this._header = this._findPart("header");
+    this._labelEl = this._findPart("label");
+    this._output = this._findPart("output");
+
+    if (!this._rail || !this._track || !this._range || !this._thumb) this._buildDOM();
+    else if (this._thumb !== ownThumb) this._adoptCopy(this._thumb);
+
+    // pointerdown en track Y en thumb para cubrir ambos casos de inicio de drag.
+    // Adding the same listener again does nothing.
+    this._track?.addEventListener("pointerdown", this._onPointerdown);
+    this._thumb?.addEventListener("pointerdown", this._onPointerdown);
+    this._thumb?.addEventListener("keydown", this._onKeydown);
+
+    this._updateHeader();
+  }
+
+  /** Removes from the parts that a clone brought what only holds for the original. */
+  private _adoptCopy(thumb: HTMLDivElement) {
+    // The copy may be outside of the fieldset. One around the copy disables it again.
+    if (thumb.hasAttribute(FIELDSET_MARK)) {
+      thumb.removeAttribute(FIELDSET_MARK);
+      thumb.removeAttribute("aria-disabled");
+    }
+
+    const copied = this._labelEl?.id ?? "";
+    if (!GENERATED_LABEL_ID.test(copied)) return;
+    this._labelEl!.id = this._labelId;
+    const names = thumb.getAttribute("aria-labelledby");
+    if (names) thumb.setAttribute("aria-labelledby", names.replace(copied, this._labelId));
+  }
+
+  private get _labelId(): string {
+    return `${this.hpId}-label`;
+  }
+
   private _buildDOM() {
-    if (this._rail?.parentNode === this) this.removeChild(this._rail);
+    // What is left of an incomplete set.
+    this._rail?.remove();
+    this._header?.remove();
+    this._header = null;
+    this._labelEl = null;
+    this._output = null;
 
     // Rail — positioning context for track + thumb
     this._rail = document.createElement("div");
@@ -263,13 +322,6 @@ export class HeadlessSlider extends HeadlessElement {
     this._rail.appendChild(this._track);
     this._rail.appendChild(this._thumb);
     this.appendChild(this._rail);
-
-    // pointerdown en track Y en thumb para cubrir ambos casos de inicio de drag
-    this._track.addEventListener("pointerdown", this._onPointerdown);
-    this._thumb.addEventListener("pointerdown", this._onPointerdown);
-    this._thumb.addEventListener("keydown", this._onKeydown);
-
-    this._updateHeader();
   }
 
   // ── Event Handlers ────────────────────────────────────────────────────────
@@ -477,16 +529,10 @@ export class HeadlessSlider extends HeadlessElement {
     const needsHeader = this._label !== "" || this._showValue;
 
     if (!needsHeader) {
-      // Remove header if present
-      if (this._header?.parentNode === this) {
-        this.removeChild(this._header);
-      }
+      this._removeLabel();
+      this._header?.remove();
       this._header = null;
-      this._labelEl = null;
       this._output = null;
-      if (this._thumb) {
-        this._thumb.removeAttribute("aria-labelledby");
-      }
       return;
     }
 
@@ -494,7 +540,7 @@ export class HeadlessSlider extends HeadlessElement {
     if (!this._header) {
       this._header = document.createElement("div");
       this._header.setAttribute("data-hp-slider-header", "");
-      this.insertBefore(this._header, this._rail);
+      this._rail.before(this._header);
     }
 
     // Label span
@@ -502,18 +548,13 @@ export class HeadlessSlider extends HeadlessElement {
       if (!this._labelEl) {
         this._labelEl = document.createElement("span");
         this._labelEl.setAttribute("data-hp-slider-label", "");
-        const id = `${this.hpId}-label`;
-        this._labelEl.id = id;
+        this._labelEl.id = this._labelId;
         this._header.insertBefore(this._labelEl, this._header.firstChild);
-        if (this._thumb) this._thumb.setAttribute("aria-labelledby", id);
+        this._thumb?.setAttribute("aria-labelledby", this._labelId);
       }
       this._labelEl.textContent = this._label;
     } else {
-      if (this._labelEl?.parentNode === this._header) {
-        this._header.removeChild(this._labelEl);
-      }
-      this._labelEl = null;
-      if (this._thumb) this._thumb.removeAttribute("aria-labelledby");
+      this._removeLabel();
     }
 
     // Output element
@@ -530,6 +571,14 @@ export class HeadlessSlider extends HeadlessElement {
       }
       this._output = null;
     }
+  }
+
+  /** Without a label of ours, the `aria-labelledby` of the thumb is the author's. */
+  private _removeLabel() {
+    if (!this._labelEl) return;
+    this._labelEl.remove();
+    this._labelEl = null;
+    this._thumb?.removeAttribute("aria-labelledby");
   }
 
   // ── Sync ─────────────────────────────────────────────────────────────────

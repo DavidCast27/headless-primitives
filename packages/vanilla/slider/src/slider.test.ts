@@ -1239,3 +1239,158 @@ describe("HpSlider", () => {
     el2.remove();
   });
 });
+
+describe("HpSlider moved or cloned", () => {
+  const PARTS = ["rail", "track", "range", "thumb", "header", "label", "output"];
+
+  let origin: HTMLElement;
+  let target: HTMLElement;
+  let slider: HeadlessSlider;
+
+  /** Connects the elements after their children exist, as a browser does and happy-dom does not. */
+  const setMarkup = (parent: Element, html: string) => {
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    parent.replaceChildren(template.content.cloneNode(true));
+  };
+
+  /** happy-dom runs no callbacks for `append()` alone when the element is in the document. */
+  const move = (element: Element, parent: Element) => {
+    element.remove();
+    parent.append(element);
+  };
+
+  beforeEach(() => {
+    setMarkup(
+      document.body,
+      `<div><hp-slider value="40" label="Volume" show-value value-suffix="%"></hp-slider></div>
+      <div></div>`,
+    );
+    [origin, target] = Array.from(document.body.children) as HTMLElement[];
+    slider = origin.querySelector("hp-slider")!;
+  });
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  const part = (root: Element, name: string) =>
+    root.querySelector<HTMLElement>(`[data-hp-slider-${name}]`)!;
+
+  const expectOneSet = (root: Element) => {
+    for (const name of PARTS) {
+      expect(root.querySelectorAll(`[data-hp-slider-${name}]`), name).toHaveLength(1);
+    }
+  };
+
+  const expectValue = (root: HeadlessSlider, value: number) => {
+    expect(root.value).toBe(value);
+    expect(part(root, "thumb").getAttribute("aria-valuenow")).toBe(String(value));
+    expect(part(root, "output").textContent).toBe(`${value}%`);
+  };
+
+  const press = (root: Element, key: string) =>
+    part(root, "thumb").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+  const COPIES: [string, (original: HeadlessSlider) => void][] = [
+    ["cloneNode", (original) => target.append(original.cloneNode(true))],
+    ["innerHTML", (original) => setMarkup(target, original.outerHTML)],
+  ];
+
+  it("keeps its parts and its value when it is moved", () => {
+    const rail = part(slider, "rail");
+    press(slider, "ArrowRight");
+    move(slider, target);
+    move(slider, origin);
+    expectOneSet(slider);
+    expect(part(slider, "rail")).toBe(rail);
+    expectValue(slider, 41);
+  });
+
+  it("moves one step for each key after it is removed and added again", () => {
+    for (let i = 0; i < 3; i++) {
+      slider.remove();
+      target.append(slider);
+    }
+    const changes: number[] = [];
+    slider.addEventListener("hp-change", (e) => changes.push((e as CustomEvent).detail.value));
+    press(slider, "ArrowRight");
+    expect(changes).toEqual([41]);
+    expectValue(slider, 41);
+  });
+
+  it("applies what changed while it was removed", () => {
+    slider.remove();
+    slider.value = 70;
+    slider.label = "";
+    slider.setAttribute("min", "10");
+    target.append(slider);
+    expectValue(slider, 70);
+    expect(part(slider, "thumb").getAttribute("aria-valuemin")).toBe("10");
+    expect(part(slider, "label")).toBeNull();
+  });
+
+  it("builds its parts again when they were deleted", () => {
+    slider.replaceChildren();
+    move(slider, target);
+    expectOneSet(slider);
+    expect(part(slider, "thumb").getAttribute("aria-labelledby")).toBe(part(slider, "label").id);
+  });
+
+  it.each(COPIES)("has one set of parts that work in a copy made with %s", (_, copyInto) => {
+    press(slider, "End");
+    copyInto(slider);
+    const copy = target.querySelector<HeadlessSlider>("hp-slider")!;
+    expectOneSet(copy);
+    expectValue(copy, 40);
+    press(copy, "ArrowRight");
+    expectValue(copy, 41);
+    expectValue(slider, 100);
+  });
+
+  it.each(COPIES)("gives its own id to the label of a copy made with %s", (_, copyInto) => {
+    copyInto(slider);
+    const label = part(target, "label");
+    expect(label.id).not.toBe(part(slider, "label").id);
+    expect(part(target, "thumb").getAttribute("aria-labelledby")).toBe(label.id);
+  });
+
+  it("does not keep in a copy that a fieldset disabled the original", () => {
+    const thumb = part(slider, "thumb");
+    thumb.setAttribute("aria-disabled", "true");
+    thumb.setAttribute("data-hp-fieldset-disabled", "aria-disabled");
+    target.append(slider.cloneNode(true));
+    expect(part(target, "thumb").hasAttribute("aria-disabled")).toBe(false);
+    expect(part(target, "thumb").hasAttribute("data-hp-fieldset-disabled")).toBe(false);
+    move(slider, target);
+    expect(thumb.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("keeps in a copy the aria-disabled that the author wrote on the thumb", () => {
+    part(slider, "thumb").setAttribute("aria-disabled", "true");
+    target.append(slider.cloneNode(true));
+    expect(part(target, "thumb").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("keeps an id that the author gave to the label in a copy", () => {
+    part(slider, "label").id = "volume";
+    part(slider, "thumb").setAttribute("aria-labelledby", "volume");
+    target.append(slider.cloneNode(true));
+    expect(part(target, "label").id).toBe("volume");
+    expect(part(target, "thumb").getAttribute("aria-labelledby")).toBe("volume");
+  });
+
+  it("keeps the nodes and the name that the author wrote", () => {
+    slider.removeAttribute("label");
+    slider.append(document.createElement("b"));
+    part(slider, "thumb").setAttribute("aria-labelledby", "mine");
+    move(slider, target);
+    target.append(slider.cloneNode(true));
+    expect(target.children).toHaveLength(2);
+    for (const each of target.children) {
+      expect(each.querySelectorAll("b")).toHaveLength(1);
+      expect(each.querySelectorAll("[role=slider]")).toHaveLength(1);
+      expect(part(each, "thumb").getAttribute("aria-labelledby")).toBe("mine");
+    }
+  });
+});

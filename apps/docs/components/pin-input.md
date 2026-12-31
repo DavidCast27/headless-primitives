@@ -179,6 +179,8 @@ bun add @headless-primitives/pin-input
 | --------- | -------- | ----------------------------------- |
 | `value`   | `string` | Valor combinado de todos los slots. |
 
+Al mover el componente a otro lugar del documento, o al quitarlo y volver a insertarlo, conserva su valor. Una copia (`cloneNode(true)` o `innerHTML`) empieza vacía.
+
 #### Métodos
 
 | Método    | Descripción                                    |

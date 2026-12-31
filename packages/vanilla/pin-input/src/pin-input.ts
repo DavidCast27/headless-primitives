@@ -16,7 +16,7 @@ export class HeadlessPinInput extends HeadlessElement {
   }
   set length(v: number) {
     const n = Math.max(1, Math.floor(v));
-    if (n === this._length) return;
+    if (Number.isNaN(n) || n === this._length) return;
     this._length = n;
     if (this.isConnected) {
       this._buildSlots();
@@ -73,7 +73,15 @@ export class HeadlessPinInput extends HeadlessElement {
     this.setAttribute("role", "group");
     this.setAttribute("aria-label", this.getAttribute("aria-label") ?? "PIN input");
 
-    // Read initial attribute values from DOM
+    // A pin input that is moved keeps its state: the attributes only say where it started.
+    if (this._slots.length === 0) this._readAttributes();
+
+    this._connectSlots();
+    this._sync();
+    requestAnimationFrame(() => this._sync());
+  }
+
+  private _readAttributes() {
     const rawLength = this.getAttribute("length");
     if (rawLength !== null) {
       const n = parseInt(rawLength, 10);
@@ -88,29 +96,27 @@ export class HeadlessPinInput extends HeadlessElement {
     if (rawPlaceholder !== null) this._placeholder = rawPlaceholder;
 
     if (this.hasAttribute("disabled")) this._disabled = true;
-
-    this._buildSlots();
-    this._sync();
-    requestAnimationFrame(() => this._sync());
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this._slots = [];
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
     super.attributeChangedCallback(name, old, next);
-    if (old === next || !this.isConnected) return;
 
+    // Also out of the document, where the attributes are not read again when it comes back, and
+    // for the same text again: Lit has just assigned it as a number, which "1e1" makes 10.
     if (name === "length") {
       const n = parseInt(next ?? "", 10);
       if (!isNaN(n) && n > 0 && n !== this._length) {
         this._length = n;
-        this._buildSlots();
-        this._sync();
+        if (this.isConnected) {
+          this._buildSlots();
+          this._sync();
+        }
       }
-    } else if (name === "type") {
+      return;
+    }
+    if (old === next || !this.isConnected) return;
+
+    if (name === "type") {
       const allowed: PinInputType[] = ["numeric", "alphanumeric"];
       const v = next as PinInputType;
       this._type = allowed.includes(v) ? v : "numeric";
@@ -124,12 +130,37 @@ export class HeadlessPinInput extends HeadlessElement {
     }
   }
 
+  /** The generated inputs in this element, also the ones that a clone brought. */
+  private _findSlots(): HTMLInputElement[] {
+    const slots = this.querySelectorAll<HTMLInputElement>("input[data-hp-pin-slot]");
+    return Array.from(slots).filter((slot) => slot.closest(this.localName) === this);
+  }
+
+  /**
+   * Uses the inputs that are already here, or builds them. After a move they are the ones of
+   * this element and keep their characters. A clone brings copies of the ones of the original
+   * and starts empty: no attribute holds the value.
+   */
+  private _connectSlots() {
+    const slots = this._findSlots();
+    if (slots.length !== this._length) {
+      this._buildSlots();
+      return;
+    }
+    for (const slot of slots) {
+      if (!this._slots.includes(slot)) {
+        slot.value = "";
+        // The one that a toolbar around the original wrote: the copy may be outside of it.
+        slot.removeAttribute("tabindex");
+      }
+      this._listenTo(slot);
+    }
+    this._slots = slots;
+  }
+
   /** Build or rebuild the input slot elements */
   private _buildSlots() {
-    // Remove existing inputs
-    for (const slot of this._slots) {
-      if (slot.parentNode === this) this.removeChild(slot);
-    }
+    for (const slot of this._findSlots()) slot.remove();
     this._slots = [];
 
     for (let i = 0; i < this._length; i++) {
@@ -140,12 +171,16 @@ export class HeadlessPinInput extends HeadlessElement {
       input.autocomplete = "one-time-code";
       this.appendChild(input);
       this._slots.push(input);
-
-      input.addEventListener("keydown", this._onKeydown, { signal: this.signal });
-      input.addEventListener("input", this._onInput, { signal: this.signal });
-      input.addEventListener("paste", this._onPaste, { signal: this.signal });
-      input.addEventListener("focus", this._onFocus, { signal: this.signal });
+      this._listenTo(input);
     }
+  }
+
+  /** The signal ends with each disconnection, so this is needed after each connection. */
+  private _listenTo(slot: HTMLInputElement) {
+    slot.addEventListener("keydown", this._onKeydown, { signal: this.signal });
+    slot.addEventListener("input", this._onInput, { signal: this.signal });
+    slot.addEventListener("paste", this._onPaste, { signal: this.signal });
+    slot.addEventListener("focus", this._onFocus, { signal: this.signal });
   }
 
   private _onFocus = (e: Event) => {

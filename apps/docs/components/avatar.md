@@ -179,7 +179,7 @@ Contenedor raíz que coordina imagen y fallback.
 
 ### `hp-avatar-image`
 
-Inserta un `<img>` interno y notifica al `hp-avatar` padre.
+Inserta un `<img>` interno, con el atributo `data-hp-avatar-img`, y notifica al `hp-avatar` padre.
 
 #### Atributos / Propiedades
 

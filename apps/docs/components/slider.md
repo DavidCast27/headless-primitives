@@ -191,6 +191,8 @@ bun add @headless-primitives/slider
 
 Un valor que no es un número (`null`, `undefined`, `""`, `NaN`) restaura el valor por defecto, y un `step` que no es mayor que 0 equivale a `1`. En `value`, `Infinity` y `-Infinity` equivalen al extremo del rango (`max` o `min`); en `min`, `max` y `step`, un número infinito restaura el valor por defecto. `value` se mantiene dentro del rango sin perder el valor asignado: si el rango cambia y vuelve a contenerlo, `value` lo recupera. El valor que elige el usuario con el puntero o el teclado pasa a ser el valor asignado. El atributo `max` sigue a su propiedad: al asignarla se escribe el atributo y al vaciarla se quita.
 
+Al mover el slider a otro lugar del documento, o al quitarlo y volver a insertarlo, conserva su valor. Un arrastre en curso termina sin emitir `hp-change`. Una copia (`cloneNode(true)` o `innerHTML`) empieza con el valor de sus atributos, no con el que eligió el usuario.
+
 #### Propiedades de solo lectura
 
 | Propiedad    | Tipo     | Descripción                    |

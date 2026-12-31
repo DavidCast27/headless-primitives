@@ -319,3 +319,167 @@ describe("HpPinInput", () => {
     expect(el.querySelectorAll("input").length).toBe(3);
   });
 });
+
+describe("HpPinInput moved or cloned", () => {
+  let origin: HTMLElement;
+  let target: HTMLElement;
+  let pin: HeadlessPinInput;
+
+  /** Connects the elements after their children exist, as a browser does and happy-dom does not. */
+  const setMarkup = (parent: Element, html: string) => {
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    parent.replaceChildren(template.content.cloneNode(true));
+  };
+
+  /** happy-dom runs no callbacks for `append()` alone when the element is in the document. */
+  const move = (element: Element, parent: Element) => {
+    element.remove();
+    parent.append(element);
+  };
+
+  beforeEach(() => {
+    setMarkup(document.body, `<div><hp-pin-input length="4"></hp-pin-input></div><div></div>`);
+    [origin, target] = Array.from(document.body.children) as HTMLElement[];
+    pin = origin.querySelector("hp-pin-input")!;
+  });
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  const slots = (root: Element) =>
+    Array.from(root.querySelectorAll<HTMLInputElement>("[data-hp-pin-slot]"));
+
+  const type = (root: Element, index: number, text: string) => {
+    for (const [i, char] of Array.from(text).entries()) {
+      const slot = slots(root)[index + i];
+      slot.value = char;
+      slot.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  };
+
+  it("keeps its boxes and its value when it is moved", () => {
+    type(pin, 0, "12");
+    const before = slots(pin);
+    move(pin, target);
+    expect(slots(pin)).toEqual(before);
+    expect(pin.value).toBe("12");
+    type(pin, 2, "34");
+    expect(pin.value).toBe("1234");
+    expect(pin.getAttribute("data-state")).toBe("complete");
+  });
+
+  it("emits once for each character after it is removed and added again", () => {
+    for (let i = 0; i < 3; i++) {
+      pin.remove();
+      target.append(pin);
+    }
+    const values: string[] = [];
+    pin.addEventListener("hp-change", (e) => values.push((e as CustomEvent).detail.value));
+    type(pin, 0, "12");
+    expect(values).toEqual(["1", "12"]);
+    expect(slots(pin)).toHaveLength(4);
+  });
+
+  it("keeps the properties that differ from its attributes when it is moved", () => {
+    pin.length = 6;
+    pin.type = "alphanumeric";
+    type(pin, 0, "ab");
+    move(pin, target);
+    expect(pin.length).toBe(6);
+    expect(pin.type).toBe("alphanumeric");
+    expect(pin.value).toBe("ab");
+  });
+
+  it("applies a length that changed while it was removed", () => {
+    pin.remove();
+    pin.length = 3;
+    target.append(pin);
+    expect(slots(pin)).toHaveLength(3);
+  });
+
+  it.each([
+    ["4px", 4],
+    ["6px", 6],
+    ["1e1", 1],
+  ])("reads the length attribute %s as %i, in the document or out of it", (text, length) => {
+    const connected = document.createElement("hp-pin-input") as HeadlessPinInput;
+    target.append(connected);
+    connected.setAttribute("length", text);
+    pin.remove();
+    pin.setAttribute("length", text);
+    target.append(pin);
+    for (const each of [connected, pin]) {
+      expect(each.length).toBe(length);
+      expect(slots(each)).toHaveLength(length);
+    }
+  });
+
+  it.each([
+    ["4px", 4],
+    ["1e1", 1],
+    ["abc", 4],
+  ])("reads the length attribute %s as %i each time that it is written", (text, length) => {
+    const expectLength = () => {
+      expect(pin.length).toBe(length);
+      expect(slots(pin)).toHaveLength(length);
+    };
+    pin.setAttribute("length", text);
+    pin.setAttribute("length", text);
+    expectLength();
+    pin.remove();
+    pin.setAttribute("length", text);
+    pin.setAttribute("length", text);
+    target.append(pin);
+    expectLength();
+  });
+
+  it("builds its boxes again when they were deleted", () => {
+    pin.replaceChildren();
+    move(pin, target);
+    expect(slots(pin)).toHaveLength(4);
+    type(pin, 0, "1");
+    expect(pin.value).toBe("1");
+  });
+
+  it.each<[string, () => void]>([
+    ["cloneNode", () => target.append(pin.cloneNode(true))],
+    ["innerHTML", () => setMarkup(target, pin.outerHTML)],
+  ])("starts empty, with one set of boxes, in a copy made with %s", (_, copy) => {
+    type(pin, 0, "1234");
+    copy();
+    const copied = target.querySelector<HeadlessPinInput>("hp-pin-input")!;
+    expect(slots(copied)).toHaveLength(4);
+    expect(copied.value).toBe("");
+    expect(copied.getAttribute("data-state")).toBe("incomplete");
+    type(copied, 0, "98");
+    expect(copied.value).toBe("98");
+    expect(pin.value).toBe("1234");
+  });
+
+  it("can be reached with Tab in a copy of one whose boxes a toolbar took out of the tab order", () => {
+    for (const slot of slots(pin)) slot.setAttribute("tabindex", "-1");
+    target.append(pin.cloneNode(true));
+    expect(slots(target).some((slot) => slot.hasAttribute("tabindex"))).toBe(false);
+    move(pin, target);
+    expect(slots(pin).every((slot) => slot.getAttribute("tabindex") === "-1")).toBe(true);
+  });
+
+  it("keeps the attributes that the author wrote on a box in a copy", () => {
+    slots(pin)[0].name = "first";
+    target.append(pin.cloneNode(true));
+    expect(slots(target)[0].name).toBe("first");
+  });
+
+  it("keeps the inputs that the author wrote", () => {
+    const own = document.createElement("input");
+    own.value = "mine";
+    pin.prepend(own);
+    type(pin, 0, "12");
+    move(pin, target);
+    expect(pin.contains(own)).toBe(true);
+    expect(own.value).toBe("mine");
+    expect(pin.value).toBe("12");
+  });
+});
