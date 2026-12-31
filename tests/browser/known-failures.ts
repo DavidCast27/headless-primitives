@@ -10,6 +10,8 @@ const NAVIGATION_MENU_INSIDE =
  * What fails today, for each entry of `subjects/layers.ts`. A test that is here has to fail:
  * when a fix makes it pass, Playwright reports it until its line is removed. Never add a line
  * for something that passed before.
+ *
+ * It is for every browser. `known-failures-by-browser.ts` has what is different in one.
  */
 export const knownFailures: Record<string, KnownFailures> = {
   dialog: {

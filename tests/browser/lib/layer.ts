@@ -12,7 +12,11 @@ export const SETTLE = 400;
 /** An empty point of the page, away from every layer. A backdrop covers it. */
 export const EMPTY: [number, number] = [1200, 650];
 
-/** Leaves every part, and the page around it, in reach of the pointer in a window of 1280 x 720. */
+/**
+ * Leaves every part, and the page around it, in reach of the pointer in a window of 1280 x 720. A
+ * tooltip has no place of its own here and can cover its trigger, so the pointer goes through it:
+ * WebKit tells the trigger that the pointer left, and that it is back, also if it does not move.
+ */
 const CSS = `
   * { box-sizing: border-box; }
   body { margin: 0; height: 3000px; font: 14px/18px sans-serif; }
@@ -29,6 +33,7 @@ const CSS = `
   hp-drawer-content { --hp-drawer-width: 320px; }
   hp-drawer-content:has(.slot) { --hp-drawer-width: 700px; }
   .list:has(.list) { overflow: visible; }
+  [data-hp-tooltip-content][data-state="open"] { pointer-events: none; }
   .panel-body { position: relative; height: 100%; }
   .panel-body > * { position: absolute; margin: 0; }
   .first { left: 10px; top: 10px; width: 100px; }
@@ -47,18 +52,21 @@ export function layerMarkup(
   id: string,
   options?: Parameters<LayerSubject["markup"]>[1],
 ) {
-  return `<button id="${id}-before">Before</button>${subject.markup(id, options)}`;
+  return `<button id="${id}-before" tabindex="0">Before</button>${subject.markup(id, options)}`;
 }
 
-/** Shows `markup` in a page with other controls outside of it, and loads `packages`. */
+/**
+ * Shows `markup` in a page with other controls outside of it, and loads `packages`. A press on a
+ * button gives it the focus in Safari only if it has a `tabindex`.
+ */
 export async function loadStage(page: Page, markup: string, packages: string[]) {
   await loadPage(
     page,
     `<style>${CSS}</style>
     <div id="stage">${markup}</div>
     <div id="destination"></div>
-    <button id="control">Control</button>
-    <button id="next-control">Next control</button>
+    <button id="control" tabindex="0">Control</button>
+    <button id="next-control" tabindex="0">Next control</button>
     <p id="quiet" onmousedown="event.preventDefault()">Keeps the focus</p>`,
     packages,
   );
@@ -83,6 +91,17 @@ export class LayerOnPage {
   /** The element with the id `<id of the layer>-<name>`. */
   part(name: string) {
     return this.page.locator(`#${this.id}-${name}`);
+  }
+
+  /**
+   * What has the focus after a press on its trigger. Safari gives it to the nearest element
+   * around the button that takes it, which is the part of the trigger.
+   */
+  get pressedTrigger() {
+    if (!isSafari(this.page)) return this.trigger;
+    return this.trigger
+      .and(this.page.locator(":focus"))
+      .or(this.root.locator(":focus", { has: this.trigger }));
   }
 
   /** The element of the content that has the focus, if there is one. */
@@ -128,15 +147,17 @@ export class LayerOnPage {
   /** Moves the focus to the trigger with the keyboard. */
   async tabToTrigger() {
     await this.part("before").focus();
-    await this.page.keyboard.press("Tab");
+    await pressTab(this.page);
     await expect(this.trigger).toBeFocused();
   }
 
   /** Waits until its content is where it stays, for whoever needs its place on the screen. */
   async finishMoving() {
-    await this.content.evaluate((content) =>
-      Promise.all(content.getAnimations().map((animation) => animation.finished)),
-    );
+    await this.content.evaluate(async (content) => {
+      const moving = () => content.getAnimations().filter((one) => one.playState === "running");
+      // One that another replaces ends with an error, and then the other one is moving.
+      while (moving().length) await Promise.allSettled(moving().map((one) => one.finished));
+    });
   }
 
   /**
@@ -234,6 +255,22 @@ export class LayerOnPage {
   }
 }
 
+/** Playwright has no Safari, and its WebKit behaves as Safari only on macOS. */
+const isSafari = (page: Page) =>
+  process.platform === "darwin" && page.context().browser()!.browserType().name() === "webkit";
+
+/**
+ * `Tab` as the user of each browser presses it. With that key alone, Safari stops only at text
+ * fields, lists and what has a `tabindex`. With Option it stops at everything. In a modal the key
+ * alone is enough, because the modal moves the focus itself.
+ */
+export async function pressTab(page: Page, key: "Tab" | "Shift+Tab" = "Tab") {
+  const needsOption =
+    isSafari(page) &&
+    (await page.evaluate(() => !document.activeElement?.closest('[aria-modal="true"]')));
+  await page.keyboard.press(needsOption ? `Alt+${key}` : key);
+}
+
 /** A press on an empty part of the page, or on the backdrop that covers it. */
 export async function pressPage(page: Page) {
   await page.mouse.click(...EMPTY);
@@ -257,10 +294,16 @@ export async function watchKeys(page: Page) {
     window.addEventListener("keydown", (event) => events.push(event), true);
     return events;
   });
-  /** The last key: whether a layer used it, and whether it was part of a composition. */
+  /**
+   * The last key: whether a layer used it, and whether it was part of a composition. Safari ends
+   * the composition before the key, and then only the code 229 says it.
+   */
   return () =>
     keys.evaluate((events) => {
       const event = events.at(-1);
-      return { used: event?.defaultPrevented, composing: event?.isComposing };
+      return {
+        used: event?.defaultPrevented,
+        composing: event?.isComposing || event?.keyCode === 229,
+      };
     });
 }

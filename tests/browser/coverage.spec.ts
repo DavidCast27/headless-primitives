@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { failuresByBrowser } from "./known-failures-by-browser.js";
 import { knownFailures } from "./known-failures.js";
 import { PACKAGES } from "./lib/page.js";
 import { layers, layerVariants, notLayers } from "./subjects/layers.js";
@@ -19,7 +20,7 @@ test("known-failures.ts has one block for each subject", () => {
   expect(Object.keys(knownFailures).sort()).toEqual(names.sort());
 });
 
-test("every line of known-failures.ts names a rule of some spec", () => {
+test("every line of known-failures*.ts names a rule of some spec", () => {
   // Each spec checks the lines with its own letter. Nothing else would see "s4", or a letter
   // that no spec has.
   const letters = readdirSync(import.meta.dirname)
@@ -31,6 +32,8 @@ test("every line of known-failures.ts names a rule of some spec", () => {
   expect(letters).toContain("S");
 
   const line = new RegExp(`^[${letters.join("")}]\\d+( \\S.*)?$`);
-  const lines = Object.values(knownFailures).flatMap((failures) => Object.keys(failures));
+  const lines = [knownFailures, ...Object.values(failuresByBrowser)]
+    .flatMap((lists) => Object.values(lists))
+    .flatMap((failures) => Object.keys(failures));
   expect(lines.filter((name) => !line.test(name))).toEqual([]);
 });
