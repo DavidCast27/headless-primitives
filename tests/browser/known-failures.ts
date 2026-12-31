@@ -127,7 +127,6 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X13 opened first": "it takes the Escape of the popover that opened after it",
     "X17 pointerdown": "the focus that the press takes to the button closes it",
     "X8 focus on the page": "the page gets the Escape that closes it",
-    "X17 only a click": "it closes only with a press that starts with pointerdown",
   },
 
   "context-menu": {
@@ -146,7 +145,6 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X13 opened first": "it takes the Escape of the popover that opened after it",
     "X17 pointerdown": "the focus that the press takes to the button closes it",
     "X8 focus on the page": "the page gets the Escape that closes it",
-    "X17 only a click": "it closes only with a press that starts with pointerdown",
   },
 
   menubar: {
@@ -157,7 +155,6 @@ export const knownFailures: Record<string, KnownFailures> = {
     X12: "it hears Escape only with the focus on it",
     "X13 opened last": "it hears Escape only with the focus on it",
     "X8 focus on the page": "it hears Escape only with the focus on it",
-    "X17 only a click": "it closes only with a press that starts with pointerdown",
   },
 
   "navigation-menu": {
