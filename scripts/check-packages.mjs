@@ -320,32 +320,35 @@ function checkDocsRegistration() {
   return errors;
 }
 
-/** On a page with two bundles of the same global, the second one replaces the first. */
+/** The global that a package must assign: `HeadlessPrimitivesAlertDialog` for `alert-dialog`. */
+function expectedGlobal(packageName) {
+  const words = packageName.replace(/^@[^/]+\//, "").split("-");
+  return `HeadlessPrimitives${words.map((word) => word[0].toUpperCase() + word.slice(1)).join("")}`;
+}
+
+/**
+ * On a page with two bundles of the same global, the second one replaces the first. A global made
+ * from the name of the package is not repeated, unless two names differ only in a dash before a
+ * digit (`foo-1` and `foo1`).
+ */
 function checkUmdGlobals() {
   const errors = [];
-  const owners = new Map();
   for (const { dir, manifest, manifestPath } of packages) {
     const files = publishedFiles.get(manifest.name) ?? [];
     for (const file of files.filter((path) => path.endsWith(".umd.cjs"))) {
       const name = UMD_GLOBAL.exec(readFileSync(join(root, dir, file), "utf8"))?.[1];
+      const expected = expectedGlobal(manifest.name);
       if (!name) {
         errors.push([
           manifestPath,
           `${manifest.name}: ${file} assigns no HeadlessPrimitives global`,
         ]);
-        continue;
+      } else if (name !== expected) {
+        errors.push([
+          posix.join(dir, "vite.config.ts"),
+          `${manifest.name}: its UMD global is ${name}, and must be ${expected}`,
+        ]);
       }
-      owners.set(name, [...(owners.get(name) ?? []), { dir, name: manifest.name }]);
-    }
-  }
-  for (const [global, sharing] of owners) {
-    if (sharing.length === 1) continue;
-    for (const { dir, name } of sharing) {
-      const others = sharing.filter((other) => other.name !== name).map((other) => other.name);
-      errors.push([
-        posix.join(dir, "vite.config.ts"),
-        `${name}: its UMD global, ${global}, is also the one of ${others.join(", ")}`,
-      ]);
     }
   }
   return errors;

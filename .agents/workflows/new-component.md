@@ -131,7 +131,7 @@ import { libraryConfig } from "../../../scripts/vite-library.mjs";
 export default defineConfig(libraryConfig(__dirname, "HeadlessPrimitives<Nombre>"));
 ```
 
-**Nota:** `build` ejecuta Vite dos veces con esta configuración. `vite build` genera `dist/index.js`, el módulo ES, que importa `lit` y los otros paquetes `@headless-primitives/*` en lugar de incluirlos: todo lo que importe debe estar en `dependencies`. `vite build --mode umd` genera `dist/index.umd.cjs`, que lo incluye todo porque lo carga una etiqueta `<script>`. `pnpm check:packages` comprueba ambas reglas, y que el paquete se puede importar en Node sin DOM.
+**Nota:** `build` ejecuta Vite dos veces con esta configuración. `vite build` genera `dist/index.js`, el módulo ES, que importa `lit` y los otros paquetes `@headless-primitives/*` en lugar de incluirlos: todo lo que importe debe estar en `dependencies`. `vite build --mode umd` genera `dist/index.umd.cjs`, que lo incluye todo porque lo carga una etiqueta `<script>`. El segundo argumento es su nombre global: `HeadlessPrimitives` más el nombre del paquete en PascalCase. `pnpm check:packages` comprueba las tres reglas, y que el paquete se puede importar en Node sin DOM.
 
 ---
 
