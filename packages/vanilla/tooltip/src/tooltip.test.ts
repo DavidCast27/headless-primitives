@@ -815,6 +815,66 @@ describe("HpTooltip", () => {
         delete (document as Partial<Document>).elementsFromPoint;
       }
     });
+
+    // The browser takes the content for transparent until the pointer has left the trigger.
+    it("keeps it when one jump goes from the trigger to the content", () => {
+      const at = (type: string, clientX: number) =>
+        new MouseEvent(type, { clientX, bubbles: true });
+      document.elementFromPoint = (x) => (x >= 50 && x < 70 ? content : document.body);
+      try {
+        for (const next of [70, 60]) {
+          showWithHover();
+          trigger.dispatchEvent(at("mouseleave", 50));
+          // The move of the jump itself, still on what is under the content.
+          document.body.dispatchEvent(at("mousemove", 50));
+          vi.advanceTimersByTime(1000);
+          expect(content.getAttribute("data-state")).toBe("open");
+
+          document.body.dispatchEvent(at("mousemove", next));
+          vi.advanceTimersByTime(1000);
+          expect(content.getAttribute("data-state")).toBe(next === 60 ? "open" : "closed");
+        }
+        // It got to the text: now only leaving it counts.
+        document.body.dispatchEvent(at("mousemove", 70));
+        vi.advanceTimersByTime(1000);
+        expect(content.getAttribute("data-state")).toBe("open");
+        send(content, "mouseleave");
+        vi.advanceTimersByTime(150);
+        expect(content.getAttribute("data-state")).toBe("closed");
+      } finally {
+        delete (document as Partial<Document>).elementFromPoint;
+      }
+    });
+
+    it("keeps it when that jump goes back to the trigger", () => {
+      document.elementFromPoint = (x) => (x === 0 ? content : trigger);
+      try {
+        showWithHover();
+        send(trigger, "mouseleave");
+        send(trigger, "mouseenter");
+        trigger.dispatchEvent(new MouseEvent("mousemove", { clientX: 5, bubbles: true }));
+        vi.advanceTimersByTime(1000);
+        expect(content.getAttribute("data-state")).toBe("open");
+      } finally {
+        delete (document as Partial<Document>).elementFromPoint;
+      }
+    });
+
+    it("cancels a click on the text only inside a label, and not on a link of the text", () => {
+      const click = (element: Element) =>
+        !element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      content.innerHTML = `<b>text</b> <a href="#there">link</a>`;
+      expect(click(content.querySelector("b")!)).toBe(false);
+
+      const label = document.createElement("label");
+      document.body.append(label);
+      label.append(tooltip);
+      expect(click(content)).toBe(true);
+      expect(click(content.querySelector("b")!)).toBe(true);
+      expect(click(content.querySelector("a")!)).toBe(false);
+      expect(click(trigger)).toBe(false);
+      label.remove();
+    });
   });
 
   describe("moved, or removed and added again, while it is visible", () => {

@@ -244,15 +244,21 @@ La tecla que cancela un texto en composición, como en japonés o chino, no ocul
 
 Solo el foco visible (`:focus-visible`) muestra el tooltip. En un botón, el foco que deja un clic no lo muestra: aparece por hover, después de `show-delay`. Tampoco lo muestra el foco que un diálogo devuelve al trigger cuando se cierra con el ratón.
 
-- En un campo de texto, los navegadores dan foco visible también a un clic, así que el tooltip aparece al momento.
+- En un campo de texto y en un `<select>` nativo, los navegadores dan foco visible también a un clic, así que el tooltip aparece al momento.
 - En un control dentro del shadow root de otro elemento, cuenta el foco de ese control. Si el shadow root es cerrado (`mode: "closed"`), el navegador no dice cómo llegó el foco y el tooltip lo trata como foco del teclado.
 - Cambiar de ventana y volver no muestra ni oculta un tooltip que depende del foco.
 
 ### Puntero sobre el texto
 
-El puntero puede pasar del trigger al texto, por ejemplo para leerlo con una lupa de pantalla o seleccionarlo, y el tooltip sigue visible hasta que sale de los dos (criterio 1.4.13 de WCAG). Tiene `hide-delay` para cruzar el espacio que haya entre ellos. Si lo separas del trigger, cubre ese espacio con un `::before` del content, como en el ejemplo de arriba. `@headless-primitives/styles` ya lo hace.
+El puntero puede pasar del trigger al texto, por ejemplo para leerlo con una lupa de pantalla o seleccionarlo, y el tooltip sigue visible hasta que sale de los dos (criterio 1.4.13 de WCAG). Tiene `hide-delay` para cruzar el espacio que haya entre ellos. Si lo separas del trigger, cubre ese espacio con un `::before` del content, como en el ejemplo de arriba.
 
 No pongas `pointer-events: none` en el content.
+
+Mientras el puntero está en el texto, los clics son para el texto y no para lo que hay debajo:
+
+- En una lista vertical de botones, el tooltip de un botón puede quedar bajo el puntero cuando sube al botón anterior y recibir su clic. Colócalo a un lado.
+- Donde el content cubre su propio trigger, el clic llega al trigger. Necesita `base.css`.
+- Dentro de un `<label>`, un clic en el texto no activa el control.
 
 ### Un control dentro del trigger
 

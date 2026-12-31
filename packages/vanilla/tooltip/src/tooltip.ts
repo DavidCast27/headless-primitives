@@ -197,6 +197,7 @@ export class HeadlessTooltip extends HeadlessElement {
     content.addEventListener("mouseleave", this._handleContentLeave, { signal });
     // The entry animation moves it.
     content.addEventListener("animationend", this._checkStillPointer, { signal });
+    content.addEventListener("click", this._handleContentClick, { signal });
     if (this._isVisible) this._setVisible(true);
   }
 
@@ -239,11 +240,30 @@ export class HeadlessTooltip extends HeadlessElement {
     }, this.showDelay);
   };
 
-  private _handleMouseLeave = () => {
+  private _handleMouseLeave = (event: MouseEvent) => {
     this._pointer = null;
     this._content?.removeAttribute("data-hp-covers-trigger");
     this._scheduleHide();
+    // One jump from under the text to another part of it: the browser still saw through it.
+    if (!this._content?.contains(this._elementUnder(event))) return;
+    this._handleContentEnter(event);
+    // If the next move is already off both, the content gets no mouseleave.
+    const handleNextMove = (move: MouseEvent) => {
+      // Still the one of the jump.
+      if (move.clientX === event.clientX && move.clientY === event.clientY) return;
+      window.removeEventListener("mousemove", handleNextMove, true);
+      const under = this._elementUnder(move);
+      const isOnEither = [this._content, this._triggerEl].some((el) => el?.contains(under));
+      if (!isOnEither) this._handleContentLeave(move);
+    };
+    window.addEventListener("mousemove", handleNextMove, { capture: true, signal: this.signal });
   };
+
+  /** By its place: the event does not tell what it is on inside a closed shadow root. */
+  private _elementUnder({ clientX, clientY }: MouseEvent) {
+    const root = this.getRootNode() as Partial<DocumentOrShadowRoot>;
+    return root.elementFromPoint?.(clientX, clientY) ?? null;
+  }
 
   private _scheduleHide() {
     this._clearTimeouts();
@@ -269,6 +289,12 @@ export class HeadlessTooltip extends HeadlessElement {
     if (!this._isPointerOnContent) return;
     this._isPointerOnContent = false;
     this._scheduleHide();
+  };
+
+  /** The text is no part of a label around the tooltip: a click on it is not for the control. */
+  private _handleContentClick = (event: MouseEvent) => {
+    const isOnControl = (event.target as Element).closest(NATIVE_CONTROLS);
+    if (this.closest("label") && !isOnControl) event.preventDefault();
   };
 
   /** The content can open under a pointer that does not move, which then sends no event. */

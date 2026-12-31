@@ -33,6 +33,15 @@ async function show(page: Page, { styles = false, markup = TOOLTIP } = {}) {
 
 const boxOf = async (page: Page, selector: string) => (await page.locator(selector).boundingBox())!;
 
+/** A part of the text that is not over the button: both sheets leave it at its right end. */
+async function textBesideButton(page: Page) {
+  const button = await boxOf(page, "#button");
+  const content = await boxOf(page, "#content");
+  const place = { x: content.x + content.width - 5, y: content.y + content.height / 2 };
+  expect(place.x).toBeGreaterThan(button.x + button.width);
+  return place;
+}
+
 /** Waits until the entry animation ends, and the tooltip is where it stays. */
 async function finishMoving(page: Page) {
   await expect(page.locator("#content")).toHaveAttribute("data-state", "open");
@@ -49,10 +58,13 @@ for (const styles of [false, true]) {
   }) => {
     const { states } = await show(page, { styles });
     const { x, y, width, height } = await boxOf(page, "#button");
-    // Slower than the delays after which it hides and shows.
-    for (let step = 0; step <= 40; step++) {
-      await page.mouse.move(x + 2 + ((width - 4) * step) / 40, y + height / 2);
-      await page.waitForTimeout(40);
+    // Along its top, its middle and its bottom. Slower than the delays after which it hides and
+    // shows.
+    for (const row of [2, height / 2, height - 2]) {
+      for (let step = 0; step <= 20; step++) {
+        await page.mouse.move(x + 2 + ((width - 4) * step) / 20, y + row);
+        await page.waitForTimeout(40);
+      }
     }
     expect(await states()).toEqual(["open"]);
   });
@@ -79,11 +91,7 @@ for (const styles of [false, true]) {
     await page.locator("#button").hover();
     await finishMoving(page);
     const button = await boxOf(page, "#button");
-    const content = await boxOf(page, "#content");
-    // A part of the text that is not over the button.
-    const target = styles
-      ? { x: button.x + button.width / 2, y: content.y + content.height / 2 }
-      : { x: content.x + content.width - 5, y: content.y + content.height / 2 };
+    const target = await textBesideButton(page);
     await page.mouse.move(target.x, target.y, { steps: 20 });
     await page.waitForTimeout(SETTLE);
     expect(await states()).toEqual(["open"]);
@@ -97,46 +105,88 @@ for (const styles of [false, true]) {
     await expect(page.locator("#content")).toHaveAttribute("data-state", "closed");
     expect(await states()).toEqual(["open", "closed"]);
   });
-}
 
-test("with the optional styles, it is over its trigger and centred, also without motion", async ({
-  page,
-}) => {
-  for (const reducedMotion of ["no-preference", "reduce"] as const) {
-    await page.emulateMedia({ reducedMotion });
-    await show(page, { styles: true });
+  test(`with ${sheet}, a pointer that jumps onto its text keeps it until it leaves`, async ({
+    page,
+  }) => {
+    const { states } = await show(page, { styles });
+    for (const moveOnText of [false, true]) {
+      await page.locator("#button").hover();
+      await finishMoving(page);
+      const { x, y } = await textBesideButton(page);
+      await page.mouse.move(x, y);
+      if (moveOnText) await page.mouse.move(x - 1, y);
+      await page.waitForTimeout(SETTLE);
+      await expect(page.locator("#content")).toHaveAttribute("data-state", "open");
+      await leavePointer(page);
+      await expect(page.locator("#content")).toHaveAttribute("data-state", "closed");
+    }
+    expect(await states()).toEqual(["open", "closed", "open", "closed"]);
+  });
+
+  test(`with ${sheet}, a pointer that jumps onto its text and back keeps it`, async ({ page }) => {
+    const { states } = await show(page, { styles });
     await page.locator("#button").hover();
     await finishMoving(page);
-    const trigger = await boxOf(page, "hp-tooltip-trigger");
-    const content = await boxOf(page, "#content");
-    expect(content.y + content.height).toBeLessThan(trigger.y);
-    expect(content.x + content.width / 2).toBeCloseTo(trigger.x + trigger.width / 2, 0);
-    await leavePointer(page);
-  }
-});
+    const { x, y } = await textBesideButton(page);
+    await page.mouse.move(x, y);
+    const button = await boxOf(page, "#button");
+    await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2);
+    await page.waitForTimeout(SETTLE);
+    expect(await states()).toEqual(["open"]);
+  });
+}
 
-test("with the optional styles, a slow pointer gets to its text", async ({ page }) => {
-  const { states } = await show(page, { styles: true });
+test("in a shadow root, a pointer that jumps onto its text keeps it", async ({ page }) => {
+  await loadPage(page, `<div id="host" style="padding: 200px 400px"></div>`, ["tooltip"]);
+  // The sheet of the page does not get in there.
+  await page.locator("#host").evaluate((host, markup) => {
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `${markup}<style>
+      hp-tooltip-content { position: absolute; white-space: nowrap; transform: translateX(-50%) }
+      [data-state="closed"] { visibility: hidden }
+      [data-hp-covers-trigger] { pointer-events: none }
+    </style>`;
+  }, TOOLTIP);
   await page.locator("#button").hover();
   await finishMoving(page);
-  const trigger = await boxOf(page, "hp-tooltip-trigger");
-  const x = trigger.x + trigger.width / 2 + 15;
-  // One pixel each 60 ms: the space between the two takes longer than the delay.
-  for (let up = -2; up <= 14; up++) {
-    await page.mouse.move(x, trigger.y - up);
-    await page.waitForTimeout(60);
-  }
-  expect(await states()).toEqual(["open"]);
-});
-
-test("with the optional styles, a pointer that jumps to its text keeps it", async ({ page }) => {
-  const { states } = await show(page, { styles: true });
-  await page.locator("#button").hover();
-  await finishMoving(page);
-  const { x, y, width, height } = await boxOf(page, "#content");
-  await page.mouse.move(x + width / 2, y + height / 2);
+  const { x, y } = await textBesideButton(page);
+  await page.mouse.move(x, y);
   await page.waitForTimeout(SETTLE);
-  expect(await states()).toEqual(["open"]);
+  await expect(page.locator("#content")).toHaveAttribute("data-state", "open");
+  await leavePointer(page);
+  await expect(page.locator("#content")).toHaveAttribute("data-state", "closed");
+});
+
+test("in a label, a click on its text does not reach the control, and one on a link in it does", async ({
+  page,
+}) => {
+  await show(page, {
+    markup: `<label>
+      ${TOOLTIP.replace(/<button.*<\/button>/, `<span id="button">Accept</span>`).replace(
+        "the project</",
+        `the project <a id="link" href="#there">More</a> and more</`,
+      )}
+      <input id="box" type="checkbox">
+    </label>`,
+  });
+  await page.locator("#button").hover();
+  await finishMoving(page);
+  const { x, y } = await textBesideButton(page);
+  await page.mouse.move(x, y, { steps: 20 });
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page.locator("#box")).not.toBeChecked();
+  await page.locator("#link").click();
+  expect(new URL(page.url()).hash).toBe("#there");
+
+  // Where the text covers the trigger, the click is for the label.
+  const button = await boxOf(page, "#button");
+  await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2, { steps: 20 });
+  await finishMoving(page);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page.locator("#box")).toBeChecked();
 });
 
 test("only its own delay hides it when the focus leaves or the page is pressed", async ({
@@ -161,7 +211,8 @@ test("a pointer that only crosses the text of one that the keyboard shows does n
   const { states } = await show(page, { styles: true });
   await page.keyboard.press("Tab");
   await finishMoving(page);
-  await page.locator("#content").hover();
+  const { x, y } = await textBesideButton(page);
+  await page.mouse.move(x, y);
   await leavePointer(page);
   await page.waitForTimeout(SETTLE);
   expect(await states()).toEqual(["open"]);
