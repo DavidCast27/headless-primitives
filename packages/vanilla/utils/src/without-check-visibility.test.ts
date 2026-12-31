@@ -24,8 +24,14 @@ afterEach(() => {
 });
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 /** Lets observers, timers and animation frames run. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+async function settle() {
+  // Some components finish their setup in the second frame, which can take longer than the timer.
+  await nextFrame();
+  await nextFrame();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+}
 
 async function mount(html: string) {
   document.body.innerHTML = html;
