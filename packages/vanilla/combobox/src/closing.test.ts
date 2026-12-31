@@ -196,6 +196,15 @@ describe("Tab", () => {
     expect(combobox.value).toBeNull();
   });
 
+  it("does nothing when the page has cancelled it", () => {
+    input.focus();
+    press("ArrowDown");
+    input.addEventListener("keydown", (event) => event.preventDefault(), { capture: true });
+    press("Tab");
+    expect(combobox.open).toBe(true);
+    expect(combobox.value).toBeNull();
+  });
+
   it("does nothing while the list is closed", () => {
     input.focus();
     press("ArrowDown");

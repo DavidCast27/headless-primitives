@@ -365,7 +365,7 @@ export class HeadlessCombobox extends HeadlessElement {
   private _leaveWithTab(event: KeyboardEvent) {
     // Ctrl+Tab and Meta+Tab are shortcuts of the browser or the system: the focus stays here.
     // Alt+Tab is not one of them: on macOS it moves the focus as Tab does.
-    if (!this._open || event.ctrlKey || event.metaKey) return;
+    if (!this._open || event.defaultPrevented || event.ctrlKey || event.metaKey) return;
     const highlighted = this._filteredOptions[this._highlightedIndex];
     if (highlighted && !highlighted.disabled && highlighted === this._keyChoice) {
       this._selectOption(highlighted);
