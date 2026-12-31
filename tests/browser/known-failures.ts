@@ -56,6 +56,8 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X20 around a dialog": "it closes: the dialog in it is not in the shared order of the layers",
   },
 
+  select: {},
+
   combobox: {
     S2: "#272",
     S6: "#275",
