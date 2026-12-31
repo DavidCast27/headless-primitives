@@ -111,12 +111,23 @@ function pointer(type: string, target: Element, pointerType = "mouse") {
   target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType }));
 }
 
+/**
+ * Browsers also focus a disabled part, because it is a custom element with a `tabindex`. happy-dom
+ * skips every element whose `disabled` is true, so the property is hidden from it for the call.
+ */
+function focusOn(target: HTMLElement) {
+  Object.defineProperty(target, "disabled", { value: false, configurable: true });
+  target.focus();
+  delete (target as { disabled?: boolean }).disabled;
+  expect(document.activeElement).toBe(target);
+}
+
 /** The events of a real press: it focuses the target before the click. */
 function realClick(target: HTMLElement, pointerType = "mouse") {
   pointer("pointermove", target, pointerType);
   pointer("pointerdown", target, pointerType);
   pointer("pointerup", target, pointerType);
-  target.focus();
+  focusOn(target);
   target.click();
 }
 
@@ -140,27 +151,12 @@ function recordOrder(...types: string[]) {
 }
 
 /** Runs the pending mutation callbacks and animation frames. */
-const settle = () => vi.advanceTimersByTime(50);
+const settle = () => vi.advanceTimersByTimeAsync(50);
 
 let cleanups: (() => void)[] = [];
 
 beforeEach(() => {
-  // Vitest does not fake frames by default.
-  vi.useFakeTimers({
-    toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"],
-  });
-  // happy-dom delivers mutations with the frames of its own window, which Vitest leaves alone.
-  // `document.defaultView` is the global object of Vitest, so only a symbol leads to it.
-  const ownerWindow = Object.getOwnPropertySymbols(document).find(
-    ({ description }) => description === "ownerWindow",
-  )!;
-  const happyWindow = (document as unknown as Record<symbol, Window>)[ownerWindow];
-  vi.spyOn(happyWindow, "requestAnimationFrame").mockImplementation((callback) =>
-    requestAnimationFrame(callback),
-  );
-  vi.spyOn(happyWindow, "cancelAnimationFrame").mockImplementation((id) =>
-    cancelAnimationFrame(id),
-  );
+  vi.useFakeTimers();
 });
 
 afterEach(() => {
@@ -197,9 +193,9 @@ describe("hp-menubar", () => {
       expect(openMenus()).toEqual([]);
     });
 
-    it("keeps the ids of the consumer", () => {
+    it("keeps the ids of the consumer", async () => {
       mount(FILE.replace("-trigger ", "-trigger id='t' ").replace("-content>", "-content id='c'>"));
-      settle();
+      await settle();
       expect(trigger("File").getAttribute("aria-controls")).toBe("c");
       expect(panel("File").getAttribute("aria-labelledby")).toBe("t");
     });
@@ -244,11 +240,11 @@ describe("hp-menubar", () => {
       expect(tabStops()).toEqual(["View"]);
     });
 
-    it("moves on when its trigger is removed", () => {
+    it("moves on when its trigger is removed", async () => {
       mount();
       trigger("Edit").focus();
       trigger("Edit").parentElement!.remove();
-      settle();
+      await settle();
       expect(tabStops()).toEqual(["File"]);
     });
 
@@ -258,7 +254,7 @@ describe("hp-menubar", () => {
       expect(tabStops()).toEqual(["Edit"]);
       trigger("Edit").setAttribute("disabled", "");
       expect(tabStops()).toEqual(["View"]);
-      trigger("Edit").focus();
+      focusOn(trigger("Edit"));
       expect(tabStops()).toEqual(["View"]);
     });
 
@@ -370,7 +366,7 @@ describe("hp-menubar", () => {
 
       it("does nothing on a disabled trigger", () => {
         mount(FILE + DISABLED_EDIT);
-        trigger("Edit").focus();
+        focusOn(trigger("Edit"));
         expect(press(key).defaultPrevented).toBe(false);
         expect(openMenus()).toEqual([]);
       });
@@ -506,7 +502,6 @@ describe("hp-menubar", () => {
 
     it("mirrors Left and Right in RTL", () => {
       mount(undefined, 'style="direction: rtl"');
-      panel("File").style.direction = "rtl"; // happy-dom does not inherit it
       trigger("File").focus();
       press("ArrowDown");
       press("ArrowLeft");
@@ -1394,67 +1389,67 @@ describe("hp-menubar", () => {
       expect(focused()).toBe("Email");
     }
 
-    it("moves focus to its panel, where the keys still work", () => {
+    it("moves focus to its panel, where the keys still work", async () => {
       mount(NESTED);
       trigger("File").focus();
       press("ArrowDown");
       const changes = record("hp-value-change");
       itemOf("new").remove();
-      settle();
+      await settle();
       expect(document.activeElement).toBe(panel("File"));
       expect(openMenus()).toEqual(["File"]);
       expect(changes).toEqual([]);
       press("ArrowDown");
       expect(focused()).toBe("Open");
       itemOf("open").remove();
-      settle();
+      await settle();
       press("Escape");
       expect(document.activeElement).toBe(trigger("File"));
     });
 
-    it("moves focus to the panel of a submenu", () => {
+    it("moves focus to the panel of a submenu", async () => {
       mount(NESTED);
       enterShare();
       itemOf("email").remove();
-      settle();
+      await settle();
       expect(document.activeElement).toBe(subPanel("Share"));
       expect(openSubs()).toEqual(["Share"]);
       press("ArrowLeft");
       expect(document.activeElement).toBe(subTrigger("Share"));
     });
 
-    it("moves focus to the panel around a submenu that was removed with it", () => {
+    it("moves focus to the panel around a submenu that was removed with it", async () => {
       mount(NESTED);
       enterShare();
       subOf("Share").remove();
-      settle();
+      await settle();
       expect(document.activeElement).toBe(panel("File"));
     });
 
-    it("leaves focus alone when it is somewhere else", () => {
+    it("leaves focus alone when it is somewhere else", async () => {
       mount(NESTED);
       trigger("File").focus();
       press("ArrowDown");
       itemOf("open").remove();
-      settle();
+      await settle();
       expect(document.activeElement).toBe(itemOf("new"));
       itemOf("new").remove();
       trigger("File").focus();
-      settle();
+      await settle();
       expect(document.activeElement).toBe(trigger("File"));
     });
 
-    it("does not follow a removal after code took focus away from the item", () => {
+    it("does not follow a removal after code took focus away from the item", async () => {
       mount(NESTED);
       trigger("File").focus();
       press("ArrowDown");
       itemOf("new").blur();
       itemOf("open").remove();
-      settle();
+      await settle();
       expect(document.activeElement).toBe(document.body);
     });
 
-    it("does not take focus for an item that had it before the menu closed", () => {
+    it("does not take focus for an item that had it before the menu closed", async () => {
       const menubar = mount(NESTED);
       trigger("File").focus();
       press("ArrowDown");
@@ -1463,7 +1458,7 @@ describe("hp-menubar", () => {
       old.blur();
       menubar.value = "file";
       old.remove();
-      settle();
+      await settle();
       expect(openMenus()).toEqual(["File"]);
       expect(document.activeElement).toBe(document.body);
     });
@@ -1477,30 +1472,30 @@ describe("hp-menubar", () => {
       });
 
       // `focus()` would take focus from the page around the frame, where the user is working.
-      it("leaves focus alone in a frame", () => {
+      it("leaves focus alone in a frame", async () => {
         vi.stubGlobal("parent", {});
         cleanups.push(() => vi.unstubAllGlobals());
         expect(window.parent).not.toBe(window);
         itemOf("new").remove();
-        settle();
+        await settle();
         expect(document.activeElement).toBe(document.body);
         expect(openMenus()).toEqual(["File"]);
       });
 
-      it("still moves focus to the panel in a page of its own, as in an inactive window", () => {
+      it("still moves focus to the panel in a page of its own, as in an inactive window", async () => {
         expect(window.parent).toBe(window);
         itemOf("new").remove();
-        settle();
+        await settle();
         expect(document.activeElement).toBe(panel("File"));
       });
     });
   });
 
   describe("changes in the DOM", () => {
-    it("wires a menu added later", () => {
+    it("wires a menu added later", async () => {
       const menubar = mount(FILE);
       menubar.append(create(EDIT));
-      settle();
+      await settle();
       expect(tabStops()).toEqual(["File"]);
       trigger("Edit").click();
       expect(openMenus()).toEqual(["Edit"]);
@@ -1515,11 +1510,11 @@ describe("hp-menubar", () => {
       expect(openMenus()).toEqual(["Edit"]);
     });
 
-    it("wires a panel that replaces another", () => {
+    it("wires a panel that replaces another", async () => {
       mount();
       const old = panel("File");
       old.replaceWith(create(`<hp-menubar-content>${item("late", "Late")}</hp-menubar-content>`));
-      settle();
+      await settle();
       expect(old.controller).toBeNull();
       expect(trigger("File").getAttribute("aria-controls")).toBe(panel("File").id);
       trigger("File").focus();
@@ -1527,10 +1522,10 @@ describe("hp-menubar", () => {
       expect(focused()).toBe("Late");
     });
 
-    it("wires a trigger that replaces another", () => {
+    it("wires a trigger that replaces another", async () => {
       mount();
       trigger("File").replaceWith(create("<hp-menubar-trigger>Archive</hp-menubar-trigger>"));
-      settle();
+      await settle();
       expect(panel("Archive").getAttribute("aria-labelledby")).toBe(trigger("Archive").id);
       trigger("Archive").focus();
       press("ArrowDown");
@@ -1538,21 +1533,21 @@ describe("hp-menubar", () => {
       expect(focused()).toBe("Archive");
     });
 
-    it("resets the trigger when its open panel is removed", () => {
+    it("resets the trigger when its open panel is removed", async () => {
       mount();
       trigger("File").click();
       panel("File").remove();
-      settle();
+      await settle();
       expect(trigger("File").getAttribute("aria-expanded")).toBe("false");
       expect(trigger("File").hasAttribute("aria-controls")).toBe(false);
     });
 
-    it("keeps working after it moves, with each action firing once", () => {
+    it("keeps working after it moves, with each action firing once", async () => {
       const menubar = mount();
       const destination = document.createElement("section");
       document.body.append(destination);
       destination.append(menubar);
-      settle();
+      await settle();
 
       const changes = record("hp-value-change");
       const selections = record("hp-select");
@@ -1578,7 +1573,7 @@ describe("hp-menubar", () => {
     });
 
     // Browsers mark a whole tree as connected first, so the menubar can open a panel before the
-    // panel itself connects. happy-dom goes one by one.
+    // panel itself connects. That never happens in happy-dom.
     it("shows a panel that opened before its own connectedCallback", () => {
       const menubar = mount();
       menubar.value = "file";
@@ -1586,9 +1581,9 @@ describe("hp-menubar", () => {
       expect(openMenus()).toEqual(["File"]);
     });
 
-    it("shows as closed a panel whose markup says open", () => {
+    it("shows as closed a panel whose markup says open", async () => {
       mount(FILE.replace("-content>", "-content data-state='open'>"));
-      settle();
+      await settle();
       expect(openMenus()).toEqual([]);
     });
 
@@ -1604,13 +1599,13 @@ describe("hp-menubar", () => {
       expect(changes).toEqual([{ value: "" }]);
     });
 
-    it("stops listening once removed", () => {
+    it("stops listening once removed", async () => {
       const menubar = mount();
       trigger("File").click();
       const changes = record("hp-value-change", menubar);
       const content = panel("File");
       menubar.remove();
-      settle();
+      await settle();
       pointer("pointerdown", document.body);
       expect(content.controller).toBeNull();
       expect(changes).toEqual([]);
@@ -1710,7 +1705,7 @@ describe("hp-menubar", () => {
       expect(openMenus()).toEqual([]);
     });
 
-    it("follows `checked` and `disabled` from JavaScript without events", () => {
+    it("follows `checked` and `disabled` from JavaScript without events", async () => {
       mount(VIEW_CHECKS);
       const events = recordOrder("hp-change", "hp-select");
       checkbox("ruler").checked = true;
@@ -1719,7 +1714,7 @@ describe("hp-menubar", () => {
       expect(checkedState(checkbox("ruler"))).toBe(true);
       expect(checkedState(checkbox("grid"))).toBe(false);
       expect(checkbox("grid").getAttribute("aria-disabled")).toBe("true");
-      settle();
+      await settle();
       expect(checkedState(checkbox("ruler"))).toBe(true);
       expect(events).toEqual([]);
     });
@@ -1737,7 +1732,7 @@ describe("hp-menubar", () => {
       const events = recordOrder("hp-change", "hp-select");
       trigger("View").click();
       checkbox("off").click();
-      checkbox("off").focus();
+      focusOn(checkbox("off"));
       press("Enter");
       press(" ");
       expect(checkedState(checkbox("off"))).toBe(false);
@@ -1880,7 +1875,7 @@ describe("hp-menubar", () => {
       const events = recordOrder("hp-change", "hp-select");
       trigger("Theme").click();
       byValue("off").click();
-      byValue("off").focus();
+      focusOn(byValue("off"));
       press(" ");
       press("Enter");
       expect(selected()).toEqual(["light"]);
@@ -1927,13 +1922,13 @@ describe("hp-menubar", () => {
       expect(openSubs()).toEqual([]);
     });
 
-    it("keeps the ids of the consumer", () => {
+    it("keeps the ids of the consumer", async () => {
       mount(
         menu("file", "File", sub("Share", ""))
           .replace("<hp-menubar-sub-trigger", "$& id='t'")
           .replace("<hp-menubar-sub-content", "$& id='c'"),
       );
-      settle();
+      await settle();
       expect(subTrigger("Share").getAttribute("aria-controls")).toBe("c");
       expect(subPanel("Share").getAttribute("aria-labelledby")).toBe("t");
     });
@@ -2120,11 +2115,11 @@ describe("hp-menubar", () => {
         expect(document.activeElement).toBe(subTrigger("Export"));
       });
 
-      it("waits for its menu when set while that is closed", () => {
+      it("waits for its menu when set while that is closed", async () => {
         mount(NESTED);
         subOf("Social").open = true;
         subOf("Share").open = true;
-        settle();
+        await settle();
         expect(openSubs()).toEqual([]);
         trigger("File").click();
         expect(openSubs()).toEqual(["Share", "Social"]);
@@ -2133,14 +2128,14 @@ describe("hp-menubar", () => {
         expect(openSubs()).toEqual([]);
       });
 
-      it("works as an attribute", () => {
+      it("works as an attribute", async () => {
         mount(menu("file", "File", sub("Share", item("email", "Email"), "open")), 'value="file"');
         expect(openSubs()).toEqual(["Share"]);
-        settle();
+        await settle();
         expect(openSubs()).toEqual(["Share"]);
       });
 
-      it("works on a tree built before it is connected", () => {
+      it("works on a tree built before it is connected", async () => {
         const menubar = create<HeadlessMenubar>(`<hp-menubar>${NESTED}</hp-menubar>`);
         const [share, social] = menubar.querySelectorAll<HeadlessMenubarSub>("hp-menubar-sub");
         social.open = true;
@@ -2148,14 +2143,14 @@ describe("hp-menubar", () => {
         menubar.value = "file";
         document.body.replaceChildren(menubar);
         expect(openSubs()).toEqual(["Share", "Social"]);
-        settle();
+        await settle();
         expect(openSubs()).toEqual(["Share", "Social"]);
       });
     });
 
     describe("changes in the DOM", () => {
       // Browsers mark a whole tree as connected first, so the menubar opens the panels before
-      // their own connectedCallback runs. happy-dom goes one by one.
+      // their own connectedCallback runs. That never happens in happy-dom.
       it("keeps its state when the parts connect after it opened", () => {
         mount(NESTED);
         enterThirdPanel();
@@ -2185,13 +2180,13 @@ describe("hp-menubar", () => {
         },
       );
 
-      it("stays open when the menubar moves, and still works", () => {
+      it("stays open when the menubar moves, and still works", async () => {
         const menubar = mount(NESTED);
         enterThirdPanel();
         const destination = document.createElement("section");
         document.body.append(destination);
         destination.append(menubar);
-        settle();
+        await settle();
         expect(openMenus()).toEqual(["File"]);
         expect(openSubs()).toEqual(["Share", "Social"]);
 
@@ -2202,14 +2197,14 @@ describe("hp-menubar", () => {
         expect(openSubs()).toEqual([]);
       });
 
-      it("shows as closed while it is removed", () => {
+      it("shows as closed while it is removed", async () => {
         const menubar = mount(NESTED);
         enterThirdPanel();
         const share = subOf("Share");
         const content = subPanel("Share");
         const opener = subTrigger("Share");
         menubar.remove();
-        settle();
+        await settle();
         expect(content.controller).toBeNull();
         expect(content.getAttribute("data-state")).toBe("closed");
         expect(opener.getAttribute("aria-expanded")).toBe("false");
@@ -2218,20 +2213,20 @@ describe("hp-menubar", () => {
         expect(openSubs()).toEqual(["Share", "Social"]);
       });
 
-      it("is closed after its menu closed while the menubar was removed", () => {
+      it("is closed after its menu closed while the menubar was removed", async () => {
         const menubar = mount(NESTED);
         enterThirdPanel();
         menubar.remove();
         menubar.value = "";
         document.body.append(menubar);
-        settle();
+        await settle();
         expect(subOf("Share").open).toBe(false);
         trigger("File").click();
         expect(openMenus()).toEqual(["File"]);
         expect(openSubs()).toEqual([]);
       });
 
-      it("is closed after its menu closed while its panel was removed", () => {
+      it("is closed after its menu closed while its panel was removed", async () => {
         mount(NESTED);
         trigger("File").click();
         const share = subOf("Share");
@@ -2239,61 +2234,61 @@ describe("hp-menubar", () => {
         share.open = true;
         share.open = true; // setting it again leaves no request behind
         content.remove();
-        settle();
+        await settle();
         pointer("pointerdown", document.body);
         expect(share.open).toBe(false);
         share.append(content);
-        settle();
+        await settle();
         trigger("File").click();
         expect(openSubs()).toEqual([]);
       });
 
-      it("is closed after the submenu around it closed while its panel was removed", () => {
+      it("is closed after the submenu around it closed while its panel was removed", async () => {
         mount(NESTED);
         enterThirdPanel();
         const social = subOf("Social");
         const content = subPanel("Social");
         content.remove();
-        settle();
+        await settle();
         subOf("Share").open = false;
         social.append(content);
-        settle();
+        await settle();
         subOf("Share").open = true;
         expect(openSubs()).toEqual(["Share"]);
       });
 
-      it("is closed when it returns to a menu that closed meanwhile", () => {
+      it("is closed when it returns to a menu that closed meanwhile", async () => {
         const menubar = mount(NESTED);
         trigger("File").click();
         const share = subOf("Share");
         share.open = true;
         share.remove();
-        settle();
+        await settle();
         menubar.value = "";
         panel("File").append(share);
         menubar.value = "file";
         expect(openSubs()).toEqual([]);
       });
 
-      it("opens with its menu when code asked for it while it was removed", () => {
+      it("opens with its menu when code asked for it while it was removed", async () => {
         const menubar = mount(NESTED);
         const share = subOf("Share");
         menubar.remove();
         share.open = true;
         document.body.append(menubar);
-        settle();
+        await settle();
         expect(openSubs()).toEqual([]);
         trigger("File").click();
         expect(openSubs()).toEqual(["Share"]);
       });
 
-      it("works after the panel of its menu is replaced", () => {
+      it("works after the panel of its menu is replaced", async () => {
         mount(NESTED);
         const share = subOf("Share");
         const replacement = create<HTMLElement>("<hp-menubar-content></hp-menubar-content>");
         panel("File").replaceWith(replacement);
         replacement.append(share);
-        settle();
+        await settle();
         trigger("File").focus();
         press("ArrowDown");
         press("ArrowRight");
@@ -2305,10 +2300,10 @@ describe("hp-menubar", () => {
         expect(openSubs()).toEqual([]);
       });
 
-      it("works after the trigger of its menu is replaced", () => {
+      it("works after the trigger of its menu is replaced", async () => {
         mount(NESTED);
         trigger("File").replaceWith(create("<hp-menubar-trigger>Archive</hp-menubar-trigger>"));
-        settle();
+        await settle();
         trigger("Archive").click();
         subOf("Share").open = true;
         itemOf("email").click();
@@ -2316,7 +2311,7 @@ describe("hp-menubar", () => {
         expect(openSubs()).toEqual([]);
       });
 
-      it("works after its own trigger and panel are replaced", () => {
+      it("works after its own trigger and panel are replaced", async () => {
         mount(NESTED);
         const old = subPanel("Share");
         const oldTrigger = subTrigger("Share");
@@ -2328,7 +2323,7 @@ describe("hp-menubar", () => {
         subTrigger("Share").replaceWith(
           create("<hp-menubar-sub-trigger>Send</hp-menubar-sub-trigger>"),
         );
-        settle();
+        await settle();
         expect(old.controller).toBeNull();
         expect(oldTrigger.hasAttribute("aria-controls")).toBe(false);
         expect(subTrigger("Send").getAttribute("aria-controls")).toBe(subPanel("Send").id);
@@ -2353,18 +2348,18 @@ describe("hp-menubar", () => {
         expect(openSubs()).toEqual([]);
       });
 
-      it("shows as closed a panel whose markup says open", () => {
+      it("shows as closed a panel whose markup says open", async () => {
         mount(NESTED.replace("<hp-menubar-sub-content", "$& data-state='open'"), 'value="file"');
-        settle();
+        await settle();
         expect(openSubs()).toEqual([]);
       });
 
-      it("resets its trigger when its panel is removed", () => {
+      it("resets its trigger when its panel is removed", async () => {
         mount(NESTED);
         trigger("File").click();
         subOf("Export").open = true;
         subPanel("Export").remove();
-        settle();
+        await settle();
         expect(subTrigger("Export").getAttribute("aria-expanded")).toBe("false");
         expect(subTrigger("Export").hasAttribute("aria-controls")).toBe(false);
       });
@@ -2374,8 +2369,7 @@ describe("hp-menubar", () => {
   // Structural guard: happy-dom has no layout, so the overflow itself is only visible in a browser.
   it("has base.css remove closed panels from layout", () => {
     const style = document.createElement("style");
-    // happy-dom matches every element against a selector list that spans several lines
-    style.textContent = baseCss.replace(/,\s+/g, ", ");
+    style.textContent = baseCss;
     document.head.append(style);
     mount(menu("file", "File", sub("Share", item("email", "Email"))));
     const display = (element: Element) => getComputedStyle(element).display;
