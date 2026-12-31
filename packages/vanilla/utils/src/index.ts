@@ -8,6 +8,7 @@ export * from "./nested-overlays.js";
 export * from "./menu-controller.js";
 export * from "./trigger-tabindex.js";
 export * from "./scroll-lock.js";
+export * from "./property-values.js";
 
 /**
  * Handles roving tabindex for a group of elements.
