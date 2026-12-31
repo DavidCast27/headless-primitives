@@ -83,6 +83,8 @@ function openByHover() {
 }
 
 beforeEach(() => {
+  // happy-dom does not have this rule of the browsers.
+  document.head.innerHTML = "<style>[hidden] { display: none; }</style>";
   vi.useFakeTimers();
   render();
 });
