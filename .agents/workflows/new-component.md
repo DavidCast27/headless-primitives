@@ -72,14 +72,11 @@ mkdir -p packages/vanilla/<nombre>/src
   },
   "peerDependencies": {
     "lit": "^3.3.2"
-  },
-  "devDependencies": {
-    "happy-dom": "^14.12.3",
-    "vite": "^5.4.2",
-    "vitest": "^2.0.5"
   }
 }
 ```
+
+**Nota:** no declares `vite`, `vitest`, `happy-dom` ni `typescript` en el paquete. Las versiones están en el `package.json` de la raíz y son las mismas para todos los paquetes. `pnpm check:packages` rechaza un paquete que las declare.
 
 **Nota:** `sideEffects` debe ser `true` en los componentes: importar el paquete registra el custom element, y con `false` los bundlers pueden eliminar `import "@headless-primitives/<nombre>"`.
 
