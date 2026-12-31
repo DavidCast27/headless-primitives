@@ -395,92 +395,119 @@ describe("an open panel whose item changes its `value`", () => {
 });
 
 describe("a `value` with no item on the page", () => {
-  beforeEach(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  beforeEach(nextFrame);
 
-  const cases: [string, string, () => void][] = [
-    [
-      "the open item is removed",
-      "a",
-      () => {
-        nav.open("a");
-        byId("a-item").remove();
-      },
-    ],
-    ["code opens one that does not exist", "ghost", () => nav.open("ghost")],
-    [
-      "the item gets its value after it was added",
-      "ghost",
-      () => {
-        nav.open("ghost");
-        byId<NavigationMenuItem>("b-item").value = "ghost";
-      },
-    ],
-  ];
+  const list = () => nav.querySelector("hp-navigation-menu-list")!;
 
-  it.each(cases)("is emptied by an Escape when %s", (_, value, prepare) => {
-    prepare();
-    expect(press(outside, "Escape").defaultPrevented).toBe(true);
-    expect(nav.value).toBe("");
-    expect(events).toEqual([`hp-open ${value}`, `hp-close ${value}`]);
+  it("waits for its item: an Escape and a click outside leave it", async () => {
+    nav.open("ghost");
     expect(press(outside, "Escape").defaultPrevented).toBe(false);
-  });
-
-  it.each(cases)("is emptied by a click outside when %s", async (_, value, prepare) => {
-    prepare();
     click(outside);
     await afterClick();
-    expect(events).toEqual([`hp-open ${value}`, `hp-close ${value}`]);
+    expect(nav.value).toBe("ghost");
+    expect(events).toEqual(["hp-open ghost"]);
   });
 
-  it("hides the indicator when the open item is removed", () => {
+  it("opens the item that gets it later", () => {
+    nav.open("ghost");
+    byId<NavigationMenuItem>("b-item").value = "ghost";
+    expect(state("b-content")).toBe("open");
+    expect(byId("b").getAttribute("aria-expanded")).toBe("true");
+    expect(press(outside, "Escape").defaultPrevented).toBe(true);
+    expect(events).toEqual(["hp-open ghost", "hp-close ghost"]);
+  });
+
+  it("closes when the open item is removed", async () => {
     nav.append(document.createElement("hp-navigation-menu-indicator"));
-    nav.open("a");
     const indicator = nav.querySelector("hp-navigation-menu-indicator")!;
+    await nextFrame();
+    nav.open("a");
     expect(indicator.getAttribute("data-state")).toBe("visible");
     byId("a-item").remove();
-    expect(indicator.getAttribute("data-state")).toBe("hidden");
-  });
-
-  it("leaves the key alone when the menu is inert", () => {
-    nav.open("ghost");
-    nav.setAttribute("inert", "");
-    expect(press(outside, "Escape").defaultPrevented).toBe(false);
-    expect(nav.value).toBe("ghost");
-  });
-
-  it("stays with a click in the bar", async () => {
-    nav.open("ghost");
-    click(nav.querySelector("hp-navigation-menu-list")!);
     await afterClick();
-    expect(nav.value).toBe("ghost");
+    expect(nav.value).toBe("");
+    expect(events).toEqual(["hp-open a", "hp-close a"]);
+    expect(indicator.getAttribute("data-state")).toBe("hidden");
+    expect(press(outside, "Escape").defaultPrevented).toBe(false);
   });
 
-  it("leaves the focus where it is", () => {
-    nav.open("ghost");
-    byId("a").focus();
-    outside.focus();
-    press(outside, "Escape");
-    expect(document.activeElement).toBe(outside);
+  it("closes when the open item goes to another menu", async () => {
+    document.body.insertAdjacentHTML("beforeend", menu("other", item("o", "Other")));
+    nav.open("a");
+    byId("other").querySelector("hp-navigation-menu-list")!.append(byId("a-item"));
+    await afterClick();
+    expect(events).toEqual(["hp-open a", "hp-close a"]);
+    expect(state("a-content")).toBe("closed");
+    expect(byId<NavigationMenu>("other").value).toBe("");
   });
 
-  it("one Escape is enough after its item comes back", () => {
+  it("closes when the open item goes to a menu that shows it", async () => {
+    document.body.insertAdjacentHTML("beforeend", menu("other", item("o", "Other")));
+    const other = byId<NavigationMenu>("other");
+    other.value = "a";
+    nav.open("a");
+    other.querySelector("hp-navigation-menu-list")!.append(byId("a-item"));
+    await afterClick();
+    expect(nav.value).toBe("");
+    expect(other.value).toBe("a");
+    expect(state("a-content")).toBe("open");
+  });
+
+  it("stays open when the open item comes back in the same task", async () => {
     nav.open("a");
     const removed = byId("a-item");
     removed.remove();
-    nav.querySelector("hp-navigation-menu-list")!.append(removed);
+    list().append(removed);
+    await afterClick();
     expect(state("a-content")).toBe("open");
+    expect(events).toEqual(["hp-open a"]);
     press(document.body, "Escape");
     expect(events).toEqual(["hp-open a", "hp-close a"]);
     expect(press(document.body, "Escape").defaultPrevented).toBe(false);
   });
 
-  it("does not use the keys while the menu is out of the document", () => {
+  it("shows closed the open item that comes back in a later task", async () => {
+    nav.open("a");
+    const removed = byId("a-item");
+    removed.remove();
+    await afterClick();
+    list().append(removed);
+    await afterClick();
+    expect(state("a-content")).toBe("closed");
+    expect(events).toEqual(["hp-open a", "hp-close a"]);
+    expect(press(document.body, "Escape").defaultPrevented).toBe(false);
+  });
+
+  it("stays open when another item with the same value replaces the open one", async () => {
+    nav.open("a");
+    byId("a-item").remove();
+    list().insertAdjacentHTML("beforeend", item("a", "New"));
+    await afterClick();
+    expect(state("a-content")).toBe("open");
+    expect(events).toEqual(["hp-open a"]);
+  });
+
+  it("keeps what code opens in the task that removes the open item", async () => {
+    nav.open("a");
+    byId("a-item").remove();
     nav.open("ghost");
+    await afterClick();
+    expect(nav.value).toBe("ghost");
+    expect(events).toEqual(["hp-open a", "hp-close a", "hp-open ghost"]);
+  });
+
+  it("stays open when the menu is removed with its items, and comes back later", async () => {
+    nav.open("a");
     nav.remove();
-    expect(press(outside, "Escape").defaultPrevented).toBe(false);
+    await afterClick();
+    expect(nav.value).toBe("a");
     document.body.append(nav);
-    expect(press(outside, "Escape").defaultPrevented).toBe(true);
-    expect(nav.value).toBe("");
+    await afterClick();
+    expect(state("a-content")).toBe("open");
+    expect(events).toEqual(["hp-open a"]);
+    press(document.body, "Escape");
+    expect(events).toEqual(["hp-open a", "hp-close a"]);
   });
 });
 

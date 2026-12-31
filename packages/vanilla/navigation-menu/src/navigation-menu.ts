@@ -201,6 +201,9 @@ export class NavigationMenuItem extends HeadlessElement {
   set value(v: string) {
     this._value = v;
     this._sync();
+    // The menu may have been waiting for this value
+    const menu = this.closest<NavigationMenu>("hp-navigation-menu");
+    if (v && menu?.value === v) menu["_sync"]();
   }
 
   connectedCallback() {
@@ -216,8 +219,11 @@ export class NavigationMenuItem extends HeadlessElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._layer.disconnect();
-    // Out of the menu, it leaves it with no open item
-    if (this._layer.isOpen) this._menu?.["_sync"]();
+    if (!this._layer.isOpen) return;
+    // It may come back in the same task, also in another menu
+    const menu = this._menu;
+    const value = this._openValue;
+    queueMicrotask(() => menu?.["_closeWithoutItem"](value));
   }
 
   private _sync() {
@@ -268,22 +274,6 @@ export class NavigationMenu extends HeadlessElement {
   private _closeTimer: number | null = null;
   /** The pointer opened the panel and is still on its trigger. */
   private _openedByPointer = false;
-  private _noContent = document.createElement("div");
-  /**
-   * For a `value` with no item: the open one was removed, or it has not arrived. Nothing is on
-   * screen, but an Escape or a click outside still empties it.
-   */
-  private _layer: Layer = new Layer({
-    root: this,
-    // Not the menu: the panels in it are not inside this layer, and would close with it
-    content: () => this._noContent,
-    isInside: (path) => path.includes(this),
-    isActive: () => (this.checkVisibility?.() ?? true) && !this.closest("[inert]"),
-    focusOut: "ignore",
-    scroll: "ignore",
-    returnFocus: null,
-    onClose: () => this.close(),
-  });
   private _items: NavigationMenuItem[] = [];
   private _indicator: NavigationMenuIndicator | null = null;
 
@@ -325,7 +315,6 @@ export class NavigationMenu extends HeadlessElement {
     this.addEventListener("keydown", this._onDelegatedKeyDown);
     this.addEventListener("mouseenter", this._onDelegatedMouseEnter, true);
     this.addEventListener("mouseleave", this._onDelegatedMouseLeave, true);
-    this._layer.reconnect();
     this._setupRefs();
     this._sync();
     requestAnimationFrame(() => {
@@ -340,7 +329,6 @@ export class NavigationMenu extends HeadlessElement {
     this.removeEventListener("keydown", this._onDelegatedKeyDown);
     this.removeEventListener("mouseenter", this._onDelegatedMouseEnter, true);
     this.removeEventListener("mouseleave", this._onDelegatedMouseLeave, true);
-    this._layer.disconnect();
     this._clearTimers();
     this._openedByPointer = false;
   }
@@ -568,11 +556,17 @@ export class NavigationMenu extends HeadlessElement {
     return replaced;
   }
 
+  /** The page took out the item that was open with `value`, and no other item has it. */
+  private _closeWithoutItem(value: string) {
+    this._setupRefs();
+    // A menu that left the page with its items still has them, and stays open
+    if (value === this._value && !this._openItems().length) this.close();
+  }
+
   private _sync() {
     this._setupRefs();
 
     const openItems = this._openItems();
-    if (openItems.length || !this._value) this._layer.close();
 
     for (const item of this._items) {
       const trigger = item.getTrigger();
@@ -600,8 +594,6 @@ export class NavigationMenu extends HeadlessElement {
         item["_layer"].close();
       }
     }
-
-    if (this._value && !openItems.length && !this._layer.isOpen) this._layer.open();
 
     // Update indicator position
     this._updateIndicator();

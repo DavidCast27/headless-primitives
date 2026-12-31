@@ -17,6 +17,10 @@ The keyboard can now reach the links of an open `hp-navigation-menu` panel, and 
   - Listeners of `click` on `window`, or added to `document` while the panel is open, now find it open. Use `hp-close` to know that it closed.
   - A handler outside that calls `toggle()` after a wait, such as a `fetch`, opens it again, as before. Read `value` before the wait, and call `open()` or `close()` after it.
 - **An Escape with the focus inside closes it at the end of the event, on `window`.** Listeners of `keydown` on `document` or `window` now find it open. One that calls `stopPropagation()` on `document` keeps it open. This includes the handlers of a React app mounted on `document`.
+- **A `value` that no item has waits for its item.** An Escape or a click outside no longer empties it: with nothing open, they are for the rest of the page. Call `close()` to empty it.
+- **The menu closes, with `hp-close`, when the open item is removed from it.**
+  - Before, `value` stayed until an Escape or a click outside, and an item added back was open. Now it comes back closed.
+  - Nothing closes if that item, or another one with the same `value`, is added in the same task, or if the whole menu is removed and added again.
 - **A simulated click with a `detail` above 0 and no `pointerdown` before it does not close it from outside.** Use `element.click()`, or send the `pointerdown` too.
 
 **Where the focus goes**
@@ -38,4 +42,4 @@ The keyboard can now reach the links of an open `hp-navigation-menu` panel, and 
 - A click inside the panel no longer closes it when the menu is in an open shadow root.
 - While an `hp-dialog`, `hp-alert-dialog` or `hp-drawer` is open inside the panel, a pointer that leaves does not close the panel.
 - A panel that is open but hidden by something around it ignores Escape. So does one inside an element with `inert`: when your page opens a modal of its own and sets `inert` on the rest, the key is for that modal.
-- An item, a trigger or a content that is added later takes the state of the menu: if its `value` is the one of the menu, it is open.
+- An item, a trigger or a content that is added later takes the state of the menu: if the item has the `value` of the menu, it is open. So does an item that gets its `value` later.
