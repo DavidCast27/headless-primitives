@@ -113,21 +113,27 @@ async function anotherCopy(): Promise<LayerClass> {
 
 /** The listeners that are added from now on and have not ended. */
 function watchListeners() {
-  const added: { type: string; signal?: AbortSignal; hasRun?: boolean }[] = [];
+  let added: { target: EventTarget; type: string; listener: unknown; signal?: AbortSignal }[] = [];
   for (const target of [document, window, document.body]) {
     const add = target.addEventListener.bind(target);
     vi.spyOn(target, "addEventListener").mockImplementation(
       (type: string, listener: unknown, options?: unknown) => {
-        const { signal, once } = (options ?? {}) as AddEventListenerOptions;
-        const entry = { type, signal, hasRun: false };
-        added.push(entry);
+        const { signal } = (options ?? {}) as AddEventListenerOptions;
+        added.push({ target, type, listener, signal });
         add(type, listener as EventListener, options as AddEventListenerOptions);
-        if (once) add(type, () => (entry.hasRun = true), { once });
+      },
+    );
+    const remove = target.removeEventListener.bind(target);
+    vi.spyOn(target, "removeEventListener").mockImplementation(
+      (type: string, listener: unknown, options?: unknown) => {
+        added = added.filter(
+          (one) => one.target !== target || one.type !== type || one.listener !== listener,
+        );
+        remove(type, listener as EventListener, options as EventListenerOptions);
       },
     );
   }
-  return () =>
-    added.filter(({ signal, hasRun }) => !signal?.aborted && !hasRun).map(({ type }) => type);
+  return () => added.filter(({ signal }) => !signal?.aborted).map(({ type }) => type);
 }
 
 beforeEach(() => {
@@ -395,6 +401,45 @@ describe("the Escape key", () => {
     expect(stop).toHaveBeenCalledTimes(1);
     expect(closed).toEqual([]);
     escape(panel.field);
+    expect(closed).toEqual(["a escape"]);
+  });
+
+  it("closes the layer also when something above it sends another key meanwhile", () => {
+    const around = add("div", document.body);
+    const { field } = new Panel("a", {}, { parent: around }).open();
+    const later = new Panel("later", {}, { parent: around });
+    const send = vi.fn(() => {
+      // happy-dom ends a listener with `once` after it runs, and this one hears its own keys.
+      around.removeEventListener("keydown", send);
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+      expect(closed).toEqual([]);
+      // Another Escape, which closes another layer.
+      escape(later.open().field);
+      expect(closed).toEqual(["later escape"]);
+    });
+    around.addEventListener("keydown", send);
+    escape(field);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(closed).toEqual(["later escape", "a escape"]);
+  });
+
+  it("leaves nothing on the window when it is stopped, and a later one closes once", async () => {
+    const around = add("div", document.body);
+    const { field } = new Panel("a", {}, { parent: around }).open();
+    const listeners = watchListeners();
+    const stop = (event: Event) => event.stopPropagation();
+    around.addEventListener("keydown", stop);
+    for (let times = 0; times < 3; times++) escape(field);
+    await task();
+    expect(listeners()).toEqual([]);
+    expect(closed).toEqual([]);
+
+    escape(field);
+    around.removeEventListener("keydown", stop);
+    escape(field);
+    expect(closed).toEqual(["a escape"]);
+    await task();
+    expect(listeners()).toEqual([]);
     expect(closed).toEqual(["a escape"]);
   });
 

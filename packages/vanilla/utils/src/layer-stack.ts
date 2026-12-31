@@ -194,8 +194,6 @@ function tellWhenEmpty(layers: LayerRecord[]) {
 
 /** The layer whose root decides on an Escape when the key gets there. */
 const decidesAtRoot = new WeakMap<Event, LayerRecord>();
-/** The layer that has used an Escape, and closes when the key gets to the window. */
-const closesAtWindow = new WeakMap<Event, LayerRecord>();
 
 /** On the document and on capture: no other element has seen the key yet. */
 function handleKeyDown(event: KeyboardEvent) {
@@ -230,18 +228,24 @@ export function handleRootKeyDown(record: LayerRecord, event: KeyboardEvent) {
   if (event.defaultPrevented || isOldLayerOnTop(record, open, path)) return;
   event.preventDefault();
   if (hasOldLayerThatTakesUsed(record, open, path)) closeWithEscape(record, event);
-  else {
-    closesAtWindow.set(event, record);
-    // Not on the document: a framework can listen there, when it renders all of it. And not with
-    // the ones of the open layers: the page can remove the last one before the key gets there.
-    window.addEventListener("keydown", handleUsedKeyDown, { once: true });
-  }
+  else closeAtWindow(record, event);
 }
 
-/** On the window, when an Escape bubbles to it. */
-function handleUsedKeyDown(event: KeyboardEvent) {
-  const top = closesAtWindow.get(event);
-  if (top) closeWithEscape(top, event);
+/**
+ * Closes `record` when `event` gets to the window. Not on the document: a framework can listen
+ * there, when it renders all of it. The page can remove the last layer before the key gets there,
+ * or send another key, so each Escape has a listener of its own.
+ */
+function closeAtWindow(record: LayerRecord, event: KeyboardEvent) {
+  const stopWaiting = () => window.removeEventListener("keydown", handleUsedKeyDown);
+  function handleUsedKeyDown(used: KeyboardEvent) {
+    if (used !== event) return;
+    stopWaiting();
+    closeWithEscape(record, event);
+  }
+  window.addEventListener("keydown", handleUsedKeyDown);
+  // Something can stop the key on the way. In the next task, it is over.
+  setTimeout(stopWaiting);
 }
 
 function decideOnEscape(top: LayerRecord, event: KeyboardEvent) {
