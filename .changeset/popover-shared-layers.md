@@ -10,7 +10,8 @@
 - **A click outside closes it one task later**, after all the handlers of that click.
   - A test that checks the state after `click()` has to wait: `await new Promise((resolve) => setTimeout(resolve))`.
   - Listeners of `click` on `window`, or added to `document` while the popover is open, now find `data-state="open"`. Use `hp-close` to know that it closed.
-  - A handler outside that calls `toggle()` after a wait, such as a `fetch`, opens it again, as before. Read the state before the wait, and call `open()` or `close()` after it.
+  - If the handler of that click removes the popover from the page, it still closes and emits `hp-close`, one task later. Before, it emitted nothing.
+  - A handler outside that calls `toggle()` after a wait, such as a `fetch`, opens it again, as before. In `requestAnimationFrame` it can come before the popover closes, and then it closes it. Read the state before the wait, and call `open()` or `close()` after it.
 - **An Escape with the focus inside closes it at the end of the event, on `window`.** Listeners of `keydown` on `document` or `window` now find it open. One that calls `stopPropagation()` on `document` keeps it open. This includes the handlers of a React app mounted on `document`. Do not stop that key, or call `close()` there.
 - **A simulated click with a `detail` above 0 and no `pointerdown` before it closes nothing.** Use `element.click()`, or send the `pointerdown` too.
 
@@ -20,6 +21,7 @@
 - A popover that is open but hidden by something around it ignores Escape.
 - When one click closes several popovers, the last one that opened closes first, also when they are side by side. Before, the first one that opened did.
 - With the focus outside the popover, an Escape that closes it does not reach your page. In an `hp-dialog` with an open popover and the focus elsewhere in the dialog, the first Escape closes the popover and the next one the dialog. Before, one closed both.
+- When a button inside the popover opens an `hp-dialog` that is outside it, the first Escape closes only the dialog.
 - With an `hp-dialog` open inside the popover and the focus on no element, Escape closes both. Before, the dialog stayed open and hidden.
 - With an `hp-select`, `hp-combobox` or `hp-navigation-menu` open beside a popover that opened earlier, and the focus in neither, the first Escape closes only the popover. Before, it closed both.
 
