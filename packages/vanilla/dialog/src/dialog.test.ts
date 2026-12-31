@@ -370,8 +370,7 @@ describe("HpDialog close events", () => {
 
   // Only the listener of the close button closes: the dialog does not react to the
   // click on its own. So a click stopped before that listener runs does not close, and
-  // one stopped after it does. happy-dom 14 delivers a click to its target even when an
-  // ancestor stops it in the capture phase, so that case is checked in a browser.
+  // one stopped after it does.
   describe("when the click is stopped", () => {
     const stop = (event: Event) => event.stopPropagation();
 
@@ -382,6 +381,12 @@ describe("HpDialog close events", () => {
       content.appendChild(button);
 
       button.click();
+      expectOpen();
+    });
+
+    it("stays open when the content stops it on its way to the close button", () => {
+      content.addEventListener("click", stop, true);
+      close.click();
       expectOpen();
     });
 
@@ -653,8 +658,6 @@ describe("HpDialog scroll lock and the overflow of body", () => {
     expect(bodyStyle()).toBe("overflow: clip;");
   });
 
-  // Checked on the attribute, several times: happy-dom can keep returning an empty
-  // `style.overflow` once the attribute was emptied, whatever the attribute says.
   it("leaves no inline overflow each time the dialog closes when body had none", () => {
     document.body.removeAttribute("style");
     for (let cycle = 0; cycle < 3; cycle++) {
@@ -722,8 +725,6 @@ describe("HpDialog scroll lock and the overflow of body", () => {
   it("releases the lock when a dialog open inside a closed one is moved out and then closed", () => {
     const moved = dialog("inner");
     moved.open();
-    // In two steps: happy-dom runs no callbacks when a connected element is appended.
-    moved.remove();
     document.body.appendChild(moved);
     expect(bodyStyle()).toBe("overflow: hidden;");
     moved.close();
@@ -1024,14 +1025,9 @@ describe("HpDialog removed or moved while open", () => {
     return tab.defaultPrevented;
   };
 
-  // The attribute and not `style.overflow`: once the lock was released, happy-dom
-  // keeps returning an empty value from the property.
-  const isPageLocked = () => document.body.getAttribute("style") === "overflow: hidden;";
+  const isPageLocked = () => document.body.style.overflow === "hidden";
 
-  // happy-dom runs no callbacks when a connected element is appended somewhere else,
-  // so the move is done in two steps. A browser runs them in both cases.
   const move = (element: HTMLElement) => {
-    element.remove();
     document.getElementById("target")!.appendChild(element);
   };
 
@@ -1167,12 +1163,14 @@ describe("HpDialog moved or cloned", () => {
     return tab.defaultPrevented;
   };
 
-  // happy-dom runs no callbacks when a connected element is appended somewhere else,
-  // so the move is done in two steps. A browser runs them in both cases.
   const move = (element: HTMLElement, target = document.getElementById("target")!) => {
-    element.remove();
     target.appendChild(element);
   };
+
+  // While the first trigger of a root connects, happy-dom still answers querySelectorAll()
+  // on the root from its cache, without that trigger. A browser has no such cache. Any
+  // change to the root empties it.
+  const emptyQueryCache = (root: HTMLElement) => root.append("");
 
   const clone = async (original: HTMLElement) => {
     const copy = original.cloneNode(true) as HeadlessDialog;
@@ -1337,7 +1335,7 @@ describe("HpDialog moved or cloned", () => {
 
   it("keeps the aria-controls that the author gave a trigger that is not expanded", () => {
     // Built and then connected, so the trigger has its attributes when it is bound,
-    // as in a browser. Mounted with innerHTML, happy-dom did not show the bug.
+    // as in a browser.
     const root = document.createElement("hp-dialog");
     const trigger = document.createElement("hp-dialog-trigger");
     const content = document.createElement("hp-dialog-content");
@@ -1390,6 +1388,7 @@ describe("HpDialog moved or cloned", () => {
     );
     const second = document.getElementById("second") as HeadlessDialog;
     const trigger = part(first, "trigger");
+    emptyQueryCache(second);
     move(trigger, second);
 
     trigger.click();
@@ -1411,6 +1410,7 @@ describe("HpDialog moved or cloned", () => {
     document.body.innerHTML = `<hp-dialog><hp-dialog-content></hp-dialog-content></hp-dialog>`;
     await frame();
     const trigger = document.createElement("hp-dialog-trigger");
+    emptyQueryCache(dialog());
     dialog().prepend(trigger);
 
     trigger.click();
