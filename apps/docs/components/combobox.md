@@ -162,22 +162,22 @@ Contenedor raíz con filtrado y gestión de estado.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo             | Por Defecto | Descripción              |
-| -------------------- | ---------------- | ----------- | ------------------------ |
-| `value`              | `string \| null` | `null`      | Valor seleccionado.      |
-| `open`               | `boolean`        | `false`     | Estado abierto/cerrado.  |
-| `disabled`           | `boolean`        | `false`     | Deshabilita el combobox. |
-| `placeholder`        | `string`         | `""`        | Placeholder del input.   |
+| Atributo / Propiedad | Tipo             | Por Defecto | Descripción                                                   |
+| -------------------- | ---------------- | ----------- | ------------------------------------------------------------- |
+| `value`              | `string \| null` | `null`      | Valor seleccionado.                                           |
+| `open`               | `boolean`        | `false`     | Estado abierto/cerrado.                                       |
+| `disabled`           | `boolean`        | `false`     | Deshabilita el combobox. Si la lista está abierta, la cierra. |
+| `placeholder`        | `string`         | `""`        | Placeholder del input.                                        |
 
 #### Métodos
 
-| Método                | Descripción                                                                                                               |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `openCombobox(edge?)` | Abre el popup. `edge`: `"first"` \| `"last"`.                                                                             |
-| `close()`             | Cierra el popup. Devuelve el foco al input solo si el foco está dentro del combobox: ver [Foco y cierre](#foco-y-cierre). |
-| `toggle()`            | Alterna abierto/cerrado. No mueve el foco.                                                                                |
-| `select(value)`       | Selecciona una opción por valor y cierra el popup, con la misma regla de foco que `close()`.                              |
-| `clear()`             | Limpia la selección y el input.                                                                                           |
+| Método                | Descripción                                                                                                                                  |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `openCombobox(edge?)` | Abre el popup. `edge`: `"first"` \| `"last"`.                                                                                                |
+| `close()`             | Cierra el popup. Devuelve el foco al input solo si el foco está dentro del combobox: ver [Foco y cierre](#foco-y-cierre).                    |
+| `toggle()`            | Alterna abierto/cerrado. No mueve el foco.                                                                                                   |
+| `select(value)`       | Selecciona una opción por valor y cierra el popup, con la misma regla de foco que `close()`. También funciona con el combobox deshabilitado. |
+| `clear()`             | Limpia la selección y el input.                                                                                                              |
 
 #### Eventos
 
@@ -188,15 +188,22 @@ Contenedor raíz con filtrado y gestión de estado.
 | `hp-open`      | —                        | Cuando el popup se abre.                  |
 | `hp-close`     | —                        | Cuando el popup se cierra.                |
 
-#### Cierre al hacer scroll o pulsar fuera
+#### Qué cierra la lista
 
-La lista se cierra al hacer scroll en la página o en un contenedor del input, y al cambiar el tamaño de la ventana. El scroll dentro de la lista no la cierra.
+- **`Escape`**, esté donde esté el foco. Si hay varias capas abiertas, cierra solo la última que se abrió: dentro de un `hp-dialog`, el primer `Escape` cierra la lista y el siguiente, el diálogo. Un `Escape` que otro elemento ya usó (`preventDefault()`) no la cierra.
+- **El foco que sale del combobox**, con `Tab`, con `Shift+Tab` o desde código. Una lista que se abrió desde código y nunca tuvo el foco sigue abierta. Ir a otra ventana y volver la deja como estaba.
+- **Un clic fuera**, después de los manejadores de ese clic. La pulsación tiene que empezar y terminar fuera: si arrastras para seleccionar el texto del input y sueltas el botón fuera, la lista sigue abierta. `stopPropagation()` en ese clic no la mantiene abierta.
+- **El scroll** de la página o de un contenedor del input, y un cambio de tamaño de la ventana. El scroll dentro de la lista no la cierra.
+- **`disabled`** en `hp-combobox` o en `hp-combobox-input`.
+- **El componente que la contiene**, por ejemplo un `hp-popover`, cuando se cierra.
 
-La excepción es el scroll que causa el propio combobox, al mostrar la opción destacada o al filtrar las opciones mientras se escribe, si la lista se acorta y la página retrocede. Para no confundirlo con el del usuario, el combobox ignora cualquier scroll durante los dos frames siguientes (unos 33 ms a 60 Hz). El scroll hasta la opción destacada es instantáneo, también en una página con `scroll-behavior: smooth`.
+El clic que abre la lista no la cierra, así que un botón fuera del combobox puede llamar a `openCombobox()` o a `toggle()`.
+
+El scroll que causa el propio combobox, al mostrar la opción destacada o al filtrar las opciones mientras se escribe, no cierra la lista. Para no confundirlo con el del usuario, el combobox ignora cualquier scroll durante los dos frames siguientes (unos 33 ms a 60 Hz). El scroll hasta la opción destacada es instantáneo, también en una página con `scroll-behavior: smooth`.
 
 Si es la aplicación la que quita opciones, por ejemplo al recibir los resultados de una búsqueda, y la página retrocede porque la lista es más corta, la lista se cierra.
 
-Un clic fuera del combobox también cierra la lista, salvo que la pulsación haya empezado dentro: por ejemplo, al seleccionar con el ratón el texto del input y soltar el botón fuera. Ese clic tampoco cierra el `hp-popover` que contiene el combobox. Si el combobox está en un panel propio de la aplicación y ese clic lo oculta en el acto o le pone `data-state="closed"`, la lista se cierra con él; si el panel se desvanece sin ese atributo, la lista queda abierta.
+Si el combobox está en un panel propio de la aplicación y un clic que empezó dentro del combobox lo oculta en el acto o le pone `data-state="closed"`, la lista se cierra con él. Si el panel se desvanece sin ese atributo, la lista queda abierta.
 
 ### `hp-combobox-input`
 
@@ -208,7 +215,7 @@ Wrapper del input nativo. Gestiona la vinculación ARIA con el listbox.
 - `aria-expanded` — Sincronizado con el estado abierto/cerrado.
 - `aria-autocomplete="list"` — Indica que el combobox ofrece una lista de sugerencias.
 - `aria-controls` — Vincula el input con el `hp-combobox-content`.
-- `aria-activedescendant` — ID de la opción actualmente destacada.
+- `aria-activedescendant` — ID de la opción destacada, mientras la lista está abierta.
 
 ### `hp-combobox-content`
 
@@ -245,15 +252,20 @@ Adhiere al [patrón WAI-ARIA APG para Combobox](https://www.w3.org/WAI/ARIA/apg/
 
 ### Navegación por teclado
 
-| Tecla             | Acción                                               |
-| ----------------- | ---------------------------------------------------- |
-| `ArrowDown`       | Abre el popup o mueve el foco a la siguiente opción. |
-| `ArrowUp`         | Abre el popup o mueve el foco a la opción anterior.  |
-| `Home`            | Mueve el foco a la primera opción.                   |
-| `End`             | Mueve el foco a la última opción.                    |
-| `Enter`           | Selecciona la opción destacada y cierra el popup.    |
-| `Escape`          | Cierra el popup. El foco queda en el input.          |
-| `Cualquier texto` | Filtra las opciones disponibles en el listbox.       |
+| Tecla              | Acción                                                                                                                                                |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ArrowDown`        | Abre el popup o mueve el foco a la siguiente opción.                                                                                                  |
+| `ArrowUp`          | Abre el popup o mueve el foco a la opción anterior.                                                                                                   |
+| `Home`             | Mueve el foco a la primera opción.                                                                                                                    |
+| `End`              | Mueve el foco a la última opción.                                                                                                                     |
+| `Enter`            | Selecciona la opción destacada y cierra el popup.                                                                                                     |
+| `Escape`           | Cierra el popup. El foco queda en el input.                                                                                                           |
+| `Tab`, `Shift+Tab` | Cierra el popup y mueve el foco al control siguiente o al anterior. Si llegaste a la opción destacada con las flechas, `Home` o `End`, la selecciona. |
+| `Cualquier texto`  | Filtra las opciones disponibles en el listbox.                                                                                                        |
+
+`Tab` no selecciona la opción que la lista destaca por su cuenta, al abrirse o al escribir: nadie la eligió. Tampoco selecciona nada si escribes después de usar las flechas.
+
+Mientras un método de entrada (japonés, chino, coreano) compone un texto, sus teclas son suyas: el `Enter` que confirma el texto no selecciona ninguna opción y el `Escape` que lo cancela no cierra la lista. El filtrado funciona igual.
 
 ### Foco y cierre
 
@@ -261,6 +273,10 @@ Mientras la lista está abierta, el foco se queda en el `<input>` y `aria-active
 
 - `close()` y `Escape` cierran la lista. Si el foco está dentro del combobox, en el `<input>` o en otro control que hayas puesto dentro (por ejemplo, un botón para limpiar), queda en el `<input>`. Si está en otro lugar de la página, se queda donde está: llamar a `close()` desde código no le quita el foco al control que lo tiene.
 - Seleccionar una opción con el puntero devuelve el foco al `<input>`. `select(value)` sigue la misma regla que `close()`.
-- `open = false`, `toggle()` y pulsar fuera del combobox cierran la lista y no mueven el foco.
+- `open = false` y `toggle()` cierran la lista y no mueven el foco.
+- Un clic fuera deja el foco donde el clic lo puso. Si sigue en otro control dentro del combobox, porque lo que se pulsó no toma el foco, vuelve al `<input>`.
+- `Escape` también lleva el foco al `<input>` si no estaba en ningún elemento, por ejemplo después de pulsar el texto de la lista.
+- El foco vuelve al `<input>` sin desplazar la página.
 - Cuando el componente devuelve el foco al `<input>`, lo hace antes de emitir `hp-change` y `hp-close`. Si un listener de `hp-close` mueve el foco, se queda donde lo dejó. Si lo mueve un listener de `hp-change`, solo se queda donde lo dejó cuando está fuera del combobox: la lista se cierra después de `hp-change`, y ese cierre devuelve al `<input>` el foco que esté en otro control dentro del combobox.
-- El `<input>` abre la lista al recibir el foco, con el ratón o con el teclado. Cuando es el componente el que le devuelve el foco, la lista sigue cerrada.
+- El `<input>` abre la lista al recibir el foco, con el ratón o con el teclado, y con un clic aunque ya lo tenga. Un clic con la lista abierta la deja abierta.
+- La lista sigue cerrada cuando el foco vuelve sin que el usuario vaya al `<input>`: cuando lo devuelve el propio componente, un menú (`role="menu"`) o un modal (`aria-modal="true"`) que se cierra, o la ventana al volver de otra.
