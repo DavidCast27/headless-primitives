@@ -178,24 +178,24 @@ Contenedor raíz con gestión de estado y formularios.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo             | Por Defecto | Descripción                              |
-| -------------------- | ---------------- | ----------- | ---------------------------------------- |
-| `value`              | `string \| null` | `null`      | Valor seleccionado.                      |
-| `open`               | `boolean`        | `false`     | Estado abierto/cerrado.                  |
-| `disabled`           | `boolean`        | `false`     | Deshabilita el select.                   |
-| `name`               | `string`         | `""`        | Nombre para integración con formularios. |
-| `placeholder`        | `string`         | `""`        | Texto cuando no hay selección.           |
-| `required`           | `boolean`        | `false`     | Campo requerido en formularios.          |
+| Atributo / Propiedad | Tipo             | Por Defecto | Descripción                                             |
+| -------------------- | ---------------- | ----------- | ------------------------------------------------------- |
+| `value`              | `string \| null` | `null`      | Valor seleccionado.                                     |
+| `open`               | `boolean`        | `false`     | Estado abierto/cerrado.                                 |
+| `disabled`           | `boolean`        | `false`     | Deshabilita el select. Cierra la lista si está abierta. |
+| `name`               | `string`         | `""`        | Nombre para integración con formularios.                |
+| `placeholder`        | `string`         | `""`        | Texto cuando no hay selección.                          |
+| `required`           | `boolean`        | `false`     | Campo requerido en formularios.                         |
 
 #### Métodos
 
-| Método              | Descripción                                    |
-| ------------------- | ---------------------------------------------- |
-| `openSelect(edge?)` | Abre el select. `edge`: `"first"` \| `"last"`. |
-| `close()`           | Cierra el select y devuelve foco al trigger.   |
-| `toggle()`          | Alterna abierto/cerrado.                       |
-| `select(value)`     | Selecciona un item por valor.                  |
-| `clear()`           | Limpia la selección (`value = null`).          |
+| Método              | Descripción                                                                    |
+| ------------------- | ------------------------------------------------------------------------------ |
+| `openSelect(edge?)` | Abre el select. `edge`: `"first"` \| `"last"`.                                 |
+| `close()`           | Cierra el select y lleva el foco al trigger. Si ya está cerrado, no hace nada. |
+| `toggle()`          | Alterna abierto/cerrado.                                                       |
+| `select(value)`     | Selecciona un item por valor, también si el select está deshabilitado.         |
+| `clear()`           | Limpia la selección (`value = null`).                                          |
 
 #### Eventos
 
@@ -206,13 +206,29 @@ Contenedor raíz con gestión de estado y formularios.
 | `hp-open`      | —                        | Cuando el popup se abre.                                                                                                                                    |
 | `hp-close`     | —                        | Cuando el popup se cierra.                                                                                                                                  |
 
+Puedes llamarlos desde el clic de un botón que está fuera del select: el clic que lo abre no lo cierra.
+
 #### Cierre con un clic fuera
 
-Un clic fuera cierra la lista y deja el foco en el control pulsado. Si el foco sigue en un control de la lista, pasa al trigger.
+Un clic cierra la lista si empieza y termina fuera del select, y deja el foco en el control pulsado. Si el foco sigue en un control de la lista, pasa al trigger. Se cierra después de los manejadores de ese clic, así que un test que comprueba el estado tiene que esperar una tarea después de `click()`.
+
+`stopPropagation()` no evita que un clic fuera la cierre. Para que siga abierta, llama a `openSelect()` durante ese clic.
+
+#### Cierre cuando sale el foco
+
+La lista se cierra cuando el foco pasa del select a un elemento de fuera, también si lo mueve el código. El foco se queda donde está. Si abres la lista por código y el foco nunca entra en el select, moverlo no la cierra.
+
+#### Cierre al deshabilitar
+
+La lista se cierra al deshabilitar el select o su trigger, y `hp-close` se emite una vez. Si la abres por código con el select o el trigger deshabilitado, pulsar un item no cambia el valor.
+
+#### Al moverlo en el DOM
+
+Un select abierto que se mueve, o que se quita y se vuelve a añadir, sigue abierto. No emite `hp-open` ni `hp-close`.
 
 #### Cierre al hacer scroll
 
-La lista se cierra al hacer scroll en la página o en un contenedor del trigger, y al cambiar el tamaño de la ventana. El scroll dentro de la lista no la cierra.
+La lista se cierra al hacer scroll en la página o en un contenedor del trigger, y al cambiar el tamaño de la ventana. El foco solo pasa al trigger si estaba en la lista. El scroll dentro de la lista no la cierra.
 
 La excepción es el scroll que hace el propio select para mostrar el item activo, al abrir o al moverse con el teclado. Para no confundirlo con el del usuario, el select ignora cualquier scroll durante los dos frames siguientes (unos 33 ms a 60 Hz). Ese scroll es instantáneo, también en una página con `scroll-behavior: smooth`.
 
@@ -228,7 +244,7 @@ Botón que abre/cierra el popup.
 - `aria-expanded` — `"true"` | `"false"`.
 - `aria-disabled` — Sincronizado con `disabled`.
 - `aria-controls` — ID del content.
-- `aria-activedescendant` — ID del item activo.
+- `aria-activedescendant` — ID del item activo. Solo está presente mientras la lista está abierta.
 - `tabindex="0"` — Siempre focusable.
 
 ### `hp-select-value`
@@ -279,5 +295,7 @@ Al abrir, el foco permanece en el trigger y `aria-activedescendant` indica el it
 | `ArrowUp`           | Abre y activa el último item.         | Activa el item anterior.                                                                                                                                              |
 | `Home`              | —                                     | Activa el primer item habilitado.                                                                                                                                     |
 | `End`               | —                                     | Activa el último item habilitado.                                                                                                                                     |
-| `Escape`            | —                                     | Cierra y devuelve el foco al trigger.                                                                                                                                 |
+| `Escape`            | —                                     | Cierra. Si el foco está en la lista o en ningún elemento, lo lleva al trigger.                                                                                        |
 | `Tab` / `Shift+Tab` | Pasa al control siguiente o anterior. | Cierra y pasa al control siguiente o anterior al select. Selecciona el item activo solo si se llegó a él con las flechas, `Home` o `End` desde que se abrió la lista. |
+
+`Escape` cierra un solo nivel: si el select está dentro de un `hp-popover` o un `hp-dialog`, el primer `Escape` cierra la lista y el siguiente, el contenedor. Si un elemento del select usa la tecla antes y la cancela con `preventDefault()`, la lista sigue abierta.
