@@ -17,6 +17,9 @@ export default defineConfig({
       name: "chromium",
       use: {
         browserName: "chromium",
+        // The whole browser, and not the reduced one that Playwright uses without a window: there
+        // a page never loses the focus of its window.
+        channel: "chromium",
         // The path of an installed Chromium, to run the tests without a download.
         launchOptions: { executablePath: process.env.HP_CHROMIUM || undefined },
       },

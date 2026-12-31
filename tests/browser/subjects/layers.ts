@@ -7,6 +7,8 @@ interface MarkupOptions {
   withField?: boolean;
   /** The tag of an item of the menu around it, for a layer whose trigger is that item. */
   item?: string;
+  /** Adds a second panel, only to a layer with `canHaveOther`. */
+  withOther?: boolean;
 }
 
 /**
@@ -20,7 +22,8 @@ export interface LayerSubject {
   /**
    * The parts have the ids `<id>`, `<id>-trigger` (what takes the focus), `<id>-content`,
    * `<id>-text` (plain text in the content) and, if the layer has them, `<id>-first`,
-   * `<id>-last` (its first and last tab stops), `<id>-field` and `<id>-choice`.
+   * `<id>-last` (its first and last tab stops), `<id>-field` and `<id>-choice`. A second panel
+   * has `<id>-other-trigger` and `<id>-other-content`.
    */
   markup(id: string, options?: MarkupOptions): string;
   /** Opens it as a user does. If it opens in more than one way, with the keyboard. */
@@ -32,6 +35,10 @@ export interface LayerSubject {
   /** The two run in the page, so they can use nothing from this file. */
   openFromCode: (root: any) => void;
   closeFromCode: (root: any) => void;
+  /** Only if a press on another trigger of it changes the panel. */
+  canHaveOther?: true;
+  /** Only if it also opens when its trigger gets the focus. */
+  opensOnFocus?: true;
   /** The part where an input method can write. */
   textField?: "field" | "trigger";
   /** Where the focus is after Escape. The other one is "before": the element that had it. */
@@ -46,12 +53,16 @@ export interface LayerSubject {
     outsidePress: "close" | "block" | "ignore";
     /** What happens when `Tab` goes past its last element. */
     tabOut: "close" | "stay" | "trap";
+    /** What a press on its trigger does. */
+    triggerPress: "toggle" | "open" | "nothing";
     /** The event of the press that closes it. */
     pressEvent: "click" | "pointerdown";
     /** What a scroll of the page does. */
     scroll: "close" | "stay";
     /** Whether another layer makes sense in its content. */
     contains: boolean;
+    /** Only if it also closes with an Escape that something else uses. */
+    closesWithOthers?: true;
   };
   /** Only if `contains` is false: the few layers that do go in it, and why no other one does. */
   holds?: { only: string[]; reason: string };
@@ -123,6 +134,7 @@ const MODAL_EXPECTS = {
   escape: "close",
   outsidePress: "close",
   tabOut: "trap",
+  triggerPress: "open",
   pressEvent: "click",
   scroll: "stay",
   contains: true,
@@ -187,6 +199,7 @@ const popover: LayerSubject = {
     escape: "close",
     outsidePress: "close",
     tabOut: "stay",
+    triggerPress: "toggle",
     pressEvent: "click",
     scroll: "close",
     contains: true,
@@ -213,6 +226,7 @@ const select: LayerSubject = {
     escape: "close",
     outsidePress: "close",
     tabOut: "close",
+    triggerPress: "toggle",
     pressEvent: "click",
     scroll: "close",
     contains: false,
@@ -232,6 +246,7 @@ const combobox: LayerSubject = {
       </hp-combobox-content>
     </hp-combobox>`,
   open: clickTrigger,
+  opensOnFocus: true,
   openFromCode: (root) => root.openCombobox(),
   closeFromCode: (root) => root.close(),
   textField: "trigger",
@@ -241,6 +256,7 @@ const combobox: LayerSubject = {
     escape: "close",
     outsidePress: "close",
     tabOut: "close",
+    triggerPress: "open",
     pressEvent: "click",
     scroll: "close",
     contains: false,
@@ -270,6 +286,7 @@ const dropdownMenu: LayerSubject = {
     escape: "close",
     outsidePress: "close",
     tabOut: "close",
+    triggerPress: "toggle",
     pressEvent: "pointerdown",
     scroll: "close",
     contains: false,
@@ -304,6 +321,7 @@ const contextMenu: LayerSubject = {
     escape: "close",
     outsidePress: "close",
     tabOut: "close",
+    triggerPress: "nothing",
     pressEvent: "pointerdown",
     scroll: "close",
     contains: false,
@@ -344,6 +362,7 @@ const menubar: LayerSubject = {
     escape: "close",
     outsidePress: "close",
     tabOut: "close",
+    triggerPress: "toggle",
     pressEvent: "pointerdown",
     scroll: "stay",
     contains: false,
@@ -352,10 +371,18 @@ const menubar: LayerSubject = {
   skip: {},
 };
 
+const otherItem = (id: string) => `
+  <hp-navigation-menu-item value="company">
+    <hp-navigation-menu-trigger id="${id}-other-trigger">Company</hp-navigation-menu-trigger>
+    <hp-navigation-menu-content id="${id}-other-content" class="panel">
+      <a href="#about">About</a>
+    </hp-navigation-menu-content>
+  </hp-navigation-menu-item>`;
+
 const navigationMenu: LayerSubject = {
   name: "navigation-menu",
   package: "navigation-menu",
-  markup: (id, { inner } = {}) => `
+  markup: (id, { inner, withOther } = {}) => `
     <hp-navigation-menu id="${id}" aria-label="Main">
       <hp-navigation-menu-list>
         <hp-navigation-menu-item value="products">
@@ -364,6 +391,7 @@ const navigationMenu: LayerSubject = {
             ${panel(id, inner)}
           </hp-navigation-menu-content>
         </hp-navigation-menu-item>
+        ${withOther ? otherItem(id) : ""}
       </hp-navigation-menu-list>
     </hp-navigation-menu>`,
   // Not with a click: a pointer that is on the trigger for 50 ms opens the panel, and then the
@@ -374,6 +402,7 @@ const navigationMenu: LayerSubject = {
   },
   openWithHover: hoverTrigger,
   focusInside: clickFirst,
+  canHaveOther: true,
   openFromCode: (root) => root.open("products"),
   closeFromCode: (root) => root.close(),
   textField: "field",
@@ -383,6 +412,7 @@ const navigationMenu: LayerSubject = {
     escape: "close",
     outsidePress: "close",
     tabOut: "close",
+    triggerPress: "toggle",
     pressEvent: "click",
     scroll: "stay",
     contains: true,
@@ -404,6 +434,7 @@ const hoverCard: LayerSubject = {
   open: (layer) => layer.tabToTrigger(),
   openWithHover: hoverTrigger,
   focusInside: clickFirst,
+  opensOnFocus: true,
   openFromCode: (root) => (root.open = true),
   closeFromCode: (root) => (root.open = false),
   textField: "field",
@@ -413,6 +444,7 @@ const hoverCard: LayerSubject = {
     escape: "close",
     outsidePress: "close",
     tabOut: "close",
+    triggerPress: "nothing",
     pressEvent: "click",
     scroll: "stay",
     contains: true,
@@ -440,6 +472,7 @@ const tooltip: LayerSubject = {
     </hp-tooltip>`,
   open: (layer) => layer.tabToTrigger(),
   openWithHover: hoverTrigger,
+  opensOnFocus: true,
   openFromCode: (root) => root.show(),
   closeFromCode: (root) => root.hide(),
   textField: "trigger",
@@ -450,9 +483,11 @@ const tooltip: LayerSubject = {
     // A press closes it only if it takes the focus or the pointer from the trigger.
     outsidePress: "ignore",
     tabOut: "close",
+    triggerPress: "nothing",
     pressEvent: "click",
     scroll: "stay",
     contains: false,
+    closesWithOthers: true,
   },
   holds: { only: [], reason: "its content is a description" },
   skip: {
@@ -481,7 +516,7 @@ const NO_BACKDROP = {
   expects: { ...MODAL_EXPECTS, outsidePress: "ignore" },
   skip: {},
   // The backdrop makes no difference to the rest.
-  only: { S: ["S1", "S3", "S4"], N: [] },
+  only: { S: ["S1", "S3", "S4"], N: [], X: [] },
 } satisfies Partial<LayerSubject>;
 
 /** Other markup of a component, for the rules where it makes a difference. */

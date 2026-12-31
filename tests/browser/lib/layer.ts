@@ -7,10 +7,10 @@ import { loadPage } from "./page.js";
  * a layer is still open, or still closed, waits this long first: on a slow machine it can miss
  * a fault, but not see one that is not there.
  */
-const SETTLE = 400;
+export const SETTLE = 400;
 
 /** An empty point of the page, away from every layer. A backdrop covers it. */
-const EMPTY: [number, number] = [1200, 650];
+export const EMPTY: [number, number] = [1200, 650];
 
 /** Leaves every part, and the page around it, in reach of the pointer in a window of 1280 x 720. */
 const CSS = `
@@ -101,22 +101,22 @@ export class LayerOnPage {
   }
 
   /**
-   * Makes a click on `selector` open it from code, as the page of a consumer does. The function
-   * that it returns gives how many clicks found it closed and opened it.
+   * Makes a click on `selector`, or another `event`, open it from code, as the page of a consumer
+   * does. The function that it returns gives how many of them found it closed and opened it.
    */
-  async openOnClickOf(selector: string) {
+  async openOnClickOf(selector: string, event: "click" | "pointerdown" = "click") {
     const result = await this.content.evaluateHandle(
-      (content, { id, selector, source }) => {
+      (content, { id, selector, event, source }) => {
         const open = new Function(`return ${source}`)() as (root: Element) => void;
         const result = { opened: 0 };
-        document.querySelector(selector)!.addEventListener("click", () => {
+        document.querySelector(selector)!.addEventListener(event, () => {
           const before = content.getAttribute("data-state");
           open(document.getElementById(id)!);
           if (before !== "open" && content.getAttribute("data-state") === "open") result.opened++;
         });
         return result;
       },
-      { id: this.id, selector, source: String(this.subject.openFromCode) },
+      { id: this.id, selector, event, source: String(this.subject.openFromCode) },
     );
     return () => result.evaluate(({ opened }) => opened);
   }
@@ -196,6 +196,24 @@ export class LayerOnPage {
   async checkCloses(check: typeof expect, message?: string) {
     await check(this.content, message).toHaveAttribute("data-state", "closed");
     check(await this.settledState(), message ?? "it stays closed").toBe("closed");
+  }
+
+  /** Notes each change of `data-state` from now on. The function that it returns gives them. */
+  async watchStates() {
+    const states = await this.content.evaluateHandle((content) => {
+      const states: (string | null)[] = [];
+      let last = content.getAttribute("data-state");
+      new MutationObserver((records) => {
+        records.forEach((_, index) => {
+          const state = records[index + 1]
+            ? records[index + 1].oldValue
+            : content.getAttribute("data-state");
+          if (state !== last) states.push((last = state));
+        });
+      }).observe(content, { attributeFilter: ["data-state"], attributeOldValue: true });
+      return states;
+    });
+    return () => states.evaluate((all) => all);
   }
 
   /** Counts its close events from now on. The function that it returns gives the number. */
