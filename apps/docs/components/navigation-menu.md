@@ -1,6 +1,6 @@
 # Navigation Menu <span class="hp-badge">Nuevo</span>
 
-El componente `hp-navigation-menu` implementa una barra de navegación con flyouts accesibles, indicador visual animado, hover con delays inteligentes y navegación completa por teclado. Sigue el patrón [WAI-ARIA Menubar](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/).
+El componente `hp-navigation-menu` implementa una barra de navegación con flyouts accesibles, indicador visual animado, hover con delays inteligentes y navegación completa por teclado. El teclado y el foco siguen el patrón [WAI-ARIA Disclosure para navegación](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation/): cada trigger muestra u oculta su panel y `Tab` recorre los enlaces.
 
 ## Demostración
 
@@ -135,7 +135,8 @@ bun add @headless-primitives/navigation-menu
 
 ## Features
 
-- ⌨️ Flechas (`ArrowLeft`/`Right`), `Enter`/`Space`, `Escape`, `Tab`.
+- ⌨️ `Enter`/`Space` abren el panel, `Tab` y `ArrowDown` entran en él, `ArrowLeft`/`ArrowRight` cambian de trigger y `Escape` cierra.
+- 🧩 Un panel puede contener otros componentes, como `hp-select`, `hp-combobox`, `hp-popover` o `hp-dialog`.
 - ♿️ `role="navigation"`, `role="menubar"`, `aria-expanded`, `aria-controls` automáticos.
 - 🎨 Sin estilos visuales (Headless).
 - ⏱️ Delays configurables para open/close en hover.
@@ -179,6 +180,8 @@ Contenedor raíz de la navegación.
 | `open(itemValue)`   | Abre el flyout del item.          |
 | `close()`           | Cierra el flyout activo.          |
 | `toggle(itemValue)` | Alterna abierto/cerrado del item. |
+
+Puedes llamarlos desde el clic de un botón que está fuera del menú: el clic que abre un panel no lo cierra. Asignar `value` también abre, cambia o cierra el panel, sin emitir eventos.
 
 #### Eventos
 
@@ -258,14 +261,31 @@ Indicador visual posicionado bajo el trigger activo.
 
 ## Accesibilidad
 
-Adhiere al [patrón WAI-ARIA APG para Menubar](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/).
+Los triggers y los paneles se comportan como en el [ejemplo de navegación con disclosure de WAI-ARIA APG](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation/).
 
 ### Navegación por teclado
 
-| Tecla             | Acción                                      |
-| ----------------- | ------------------------------------------- |
-| `Enter` / `Space` | Abre/cierra el flyout del trigger activo.   |
-| `ArrowRight`      | Foco al siguiente trigger.                  |
-| `ArrowLeft`       | Foco al trigger anterior.                   |
-| `Escape`          | Cierra el flyout y foco al trigger.         |
-| `Tab`             | Cierra el flyout y avanza foco normalmente. |
+| Tecla             | Acción                                                                                                                             |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `Enter` / `Space` | Abre/cierra el flyout del trigger activo.                                                                                          |
+| `Tab`             | Con el flyout abierto, va del trigger al primer elemento del flyout. Al salir del flyout, este se cierra y el foco sigue adelante. |
+| `Shift+Tab`       | Vuelve del flyout a su trigger. Desde el trigger, sale y cierra el flyout.                                                         |
+| `ArrowDown`       | Con el flyout abierto, va del trigger al primer enlace o control del flyout.                                                       |
+| `ArrowRight`      | Foco al siguiente trigger. Cierra el flyout abierto y no abre el otro.                                                             |
+| `ArrowLeft`       | Foco al trigger anterior. Cierra el flyout abierto y no abre el otro.                                                              |
+| `Escape`          | Cierra el flyout. Si el foco está en el flyout o en ningún elemento, lo lleva al trigger.                                          |
+
+### Qué cierra un flyout
+
+- **`Escape`**, esté donde esté el foco. Cierra solo la última capa que se abrió: con un `hp-select` abierto en el flyout, el primer `Escape` cierra la lista y el siguiente, el flyout. No lo cierra un `Escape` que otro elemento ya usó (`preventDefault()`) ni el que cancela un texto en composición, por ejemplo en japonés.
+- **El foco que sale** del trigger y del flyout, con el teclado o desde código. Un flyout que nunca tuvo el foco, por ejemplo uno que abrió el puntero, sigue abierto.
+- **El puntero que sale**, después de `close-delay`. Si vuelve antes al trigger o al flyout, sigue abierto. También sigue abierto mientras haya un `hp-dialog`, `hp-alert-dialog` o `hp-drawer` abierto dentro.
+- **Un clic fuera** del trigger y del flyout, también en otra parte de la barra. Tiene que empezar y terminar fuera, y el flyout se cierra después de los manejadores de ese clic. `stopPropagation()` no lo evita: para que siga abierto, llama a `open(itemValue)` en ese clic.
+- **Un clic en su trigger**, salvo el primero después de que el puntero lo abra: ese lo deja abierto.
+- **Otro flyout del mismo menú** que se abre.
+
+El scroll y el cambio de tamaño de la ventana no lo cierran.
+
+Al cerrarse, el flyout cierra antes lo que esté abierto dentro, y cada componente emite su evento. Si el foco estaba en el flyout, vuelve al trigger antes de `hp-close` y sin desplazar la página.
+
+Si abres un modal propio que no es un `<dialog>`, pon `inert` en el resto de la página: el `Escape` es entonces para tu modal, y el flyout sigue abierto.
