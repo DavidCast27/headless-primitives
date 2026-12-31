@@ -1,6 +1,7 @@
 import { HeadlessToggle } from "@headless-primitives/toggle";
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
+import type { ToggleGroupValue } from "./types.js";
 
 // `<hp-toggle>` comes from @headless-primitives/toggle, inlined at build time.
 // It registers the tag only if it is free.
@@ -43,6 +44,15 @@ function findGroupAround(toggle: Element): Element | null {
 const isShown = (el: Element) =>
   !el.closest("[inert]") && (el.checkVisibility?.({ checkVisibilityCSS: true }) ?? true);
 
+// React and Vue assign the text of the attribute, and null or undefined to clear it. JSX such as
+// `value={on && "a"}` assigns false.
+function parseValue(value: ToggleGroupValue): string[] {
+  if (Array.isArray(value)) return [...value];
+  return String(value === false ? "" : (value ?? ""))
+    .split(",")
+    .filter((v) => v.trim());
+}
+
 @customElement("hp-toggle-group")
 export class HeadlessToggleGroup extends HeadlessElement {
   private _orientation: "horizontal" | "vertical" = "horizontal";
@@ -75,8 +85,8 @@ export class HeadlessToggleGroup extends HeadlessElement {
   get value(): string[] {
     return [...this._value];
   }
-  set value(val: string[]) {
-    this._value = val;
+  set value(val: ToggleGroupValue) {
+    this._value = parseValue(val);
     this._syncToggles();
   }
 
@@ -90,7 +100,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
 
     const valueAttr = this.getAttribute("value");
     // Without the attribute, keep a value assigned as a property before connecting.
-    if (valueAttr !== null) this._value = valueAttr.split(",").filter((v) => v.trim());
+    if (valueAttr !== null) this._value = parseValue(valueAttr);
 
     this.addEventListener("hp-toggle-press", this._resolvePressOwner, {
       capture: true,

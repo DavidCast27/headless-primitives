@@ -20,6 +20,22 @@ function declaredProperties(ctor: ReactiveElementClass) {
   return [...(ctor.elementProperties?.keys() ?? [])];
 }
 
+/** The public accessors with a setter that Lit does not know about, inherited ones included. */
+function plainAccessors(ctor: ReactiveElementClass) {
+  const declared = new Set(declaredProperties(ctor));
+  const names = new Set<string>();
+  for (
+    let proto = ctor.prototype;
+    proto && proto !== HTMLElement.prototype;
+    proto = Object.getPrototypeOf(proto)
+  ) {
+    for (const [name, { set }] of Object.entries(Object.getOwnPropertyDescriptors(proto))) {
+      if (set && !name.startsWith("_") && !declared.has(name)) names.add(name);
+    }
+  }
+  return [...names];
+}
+
 describe("reactive properties of every registered element", () => {
   it("loads all the packages", () => {
     const registered = elements.map(([tag]) => tag);
@@ -67,6 +83,38 @@ describe("reactive properties of every registered element", () => {
         after.remove();
       }
     }
+  });
+
+  it("finds the accessors that are not Lit properties", () => {
+    const found = elements.flatMap(([tag, ctor]) =>
+      plainAccessors(ctor).map((name) => `${tag}.${name}`),
+    );
+    // One declared by the element and one that it inherits.
+    expect(found).toEqual(expect.arrayContaining(["hp-toggle-group.value", "hp-switch.form"]));
+  });
+
+  // An error while React assigns a property unmounts the whole app.
+  it.each(elements)("%s accepts null and undefined in its other accessors", async (tag, ctor) => {
+    const failures: string[] = [];
+    for (const name of plainAccessors(ctor)) {
+      for (const empty of [null, undefined]) {
+        for (const moment of ["before", "after"]) {
+          const element = document.createElement(tag) as HTMLElement & Record<string, unknown>;
+          try {
+            if (moment === "after") document.body.append(element);
+            element[name] = empty;
+            void element[name];
+            if (moment === "before") document.body.append(element);
+            await new Promise(requestAnimationFrame);
+            void element[name];
+          } catch (error) {
+            failures.push(`${name} = ${empty} ${moment} connecting: ${error}`);
+          }
+          element.remove();
+        }
+      }
+    }
+    expect(failures).toEqual([]);
   });
 
   // React assigns null or undefined to clear a property. Vue assigns "" to a text property and 0

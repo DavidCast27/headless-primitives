@@ -1,6 +1,7 @@
 import { expect, test, beforeEach, describe, it } from "vitest";
 import "./index.js";
 import type { HeadlessToggleGroup, HeadlessToggle } from "./toggle-group.js";
+import type { ToggleGroupValue } from "./types.js";
 
 describe("hp-toggle-group", () => {
   let group: HeadlessToggleGroup;
@@ -291,5 +292,86 @@ describe("state assigned as properties", () => {
     group.disabled = false;
     await group.updateComplete;
     expect(disabled()).toEqual([false, true]);
+  });
+});
+
+describe("value assigned as a property", () => {
+  const nextFrames = () =>
+    new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+  function createGroup(attribute?: string) {
+    const group = document.createElement("hp-toggle-group") as HeadlessToggleGroup;
+    group.setAttribute("type", "multiple");
+    if (attribute !== undefined) group.setAttribute("value", attribute);
+    group.innerHTML = ["1", "10", "100", "a", " b"]
+      .map((value) => `<hp-toggle value="${value}"></hp-toggle>`)
+      .join("");
+    return group;
+  }
+
+  const pressedIn = (group: HeadlessToggleGroup) =>
+    Array.from(group.querySelectorAll<HeadlessToggle>("hp-toggle"))
+      .filter((toggle) => toggle.getAttribute("data-state") === "on")
+      .map((toggle) => toggle.value);
+
+  async function mount(group: HeadlessToggleGroup) {
+    document.body.replaceChildren(group);
+    await nextFrames();
+    return group;
+  }
+
+  const moments = ["before", "after"] as const;
+
+  async function assign(value: ToggleGroupValue, moment: string) {
+    const group = createGroup();
+    if (moment === "after") await mount(group);
+    group.value = ["a"];
+    group.value = value;
+    if (moment === "before") await mount(group);
+    return group;
+  }
+
+  describe.each(moments)("%s connecting", (moment) => {
+    it.each([null, undefined, false, ""] as const)("%j leaves no toggle pressed", async (empty) => {
+      const group = await assign(empty, moment);
+      expect(group.value).toEqual([]);
+      expect(pressedIn(group)).toEqual([]);
+    });
+
+    it.each(["10", "1,100", "a, b", ",1,,a,", " ", ","])(
+      "the string %j gives the same as the attribute",
+      async (text) => {
+        const fromAttribute = await mount(createGroup(text));
+        const expected = { value: fromAttribute.value, pressed: pressedIn(fromAttribute) };
+        const group = await assign(text, moment);
+        expect({ value: group.value, pressed: pressedIn(group) }).toEqual(expected);
+      },
+    );
+
+    it("a string presses only the toggles it names", async () => {
+      const group = await assign("10,a", moment);
+      expect(group.value).toEqual(["10", "a"]);
+      expect(pressedIn(group)).toEqual(["10", "a"]);
+    });
+
+    it("a number counts as its text", async () => {
+      const group = await assign(10, moment);
+      expect(group.value).toEqual(["10"]);
+      expect(pressedIn(group)).toEqual(["10"]);
+    });
+
+    it("later changes to an assigned array do not reach the group", async () => {
+      const values = ["1"];
+      const group = await assign(values, moment);
+      values.push("a");
+      expect(group.value).toEqual(["1"]);
+    });
+  });
+
+  it("can be pressed again after it is cleared", async () => {
+    const group = await assign(null, "after");
+    group.querySelector<HeadlessToggle>("hp-toggle[value='10']")!.click();
+    expect(group.value).toEqual(["10"]);
+    expect(pressedIn(group)).toEqual(["10"]);
   });
 });

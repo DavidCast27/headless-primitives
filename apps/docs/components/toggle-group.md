@@ -174,6 +174,12 @@ Contenedor raíz con gestión de selección.
 | --------- | ---------- | ------------------------------- |
 | `value`   | `string[]` | Array de valores seleccionados. |
 
+Al leer `value` se obtiene siempre un array. Al asignarlo también se acepta:
+
+- Un texto, que da el mismo resultado que el atributo: los valores se separan con comas (`"bold,italic"`).
+- Un número, que equivale a su texto.
+- `null`, `undefined`, `false` o `""`, que dejan el grupo sin ningún toggle presionado.
+
 #### Eventos
 
 | Evento      | Detalle               | Descripción                 |
