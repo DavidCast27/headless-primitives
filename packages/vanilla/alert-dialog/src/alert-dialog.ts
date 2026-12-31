@@ -40,6 +40,7 @@ export class HeadlessAlertDialog extends HeadlessElement {
   private _isOpen = false;
   private _focusTrap: FocusTrap | null = null;
   private _previousScrollPosition = 0;
+  private _isComingBack = false;
   private _setupDone = false;
   // The trigger that has the click listener of this alert dialog, and the backdrop
   // that has its state.
@@ -72,7 +73,9 @@ export class HeadlessAlertDialog extends HeadlessElement {
     this._setup();
     // Inserted again while open (a move): it stays open, unless the layer around it closed in
     // the meantime. disconnectedCallback released the focus trap and the scroll lock.
+    this._isComingBack = true;
     this._layer.reconnect();
+    this._isComingBack = false;
     if (this._isOpen) {
       lockPageScroll(this);
       this._focusTrap?.activate();
@@ -239,7 +242,8 @@ export class HeadlessAlertDialog extends HeadlessElement {
     }
 
     unlockPageScroll(this);
-    window.scrollTo(0, this._previousScrollPosition);
+    // The page was unlocked while this was out of it, and the user could scroll.
+    if (!this._isComingBack) window.scrollTo(0, this._previousScrollPosition);
 
     this._focusTrap?.deactivate();
     this.emit("close");

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../alert-dialog/src/index.js";
 import "../../dialog/src/index.js";
 import "../../drawer/src/index.js";
@@ -174,5 +174,24 @@ describe.each(kinds)("hp-$kind", ({ kind, closeEvent }) => {
     expect(isPageLocked()).toBe(false);
     open("a");
     expect(state("b")).toBe("closed");
+  });
+
+  // The page could scroll since it left.
+  it("leaves the page where it is when it closes as it comes back", async () => {
+    await mount(modal("dialog", "a", modal(kind, "b")));
+    open("a");
+    open("b");
+    const inner = byId("b");
+    inner.remove();
+    close("a");
+    const scrollTo = vi.spyOn(window, "scrollTo");
+    byId("a-content").append(inner);
+    expect(state("b")).toBe("closed");
+    expect(scrollTo).not.toHaveBeenCalled();
+    open("a");
+    open("b");
+    close("b");
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    scrollTo.mockRestore();
   });
 });
