@@ -1275,6 +1275,23 @@ describe("the focus that leaves", () => {
     expect(closed).toEqual([]);
   });
 
+  it("does not count when a listener of the page brings it back at once", () => {
+    const panel = new Panel("a");
+    const guard = vi.fn((event: Event) => {
+      if (event.target === outside) panel.field.focus();
+    });
+    document.addEventListener("focusin", guard, true);
+    panel.open();
+    panel.field.focus();
+    outside.focus();
+    document.removeEventListener("focusin", guard, true);
+    expect(guard).toHaveBeenCalledTimes(3);
+    expect(document.activeElement).toBe(panel.field);
+    expect(closed).toEqual([]);
+    outside.focus();
+    expect(closed, "it is still last inside").toEqual(["a focus-out"]);
+  });
+
   // A browser does not send this event to the document.
   it("is seen when it moves inside one shadow root", () => {
     const host = add("div", document.body);
@@ -1699,7 +1716,9 @@ describe("a layer in a closed shadow root", () => {
   it("closes when the focus goes to an element around the shadow root", () => {
     const { field } = new Panel("a", {}, { parent: shadow }).open();
     field.focus();
-    document.body.dispatchEvent(new FocusEvent("focusin", { bubbles: true, composed: true }));
+    document.body.tabIndex = -1;
+    document.body.focus();
+    document.body.removeAttribute("tabindex");
     expect(closed).toEqual(["a focus-out"]);
   });
 });

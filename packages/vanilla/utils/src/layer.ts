@@ -261,7 +261,8 @@ export class Layer {
         const handle = (event: Event) => {
           const path = event.composedPath();
           // From outside a closed shadow root it can be anything in it. The listener there knows.
-          if (!closedHosts.includes(path[0] as Element)) this._handleFocusIn(record, event, path);
+          if (closedHosts.includes(path[0] as Element)) return;
+          this._handleFocusIn(record, event, path);
         };
         scope.addEventListener("focusin", handle, options);
       }
@@ -353,6 +354,13 @@ export class Layer {
     this._hadFocus = this._holdsFocus(record, path);
     if (this._hadFocus) press?.focusLeft.delete(record);
     if (this._hadFocus || !hadFocus) return;
+    // A listener that got the event first can have moved the focus back, as a focus guard does.
+    // The event of that move came before this one.
+    const focused = deepActiveElement(record.root);
+    if (focused && this._holdsFocus(record, composedPathOf(focused))) {
+      this._hadFocus = true;
+      return;
+    }
     // A press outside closes the layer with its click, if it has to.
     if (press?.holdsFocus) press.focusLeft.add(record);
     else this._closeFor("focus-out", event);
