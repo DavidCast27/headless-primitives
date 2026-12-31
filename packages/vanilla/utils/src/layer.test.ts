@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { deepActiveElement } from "./composed-tree.js";
 import { Layer, type LayerCloseReason, type LayerOptions } from "./layer.js";
 import { layerRegistry, type LayerRecord } from "./layer-stack.js";
 
@@ -112,17 +113,21 @@ async function anotherCopy(): Promise<LayerClass> {
 
 /** The listeners that are added from now on and have not ended. */
 function watchListeners() {
-  const added: { type: string; signal?: AbortSignal }[] = [];
+  const added: { type: string; signal?: AbortSignal; hasRun?: boolean }[] = [];
   for (const target of [document, window, document.body]) {
     const add = target.addEventListener.bind(target);
     vi.spyOn(target, "addEventListener").mockImplementation(
       (type: string, listener: unknown, options?: unknown) => {
-        added.push({ type, signal: (options as AddEventListenerOptions)?.signal });
+        const { signal, once } = (options ?? {}) as AddEventListenerOptions;
+        const entry = { type, signal, hasRun: false };
+        added.push(entry);
         add(type, listener as EventListener, options as AddEventListenerOptions);
+        if (once) add(type, () => (entry.hasRun = true), { once });
       },
     );
   }
-  return () => added.filter(({ signal }) => !signal?.aborted).map(({ type }) => type);
+  return () =>
+    added.filter(({ signal, hasRun }) => !signal?.aborted && !hasRun).map(({ type }) => type);
 }
 
 beforeEach(() => {
@@ -1011,6 +1016,11 @@ describe("the focus that leaves", () => {
     expect(closed).toEqual([]);
     enter(other);
     expect(closed).toEqual(["a focus-out"]);
+
+    panel.open();
+    enter(panel.field);
+    enter(host);
+    expect(closed, "the host is outside").toEqual(["a focus-out", "a focus-out"]);
   });
 });
 
@@ -1329,6 +1339,99 @@ describe("a scroll and a resize", () => {
   });
 });
 
+describe("a layer in a closed shadow root", () => {
+  let host: HTMLElement;
+  let shadow: ParentNode;
+
+  beforeEach(() => {
+    host = add("div", document.body);
+    shadow = host.attachShadow({ mode: "closed" }) as unknown as ParentNode;
+    expect(host.shadowRoot).toBeNull();
+    // happy-dom gives the element inside, and a browser the host.
+    const active = Object.getOwnPropertyDescriptor(Document.prototype, "activeElement")!;
+    const root = shadow as unknown as ShadowRoot;
+    vi.spyOn(Document.prototype, "activeElement", "get").mockImplementation(
+      function (this: Document) {
+        const element = active.get!.call(this) as Element | null;
+        return element?.getRootNode() === root ? host : element;
+      },
+    );
+  });
+
+  it.each(["escape", "code"])("gives the focus back after %s", (how) => {
+    const { layer, field, trigger } = new Panel("a", {}, { parent: shadow }).open();
+    const focus = vi.spyOn(trigger, "focus");
+    field.focus();
+    if (how === "code") layer.close();
+    else escape(field);
+    expect(layer.isOpen).toBe(false);
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not take the focus from an element beside it", () => {
+    const { layer, trigger } = new Panel("a", {}, { parent: shadow }).open();
+    const focus = vi.spyOn(trigger, "focus");
+    add("button", shadow).focus();
+    layer.close();
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  it("gives the focus back after a press that does not move it", async () => {
+    const { field, trigger } = new Panel("a", {}, { parent: shadow }).open();
+    const focus = vi.spyOn(trigger, "focus");
+    field.focus();
+    await press(outside);
+    expect(closed).toEqual(["a outside-press"]);
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+
+  it("finds the focus also in a component inside, or in another closed root around", () => {
+    const inner = add("div", shadow).attachShadow({ mode: "closed" }) as unknown as ParentNode;
+    const { layer, content, trigger } = new Panel("a", {}, { parent: inner }).open();
+    const focus = vi.spyOn(trigger, "focus");
+    const component = add("div", content).attachShadow({ mode: "open" });
+    const field = add("input", component as unknown as ParentNode);
+    field.focus();
+    vi.mocked(
+      Object.getOwnPropertyDescriptor(Document.prototype, "activeElement")!.get!,
+    ).mockReturnValue(host);
+    expect(deepActiveElement(content)).toBe(field);
+    layer.close();
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+
+  it("knows that it has the focus when it opens", () => {
+    const panel = new Panel("a", {}, { parent: shadow });
+    panel.trigger.focus();
+    panel.open();
+    outside.focus();
+    expect(closed).toEqual(["a focus-out"]);
+  });
+
+  // The window gives the focus back with an event that leaves the shadow root.
+  it("does not close when the focus comes back to it with the window", () => {
+    const { field } = new Panel("a", {}, { parent: shadow }).open();
+    field.focus();
+    const event = new FocusEvent("focusin", { bubbles: true, composed: true });
+    const { composedPath } = event;
+    vi.spyOn(event, "composedPath").mockImplementation(function (this: Event) {
+      const path = composedPath.call(this);
+      return event.currentTarget === document ? path.slice(path.indexOf(host)) : path;
+    });
+    field.dispatchEvent(event);
+    expect(closed).toEqual([]);
+    outside.focus();
+    expect(closed).toEqual(["a focus-out"]);
+  });
+
+  it("closes when the focus goes to an element around the shadow root", () => {
+    const { field } = new Panel("a", {}, { parent: shadow }).open();
+    field.focus();
+    document.body.dispatchEvent(new FocusEvent("focusin", { bubbles: true, composed: true }));
+    expect(closed).toEqual(["a focus-out"]);
+  });
+});
+
 describe("an element that moves or leaves", () => {
   it("stays open and in its place when it is moved", async () => {
     const [a, b] = [new Panel("a").open(), new Panel("b").open()];
@@ -1396,6 +1499,123 @@ describe("an element that moves or leaves", () => {
     expect(closed).toEqual(["a outside-press"]);
   });
 
+  // Vue does it to what a <KeepAlive> holds, and gives the same element back later.
+  describe("is removed by the page, when it was already decided that it closes", () => {
+    const comeBack = (panel: Panel) => {
+      document.body.append(panel.root);
+      panel.layer.reconnect();
+      expect(panel.layer.isOpen).toBe(false);
+      expect(layerRegistry().open).toEqual([]);
+    };
+
+    it.each(["pointerdown", "pointerup", "click"])("with a press, on its %s", async (type) => {
+      const panel = new Panel("a").open();
+      outside.addEventListener(type, () => panel.remove());
+      await press(outside);
+      expect(closed).toEqual(["a outside-press"]);
+      comeBack(panel);
+      expect(closed).toHaveLength(1);
+    });
+
+    it("with a press on its backdrop", async () => {
+      const panel = new Panel("a", { modal: true }).open();
+      panel.backdrop.addEventListener("click", () => panel.remove());
+      await press(panel.backdrop);
+      expect(closed).toEqual(["a outside-press"]);
+      comeBack(panel);
+    });
+
+    it("but not with a press that ends inside, or that it blocks", async () => {
+      const panel = new Panel("a").open();
+      pointer("pointerdown", outside);
+      pointer("pointerup", panel.field);
+      window.addEventListener("click", () => panel.remove(), { once: true });
+      click(document.body);
+      await task();
+      const alert = new Panel("b", { modal: true, outsidePress: "block" }).open();
+      alert.backdrop.addEventListener("click", () => alert.remove());
+      await press(alert.backdrop);
+      expect(closed).toEqual([]);
+    });
+
+    it.each(["click", "pointerdown"] as const)(
+      "by the close of the one inside, with `%s`",
+      async (pressEvent) => {
+        const outer = new Panel("outer", { pressEvent }).open();
+        const onClose = () => outer.remove();
+        new Panel("inner", { pressEvent, onClose }, { parent: outer.content }).open();
+        await press(outside);
+        expect(closed).toEqual(["inner outside-press", "outer outside-press"]);
+        comeBack(outer);
+      },
+    );
+
+    it("by the close of another one in the same layer", () => {
+      const outer = new Panel("outer").open();
+      const one = new Panel("one", {}, { parent: outer.content }).open();
+      new Panel("two", { onClose: () => one.remove() }, { parent: outer.content }).open();
+      outer.layer.close();
+      expect(closed).toEqual(["two parent", "one parent"]);
+      comeBack(one);
+    });
+
+    it("on the way of the Escape that it has used", () => {
+      const around = add("div", document.body);
+      const panel = new Panel("a", {}, { parent: around }).open();
+      around.addEventListener("keydown", () => panel.remove());
+      escape(panel.field);
+      expect(closed).toEqual(["a escape"]);
+      comeBack(panel);
+    });
+
+    it("after the focus left with a press that gives no click", () => {
+      const panel = new Panel("a").open();
+      panel.field.focus();
+      pointer("pointerdown", outside);
+      outside.focus();
+      panel.remove();
+      expect(closed).toEqual([]);
+      pointer("pointercancel", outside);
+      expect(closed).toEqual(["a focus-out"]);
+      comeBack(panel);
+    });
+  });
+
+  it("stays open while it is out, also where a listener ignores its signal", () => {
+    // As in happy-dom 14.
+    for (const target of [document, window]) {
+      const add = target.addEventListener.bind(target);
+      vi.spyOn(target, "addEventListener").mockImplementation(
+        (type: string, listener: unknown, options?: unknown) =>
+          add(type, listener as EventListener, {
+            ...(options as AddEventListenerOptions),
+            signal: undefined,
+          }),
+      );
+    }
+    const panel = new Panel("a").open();
+    panel.field.focus();
+    panel.remove();
+    for (const type of ["scroll", "resize"]) window.dispatchEvent(new Event(type));
+    outside.focus();
+    escape();
+    expect(closed).toEqual([]);
+    expect(panel.layer.isOpen).toBe(true);
+  });
+
+  it("stays open when it is removed in a press that does not close it", async () => {
+    const panel = new Panel("a", { outsidePress: "ignore" }).open();
+    panel.field.focus();
+    pointer("pointerdown", outside);
+    panel.remove();
+    pointer("pointercancel", outside);
+    await press(outside);
+    expect(closed).toEqual([]);
+    document.body.append(panel.root);
+    panel.layer.reconnect();
+    expect(panel.layer.isOpen).toBe(true);
+  });
+
   it("leaves nothing behind when it is removed", async () => {
     vi.useFakeTimers();
     const listeners = watchListeners();
@@ -1455,6 +1675,9 @@ describe("the listeners of the page", () => {
     a.layer.close();
     expect(listeners()).toContain("keydown");
     escape();
+    expect(listeners()).toEqual([]);
+    escape(a.open().field);
+    expect(closed).toEqual(["b escape", "a escape"]);
     expect(listeners()).toEqual([]);
   });
 

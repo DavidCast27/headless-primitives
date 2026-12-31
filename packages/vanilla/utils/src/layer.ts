@@ -1,4 +1,4 @@
-import { composedPathOf, deepActiveElement, isWithin } from "./composed-tree.js";
+import { composedPathOf, deepActiveElement, isWithin, shadowRootsAround } from "./composed-tree.js";
 import {
   enterLayer,
   focusedAt,
@@ -10,7 +10,6 @@ import {
   leaveLayer,
   listenForPresses,
   type LayerCloseReason,
-  type LayerPress,
   type LayerRecord,
 } from "./layer-stack.js";
 import { closeOverlaysIn } from "./nested-overlays.js";
@@ -100,8 +99,6 @@ export class Layer {
   private _gaveFocusBack = false;
   /** Whether the focus was last inside. */
   private _hadFocus = false;
-  /** The press in progress when the focus left. */
-  private _leftWith: LayerPress | null = null;
   private _ignoredScroll: object | null = null;
 
   constructor(options: LayerOptions) {
@@ -129,7 +126,6 @@ export class Layer {
     if (!this._options.content()) return;
     this._record = this._createRecord();
     this._hadFocus = false;
-    this._leftWith = null;
     this._enter();
   }
 
@@ -196,10 +192,7 @@ export class Layer {
       ignoresScroll: () => this._ignoredScroll !== null,
       contains: (path) => this._contains(path),
       requestClose: (reason, event) => {
-        if (this._record === record) this._closeFor(reason, event);
-      },
-      pressLost: (press) => {
-        if (this._record === record && this._leftWith === press) this._closeFor("focus-out");
+        if (this._record === record) this._closeNow(reason, event);
       },
       layersInsideClosed: () => runSafely(() => options.onLayersInsideClosed?.()),
     };
@@ -240,13 +233,19 @@ export class Layer {
     signal.addEventListener("abort", () => disabled.disconnect());
 
     // A focus that moves inside one shadow root, and every scroll in it, never leave it.
-    const shadowRoots = composedPathOf(root).filter((node) => node instanceof ShadowRoot);
+    const shadowRoots = shadowRootsAround(root);
     const options = { capture: true, signal };
     if (focusOut === "close") {
-      const focused = deepActiveElement();
+      const focused = deepActiveElement(root);
       if (focused && this._holdsFocus(record, composedPathOf(focused))) this._hadFocus = true;
+      const closedHosts = shadowRoots.flatMap(({ mode, host }) => (mode === "closed" ? host : []));
       for (const scope of [document, ...shadowRoots]) {
-        scope.addEventListener("focusin", (event) => this._handleFocusIn(record, event), options);
+        const handle = (event: Event) => {
+          const path = event.composedPath();
+          // From outside a closed shadow root it can be anything in it. The listener there knows.
+          if (!closedHosts.includes(path[0] as Element)) this._handleFocusIn(record, event, path);
+        };
+        scope.addEventListener("focusin", handle, options);
       }
     }
     if (scroll === "close") {
@@ -272,9 +271,15 @@ export class Layer {
     this._gaveFocusBack = false;
   }
 
+  /** For what the layer hears by itself. Out of the document, it keeps its state. */
   private _closeFor(reason: LayerCloseReason, event?: Event) {
+    // The signal has ended the listeners by then, but an old happy-dom does not know signals.
+    if (this._scope) this._closeNow(reason, event);
+  }
+
+  private _closeNow(reason: LayerCloseReason, event?: Event) {
     const record = this._record;
-    if (!record || !this._scope || this._isClosing) return;
+    if (!record || this._isClosing) return;
     if (!this._prepareToClose(record, reason, event)) return;
     this._end();
     runSafely(() => this._options.onClose(reason, event));
@@ -302,7 +307,7 @@ export class Layer {
     if (reason === "outside-press" && record.pressEvent === "pointerdown") return;
 
     const trigger = this._options.trigger?.() ?? null;
-    const focused = deepActiveElement();
+    const focused = deepActiveElement(record.root);
     if (!focused || focused === document.body) {
       if (reason !== "escape") return;
     } else {
@@ -312,7 +317,7 @@ export class Layer {
     }
     this._gaveFocusBack = true;
     // An overlay inside that closes with the click can take the focus from what was pressed.
-    const pressed = focusedAt(event);
+    const pressed = focusedAt(event, record);
     if (pressed instanceof HTMLElement && pressed !== document.body) {
       if (!record.contains(composedPathOf(pressed))) return pressed.focus({ preventScroll: true });
     }
@@ -323,15 +328,15 @@ export class Layer {
     return record.contains(path) || layersInside(record).some((inner) => inner.contains(path));
   }
 
-  private _handleFocusIn(record: LayerRecord, event: Event) {
+  private _handleFocusIn(record: LayerRecord, event: Event, path: readonly EventTarget[]) {
     const hadFocus = this._hadFocus;
-    this._hadFocus = this._holdsFocus(record, event.composedPath());
-    if (this._hadFocus) this._leftWith = null;
+    const { press } = layerRegistry();
+    this._hadFocus = this._holdsFocus(record, path);
+    if (this._hadFocus) press?.focusLeft.delete(record);
     if (this._hadFocus || !hadFocus) return;
     // A press outside closes the layer with its click, if it has to.
-    const { press } = layerRegistry();
-    this._leftWith = press?.holdsFocus ? press : null;
-    if (!this._leftWith) this._closeFor("focus-out", event);
+    if (press?.holdsFocus) press.focusLeft.add(record);
+    else this._closeFor("focus-out", event);
   }
 
   private _handleScroll(event: Event) {

@@ -46,9 +46,8 @@ export interface LayerRecord {
   /** Whether the scroll of now is its own, and closes neither it nor the layers around it. */
   ignoresScroll(): boolean;
   contains(path: Path): boolean;
+  /** For something already decided: it also closes when it is out of the document by then. */
   requestClose(reason: LayerCloseReason, event?: Event): void;
-  /** `press` does not hold the focus any more. The one that left with it counts now. */
-  pressLost(press: LayerPress): void;
   /** Called by the copy that removes the last record inside, which can be another copy. */
   layersInsideClosed(): void;
 }
@@ -59,6 +58,8 @@ export interface LayerPress {
   endPath: Path | null;
   /** Whether a focus that leaves waits for its end. Not after a key: the release can be lost. */
   holdsFocus: boolean;
+  /** The layers that the focus left while it waits. */
+  readonly focusLeft: Set<LayerRecord>;
   /** What it closes, decided when it started. */
   closes: readonly LayerRecord[];
 }
@@ -154,8 +155,6 @@ export function enterLayer(record: LayerRecord) {
     capture: true,
     signal: escapeListener.signal,
   });
-  // Not on the document: a framework can listen there, when it renders all of it.
-  window.addEventListener("keydown", handleUsedKeyDown, { signal: escapeListener.signal });
 }
 
 export function leaveLayer(record: LayerRecord) {
@@ -231,7 +230,12 @@ export function handleRootKeyDown(record: LayerRecord, event: KeyboardEvent) {
   if (event.defaultPrevented || isOldLayerOnTop(record, open, path)) return;
   event.preventDefault();
   if (hasOldLayerThatTakesUsed(record, open, path)) closeWithEscape(record, event);
-  else closesAtWindow.set(event, record);
+  else {
+    closesAtWindow.set(event, record);
+    // Not on the document: a framework can listen there, when it renders all of it. And not with
+    // the ones of the open layers: the page can remove the last one before the key gets there.
+    window.addEventListener("keydown", handleUsedKeyDown, { once: true });
+  }
 }
 
 /** On the window, when an Escape bubbles to it. */
@@ -324,7 +328,8 @@ function closedByPress(path: Path, layers: readonly LayerRecord[]): LayerRecord[
   const closes: LayerRecord[] = [];
   for (const layer of layers) {
     if (isIn(layer.content())) break;
-    if (layer.modal || layer.outsidePress === "block") {
+    // One that the page has removed since the press started has no backdrop to look for.
+    if ((layer.modal || layer.outsidePress === "block") && layer.root.isConnected) {
       if (!layer.isActive()) continue;
       // The backdrop of a modal inside another may not cover the page: the press is then on
       // the one of the outer modal.
@@ -352,13 +357,15 @@ function losePress() {
 
 function releaseFocus(press: LayerPress) {
   press.holdsFocus = false;
-  for (const layer of layersFromTop()) layer.pressLost(press);
+  for (const layer of press.focusLeft) layer.requestClose("focus-out");
+  press.focusLeft.clear();
 }
 
 function startPress(event: Event): LayerPress {
-  const press = {
+  const press: LayerPress = {
     endPath: null,
     holdsFocus: true,
+    focusLeft: new Set(),
     closes: closedByPress(event.composedPath(), layersFromTop()),
   };
   closeWithPress(
@@ -413,14 +420,18 @@ function isFromLabel(event: Event): boolean {
   );
 }
 
-const focusAtClick = new WeakMap<Event, Element | null>();
+const focusAtClick = new WeakMap<Event, Map<LayerRecord, Element | null>>();
 
-/** What had the focus when `event`, a click, arrived. */
-export const focusedAt = (event: Event | undefined) => (event && focusAtClick.get(event)) ?? null;
+/** What had the focus when `event`, a click, arrived, as `record` sees it. */
+export const focusedAt = (event: Event | undefined, record: LayerRecord) =>
+  (event && focusAtClick.get(event)?.get(record)) ?? null;
 
 function handleClick(event: MouseEvent) {
   // In every copy: the one that decides is not always the one of the layer that closes.
-  focusAtClick.set(event, deepActiveElement());
+  focusAtClick.set(
+    event,
+    new Map([...ownLayers].map((layer) => [layer, deepActiveElement(layer.root)])),
+  );
   if (!claim(event)) return;
   const registry = layerRegistry();
   // A keyboard, assistive technology and code send a click with nothing before it: each one is a

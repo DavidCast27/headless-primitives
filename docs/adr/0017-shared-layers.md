@@ -28,7 +28,7 @@ Una clase, `Layer`, en `@headless-primitives/utils`, decide cuándo se cierra un
 | `click` o al presionar | Con `click`, tiene que empezar y terminar fuera. Los menús usan `pointerdown`                                                                                                                                                                                                                                      |
 | Capas dentro           | Se cierran antes que la que las contiene, la de encima primero                                                                                                                                                                                                                                                     |
 | Foco                   | Vuelve antes de `onClose`, si está dentro de la capa y no en el disparador. Con Escape, también si no está en ningún elemento. Nunca se le quita a un elemento de fuera                                                                                                                                            |
-| Elemento movido        | La capa sigue abierta y conserva su lugar. Si la que la contiene se cerró mientras las dos estaban fuera del documento, se cierra al volver                                                                                                                                                                        |
+| Elemento movido        | La capa sigue abierta y conserva su lugar. Si la que la contiene se cerró mientras las dos estaban fuera del documento, se cierra al volver. Un cierre que ya estaba decidido se cumple aunque la página quite el elemento antes                                                                                   |
 | Versiones              | Los campos del registro y de sus entradas solo se añaden: nunca cambian ni se quitan                                                                                                                                                                                                                               |
 
 La raíz no detiene la tecla porque un framework puede escuchar desde más arriba: React lo hace en el elemento donde se monta, que puede ser `document`, y ahí un campo dentro de la capa todavía puede usar el Escape. Por eso el último paso está en `window`.
@@ -61,7 +61,7 @@ Algunos se cierran también con una tecla cancelada. Si uno de ellos está abier
 - ❌ Cada copia escucha las pulsaciones de la página desde la primera capa que se crea, aunque ninguna esté abierta.
 - ❌ El botón Atrás de Android no cierra una capa: solo llega a los mecanismos nativos.
 - ❌ Conviven dos sistemas hasta que los doce componentes usen `Layer`.
-- ❌ Dentro de un shadow root cerrado, un widget de la capa no puede usar el Escape antes que ella: el recorrido del evento no muestra la raíz, así que decide `document`.
+- ❌ Dentro de un shadow root cerrado, el recorrido de un evento no muestra la capa desde `document`. Un widget no puede usar el Escape antes que ella, y una pulsación dentro de la capa cuenta como una de fuera.
 - ❌ Hasta que los modales usen `Layer`: con un `dialog`, `alert-dialog` o `drawer` abierto dentro de una capa y el foco en `<body>`, un Escape cierra los dos. Con un `alert-dialog` contiguo que tiene el foco, el Escape no cierra nada.
 
 ## Alternatives Considered

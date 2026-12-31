@@ -1,9 +1,20 @@
-/** The focused element. For one inside a shadow root, `document.activeElement` is the host. */
-export function deepActiveElement(): Element | null {
+/**
+ * The focused element. For one inside a shadow root, `document.activeElement` is the host. A
+ * closed root shows it only to what it has inside: give a node to look in the ones around it.
+ */
+export function deepActiveElement(from?: Node): Element | null {
+  const around = from ? shadowRootsAround(from) : [];
   let active = document.activeElement;
-  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  while (active) {
+    const root = active.shadowRoot ?? around.find(({ host }) => host === active);
+    if (!root?.activeElement) break;
+    active = root.activeElement;
+  }
   return active;
 }
+
+export const shadowRootsAround = (node: Node) =>
+  composedPathOf(node).filter((around) => around instanceof ShadowRoot);
 
 /**
  * `node` and everything around it, as in the path of an event: through the slot that shows it
