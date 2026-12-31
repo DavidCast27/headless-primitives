@@ -175,3 +175,21 @@ hp-carousel-next {
   background: var(--hp-accent);
   transform: scale(1.2);
 }
+
+.demo-car-auto {
+  width: 100%;
+  max-width: 400px;
+}
+
+.demo-car-toggle {
+  margin-bottom: 0.75rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--hp-border);
+  border-radius: 6px;
+  color: var(--hp-text);
+  background: var(--hp-bg-subtle);
+}
+
+.demo-car-toggle:hover {
+  background: var(--hp-bg-muted);
+}

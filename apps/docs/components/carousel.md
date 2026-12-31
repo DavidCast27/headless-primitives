@@ -2,6 +2,32 @@
 
 El componente `hp-carousel` permite mostrar una serie de slides navegables con controles de anterior/siguiente, indicadores (dots) y autoplay opcional. Implementa el patrón [WAI-ARIA Carousel](https://www.w3.org/WAI/ARIA/apg/patterns/carousel/).
 
+<script setup>
+import { onMounted } from "vue";
+
+onMounted(() => {
+  const carousel = document.querySelector("#demo-car-auto");
+  const button = document.querySelector("#demo-car-auto-toggle");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let playing = true;
+
+  function setPlaying(value) {
+    playing = value;
+    if (playing) carousel.start();
+    else carousel.stop();
+    button.textContent = playing ? "Pausar" : "Reproducir";
+  }
+
+  function followPreference() {
+    if (reducedMotion.matches) setPlaying(false);
+  }
+
+  button.addEventListener("click", () => setPlaying(!playing));
+  reducedMotion.addEventListener("change", followPreference);
+  followPreference();
+});
+</script>
+
 ## Demostración
 
 ### Sin estilos (solo base.css)
@@ -57,7 +83,7 @@ El componente estilizado usando clases CSS y variables de tema.
 ::: code-group
 
 ```html [index.html]
-<hp-carousel loop autoplay interval="3000">
+<hp-carousel loop>
   <hp-carousel-content>
     <hp-carousel-item>Slide 1</hp-carousel-item>
     <hp-carousel-item>Slide 2</hp-carousel-item>
@@ -107,6 +133,89 @@ hp-carousel-dot[data-state="active"] {
 
 </CodeSnippet>
 
+### Rotación automática
+
+Con `autoplay`, los slides cambian solos. La página debe ofrecer un control visible para pausar la rotación: lo pide el criterio [WCAG 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html) y el componente no incluye ninguno. Basta un botón nativo que llame a `stop()` y `start()`.
+
+<div class="hp-demo-card">
+  <div class="demo-car-auto">
+    <button type="button" class="demo-car-toggle" id="demo-car-auto-toggle">Pausar</button>
+    <hp-carousel loop autoplay interval="3000" label="Demo con rotación automática" class="demo-car" id="demo-car-auto">
+      <hp-carousel-content>
+        <hp-carousel-item class="demo-car-item demo-car-item--brand">Slide 1</hp-carousel-item>
+        <hp-carousel-item class="demo-car-item demo-car-item--indigo">Slide 2</hp-carousel-item>
+        <hp-carousel-item class="demo-car-item demo-car-item--green">Slide 3</hp-carousel-item>
+      </hp-carousel-content>
+      <div class="demo-car-controls">
+        <hp-carousel-previous>←</hp-carousel-previous>
+        <hp-carousel-next>→</hp-carousel-next>
+      </div>
+    </hp-carousel>
+  </div>
+</div>
+
+::: code-group
+
+```html [index.html]
+<button type="button" id="toggle">Pausar</button>
+<hp-carousel loop autoplay interval="3000" id="carousel">
+  <hp-carousel-content>
+    <hp-carousel-item>Slide 1</hp-carousel-item>
+    <hp-carousel-item>Slide 2</hp-carousel-item>
+    <hp-carousel-item>Slide 3</hp-carousel-item>
+  </hp-carousel-content>
+  <hp-carousel-previous>←</hp-carousel-previous>
+  <hp-carousel-next>→</hp-carousel-next>
+</hp-carousel>
+```
+
+```js [main.js]
+const carousel = document.querySelector("#carousel");
+const button = document.querySelector("#toggle");
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+let playing = true;
+
+function setPlaying(value) {
+  playing = value;
+  if (playing) carousel.start();
+  else carousel.stop();
+  button.textContent = playing ? "Pausar" : "Reproducir";
+}
+
+// With reduced motion, autoplay does not start: the button must not say that it did
+function followPreference() {
+  if (reducedMotion.matches) setPlaying(false);
+}
+
+button.addEventListener("click", () => setPlaying(!playing));
+reducedMotion.addEventListener("change", followPreference);
+followPreference();
+```
+
+:::
+
+::: tip El botón va fuera de `hp-carousel`
+Dentro, el foco que recibe al pulsarlo retendría la rotación que acaba de pedir.
+:::
+
+#### Cuándo se detiene la rotación
+
+| Situación                                              | Rotación                                                                           |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| El puntero está sobre el carrusel                      | Se retiene. Sigue al salir, con un intervalo completo.                             |
+| El foco está dentro del carrusel, también tras un clic | Se retiene. Sigue al salir, con un intervalo completo.                             |
+| Último slide, sin `loop`                               | Termina. Sigue si el usuario retrocede, si se activa `loop` o si se añaden slides. |
+| `stop()`                                               | Se detiene hasta la próxima llamada a `start()`.                                   |
+| `prefers-reduced-motion: reduce`                       | `autoplay` no la inicia. `start()` sí, porque alguien la ha pedido.                |
+
+::: tip Diálogos abiertos desde un slide
+El foco pasa al diálogo y la rotación sigue por detrás: puede ocultar el botón que lo abrió, y el foco se pierde al cerrar. Llama a `stop()` al abrir el diálogo y, si la rotación estaba en marcha, a `start()` después de cerrarlo.
+:::
+
+::: warning Diferencia con el patrón APG
+El [patrón APG](https://www.w3.org/WAI/ARIA/apg/patterns/carousel/) no reanuda la rotación cuando el foco sale del carrusel: espera a que el usuario la pida. `hp-carousel` sí la reanuda, para que el botón de la página siga diciendo la verdad. Para seguir el patrón, llama a `stop()` en el evento `focusin` y actualiza el botón.
+:::
+
 ## Instalación
 
 ::: code-group
@@ -135,6 +244,7 @@ bun add @headless-primitives/carousel
 - ♿️ Accesibilidad WAI-ARIA incorporada (`role="region"`, `aria-roledescription`).
 - 🎨 Sin estilos visuales (Headless) — control total sobre la transición.
 - 🔁 Autoplay configurable con intervalos y modo loop circular.
+- ⏸️ El autoplay espera mientras el puntero o el foco están en el carrusel y respeta `prefers-reduced-motion`.
 - 📐 Orientación configurable (`horizontal` / `vertical`) para sliders complejos.
 
 ## Anatomía
@@ -158,13 +268,13 @@ Contenedor raíz del carrusel.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo                           | Por Defecto    | Descripción                                   |
-| -------------------- | ------------------------------ | -------------- | --------------------------------------------- |
-| `orientation`        | `"horizontal"` \| `"vertical"` | `"horizontal"` | Orientación de la navegación.                 |
-| `loop`               | `boolean`                      | `false`        | Habilita la navegación circular infinita.     |
-| `autoplay`           | `boolean`                      | `false`        | Activa el avance automático de slides.        |
-| `interval`           | `number`                       | `5000`         | Tiempo de espera entre slides en ms.          |
-| `label`              | `string`                       | `"Carousel"`   | Etiqueta accesible para el área del carrusel. |
+| Atributo / Propiedad | Tipo                           | Por Defecto    | Descripción                                                                                       |
+| -------------------- | ------------------------------ | -------------- | ------------------------------------------------------------------------------------------------- |
+| `orientation`        | `"horizontal"` \| `"vertical"` | `"horizontal"` | Orientación de la navegación.                                                                     |
+| `loop`               | `boolean`                      | `false`        | Habilita la navegación circular infinita.                                                         |
+| `autoplay`           | `boolean`                      | `false`        | Activa el avance automático de slides. Necesita un [control para pausarlo](#rotacion-automatica). |
+| `interval`           | `number`                       | `5000`         | Tiempo de espera entre slides en ms.                                                              |
+| `label`              | `string`                       | `"Carousel"`   | Etiqueta accesible para el área del carrusel.                                                     |
 
 `interval` debe ser un número finito mayor que 0: con cualquier otro valor se usa `5000`. Si cambia mientras el autoplay está en marcha, el temporizador se reinicia con el nuevo valor. Un `orientation` distinto de `"vertical"` equivale a `"horizontal"`.
 
@@ -176,13 +286,13 @@ Contenedor raíz del carrusel.
 
 #### Métodos
 
-| Método        | Descripción                                         |
-| ------------- | --------------------------------------------------- |
-| `next()`      | Avanza al siguiente slide disponible.               |
-| `previous()`  | Retrocede al slide anterior disponible.             |
-| `goTo(index)` | Salta directamente al slide con el índice indicado. |
-| `start()`     | Inicia el temporizador de autoplay.                 |
-| `stop()`      | Detiene el temporizador de autoplay.                |
+| Método        | Descripción                                                                                                            |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `next()`      | Avanza al siguiente slide disponible.                                                                                  |
+| `previous()`  | Retrocede al slide anterior disponible.                                                                                |
+| `goTo(index)` | Salta directamente al slide con el índice indicado.                                                                    |
+| `start()`     | Pide la rotación, también con movimiento reducido. Si el puntero o el foco están en el carrusel, empieza cuando salen. |
+| `stop()`      | Detiene la rotación hasta la próxima llamada a `start()`.                                                              |
 
 #### Eventos
 
@@ -202,7 +312,7 @@ Wrapper estructural para los slides.
 
 #### Atributos ARIA gestionados automáticamente
 
-- `aria-live="polite"` — Anuncia cambios de slide de manera no intrusiva.
+- `aria-live` — `"off"` mientras los slides cambian solos y `"polite"` el resto del tiempo, para anunciar solo los cambios que hace el usuario.
 
 ### `hp-carousel-item`
 
@@ -244,7 +354,7 @@ Indicador de paginación individual.
 
 ## Accesibilidad
 
-Adhiere al [patrón WAI-ARIA APG para Carousel](https://www.w3.org/WAI/ARIA/apg/patterns/carousel/).
+Adhiere al [patrón WAI-ARIA APG para Carousel](https://www.w3.org/WAI/ARIA/apg/patterns/carousel/), salvo en [cuándo se reanuda la rotación](#rotacion-automatica). Si usas `autoplay`, añade un control visible para pausarlo.
 
 ### Navegación por teclado
 

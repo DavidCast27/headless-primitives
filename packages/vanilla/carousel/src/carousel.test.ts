@@ -513,6 +513,9 @@ describe("hp-carousel parts and the carousel that owns them", () => {
 
     test("nothing stays attached to the document or the window", () => {
       const attached: string[] = [];
+      const drop = (type: string) => {
+        if (attached.includes(type)) attached.splice(attached.indexOf(type), 1);
+      };
       const targets: EventTarget[] = [document, window];
       const originals = targets.map((target) => ({
         addEventListener: target.addEventListener,
@@ -521,10 +524,13 @@ describe("hp-carousel parts and the carousel that owns them", () => {
       targets.forEach((target, i) => {
         target.addEventListener = (type: string, ...rest: unknown[]) => {
           attached.push(type);
+          // On abort, happy-dom calls the spy of the document but not the one of the window.
+          const { signal } = (rest[1] ?? {}) as AddEventListenerOptions;
+          if (target === window) signal?.addEventListener("abort", () => drop(type));
           Reflect.apply(originals[i].addEventListener, target, [type, ...rest]);
         };
         target.removeEventListener = (type: string, ...rest: unknown[]) => {
-          if (attached.includes(type)) attached.splice(attached.indexOf(type), 1);
+          drop(type);
           Reflect.apply(originals[i].removeEventListener, target, [type, ...rest]);
         };
       });
