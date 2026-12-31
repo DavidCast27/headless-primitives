@@ -13,7 +13,7 @@ import {
   type LayerRecord,
 } from "./layer-stack.js";
 import { closeOverlaysIn } from "./nested-overlays.js";
-import { hasOldModalInside } from "./old-layers.js";
+import { dismissOldModal, hasOldModalInside, oldModalOnTopIn } from "./old-layers.js";
 import { isRendered } from "./rendered.js";
 import { isScrollContainer } from "./scroll-container.js";
 
@@ -197,7 +197,12 @@ export class Layer {
       ignoresScroll: () => this._ignoredScroll !== null,
       contains: (path) => this._contains(path),
       requestClose: (reason, event) => {
-        if (this._record === record) this._closeNow(reason, event);
+        if (this._record !== record) return;
+        // The copy that decides on a press looks for an old modal first, but an older one does not.
+        const isOnBackdrop = record.modal && reason === "outside-press";
+        const old = isOnBackdrop && oldModalOnTopIn(record, layerRegistry().open);
+        if (old) dismissOldModal(old.root);
+        else this._closeNow(reason, event);
       },
       layersInsideClosed: () => runSafely(() => options.onLayersInsideClosed?.()),
     };

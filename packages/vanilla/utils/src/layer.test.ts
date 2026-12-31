@@ -2552,6 +2552,19 @@ describe("overlays of packages that do not use Layer", () => {
       expect(closed).toEqual(["a outside-press"]);
     });
 
+    // It closes each layer that it finds, and does not look for an old modal.
+    it.each(names)("get it also from an older copy of Layer, as an old %s", (name) => {
+      new Panel("a", { modal: true }).open();
+      const [record] = layerRegistry().open;
+      const { content, close } = oldModal(name, panels[0].content);
+      record.requestClose("outside-press");
+      expect(close).toHaveBeenCalledTimes(name === "alert-dialog" ? 0 : 1);
+      expect(closed).toEqual([]);
+      content.dataset.state = "closed";
+      record.requestClose("outside-press");
+      expect(closed).toEqual(["a outside-press"]);
+    });
+
     it("get it from the one on top to the one below", async () => {
       const outer = new Panel("a", { modal: true }).open();
       const middle = oldModal("dialog", outer.content);
