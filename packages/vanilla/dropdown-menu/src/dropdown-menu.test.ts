@@ -1451,6 +1451,11 @@ describe("trigger and content that connect after the root", () => {
   describe("parts that move to another root", () => {
     let other: any;
 
+    // happy-dom 20 keeps the answer of a query on the root until the new child has connected, so
+    // the child does not find itself in the root, as it does in a browser. Any other change in
+    // the root first, like the white space of the markup, drops that answer.
+    const appendTo = (root: HTMLElement, part: HTMLElement) => root.append("\n", part);
+
     const mountOther = () => {
       other = document.createElement("hp-dropdown-menu");
       document.body.append(other);
@@ -1459,7 +1464,7 @@ describe("trigger and content that connect after the root", () => {
     // A browser disconnects and connects an element that moves; happy-dom reports nothing.
     const move = (part: HTMLElement) => {
       part.remove();
-      other.append(part);
+      appendTo(other, part);
     };
 
     it("releases a trigger that moves to another root", () => {
@@ -1476,7 +1481,7 @@ describe("trigger and content that connect after the root", () => {
       mountRootFirst();
       mountOther();
       menu.remove();
-      other.append(trigger);
+      appendTo(other, trigger);
       trigger.click();
       expect(other.open).toBe(true);
       expect(opens).toBe(0);
@@ -2125,11 +2130,16 @@ describe("focus and dismissal", () => {
       ["its trigger is disabled", () => innerTrigger.setAttribute("disabled", "")],
       ["it is disabled", () => void (inner.disabled = true)],
     ])("does not activate the item around it when %s", (_, disable) => {
+      // A disabled trigger takes no focus, but an element of the page in it can. The menu
+      // leaves the keys of a button alone, so this is not one.
+      innerTrigger.innerHTML = `<span tabindex="0">Inner</span>`;
+      const focusable = innerTrigger.querySelector("span")!;
       disable();
       innerTrigger.click();
       // The CSS of a disabled trigger lets the pointer through to the menu.
       inner.click();
-      innerTrigger.focus();
+      focusable.focus();
+      expect(document.activeElement).toBe(focusable);
       press("Enter");
       press(" ");
       expect(selected()).toBe(false);

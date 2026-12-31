@@ -2002,6 +2002,11 @@ describe("trigger and content that connect after the root", () => {
   describe("parts that move to another root", () => {
     let other: any;
 
+    // happy-dom 20 keeps the answer of a query on the root until the new child has connected, so
+    // the child does not find itself in the root, as it does in a browser. Any other change in
+    // the root first, like the white space of the markup, drops that answer.
+    const appendTo = (root: HTMLElement, part: HTMLElement) => root.append("\n", part);
+
     const mountOther = () => {
       other = document.createElement("hp-context-menu");
       document.body.append(other);
@@ -2010,7 +2015,7 @@ describe("trigger and content that connect after the root", () => {
     // A browser disconnects and connects an element that moves; happy-dom reports nothing.
     const move = (part: HTMLElement) => {
       part.remove();
-      other.append(part);
+      appendTo(other, part);
     };
 
     it("releases a trigger that moves to another root", () => {
@@ -2027,7 +2032,7 @@ describe("trigger and content that connect after the root", () => {
       mountRootFirst();
       mountOther();
       menu.remove();
-      other.append(trigger);
+      appendTo(other, trigger);
       rightClick(trigger);
       expect(other.open).toBe(true);
       expect(opens).toBe(0);
