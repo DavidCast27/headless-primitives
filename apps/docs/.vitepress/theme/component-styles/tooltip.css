@@ -34,6 +34,16 @@ hp-tooltip-content[data-state="closed"] {
   margin-bottom: 8px;
 }
 
+/* Covers the space down to the trigger, so that a slow pointer gets to the text. */
+.tooltip-content::before {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 8px;
+}
+
 .tooltip-content::after {
   content: "";
   position: absolute;

@@ -376,6 +376,8 @@ Custom override example:
 | Arrow      | `border-top-color: var(--hp-text)`                                          |
 | Animations | `hp-tooltip-in/out` (from `base.css`)                                       |
 
+The content is placed 8px above the trigger and centred. A `top` or a `left` of your own replaces that. To place it with `right`, also set `left: auto`.
+
 ---
 
 ### `hp-toast`

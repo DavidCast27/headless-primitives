@@ -1,6 +1,6 @@
 # Tooltip <span class="hp-badge">Nuevo</span>
 
-El componente `hp-tooltip` implementa el patrón [WAI-ARIA Tooltip](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/), mostrando información flotante accesible al pasar el puntero sobre el trigger o al llevar el foco al trigger o al control que este envuelve.
+El componente `hp-tooltip` implementa el patrón [WAI-ARIA Tooltip](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/), mostrando información flotante accesible al pasar el puntero sobre el trigger o al llevar el foco del teclado al trigger o al control que este envuelve.
 
 ## Demostración
 
@@ -73,7 +73,16 @@ hp-tooltip-trigger {
   font-size: 0.875rem;
   white-space: nowrap;
   z-index: 1000;
-  pointer-events: none;
+}
+
+/* Cubre el espacio hasta el trigger: un puntero lento llega al texto sin salir del tooltip */
+.tooltip-content::before {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 8px;
 }
 
 .tooltip-content::after {
@@ -101,7 +110,7 @@ hp-tooltip-trigger {
     <button class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">Hover me</button>
   </hp-tooltip-trigger>
   <hp-tooltip-content
-    class="absolute bottom-[calc(100%+8px)] left-1/2 -translate-x-1/2 bg-gray-800 text-white px-3 py-1.5 rounded text-sm whitespace-nowrap z-50 pointer-events-none"
+    class="absolute bottom-[calc(100%+8px)] left-1/2 -translate-x-1/2 bg-gray-800 text-white px-3 py-1.5 rounded text-sm whitespace-nowrap z-50 before:absolute before:inset-x-0 before:top-full before:h-2 before:content-['']"
   >
     Información adicional
   </hp-tooltip-content>
@@ -141,7 +150,8 @@ bun add @headless-primitives/tooltip
 - ♿️ `role="tooltip"` y `aria-describedby` gestionados automáticamente.
 - 🎨 Sin estilos visuales (Headless) — posicionamiento libre.
 - ⏱️ Delays configurables para show/hide (`show-delay`, `hide-delay`).
-- 🔍 Activación por hover (con delay) y focus (inmediato).
+- 🔍 Activación por hover (con delay) y por el foco del teclado (inmediata).
+- 🖱️ El puntero puede pasar del trigger al texto del tooltip sin que se oculte.
 - ⌨️ Una sola parada de `Tab`: el trigger no es una parada si envuelve un control al que llega el teclado, como un botón o un enlace.
 
 ## Anatomía
@@ -161,10 +171,10 @@ Contenedor principal que coordina trigger y content con delays de hover.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo     | Por Defecto | Descripción                                                 |
-| -------------------- | -------- | ----------- | ----------------------------------------------------------- |
-| `show-delay`         | `number` | `300`       | Delay en ms antes de mostrar el tooltip al hacer hover.     |
-| `hide-delay`         | `number` | `150`       | Delay en ms antes de ocultar el tooltip al salir del hover. |
+| Atributo / Propiedad | Tipo     | Por Defecto | Descripción                                                            |
+| -------------------- | -------- | ----------- | ---------------------------------------------------------------------- |
+| `show-delay`         | `number` | `300`       | Delay en ms antes de mostrar el tooltip al hacer hover.                |
+| `hide-delay`         | `number` | `150`       | Delay en ms antes de ocultar el tooltip al salir el puntero o el foco. |
 
 #### Eventos
 
@@ -172,6 +182,8 @@ Contenedor principal que coordina trigger y content con delays de hover.
 | ---------- | ------- | -------------------------------------- |
 | `hp-open`  | —       | Se emite cuando el tooltip se muestra. |
 | `hp-close` | —       | Se emite cuando el tooltip se oculta.  |
+
+Si el `hp-tooltip` se elimina del documento, o se mueve a otro lugar, mientras está visible, se oculta sin emitir `hp-close`. Al volver al documento está cerrado, y el siguiente hover, foco o `show()` lo muestra.
 
 #### Métodos
 
@@ -182,7 +194,7 @@ Contenedor principal que coordina trigger y content con delays de hover.
 
 ### `hp-tooltip-trigger`
 
-Elemento que activa el tooltip al hacer hover o recibir focus. Puede contener solo texto o envolver un control, como un botón o un enlace.
+Elemento que activa el tooltip al hacer hover o recibir el foco del teclado. Puede contener solo texto o envolver un control, como un botón o un enlace.
 
 #### Atributos / Propiedades
 
@@ -207,6 +219,7 @@ Contenido flotante del tooltip.
 - `data-state` — `"open"` | `"closed"`.
 - `data-hp-tooltip-content` — Presente siempre (usado por `base.css`).
 - `data-hp-unopened` — Presente hasta que el tooltip se muestra por primera vez (usado por `base.css`).
+- `data-hp-covers-trigger` — Presente mientras el puntero está en un punto donde el content tapa el trigger. `base.css` deja entonces que el puntero lo atraviese, para que el clic llegue al trigger.
 - `id` — Generado automáticamente si no proporcionado.
 
 ## Accesibilidad
@@ -221,9 +234,25 @@ Adhiere al [patrón WAI-ARIA APG para Tooltip](https://www.w3.org/WAI/ARIA/apg/p
 | `Tab` (blur)  | Oculta el tooltip cuando el foco sale del trigger (con `hide-delay`).              |
 | `Escape`      | Oculta el tooltip de inmediato. El foco no se mueve.                               |
 
-`Escape` oculta el tooltip tanto si se mostró por hover como por focus, esté donde esté el foco. Mientras el tooltip está visible, la tecla se consume: dentro de un `hp-dialog`, un `hp-drawer` o un `hp-popover`, la primera pulsación oculta solo el tooltip y la siguiente cierra el contenedor.
+`Escape` oculta el tooltip tanto si se mostró por hover como por focus, esté donde esté el foco. Si el tooltip es lo último que se abrió, la tecla se consume: dentro de un `hp-dialog`, un `hp-drawer` o un `hp-popover`, la primera pulsación oculta solo el tooltip y la siguiente cierra el contenedor.
 
-Ocurre lo mismo cuando el tooltip envuelve el trigger de un `hp-dropdown-menu`, un `hp-popover` o un `hp-select`. Si el tooltip sigue visible con el menú abierto, porque el puntero no se ha movido después del clic, la primera pulsación oculta el tooltip y el menú sigue abierto; la segunda cierra el menú.
+Si después del tooltip se abrió otra cosa, una sola pulsación cierra las dos. Ocurre cuando el tooltip envuelve el trigger de un `hp-dropdown-menu`, un `hp-popover` o un `hp-select` y sigue visible con el menú abierto, porque el puntero no se ha movido después del clic.
+
+La tecla que cancela un texto en composición, como en japonés o chino, no oculta el tooltip. Si tu página abre un modal propio y pone `inert` en el resto, `Escape` oculta el tooltip y la tecla llega también a ese modal, sin cancelar.
+
+### Foco del teclado
+
+Solo el foco visible (`:focus-visible`) muestra el tooltip. En un botón, el foco que deja un clic no lo muestra: aparece por hover, después de `show-delay`. Tampoco lo muestra el foco que un diálogo devuelve al trigger cuando se cierra con el ratón.
+
+- En un campo de texto, los navegadores dan foco visible también a un clic, así que el tooltip aparece al momento.
+- En un control dentro del shadow root de otro elemento, cuenta el foco de ese control. Si el shadow root es cerrado (`mode: "closed"`), el navegador no dice cómo llegó el foco y el tooltip lo trata como foco del teclado.
+- Cambiar de ventana y volver no muestra ni oculta un tooltip que depende del foco.
+
+### Puntero sobre el texto
+
+El puntero puede pasar del trigger al texto, por ejemplo para leerlo con una lupa de pantalla o seleccionarlo, y el tooltip sigue visible hasta que sale de los dos (criterio 1.4.13 de WCAG). Tiene `hide-delay` para cruzar el espacio que haya entre ellos. Si lo separas del trigger, cubre ese espacio con un `::before` del content, como en el ejemplo de arriba. `@headless-primitives/styles` ya lo hace.
+
+No pongas `pointer-events: none` en el content.
 
 ### Un control dentro del trigger
 

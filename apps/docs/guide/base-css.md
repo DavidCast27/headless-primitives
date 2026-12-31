@@ -182,6 +182,14 @@ La regla cubre el contenido y el backdrop de `hp-dialog`, `hp-alert-dialog` y `h
 }
 ```
 
+Un tooltip abierto recibe el puntero, para que se pueda leer y seleccionar su texto. Donde tapa el trigger, el componente añade `data-hp-covers-trigger` y el puntero lo atraviesa:
+
+```css
+[data-hp-tooltip-content][data-state="open"][data-hp-covers-trigger] {
+  pointer-events: none;
+}
+```
+
 Cuando termina la animación de salida, el tooltip cerrado deja de ocupar área de scroll. Consulta [Paneles flotantes cerrados](#paneles-flotantes-cerrados).
 
 ---
