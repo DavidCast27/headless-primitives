@@ -244,7 +244,8 @@ function closeAtWindow(record: LayerRecord, event: KeyboardEvent) {
     closeWithEscape(record, event);
   }
   window.addEventListener("keydown", handleUsedKeyDown);
-  // Something can stop the key on the way. In the next task, it is over.
+  // Something can stop the key on the way. In the next task, it is over. Not in a microtask: with a
+  // real key, those run between two listeners, before the key gets to the window.
   setTimeout(stopWaiting);
 }
 
