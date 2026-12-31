@@ -275,7 +275,8 @@ Mientras la lista está abierta, el foco se queda en el `<input>` y `aria-active
 - Seleccionar una opción con el puntero devuelve el foco al `<input>`. `select(value)` sigue la misma regla que `close()`.
 - `open = false` y `toggle()` cierran la lista y no mueven el foco.
 - Un clic fuera deja el foco donde el clic lo puso. Si sigue en otro control dentro del combobox, porque lo que se pulsó no toma el foco, vuelve al `<input>`.
-- `Escape` también lleva el foco al `<input>` si no estaba en ningún elemento, por ejemplo después de pulsar el texto de la lista.
+- `Escape` también lleva el foco al `<input>` si no estaba en ningún elemento.
+- Pulsar el texto de la lista o una opción deshabilitada no la cierra, y el foco vuelve al `<input>`.
 - El foco vuelve al `<input>` sin desplazar la página.
 - Cuando el componente devuelve el foco al `<input>`, lo hace antes de emitir `hp-change` y `hp-close`. Si un listener de `hp-close` mueve el foco, se queda donde lo dejó. Si lo mueve un listener de `hp-change`, solo se queda donde lo dejó cuando está fuera del combobox: la lista se cierra después de `hp-change`, y ese cierre devuelve al `<input>` el foco que esté en otro control dentro del combobox.
 - El `<input>` abre la lista al recibir el foco, con el ratón o con el teclado, y con un clic aunque ya lo tenga. Un clic con la lista abierta la deja abierta.
