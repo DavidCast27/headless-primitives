@@ -26,7 +26,9 @@ const CSS = `
   .list { width: 200px; background: #fff; }
   .panel { width: 300px; height: 180px; background: #fff; }
   .panel:has(.slot) { width: 700px; height: 560px; }
+  hp-drawer-content { --hp-drawer-width: 320px; }
   hp-drawer-content:has(.slot) { --hp-drawer-width: 700px; }
+  .list:has(.list) { overflow: visible; }
   .panel-body { position: relative; height: 100%; }
   .panel-body > * { position: absolute; margin: 0; }
   .first { left: 10px; top: 10px; width: 100px; }
@@ -128,6 +130,50 @@ export class LayerOnPage {
     await this.part("before").focus();
     await this.page.keyboard.press("Tab");
     await expect(this.trigger).toBeFocused();
+  }
+
+  /** Waits until its content is where it stays, for whoever needs its place on the screen. */
+  async finishMoving() {
+    await this.content.evaluate((content) =>
+      Promise.all(content.getAnimations().map((animation) => animation.finished)),
+    );
+  }
+
+  /**
+   * A press on its text while `inner` is open in it. Nothing waits for the text to be free: the
+   * backdrop of a modal covers it, and then the press is on that one.
+   */
+  async pressTextAround(inner: LayerOnPage) {
+    const box = (await this.part("text").boundingBox())!;
+    const point: [number, number] = [box.x + box.width / 2, box.y + box.height / 2];
+    const isBetween = await this.page.evaluate(
+      ([[x, y], outer, inner]) => {
+        const target = document.elementFromPoint(x, y);
+        const isIn = (id: string) => document.getElementById(`${id}-content`)!.contains(target);
+        return isIn(outer) && !isIn(inner);
+      },
+      [point, this.id, inner.id] as const,
+    );
+    expect(isBetween, "the press is in the outer one and not in the inner one").toBe(true);
+    await this.page.mouse.click(...point);
+  }
+
+  /**
+   * The function that it returns gives its `data-state` just after the next click. The page
+   * reads it, so that a slow machine changes nothing.
+   */
+  async stateAfterNextClick() {
+    const state = await this.content.evaluateHandle((content) => ({
+      afterClick: new Promise<string | null>((resolve) => {
+        const read = () => setTimeout(() => resolve(content.getAttribute("data-state")), 50);
+        window.addEventListener("click", read, { capture: true, once: true });
+      }),
+    }));
+    return () => state.evaluate(({ afterClick }) => afterClick);
+  }
+
+  hasFocusOnTrigger() {
+    return this.trigger.evaluate((trigger) => trigger === document.activeElement);
   }
 
   /** Fails if it does not open and get visible. */

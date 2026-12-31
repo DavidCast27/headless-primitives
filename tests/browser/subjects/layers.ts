@@ -5,6 +5,8 @@ interface MarkupOptions {
   inner?: string;
   /** Adds a text field to a layer that has none by default. */
   withField?: boolean;
+  /** The tag of an item of the menu around it, for a layer whose trigger is that item. */
+  item?: string;
 }
 
 /**
@@ -51,6 +53,8 @@ export interface LayerSubject {
     /** Whether another layer makes sense in its content. */
     contains: boolean;
   };
+  /** Only if `contains` is false: the few layers that do go in it, and why no other one does. */
+  holds?: { only: string[]; reason: string };
   /** Rules that say nothing about it, with the reason. */
   skip: Record<string, string>;
   /**
@@ -85,6 +89,7 @@ const clickFirst = (layer: LayerOnPage) => layer.part("first").click();
 const pressArrowDown = (layer: LayerOnPage) => layer.page.keyboard.press("ArrowDown");
 
 const ONLY_THE_TRIGGER_IS_DISABLED = "the component has no `disabled`, only its trigger";
+const A_MENU_HOLDS_ITEMS = "a menu holds only items, and what opens from one of them";
 const BACKDROP_COVERS_THE_PAGE = "the backdrop covers the controls of the page";
 
 /** The parts that dialog, alert-dialog and drawer share. */
@@ -157,6 +162,7 @@ const alertDialog: LayerSubject = {
   skip: {
     S4: BACKDROP_COVERS_THE_PAGE,
     S7: "Escape does not close it",
+    N2: "Escape does not close it",
     S10: ONLY_THE_TRIGGER_IS_DISABLED,
   },
 };
@@ -210,6 +216,7 @@ const select: LayerSubject = {
     scroll: "close",
     contains: false,
   },
+  holds: { only: [], reason: "its content is a list of options" },
   skip: { S2: "it has no text field" },
 };
 
@@ -237,6 +244,7 @@ const combobox: LayerSubject = {
     scroll: "close",
     contains: false,
   },
+  holds: { only: [], reason: "its content is a list of options" },
   skip: {},
 };
 
@@ -265,6 +273,7 @@ const dropdownMenu: LayerSubject = {
     scroll: "close",
     contains: false,
   },
+  holds: { only: ["dropdown-menu", "tooltip"], reason: A_MENU_HOLDS_ITEMS },
   skip: {},
 };
 
@@ -295,6 +304,7 @@ const contextMenu: LayerSubject = {
     scroll: "close",
     contains: false,
   },
+  holds: { only: ["dropdown-menu", "context-menu", "tooltip"], reason: A_MENU_HOLDS_ITEMS },
   skip: {},
 };
 
@@ -331,6 +341,7 @@ const menubar: LayerSubject = {
     scroll: "stay",
     contains: false,
   },
+  holds: { only: ["tooltip"], reason: A_MENU_HOLDS_ITEMS },
   skip: {},
 };
 
@@ -405,10 +416,16 @@ const hoverCard: LayerSubject = {
 const tooltip: LayerSubject = {
   name: "tooltip",
   package: "tooltip",
-  markup: (id, { withField } = {}) => `
+  markup: (id, { withField, item } = {}) => `
     <hp-tooltip id="${id}">
-      <hp-tooltip-trigger>
-        ${withField ? `<input id="${id}-trigger" aria-label="Field">` : `<button id="${id}-trigger">Save</button>`}
+      <hp-tooltip-trigger ${item ? `tabindex="-1"` : ""}>
+        ${
+          item
+            ? `<${item} id="${id}-trigger" value="save">Save</${item}>`
+            : withField
+              ? `<input id="${id}-trigger" aria-label="Field">`
+              : `<button id="${id}-trigger">Save</button>`
+        }
       </hp-tooltip-trigger>
       <hp-tooltip-content id="${id}-content">
         <span id="${id}-text">Saves the file</span>
@@ -430,6 +447,7 @@ const tooltip: LayerSubject = {
     scroll: "stay",
     contains: false,
   },
+  holds: { only: [], reason: "its content is a description" },
   skip: {
     S5: "a press on its text takes the focus from the trigger, and that closes it",
     S10: ONLY_THE_TRIGGER_IS_DISABLED,
@@ -456,7 +474,7 @@ const NO_BACKDROP = {
   expects: { ...MODAL_EXPECTS, outsidePress: "ignore" },
   skip: {},
   // The backdrop makes no difference to the rest.
-  only: { S: ["S1", "S3", "S4"] },
+  only: { S: ["S1", "S3", "S4"], N: [] },
 } satisfies Partial<LayerSubject>;
 
 /** Other markup of a component, for the rules where it makes a difference. */
@@ -474,6 +492,13 @@ export const layerVariants: LayerSubject[] = [
     name: "drawer without a backdrop",
   },
 ];
+
+/** The layers that are tried inside `outer`: all of them, or the ones that it names. */
+export function layersInside({ name, expects, holds }: LayerSubject) {
+  if (expects.contains) return layers;
+  if (!holds) throw new Error(`Say in "holds" which layers go in "${name}", and why no other one`);
+  return holds.only.map((inner) => layers.find((layer) => layer.name === inner)!);
+}
 
 const IN_THE_PAGE = "it is part of the page: nothing opens over it";
 
