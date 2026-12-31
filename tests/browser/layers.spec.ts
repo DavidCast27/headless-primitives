@@ -11,7 +11,7 @@ import {
   pressTab,
   watchKeys,
 } from "./lib/layer.js";
-import type { LayerSubject } from "./subjects/layers.js";
+import { layers, type LayerSubject } from "./subjects/layers.js";
 
 const { layersOf, cell, checkLists } = ruleGroup("S");
 
@@ -325,6 +325,46 @@ for (const subject of layersOf("S6").filter(isFieldWithList)) {
       await layer.checkCloses(check);
     }),
   );
+}
+
+// Tab chooses the item that the arrows reached. If the page then moves the focus, the browser and
+// the focus trap of a modal leave it there.
+const DIALOG = layers.find(({ name }) => name === "dialog")!;
+for (const subject of layersOf("S6").filter(isFieldWithList)) {
+  for (const place of ["page", "dialog"]) {
+    for (const key of ["Tab", "Shift+Tab"] as const) {
+      const title = `${key} leaves the focus where a listener puts it`;
+      test(
+        ...cell(subject, "S6", `${key} chooses in a ${place}`, title, async ({ page, judge }) => {
+          const inner = layerMarkup(subject, "layer");
+          const isInDialog = place === "dialog";
+          await loadStage(
+            page,
+            isInDialog ? layerMarkup(DIALOG, "outer", { inner }) : inner,
+            isInDialog ? [DIALOG.package, subject.package] : [subject.package],
+          );
+          if (isInDialog) await new LayerOnPage(page, DIALOG, "outer").open();
+          // The key would go on from here: past the end of the dialog, or to the other control.
+          const [forward, back] = isInDialog
+            ? ["#outer-last", "#outer-first"]
+            : ["#control", "#next-control"];
+          const target = key === "Tab" ? forward : back;
+          const layer = new LayerOnPage(page, subject, "layer");
+          await layer.root.evaluate((root, target) => {
+            root.addEventListener("hp-change", () => {
+              document.querySelector<HTMLElement>(target)!.focus();
+            });
+          }, target);
+          await layer.open();
+          await page.keyboard.press("ArrowDown");
+          await pressTab(page, key);
+          const check = judge();
+          await layer.checkCloses(check);
+          await check(page.locator(target)).toBeFocused();
+        }),
+      );
+    }
+  }
 }
 
 // S7: Escape gives the focus back to what opened it.

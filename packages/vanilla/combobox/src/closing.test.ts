@@ -154,6 +154,71 @@ describe("Tab", () => {
     expect(events).toEqual(["hp-open", "hp-change", "hp-close"]);
   });
 
+  describe("when a listener moves the focus", () => {
+    /** Chooses with `init`, and gives what the elements around the combobox hear of the key. */
+    function chooseWithTab(init: KeyboardEventInit = {}) {
+      const heard: string[] = [];
+      const hear = ({ key }: KeyboardEvent) => heard.push(key);
+      input.focus();
+      press("ArrowDown");
+      document.addEventListener("keydown", hear);
+      const event = press("Tab", init);
+      document.removeEventListener("keydown", hear);
+      expect(combobox.value).toBe("banana");
+      expect(events).toEqual(["hp-open", "hp-change", "hp-close"]);
+      return { isCancelled: event.defaultPrevented, heard };
+    }
+
+    it.each([
+      ["hp-change", {}],
+      ["hp-change", { shiftKey: true }],
+      ["hp-close", {}],
+      ["hp-close", { shiftKey: true }],
+    ])("in %s, nothing takes it further, with %o", (name, init) => {
+      combobox.addEventListener(name, () => outside.focus());
+      expect(chooseWithTab(init)).toEqual({ isCancelled: true, heard: [] });
+      expect(document.activeElement).toBe(outside);
+    });
+
+    it("to another control of the combobox, nothing takes it further", () => {
+      combobox.addEventListener("hp-close", () => inside.focus());
+      expect(chooseWithTab()).toEqual({ isCancelled: true, heard: [] });
+      expect(document.activeElement).toBe(inside);
+    });
+
+    it("in a shadow root, nothing takes it further", () => {
+      const host = document.createElement("div");
+      document.body.append(host);
+      host.attachShadow({ mode: "open" }).append(combobox);
+      combobox.addEventListener("hp-change", () => outside.focus());
+      expect(chooseWithTab().isCancelled).toBe(true);
+    });
+
+    it.each([
+      ["leaves it on no element", () => input.blur()],
+      ["removes the combobox", () => combobox.remove()],
+      ["does not move it", () => {}],
+    ])("the key goes on when the listener %s", (_, act) => {
+      combobox.addEventListener("hp-close", act);
+      expect(chooseWithTab()).toEqual({ isCancelled: false, heard: ["Tab"] });
+    });
+
+    it("the key goes on in a shadow root when no listener moves it", () => {
+      const host = document.createElement("div");
+      document.body.append(host);
+      host.attachShadow({ mode: "open" }).append(combobox);
+      expect(chooseWithTab()).toEqual({ isCancelled: false, heard: ["Tab"] });
+    });
+
+    it("stops nothing after it removes the combobox, unless it moves it too", () => {
+      combobox.addEventListener("hp-close", () => {
+        combobox.remove();
+        outside.focus();
+      });
+      expect(chooseWithTab().isCancelled).toBe(true);
+    });
+  });
+
   it("chooses no disabled option", () => {
     input.focus();
     press("End");

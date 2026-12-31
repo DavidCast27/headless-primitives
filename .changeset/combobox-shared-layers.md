@@ -6,7 +6,7 @@
 
 **What you may have to change**
 
-- **`Tab` can choose an option.** `Tab` and `Shift+Tab` close the list. If the user reached the highlighted option with the arrows, `Home` or `End`, they also select it and emit `hp-change`, as `hp-select` does. An option that the list highlights by itself, when it opens or while the user types, is not selected.
+- **`Tab` can choose an option.** `Tab` and `Shift+Tab` close the list. If the user reached the highlighted option with the arrows, `Home` or `End`, they also select it and emit `hp-change`, as `hp-select` does. An option that the list highlights by itself, when it opens or while the user types, is not selected. If a listener of `hp-change` or `hp-close` moves the focus to another control, it stays there: that one `Tab` is cancelled and does not reach the elements around the combobox or `document`.
 - **The list closes when the focus leaves the combobox**, also when your code moves it. A list that you open from code while the focus is somewhere else stays open.
 - **`stopPropagation()` on a click outside no longer keeps it open.** Call `openCombobox()` in that click: on an open list it means "stay open".
 - **A click outside closes it one task later**, after all the handlers of that click. A test that checks the state after `click()` has to wait: `await new Promise((resolve) => setTimeout(resolve))`.

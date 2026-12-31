@@ -279,6 +279,7 @@ Mientras la lista está abierta, el foco se queda en el `<input>` y `aria-active
 - Pulsar una opción deshabilitada no cierra la lista ni le quita el foco al `<input>`.
 - El foco vuelve al `<input>` sin desplazar la página.
 - Cuando el componente devuelve el foco al `<input>`, lo hace antes de emitir `hp-change` y `hp-close`. Si un listener de `hp-close` mueve el foco, se queda donde lo dejó. Si lo mueve un listener de `hp-change`, solo se queda donde lo dejó cuando está fuera del combobox: la lista se cierra después de `hp-change`, y ese cierre devuelve al `<input>` el foco que esté en otro control dentro del combobox.
+- Si la tecla que cierra es `Tab`, el foco también se queda donde lo dejó el listener: ese `Tab` queda cancelado y no llega a los elementos que rodean el combobox ni a `document`.
 - El `<input>` abre la lista al recibir el foco, con el ratón o con el teclado, y con un clic aunque ya lo tenga. Un clic con la lista abierta la deja abierta.
 - La lista sigue cerrada cuando el foco vuelve sin que el usuario vaya al `<input>`: cuando lo devuelve el propio componente, un menú (`role="menu"`), un modal (`aria-modal="true"`) o un `<dialog>` nativo que se cierra, o la ventana al volver de otra. Si el usuario llega con `Tab` desde un menú o un modal, se abre.
 - Dentro de un `<label>` que contiene el combobox, el clic que elige una opción queda cancelado (`preventDefault()`): si no, el `<label>` volvería a abrir la lista. El clic en un enlace, un botón o un campo dentro de la opción no se cancela.

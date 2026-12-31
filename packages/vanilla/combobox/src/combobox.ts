@@ -370,7 +370,7 @@ export class HeadlessCombobox extends HeadlessElement {
     }
   };
 
-  // The event stays untouched: the browser moves the focus on from the input. The highlighted
+  // The browser moves the focus on from the input, so the event stays untouched. The highlighted
   // option is selected, as with Enter, only when the keys took the highlight there. Where the
   // list put it, on opening or while the user types, is not a choice of the user.
   private _leaveWithTab(event: KeyboardEvent) {
@@ -382,6 +382,15 @@ export class HeadlessCombobox extends HeadlessElement {
       this._selectOption(highlighted);
     } else {
       this.close();
+    }
+    // A listener of hp-change or hp-close can move the focus to another control. The browser
+    // would go on from there, and so would the focus trap of a modal, which hears the key on the
+    // document and does not look at whether it is cancelled.
+    const { activeElement } = this.getRootNode() as Document | ShadowRoot;
+    const isElsewhere = activeElement !== this._inputElement;
+    if (isElsewhere && document.activeElement && document.activeElement !== document.body) {
+      event.preventDefault();
+      event.stopPropagation();
     }
   }
 
