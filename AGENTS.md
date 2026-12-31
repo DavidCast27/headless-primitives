@@ -211,12 +211,12 @@ packages/vanilla/mi-componente/
 
 ### Build: dos archivos por paquete
 
-Copia `vite.config.ts`, el script `build` y el bloque `exports` de un paquete existente. El build ejecuta Vite dos veces, porque los dos archivos publicados necesitan lo contrario:
+Copia `vite.config.ts`, el script `build` y el bloque `exports` de un paquete existente, y cambia el segundo argumento de `libraryConfig()`: es el nombre global del UMD (`HeadlessPrimitivesDialog`) y no puede repetirse entre paquetes. El build ejecuta Vite dos veces, porque los dos archivos publicados necesitan lo contrario:
 
 - `dist/index.js` (ES module) **no incluye** `lit` ni los otros paquetes `@headless-primitives/*`: los importa. Así una app puede tener una sola copia de Lit y de `utils`, y el paquete se puede importar en Node sin DOM ([#225](https://github.com/DavidCast27/headless-primitives/issues/225)). Todo lo que ese archivo importa debe estar en `dependencies`.
 - `dist/index.umd.cjs` (UMD) **incluye todo**: es el archivo que carga una etiqueta `<script>`, donde nadie resuelve imports.
 
-`pnpm check:packages` falla si un paquete no cumple alguna de las dos reglas o no se puede importar en Node. Para la primera lee los imports de `src/`: si importas un paquete solo por sus tipos, usa `import type`. Importar es lo único soportado en el servidor: los componentes no se renderizan allí.
+`pnpm check:packages` falla si un paquete no cumple alguna de las dos reglas, repite el nombre global de otro o no se puede importar en Node. Para la primera lee los imports de `src/`: si importas un paquete solo por sus tipos, usa `import type`. Importar es lo único soportado en el servidor: los componentes no se renderizan allí.
 
 ---
 

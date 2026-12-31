@@ -23,6 +23,8 @@ const ENTRY_CONDITIONS = [
   { condition: "import", code: /\.m?js$/, types: /\.d\.m?ts$/, format: "an ES module" },
   { condition: "require", code: /\.cjs$/, types: /\.d\.cts$/, format: "a CommonJS" },
 ];
+// The name that the wrapper of a UMD bundle assigns: `f(c.HeadlessPrimitivesDialog={})`.
+const UMD_GLOBAL = /\.(HeadlessPrimitives\w*)\s*=\s*\{\}/;
 // Implements the decorator, so its `define` call registers nothing on import.
 const ELEMENT_HELPER = "packages/vanilla/utils/src/custom-element.ts";
 
@@ -318,6 +320,37 @@ function checkDocsRegistration() {
   return errors;
 }
 
+/** On a page with two bundles of the same global, the second one replaces the first. */
+function checkUmdGlobals() {
+  const errors = [];
+  const owners = new Map();
+  for (const { dir, manifest, manifestPath } of packages) {
+    const files = publishedFiles.get(manifest.name) ?? [];
+    for (const file of files.filter((path) => path.endsWith(".umd.cjs"))) {
+      const name = UMD_GLOBAL.exec(readFileSync(join(root, dir, file), "utf8"))?.[1];
+      if (!name) {
+        errors.push([
+          manifestPath,
+          `${manifest.name}: ${file} assigns no HeadlessPrimitives global`,
+        ]);
+        continue;
+      }
+      owners.set(name, [...(owners.get(name) ?? []), { dir, name: manifest.name }]);
+    }
+  }
+  for (const [global, sharing] of owners) {
+    if (sharing.length === 1) continue;
+    for (const { dir, name } of sharing) {
+      const others = sharing.filter((other) => other.name !== name).map((other) => other.name);
+      errors.push([
+        posix.join(dir, "vite.config.ts"),
+        `${name}: its UMD global, ${global}, is also the one of ${others.join(", ")}`,
+      ]);
+    }
+  }
+  return errors;
+}
+
 let errorCount = 0;
 function report(file, message) {
   errorCount += 1;
@@ -329,6 +362,7 @@ for (const pkg of packages) {
   for (const error of checkPackage(pkg)) report(pkg.manifestPath, `${pkg.manifest.name}: ${error}`);
 }
 for (const [file, error] of checkDocsRegistration()) report(file, `${file}: ${error}`);
+for (const [file, error] of checkUmdGlobals()) report(file, error);
 
 if (errorCount > 0) {
   process.stderr.write(`\nFound ${errorCount} packaging problems. Did you run \`pnpm build\`?\n`);
