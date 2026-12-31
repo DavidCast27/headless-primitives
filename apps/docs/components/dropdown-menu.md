@@ -165,18 +165,18 @@ Contenedor raíz.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo      | Por Defecto | Descripción             |
-| -------------------- | --------- | ----------- | ----------------------- |
-| `open`               | `boolean` | `false`     | Estado abierto/cerrado. |
-| `disabled`           | `boolean` | `false`     | Deshabilita el menú.    |
+| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                        |
+| -------------------- | --------- | ----------- | -------------------------------------------------- |
+| `open`               | `boolean` | `false`     | Estado abierto/cerrado.                            |
+| `disabled`           | `boolean` | `false`     | Impide abrir el menú y cierra el que esté abierto. |
 
 #### Métodos
 
-| Método            | Descripción                                                                                                          |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `openMenu(edge?)` | Abre el menú y enfoca un item. `edge`: `"first"` (por defecto) \| `"last"`.                                          |
-| `close()`         | Cierra y devuelve foco al trigger.                                                                                   |
-| `toggle()`        | Alterna abierto/cerrado. Desde el `click` de un botón externo siempre lo abre: al pulsar fuera, el menú ya se cerró. |
+| Método            | Descripción                                                                 |
+| ----------------- | --------------------------------------------------------------------------- |
+| `openMenu(edge?)` | Abre el menú y enfoca un item. `edge`: `"first"` (por defecto) \| `"last"`. |
+| `close()`         | Cierra y devuelve foco al trigger.                                          |
+| `toggle()`        | Alterna abierto/cerrado. También desde el `click` de un botón externo.      |
 
 #### Eventos
 
@@ -186,6 +186,16 @@ Contenedor raíz.
 | `hp-highlight` | `{ value, label, item }` | Cuando un item se destaca: al abrir el menú, al navegar con el teclado, al pasar el puntero o cuando un cambio en los items mueve el destacado (como máximo una vez por tarea). |
 | `hp-open`      | —                        | El menú se abre.                                                                                                                                                                |
 | `hp-close`     | —                        | El menú se cierra.                                                                                                                                                              |
+
+#### Abrir y cerrar desde un botón de fuera
+
+El menú se cierra al empezar la pulsación, antes del `click` del botón. Usa `toggle()` en ese `click`: sabe que esa pulsación acaba de cerrar el menú y lo deja cerrado.
+
+```js
+button.addEventListener("click", () => menu.toggle());
+```
+
+`openMenu()` y `open = true` siempre abren, también en ese `click`. Por eso, si tu página guarda su propio estado y asigna `open` (por ejemplo, `menu.open = !isOpen`), el menú se vuelve a abrir: el componente no puede distinguir ese botón de uno que solo abre. Tampoco puede si `toggle()` se llama más tarde, después de un `setTimeout` o de una petición.
 
 ### `hp-dropdown-menu-trigger`
 
@@ -257,8 +267,13 @@ Adhiere al [patrón WAI-ARIA APG para Menu Button](https://www.w3.org/WAI/ARIA/a
 ### Foco y cierre
 
 - Al abrir, el foco pasa a un item. Un menú que ya está abierto al cargar la página (`open` en el HTML) no toma el foco.
-- `Escape`, `Tab`, activar un item, `close()` y `open = false` devuelven el foco al trigger antes de `hp-close`.
-- Pulsar fuera, o mover el foco fuera, cierra el menú y no devuelve el foco al trigger.
+- `Escape`, `Tab`, activar un item, `close()` y `open = false` devuelven el foco al trigger antes de `hp-close`. `Escape` no se lo quita a un elemento de fuera del menú.
+- Pulsar fuera, o mover el foco fuera, cierra el menú y no devuelve el foco al trigger. Un clic sin pulsación previa, como `element.click()` o el de un lector de pantalla, también lo cierra.
+- `Escape` cierra solo lo último que se abrió. Con el foco en el menú, la tecla sigue hasta la página ya cancelada (`event.defaultPrevented`). Con el foco fuera, la página no la recibe. Si un elemento del panel la cancela antes, el menú sigue abierto.
 - El menú también se cierra cuando la página o un contenedor se desplaza (también si el desplazamiento suave de la página lleva a un item a la vista), o cuando cambia el tamaño de la ventana.
 - En un campo de texto dentro del panel, las teclas de edición y `Enter` son del campo.
-- Con un menú dentro de otro, `Escape` cierra solo el interior.
+- Con un menú dentro de otro, `Escape` cierra solo el interior. Al cerrarse el exterior, se cierra también el interior.
+
+### Campos dentro del menú
+
+No se admite un `hp-select` ni un `hp-combobox` dentro del panel: `role="menu"` solo acepta items de menú, y un lector de pantalla puede no anunciar el campo o no dejar llegar a él. Para un panel con campos, usa [`hp-popover`](/components/popover).

@@ -2,7 +2,6 @@ import {
   HeadlessElement,
   MenuController,
   customElement,
-  getScrollParents,
   ownPart,
   syncTriggerTabindex,
 } from "@headless-primitives/utils";
@@ -51,7 +50,6 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   private _panelFocus: PanelFocus | null = null;
   private _isMovingWithList = false;
   private _listHighlightReported = false;
-  private _isScrollFromFocus = false;
   private _itemObserver = new MutationObserver((records) => this._onMutations(records));
 
   private _disabled = false;
@@ -127,6 +125,7 @@ export class HeadlessDropdownMenu extends HeadlessElement {
     // oxlint-disable-next-line typescript/no-this-alias
     const root = this;
     return new MenuController({
+      root,
       content,
       // Read on each use, so that replacing the trigger keeps the panel and its focus.
       get trigger() {
@@ -135,6 +134,7 @@ export class HeadlessDropdownMenu extends HeadlessElement {
       // The trigger again, but before `hp-close`, whose handler may move focus elsewhere.
       returnFocus: () => this._trigger,
       placement: "bottom-start",
+      scroll: "close",
       itemSelector: ITEM,
       onOpenChange: (open) => {
         if (open) return;
@@ -231,42 +231,17 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   /** Torn down when the menu closes and also when it leaves the document while open. */
   private _listenWhileOpen() {
     this._openScope = new AbortController();
-    const { signal } = this._openScope;
-    // Keys with focus outside the menu. The ones it uses do not get here from inside.
-    document.addEventListener("keydown", this._onGlobalKeydown, { signal });
-    const options = { signal, passive: true };
-    for (const parent of this._trigger ? getScrollParents(this._trigger) : []) {
-      parent.addEventListener("scroll", this._onScroll, options);
-    }
-    window.addEventListener("resize", this._dismiss, options);
+    document.addEventListener("keydown", this._onGlobalKeydown, { signal: this._openScope.signal });
   }
 
+  /** The browser takes focus from an item that is hidden, and nothing reports it. */
   private _onGlobalKeydown = (e: KeyboardEvent) => {
     if (!this._open) return;
-    if (e.key === "Escape") {
-      if (e.defaultPrevented) return;
-      // The nested menu closes first, as with focus inside it.
-      if (this._isFocusNowhere() && this._openNestedContent) return;
-      e.preventDefault();
-      this.close();
-      return;
-    }
-    // The browser takes focus from an item that is hidden, and nothing reports it.
     const edge = EDGE_OF_KEY[e.key];
     if (!edge || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     if (!this._panelFocus || !this._isFocusNowhere() || this._openNestedContent) return;
     e.preventDefault();
     this._focusEdge(edge);
-  };
-
-  private _onScroll = () => {
-    if (!this._isScrollFromFocus) this._dismiss();
-  };
-
-  private _dismiss = () => {
-    // The page must not scroll back to a trigger that the user scrolled away from.
-    if (this._holdsFocus()) this._trigger?.focus({ preventScroll: true });
-    this.open = false;
   };
 
   // Trigger
@@ -301,7 +276,8 @@ export class HeadlessDropdownMenu extends HeadlessElement {
     if (isPress || e.key === "ArrowDown" || e.key === "ArrowUp") {
       // Enter or Space held down acts once: the press that selected must not open the menu again.
       if (!(e.repeat && isPress)) this.openMenu(e.key === "ArrowUp" ? "last" : "first");
-    } else if (e.key === "Escape" && this._open) {
+    } else if (e.key === "Escape" && this._open && !this._controller) {
+      // With a content, the controller hears it.
       this.close();
     } else {
       return;
@@ -335,7 +311,6 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   private _onHighlight(item: HeadlessDropdownMenuItem | null) {
     if (!item) return;
     this._edge = "first";
-    this._ignoreScrollFromFocus();
     // A change of the list reports the new highlight at most once per task, which
     // is over when a timer has run: a handler that renders the list again in
     // response must not block the page.
@@ -352,14 +327,6 @@ export class HeadlessDropdownMenu extends HeadlessElement {
       item: item,
     };
     this.emit("highlight", detail);
-  }
-
-  /** The browser scrolls to an item that gets focus, and reports it before the next frame. */
-  private _ignoreScrollFromFocus() {
-    this._isScrollFromFocus = true;
-    requestAnimationFrame(() => {
-      this._isScrollFromFocus = false;
-    });
   }
 
   private get _openNestedContent(): Element | null {
@@ -483,6 +450,8 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   }
 
   toggle() {
+    // A button outside that calls it on `click`: its press has already closed the menu.
+    if (this._controller?.isClosedByPress) return;
     this.open = !this.open;
   }
 }

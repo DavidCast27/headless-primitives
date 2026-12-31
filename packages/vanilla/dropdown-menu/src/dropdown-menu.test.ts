@@ -2077,6 +2077,82 @@ describe("focus and dismissal", () => {
       document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       expect(menu.open).toBe(false);
     });
+
+    it("focuses the trigger with Escape only if the focus would be lost", () => {
+      mount(ITEMS, "open");
+      press("Escape");
+      expect(document.activeElement, "nothing had it").toBe(trigger);
+      menu.open = true;
+      const field = document.createElement("input");
+      document.body.append(field);
+      field.focus();
+      expect(menu.open, "the focus went out").toBe(false);
+      mount(ITEMS, "open");
+      outside.focus();
+      press("Escape");
+      expect(menu.open).toBe(false);
+      expect(document.activeElement).toBe(outside);
+    });
+
+    it("stays open with an Escape that something inside used", () => {
+      menu.openMenu();
+      item("a").addEventListener("keydown", (event) => event.preventDefault());
+      press("Escape");
+      expect(menu.open).toBe(true);
+    });
+
+    it("closes with Escape on the trigger before it has a content", () => {
+      content.remove();
+      menu.openMenu();
+      trigger.focus();
+      press("Escape");
+      expect(menu.open).toBe(false);
+    });
+
+    it("closes on a click outside that has no press", () => {
+      menu.openMenu();
+      outside.click();
+      expect(menu.open).toBe(false);
+      expect(events.filter((type) => type === "hp-close")).toHaveLength(1);
+    });
+
+    it.each([
+      ["with a press", 1],
+      ["with no press before the click", 0],
+    ])("closes with a button outside that calls toggle(), %s", async (_, detail) => {
+      outside.addEventListener("click", () => menu.toggle());
+      const pressButton = async () => {
+        if (detail) pressOn(outside);
+        outside.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail }));
+        await new Promise((resolve) => setTimeout(resolve));
+        return menu.open;
+      };
+      const states = [await pressButton(), await pressButton(), await pressButton()];
+      expect(states).toEqual([true, false, true]);
+      expect(events.filter((type) => /open|close/.test(type))).toEqual([
+        "hp-open",
+        "hp-close",
+        "hp-open",
+      ]);
+    });
+
+    it("opens with openMenu() in the click of the press that closed it", () => {
+      menu.openMenu();
+      outside.addEventListener("click", () => menu.openMenu());
+      pressOn(outside);
+      expect(menu.open).toBe(false);
+      outside.click();
+      expect(menu.open).toBe(true);
+    });
+
+    it("closes when it is disabled, and reports it once", async () => {
+      menu.openMenu();
+      menu.disabled = true;
+      await nextFrame();
+      expect(menu.open).toBe(false);
+      expect(events.filter((type) => type === "hp-close")).toHaveLength(1);
+      expect(document.activeElement).toBe(trigger);
+    });
   });
 
   describe("scroll and resize", () => {
@@ -2086,6 +2162,8 @@ describe("focus and dismissal", () => {
       ["a resize of the window", () => window, "resize"],
     ])("closes on %s and returns focus without scrolling", async (_, target, type) => {
       menu.openMenu();
+      // Until then, a scroll can come from the focus of the item.
+      await nextFrame();
       await nextFrame();
       const focus = vi.spyOn(trigger, "focus");
       target().dispatchEvent(new Event(type));

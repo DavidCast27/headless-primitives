@@ -35,6 +35,11 @@ export interface LayerSubject {
   /** The two run in the page, so they can use nothing from this file. */
   openFromCode: (root: any) => void;
   closeFromCode: (root: any) => void;
+  /**
+   * Only for a layer that closes when the press starts: a button of the page can close it only with
+   * this method. The click of the button always finds it closed, and would open it again.
+   */
+  toggleFromCode?: (root: any) => void;
   /** Only if a press on another trigger of it changes the panel. */
   canHaveOther?: true;
   /** Only if it also opens when its trigger gets the focus. */
@@ -102,7 +107,7 @@ const pressArrowDown = (layer: LayerOnPage) => layer.page.keyboard.press("ArrowD
 
 const ONLY_THE_TRIGGER_IS_DISABLED = "the component has no `disabled`, only its trigger";
 const A_MENU_HOLDS_ITEMS = "a menu holds only items, and what opens from one of them";
-const FIELDS_ARE_NOT_DECIDED = `${A_MENU_HOLDS_ITEMS}. #300 decides if it can hold a select or a combobox`;
+const FIELDS_IN_A_MENU = `${A_MENU_HOLDS_ITEMS}. A select or a combobox in it is not supported, as #300 says, but one Escape still closes one layer`;
 const BACKDROP_COVERS_THE_PAGE = "the backdrop covers the controls of the page";
 
 /** The parts that dialog, alert-dialog and drawer share. */
@@ -280,6 +285,7 @@ const dropdownMenu: LayerSubject = {
   focusInside: pressArrowDown,
   openFromCode: (root) => root.openMenu(),
   closeFromCode: (root) => root.close(),
+  toggleFromCode: (root) => root.toggle(),
   textField: "field",
   returnsFocusTo: "trigger",
   closeEvent: { type: "hp-close", fromCode: true },
@@ -294,7 +300,7 @@ const dropdownMenu: LayerSubject = {
   },
   holds: {
     only: ["dropdown-menu", "tooltip", "select", "combobox"],
-    reason: FIELDS_ARE_NOT_DECIDED,
+    reason: FIELDS_IN_A_MENU,
   },
   skip: {},
 };
@@ -315,6 +321,7 @@ const contextMenu: LayerSubject = {
   focusInside: pressArrowDown,
   openFromCode: (root) => root.openMenu(),
   closeFromCode: (root) => root.close(),
+  toggleFromCode: (root) => root.toggle(),
   textField: "field",
   returnsFocusTo: "before",
   closeEvent: { type: "hp-close", fromCode: true },
@@ -329,7 +336,7 @@ const contextMenu: LayerSubject = {
   },
   holds: {
     only: ["dropdown-menu", "context-menu", "tooltip", "select", "combobox"],
-    reason: FIELDS_ARE_NOT_DECIDED,
+    reason: FIELDS_IN_A_MENU,
   },
   skip: {},
 };

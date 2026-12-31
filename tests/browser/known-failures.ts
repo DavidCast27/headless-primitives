@@ -88,15 +88,9 @@ export const knownFailures: Record<string, KnownFailures> = {
     X19: INERT_USES_ESCAPE,
   },
 
-  "dropdown-menu": {
-    S10: "it stays open, and its items still act",
-    X19: INERT_USES_ESCAPE,
-  },
+  "dropdown-menu": {},
 
-  "context-menu": {
-    S10: "it stays open, and its items still act",
-    X19: INERT_USES_ESCAPE,
-  },
+  "context-menu": {},
 
   menubar: {},
 
