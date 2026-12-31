@@ -8,20 +8,32 @@ const ownerOf = (part: Element) => part.closest<HpCarousel>("hp-carousel");
 /** Has the carousel that owns `part` write the state of its items and dots on the next frame. */
 const syncOwner = (part: Element) => ownerOf(part)?.["_scheduleSync"]?.();
 
+/** A slide that changes on its own is not announced. One that the user changes is. */
+const syncLive = (content: Element) => {
+  content.setAttribute("aria-live", ownerOf(content)?.["_rotating"] ? "off" : "polite");
+};
+
 const DEFAULT_INTERVAL = 5000;
+
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
 /**
  * hp-carousel
  */
 @customElement("hp-carousel")
 export class HpCarousel extends HeadlessElement {
-  @property({ type: Boolean, reflect: true }) loop = false;
-
   private _orientation: CarouselOrientation = "horizontal";
   private _interval = DEFAULT_INTERVAL;
   private _autoplayTimer: any = null;
   private _activeIndex = 0;
+  private _loop = false;
   private _autoplay = false;
+  /** Who asked for the rotation. It lasts while something holds the rotation, and after a move. */
+  private _request: "none" | "autoplay" | "start" = "none";
+  private _pointerInside = false;
+  private _watching = false;
+  private _reducedMotion?: MediaQueryList;
+  private _observer?: MutationObserver;
   private _label = "Carousel";
   private _syncPending = false;
 
@@ -37,6 +49,16 @@ export class HpCarousel extends HeadlessElement {
   /** The `selector` elements under `root` that belong to this carousel, not to a nested one. */
   private _own<T extends HTMLElement>(selector: string, root: Element = this): T[] {
     return Array.from(root.querySelectorAll<T>(selector)).filter((el) => ownerOf(el) === this);
+  }
+
+  @property({ type: Boolean, reflect: true })
+  get loop(): boolean {
+    return this._loop;
+  }
+  set loop(val: boolean) {
+    // Frameworks assign the text of a static attribute.
+    this._loop = Boolean(val);
+    this._syncRotation();
   }
 
   @property({ type: String, reflect: true, useDefault: true })
@@ -59,10 +81,10 @@ export class HpCarousel extends HeadlessElement {
     const next = Number.isFinite(ms) && ms > 0 ? ms : DEFAULT_INTERVAL;
     if (next === this._interval) return;
     this._interval = next;
-    // The autoplay that is running takes the new delay.
-    if (this._autoplayTimer) {
-      this.stop();
-      this.start();
+    // The rotation that is running takes the new delay.
+    if (this._rotating) {
+      this._clearTimer();
+      this._startTimer();
     }
   }
 
@@ -72,8 +94,8 @@ export class HpCarousel extends HeadlessElement {
   }
   set autoplay(val: boolean) {
     this._autoplay = val;
-    if (val && this.isConnected) this.start();
-    else this.stop();
+    if (!val) this.stop();
+    else if (this._request === "none") this._ask("autoplay");
   }
 
   @property({ type: String, reflect: true })
@@ -132,17 +154,118 @@ export class HpCarousel extends HeadlessElement {
       });
     });
 
-    if (this.autoplay) {
-      this.start();
-    }
-
-    // The signal removes the listener when the carousel disconnects, so it is never added twice.
-    this.addEventListener("keydown", this._onKeydown, { signal: this.signal });
+    // The signal removes the listeners when the carousel disconnects, so none is added twice.
+    const options = { signal: this.signal };
+    this.addEventListener("keydown", this._onKeydown, options);
+    // Followed also before anybody asks to rotate, so that `start()` knows about the pointer.
+    this.addEventListener("pointerenter", this._onPointerInside, options);
+    // A carousel that lands under a still pointer gets no pointerenter.
+    this.addEventListener("pointermove", this._onPointerInside, options);
+    this.addEventListener("pointerleave", this._onPointerLeave, options);
+    this._ask(this._request);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this.stop();
+    this._observer?.disconnect();
+    this._watching = false;
+    // No pointerleave comes from the place that the carousel left.
+    this._pointerInside = false;
+    // Not `_syncRotation()`: a carousel that is being moved is already connected again.
+    this._clearTimer();
+  }
+
+  /** Listens to the rest of what changes the rotation. Only a carousel asked to rotate needs it. */
+  private _watch() {
+    if (this._watching) return;
+    this._watching = true;
+    const options = { signal: this.signal };
+    this.addEventListener("focusin", this._syncRotation, options);
+    this.addEventListener("focusout", this._onFocusOut, options);
+    // The pointerleave can be lost, for example when the node under a finger is removed.
+    window.addEventListener("pointerover", this._onPointerElsewhere, { ...options, capture: true });
+    // The only event when the focus leaves an iframe in a slide for the rest of the page.
+    window.addEventListener("focus", this._syncRotation, options);
+    // Slides that come and go, and a focused element removed without a focusout.
+    this._observer ??= new MutationObserver(this._syncRotation);
+    this._observer.observe(this, { childList: true, subtree: true });
+
+    this._reducedMotion = globalThis.matchMedia?.(REDUCED_MOTION);
+    this._reducedMotion?.addEventListener("change", this._syncRotation, options);
+  }
+
+  private _onPointerInside = () => {
+    if (this._pointerInside) return;
+    this._pointerInside = true;
+    this._syncRotation();
+  };
+
+  private _onPointerLeave = () => {
+    this._pointerInside = false;
+    this._syncRotation();
+  };
+
+  private _onPointerElsewhere = (e: Event) => {
+    if (this._pointerInside && !e.composedPath().includes(this)) this._onPointerLeave();
+  };
+
+  private _onFocusOut = (e: FocusEvent) => {
+    // The focus that moves inside the carousel has not left it.
+    if (!this.contains(e.relatedTarget as Node | null)) this._syncRotation();
+  };
+
+  /** Read from the page and not kept, so that no missed event can leave it wrong. */
+  private get _focusInside(): boolean {
+    const { activeElement } = this.getRootNode() as Document | ShadowRoot;
+    // The active element stays while the window is in the background, when `:focus-within` does
+    // not match. `:focus-within` also sees the content of a slot.
+    return this.contains(activeElement) || this.matches(":focus-within");
+  }
+
+  /** Whether the slides change on their own right now. */
+  private get _rotating(): boolean {
+    return this._autoplayTimer !== null;
+  }
+
+  private _shouldRotate(): boolean {
+    if (!this.isConnected || this._request === "none") return false;
+    if (this._request === "autoplay" && this._reducedMotion?.matches) return false;
+    if (this._pointerInside || this._focusInside) return false;
+    const count = this._items.length;
+    // The slides may arrive after the carousel.
+    if (count === 0) return true;
+    return count > 1 && (this.loop || this.activeIndex < count - 1);
+  }
+
+  /** Runs the timer only while the rotation is asked for, can go on and nothing holds it. */
+  private _syncRotation = () => {
+    const rotate = this._shouldRotate();
+    // Without a change, the `aria-live` of the author stays.
+    if (rotate === this._rotating) return;
+    if (rotate) this._startTimer();
+    else this._clearTimer();
+    this._own("hp-carousel-content").forEach(syncLive);
+  };
+
+  private _rotate = () => {
+    // The focus gets into an iframe without a focusin.
+    this._syncRotation();
+    if (this._rotating) this.next();
+  };
+
+  private _startTimer() {
+    this._autoplayTimer = setInterval(this._rotate, this.interval);
+  }
+
+  private _clearTimer() {
+    clearInterval(this._autoplayTimer);
+    this._autoplayTimer = null;
+  }
+
+  private _ask(request: "none" | "autoplay" | "start") {
+    this._request = request;
+    if (request !== "none" && this.isConnected) this._watch();
+    this._syncRotation();
   }
 
   private _onKeydown = (e: KeyboardEvent) => {
@@ -198,6 +321,7 @@ export class HpCarousel extends HeadlessElement {
       dot.setAttribute("aria-pressed", active ? "true" : "false");
     });
 
+    this._syncRotation();
     if (outOfRange) this.emit("change", { activeIndex: 0 });
   }
 
@@ -223,16 +347,13 @@ export class HpCarousel extends HeadlessElement {
     if (this._items.length > 0) this.activeIndex = index;
   }
 
+  /** Asks for the rotation, also with reduced motion. It waits while something holds it. */
   start() {
-    if (this._autoplayTimer) return;
-    this._autoplayTimer = setInterval(() => this.next(), this.interval);
+    this._ask("start");
   }
 
   stop() {
-    if (this._autoplayTimer) {
-      clearInterval(this._autoplayTimer);
-      this._autoplayTimer = null;
-    }
+    this._ask("none");
   }
 }
 
@@ -244,7 +365,7 @@ export class HpCarouselContent extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "carousel-content");
-    this.setAttribute("aria-live", "polite");
+    syncLive(this);
   }
 }
 
