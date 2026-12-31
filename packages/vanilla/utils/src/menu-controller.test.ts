@@ -853,6 +853,16 @@ describe("MenuController", () => {
       expect(inner.onOpenChange.mock.calls).toEqual([[true], [false]]);
     });
 
+    it("reports one close when the page closes the menu while it closes what is inside", () => {
+      const outer = createMenu(["A"]);
+      const inner = createMenu(["B"], { trigger: outer.items[0] });
+      outer.controller.open();
+      inner.controller.open();
+      inner.onOpenChange.mockImplementation(() => outer.controller.close());
+      outer.controller.close();
+      expect(outer.onOpenChange.mock.calls).toEqual([[true], [false]]);
+    });
+
     it.each(["ignore", "close"] as const)(
       "does with a scroll what the option says: %s",
       (scroll) => {

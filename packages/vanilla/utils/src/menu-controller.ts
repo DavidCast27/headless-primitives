@@ -98,7 +98,7 @@ export interface MenuControllerOptions {
   parent?: MenuController;
   /**
    * With `"close"`, the menu closes when the trigger moves with a scroll, or when the window is
-   * resized. A submenu does as the menu around it. Defaults to `"ignore"`.
+   * resized. Its submenus close with it. Defaults to `"ignore"`.
    */
   scroll?: "close" | "ignore";
   /**
@@ -139,15 +139,14 @@ export class MenuController {
     this._options = options;
     options.parent?._children.add(this);
 
-    const { content, root = content, parent } = options;
+    const { content, root = content } = options;
     this._layer = new Layer({
       root,
       content: () => content,
       trigger: () => this._options.trigger ?? null,
       pressEvent: "pointerdown",
-      // The pointer takes the focus out of a submenu, which stays for a while.
-      focusOut: parent ? "ignore" : "close",
-      scroll: this.root._options.scroll ?? "ignore",
+      scroll: options.scroll ?? "ignore",
+      // The focus and a press can go from a submenu to the menu around it, and it stays open.
       isInside: (path) => path.some((target) => this.root._keepsOpen(target)),
       // This class does it, in the order that `onOpenChange` promises.
       returnFocus: null,
@@ -390,8 +389,6 @@ export class MenuController {
       event.stopPropagation();
       return;
     }
-    // The layer decides which menu it closes.
-    if (event.key === "Escape") return;
     // With Option, `Tab` moves the focus too: in Safari it is the way to reach the buttons.
     const isOptionTab = event.key === "Tab" && event.altKey;
     if (event.ctrlKey || event.metaKey || (event.altKey && !isOptionTab)) return;
