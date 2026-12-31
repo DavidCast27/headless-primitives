@@ -488,8 +488,8 @@ Para saber si un menú está abierto, usa `hp-value-change` en `hp-menubar`. Un 
 - Asignar `value` no mueve el foco a los ítems. Si el foco estaba en el menú que se cierra, en su panel o en su trigger, pasa al trigger del menú que se abre.
 - Pasar el puntero por otro trigger cambia de menú solo si ya hay uno abierto. En pantallas táctiles no hay hover.
 - Un submenú se abre 100 ms después de posar el puntero en su sub-trigger y se cierra 300 ms después de abandonarlo, lo que da tiempo a llegar en diagonal.
-- Un clic fuera de los paneles y de los triggers habilitados, o llevar el foco fuera, cierra el menú sin mover el foco. Se cierra al empezar la pulsación. Un clic sin pulsación previa, como `element.click()` o el de un lector de pantalla, también lo cierra.
-- `Escape` cierra un solo panel, el último que se abrió, también si el menú se abrió con `value` y el foco está fuera. Con el foco en el menú, la tecla sigue hasta la página ya cancelada (`event.defaultPrevented`). Con el foco fuera, la página no la recibe. Si un elemento del panel la cancela antes, el menú sigue abierto.
+- Un clic fuera de los paneles y de los triggers habilitados, o llevar el foco fuera, cierra el menú sin mover el foco. Se cierra al empezar la pulsación. Un clic sin pulsación previa, como `element.click()` o el de un lector de pantalla, también lo cierra, y el foco que estaba en el menú vuelve al trigger.
+- `Escape` cierra un solo panel, el último que se abrió, también si el menú se abrió con `value` y el foco está fuera. Con el foco en el menubar, la tecla sigue hasta la página ya cancelada (`event.defaultPrevented`), y el panel se cierra cuando llega a `window`: si la página la detiene antes con `stopPropagation()`, sigue abierto. Con el foco en otro lugar, la página no la recibe. Si un elemento del panel la cancela antes, el menú sigue abierto.
 - Los triggers e ítems deshabilitados u ocultos se saltan.
 - La búsqueda por tecleo compara con el principio del texto y se reinicia tras 500 ms. Repetir un carácter recorre las coincidencias.
 

@@ -780,6 +780,25 @@ describe("hp-menubar", () => {
       document.body.append(outside);
       outside.click();
       expect(openMenus()).toEqual([]);
+      expect(focused(), "the item is hidden").toBe("File");
+    });
+
+    it.each<[string, (outside: HTMLElement) => void]>([
+      ["moves the focus", (outside) => outside.focus()],
+      ["clicks an element outside", (outside) => outside.click()],
+    ])("sends hp-value-change after hp-select when a listener %s", (_, act) => {
+      const menubar = mount();
+      const outside = document.createElement("button");
+      document.body.append(outside);
+      trigger("File").focus();
+      press("ArrowDown");
+      const log: string[] = [];
+      menubar.addEventListener("hp-select", () => act(outside), { capture: true });
+      menubar.addEventListener("hp-select", () => log.push("last listener"));
+      menubar.addEventListener("hp-value-change", () => log.push("hp-value-change"));
+      press("Enter");
+      expect(log).toEqual(["last listener", "hp-value-change"]);
+      expect(openMenus()).toEqual([]);
     });
 
     it.each([

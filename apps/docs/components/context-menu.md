@@ -239,7 +239,7 @@ Nada de esto se aplica dentro de un elemento con `clip-path`, escalado, con `zoo
 
 El menú se cierra al presionar fuera de él (`pointerdown`), cuando el foco pasa a un elemento de fuera, al hacer scroll en la página o en un contenedor del trigger y al cambiar el tamaño de la ventana. Un clic sin pulsación previa, como `element.click()` o el de un lector de pantalla, también lo cierra. Al cerrarse, cierra lo que esté abierto dentro.
 
-`Escape` cierra solo lo último que se abrió. Con el foco en el menú, la tecla sigue hasta la página ya cancelada (`event.defaultPrevented`). Con el foco fuera, la página no la recibe. Si un elemento del panel la cancela antes, el menú sigue abierto.
+`Escape` cierra solo lo último que se abrió. Con el foco en el menú o en el área del trigger, la tecla sigue hasta la página ya cancelada (`event.defaultPrevented`), y el menú se cierra cuando llega a `window`: si la página la detiene antes con `stopPropagation()`, sigue abierto. Con el foco en otro lugar, la página no la recibe. Si un elemento del panel la cancela antes, el menú sigue abierto.
 
 #### Atributos ARIA gestionados automáticamente
 

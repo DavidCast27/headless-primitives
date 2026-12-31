@@ -268,8 +268,8 @@ Adhiere al [patrón WAI-ARIA APG para Menu Button](https://www.w3.org/WAI/ARIA/a
 
 - Al abrir, el foco pasa a un item. Un menú que ya está abierto al cargar la página (`open` en el HTML) no toma el foco.
 - `Escape`, `Tab`, activar un item, `close()` y `open = false` devuelven el foco al trigger antes de `hp-close`. `Escape` no se lo quita a un elemento de fuera del menú.
-- Pulsar fuera, o mover el foco fuera, cierra el menú y no devuelve el foco al trigger. Un clic sin pulsación previa, como `element.click()` o el de un lector de pantalla, también lo cierra.
-- `Escape` cierra solo lo último que se abrió. Con el foco en el menú, la tecla sigue hasta la página ya cancelada (`event.defaultPrevented`). Con el foco fuera, la página no la recibe. Si un elemento del panel la cancela antes, el menú sigue abierto.
+- Pulsar fuera, o mover el foco fuera, cierra el menú y no devuelve el foco al trigger. Un clic sin pulsación previa, como `element.click()` o el de un lector de pantalla, también lo cierra, y el foco que estaba en el menú vuelve al trigger.
+- `Escape` cierra solo lo último que se abrió. Con el foco en el menú o en su trigger, la tecla sigue hasta la página ya cancelada (`event.defaultPrevented`), y el menú se cierra cuando llega a `window`: si la página la detiene antes con `stopPropagation()`, sigue abierto. Con el foco en otro lugar, la página no la recibe. Si un elemento del panel la cancela antes, el menú sigue abierto.
 - El menú también se cierra cuando la página o un contenedor se desplaza (también si el desplazamiento suave de la página lleva a un item a la vista), o cuando cambia el tamaño de la ventana.
 - En un campo de texto dentro del panel, las teclas de edición y `Enter` son del campo.
 - Con un menú dentro de otro, `Escape` cierra solo el interior. Al cerrarse el exterior, se cierra también el interior.

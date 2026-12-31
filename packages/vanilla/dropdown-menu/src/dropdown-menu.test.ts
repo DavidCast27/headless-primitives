@@ -2116,6 +2116,24 @@ describe("focus and dismissal", () => {
       expect(events.filter((type) => type === "hp-close")).toHaveLength(1);
     });
 
+    it("focuses the trigger when a click with no press closes it", () => {
+      menu.openMenu();
+      outside.click();
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it.each<[string, () => void]>([
+      ["moves the focus", () => outside.focus()],
+      ["clicks an element outside", () => outside.click()],
+    ])("sends hp-close after hp-select when a listener %s", (_, act) => {
+      menu.openMenu();
+      menu.addEventListener("hp-select", act, { capture: true });
+      menu.addEventListener("hp-select", () => events.push("last listener"));
+      events.length = 0;
+      press("Enter");
+      expect(events).toEqual(["last listener", "hp-select", "hp-close"]);
+    });
+
     it.each([
       ["with a press", 1],
       ["with no press before the click", 0],

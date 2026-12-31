@@ -6,7 +6,8 @@
 
 **What you may have to change, if you use `MenuController`**
 
-- The Escape that closes a panel now goes on, cancelled, and the panel closes when the key reaches `window`. Before, the panel stopped the key. A handler of yours above the menu that closes something with Escape has to look at `event.defaultPrevented`.
+- The Escape that closes a panel now goes on, cancelled, and the panel closes when the key reaches `window`. Before, the panel stopped the key. A handler of yours above the menu that closes something with Escape has to look at `event.defaultPrevented`. One that calls `stopPropagation()` keeps the panel open.
+- When something in `onActivate` moves the focus out of the menu, the menu closes after `onActivate` returns. Before, it closed in the middle.
 - A click with no press before it, such as `element.click()` or the click of a screen reader, closes the menu if it is outside.
 
 **New**

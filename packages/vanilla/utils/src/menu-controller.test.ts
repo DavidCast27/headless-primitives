@@ -853,6 +853,59 @@ describe("MenuController", () => {
       expect(inner.onOpenChange.mock.calls).toEqual([[true], [false]]);
     });
 
+    it("focuses the trigger when a click with no press closes it", () => {
+      const { root, share } = createNestedMenus();
+      root.controller.open("first");
+      share.controller.open("first");
+      document.body.click();
+      expect(root.controller.isOpen).toBe(false);
+      expect(share.controller.isOpen).toBe(false);
+      expect(document.activeElement).toBe(root.trigger);
+    });
+
+    it.each(["in the menu", "in a submenu"])(
+      "closes once an item %s has been activated, and not in the middle",
+      (where) => {
+        const field = document.createElement("input");
+        document.body.append(field);
+        const isOpenThen: boolean[] = [];
+        const { root, share } = createNestedMenus();
+        const onActivate = () => {
+          field.focus();
+          isOpenThen.push(root.controller.isOpen);
+        };
+        root.onActivate.mockImplementation(onActivate);
+        share.onActivate.mockImplementation(onActivate);
+        root.controller.open("first");
+        if (where === "in a submenu") share.controller.open("first");
+        press("Enter");
+        expect(isOpenThen).toEqual([true]);
+        expect(root.controller.isOpen, "nobody else closes it").toBe(false);
+        expect(share.controller.isOpen).toBe(false);
+        expect(root.onOpenChange.mock.calls).toEqual([[true], [false]]);
+        expect(document.activeElement).toBe(field);
+
+        root.controller.open("first");
+        expect(root.controller.isOpen).toBe(true);
+      },
+    );
+
+    it("leaves open the menu that the page opens again while an item is activated", () => {
+      const field = document.createElement("input");
+      document.body.append(field);
+      const { controller, onActivate } = createMenu(["A"]);
+      onActivate.mockImplementation(() => {
+        field.focus();
+        controller.close();
+        controller.open("first");
+      });
+      controller.open("first");
+      press("Enter");
+      expect(controller.isOpen).toBe(true);
+      press("Escape");
+      expect(controller.isOpen).toBe(false);
+    });
+
     it("reports one close when the page closes the menu while it closes what is inside", () => {
       const outer = createMenu(["A"]);
       const inner = createMenu(["B"], { trigger: outer.items[0] });

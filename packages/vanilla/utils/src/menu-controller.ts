@@ -128,6 +128,9 @@ export class MenuController {
   private _typeahead = new Typeahead();
   private _lifetime = new AbortController();
   private _openScope: AbortController | null = null;
+  /** On the root. A panel that its layer closes meanwhile waits in `_pendingClose`. */
+  private _isActivating = false;
+  private _pendingClose: { reason: LayerCloseReason; event?: Event } | null = null;
   /** The inline styles that this wrote, and those of the page that they replaced. */
   private _ownStyles = new Map<string, { own: string; page: string }>();
   /** With `keepVisible`, where nothing clips the panel. */
@@ -150,7 +153,7 @@ export class MenuController {
       isInside: (path) => path.some((target) => this.root._keepsOpen(target)),
       // This class does it, in the order that `onOpenChange` promises.
       returnFocus: null,
-      onClose: (reason) => this._handleLayerClose(reason),
+      onClose: (reason, event) => this._handleLayerClose(reason, event),
     });
 
     const { signal } = this._lifetime;
@@ -210,27 +213,41 @@ export class MenuController {
     this._closeSubmenus();
     const scope = this._openScope;
     if (!this._isOpen) return;
+    // What the listener that closed it did with the focus stays.
+    const pending = this._pendingClose;
+    if (pending) restoreFocus = this._isFocusLostBy(pending.reason, pending.event);
     // Closes what other components have open inside. A listener of the page that runs then can
     // close this menu too, or destroy it.
     this._layer.close();
     if (!scope?.signal.aborted) this._finishClose(restoreFocus);
   }
 
-  private _handleLayerClose(reason: LayerCloseReason): void {
+  private _handleLayerClose(reason: LayerCloseReason, event?: Event): void {
+    if (this.root._isActivating) {
+      this._pendingClose = { reason, event };
+      return;
+    }
     if (this._lifetime.signal.aborted) {
       // It was decided before the page removed the panel, which would be open when it comes back.
       this._options.onOpenChange(false);
       return;
     }
-    const restoreFocus = this._isFocusLostBy(reason);
+    const restoreFocus = this._isFocusLostBy(reason, event);
     this._closeSubmenus();
     if (this._isOpen) this._finishClose(restoreFocus);
   }
 
+  private _closePending(): void {
+    const pending = this._pendingClose;
+    this._pendingClose = null;
+    this._children.forEach((child) => child._closePending());
+    if (pending) this._handleLayerClose(pending.reason, pending.event);
+  }
+
   /** Whether the focus would be in a hidden panel, or nowhere after a key. */
-  private _isFocusLostBy(reason: LayerCloseReason): boolean {
-    // The press takes the focus to where it is.
-    if (reason === "outside-press") return false;
+  private _isFocusLostBy(reason: LayerCloseReason, event?: Event): boolean {
+    // The press takes the focus to where it is. A click with no press before it takes it nowhere.
+    if (reason === "outside-press" && event?.type !== "click") return false;
     const focused = deepActiveElement(this._options.content);
     if (!focused || focused === document.body) return reason === "escape";
     // The menu around a submenu that closes with it takes the focus out of both.
@@ -245,6 +262,7 @@ export class MenuController {
 
   private _finishClose(restoreFocus: boolean): void {
     this._isOpen = false;
+    this._pendingClose = null;
     this._openScope?.abort();
     this._typeahead.reset();
     this._highlight(null);
@@ -337,8 +355,19 @@ export class MenuController {
 
   private _activate(item: HTMLElement, source: "pointer" | "enter" | "space"): void {
     const submenu = this._submenuOf(item);
-    if (submenu) submenu.open(source === "pointer" ? "none" : "first");
-    else this._options.onActivate(item, source);
+    if (submenu) {
+      submenu.open(source === "pointer" ? "none" : "first");
+      return;
+    }
+    // A listener of the page can move the focus. The close comes after every one of them.
+    const { root } = this;
+    root._isActivating = true;
+    try {
+      this._options.onActivate(item, source);
+    } finally {
+      root._isActivating = false;
+      root._closePending();
+    }
   }
 
   // Focus and click

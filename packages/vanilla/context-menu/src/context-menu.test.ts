@@ -2166,6 +2166,18 @@ describe("dismissal and position", () => {
     expect(events).toEqual(["hp-close"]);
   });
 
+  it.each<[string, (outside: HTMLElement) => void]>([
+    ["moves the focus", (outside) => outside.focus()],
+    ["clicks an element outside", (outside) => outside.click()],
+  ])("sends hp-close after hp-select when a listener %s", (_name, act) => {
+    const button = document.createElement("button");
+    document.body.append(button);
+    menu.addEventListener("hp-select", () => act(button), { capture: true });
+    menu.addEventListener("hp-select", () => events.push("last listener"));
+    pressKey("Enter");
+    expect(events).toEqual(["hp-open", "hp-select", "last listener", "hp-close"]);
+  });
+
   it("stays open when the panel itself scrolls", () => {
     content().dispatchEvent(new Event("scroll"));
     expect(menu.open).toBe(true);
