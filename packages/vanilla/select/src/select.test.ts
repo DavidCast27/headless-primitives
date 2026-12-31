@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./index.js";
 import type { HeadlessSelect } from "./select.js";
 
@@ -2268,6 +2268,27 @@ describe("focus after the list closes", () => {
     outside.click();
     expect(select.open).toBe(false);
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it("does not scroll to the trigger after a click outside", () => {
+    const focus = vi.spyOn(trigger, "focus");
+    inside.focus();
+    outside.click();
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+  });
+
+  it("goes to the trigger from the hidden list in a shadow root", () => {
+    select.close();
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    document.body.append(host);
+    root.append(select, outside);
+    trigger.click();
+    expect(select.open).toBe(true);
+    inside.focus();
+    outside.click();
+    expect(select.open).toBe(false);
+    expect(root.activeElement).toBe(trigger);
   });
 
   it.each([
