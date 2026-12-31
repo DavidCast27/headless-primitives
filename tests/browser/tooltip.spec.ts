@@ -158,6 +158,113 @@ test("in a shadow root, a pointer that jumps onto its text keeps it", async ({ p
   await expect(page.locator("#content")).toHaveAttribute("data-state", "closed");
 });
 
+const IFRAME = `<iframe style="position: absolute; left: 0; top: 0; width: 150px; height: 150px"
+  srcdoc="<p>Text</p>"></iframe>`;
+
+test("a pointer that jumps onto its text and then into an iframe closes it", async ({ page }) => {
+  await show(page, { markup: TOOLTIP + IFRAME });
+  await page.locator("#button").hover();
+  await finishMoving(page);
+  const { x, y } = await textBesideButton(page);
+  await page.mouse.move(x, y);
+  await page.waitForTimeout(SETTLE);
+  await expect(page.locator("#content")).toHaveAttribute("data-state", "open");
+  await page.mouse.move(75, 75);
+  await expect(page.locator("#content")).toHaveAttribute("data-state", "closed");
+});
+
+/** Puts another content in the tooltip, as a render of the page does. */
+const replaceContent = (page: Page, text: string) =>
+  page.locator("#content").evaluate((content, text) => {
+    const next = document.createElement("hp-tooltip-content");
+    next.id = "content";
+    next.textContent = text;
+    content.replaceWith(next);
+  }, text);
+
+test("a content that is replaced under the pointer closes when the pointer is not on the new one", async ({
+  page,
+}) => {
+  await show(page);
+  for (const text of ["Saves the file in the folder of the project", "Saved"]) {
+    await page.locator("#button").hover();
+    await finishMoving(page);
+    const { x, y } = await textBesideButton(page);
+    await page.mouse.move(x, y, { steps: 20 });
+    await replaceContent(page, text);
+    // The same text is under the pointer again. A shorter one is not.
+    if (text !== "Saved") {
+      await page.waitForTimeout(SETTLE);
+      await expect(page.locator("#content")).toHaveAttribute("data-state", "open");
+      await leavePointer(page);
+    }
+    await expect(page.locator("#content")).toHaveAttribute("data-state", "closed");
+    await leavePointer(page);
+  }
+});
+
+test("a content that is removed under the pointer and added later closes", async ({ page }) => {
+  await show(page);
+  await page.locator("#button").hover();
+  await finishMoving(page);
+  const { x, y } = await textBesideButton(page);
+  await page.mouse.move(x, y, { steps: 20 });
+  const content = await page.locator("#content").elementHandle();
+  await content!.evaluate((content) => content.remove());
+  await leavePointer(page);
+  await page.waitForTimeout(SETTLE);
+  await page.locator("#tooltip").evaluate((tooltip, content) => tooltip.append(content!), content);
+  await expect(page.locator("#content")).toHaveAttribute("data-state", "closed");
+});
+
+test("a content that is replaced while the pointer is back on the trigger stays", async ({
+  page,
+}) => {
+  // Wide enough to have a part that the text does not cover.
+  await show(page, { markup: TOOLTIP.replace("<button", `<button style="width: 400px"`) });
+  const button = await boxOf(page, "#button");
+  const middle = button.y + button.height / 2;
+  await page.mouse.move(button.x + button.width - 5, middle);
+  await finishMoving(page);
+  const { x, y } = await textBesideButton(page);
+  await page.mouse.move(x, y);
+  await page.mouse.move(button.x + 5, middle);
+  await replaceContent(page, "Saves the file in the folder of the project");
+  await page.waitForTimeout(SETTLE);
+  await expect(page.locator("#content")).toHaveAttribute("data-state", "open");
+  await leavePointer(page);
+  await expect(page.locator("#content")).toHaveAttribute("data-state", "closed");
+});
+
+test("a label outside the shadow root of the tooltip gets no click on its text", async ({
+  page,
+}) => {
+  await loadPage(
+    page,
+    `<label style="display: block; padding: 200px 400px">
+      <span id="host"></span><input id="box" type="checkbox">
+    </label>`,
+    ["tooltip"],
+  );
+  await page.locator("#host").evaluate(
+    (host, markup) => {
+      host.attachShadow({ mode: "open" }).innerHTML = `${markup}<style>
+      hp-tooltip-content { position: absolute; white-space: nowrap }
+      [data-state="closed"] { visibility: hidden }
+    </style>`;
+    },
+    TOOLTIP.replace(/<button.*<\/button>/, `<span id="button">Accept</span>`),
+  );
+  await page.locator("#button").hover();
+  await finishMoving(page);
+  const { x, y } = await textBesideButton(page);
+  await page.mouse.move(x, y, { steps: 20 });
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page.locator("#content")).toHaveAttribute("data-state", "open");
+  await expect(page.locator("#box")).not.toBeChecked();
+});
+
 test("in a label, a click on its text does not reach the control, and one on a link in it does", async ({
   page,
 }) => {

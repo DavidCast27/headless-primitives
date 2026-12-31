@@ -835,12 +835,61 @@ describe("HpTooltip", () => {
           expect(content.getAttribute("data-state")).toBe(next === 60 ? "open" : "closed");
         }
         // It got to the text: now only leaving it counts.
+        send(content, "mouseenter");
         document.body.dispatchEvent(at("mousemove", 70));
         vi.advanceTimersByTime(1000);
         expect(content.getAttribute("data-state")).toBe("open");
         send(content, "mouseleave");
         vi.advanceTimersByTime(150);
         expect(content.getAttribute("data-state")).toBe("closed");
+      } finally {
+        delete (document as Partial<Document>).elementFromPoint;
+      }
+    });
+
+    it("looks where the pointer is after that jump until it is off both, or the tooltip closes", () => {
+      const at = (type: string, clientX: number, relatedTarget: Element | null = trigger) =>
+        new MouseEvent(type, { clientX, bubbles: true, relatedTarget });
+      const elementFromPoint = vi.fn((x: number) => {
+        if (x >= 70) return document.body;
+        return x >= 50 ? content : trigger;
+      });
+      document.elementFromPoint = elementFromPoint;
+      const jump = () => {
+        showWithHover();
+        trigger.dispatchEvent(at("mouseleave", 50));
+      };
+      const state = () => {
+        vi.advanceTimersByTime(1000);
+        return content.getAttribute("data-state");
+      };
+      try {
+        // Into an iframe there is no mousemove.
+        jump();
+        document.body.dispatchEvent(at("mousemove", 60));
+        document.body.dispatchEvent(at("mousemove", 10));
+        expect(state()).toBe("open");
+        document.body.dispatchEvent(at("mouseover", 80));
+        expect(state()).toBe("closed");
+
+        // Out of the window, from the place of the jump.
+        jump();
+        document.body.dispatchEvent(at("mouseout", 50, null));
+        expect(state()).toBe("closed");
+
+        const press = () =>
+          document.body.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+          );
+        const ends = [() => tooltip.hide(), press, () => send(content, "mouseenter")];
+        for (const end of ends) {
+          jump();
+          end();
+          elementFromPoint.mockClear();
+          document.body.dispatchEvent(at("mousemove", 80));
+          expect(elementFromPoint).not.toHaveBeenCalled();
+          tooltip.hide();
+        }
       } finally {
         delete (document as Partial<Document>).elementFromPoint;
       }
@@ -874,6 +923,20 @@ describe("HpTooltip", () => {
       expect(click(content.querySelector("a")!)).toBe(false);
       expect(click(trigger)).toBe(false);
       label.remove();
+
+      // The label can be outside the shadow root that holds the tooltip.
+      const host = document.createElement("div");
+      host.attachShadow({ mode: "closed" }).append(tooltip);
+      const outer = document.createElement("label");
+      outer.append(host);
+      document.body.append(outer);
+      const clickThrough = (element: Element) =>
+        !element.dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true, composed: true }),
+        );
+      expect(clickThrough(content)).toBe(true);
+      expect(clickThrough(content.querySelector("a")!)).toBe(false);
+      outer.remove();
     });
   });
 
