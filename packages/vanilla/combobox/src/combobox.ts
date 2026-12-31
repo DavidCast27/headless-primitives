@@ -102,6 +102,8 @@ export class HeadlessCombobox extends HeadlessElement {
   private _suppressFocusOpen = false;
   /** Whether the window lost the focus while the input had it, and has not got it back. */
   private _isWindowAway = false;
+  /** The last Tab, during its task: the browser moves the focus in it. */
+  private _tab: KeyboardEvent | null = null;
   private _prevOpen = false;
   /**
    * What contained the combobox, and was not closed, at a press that began in it. Null once
@@ -183,6 +185,7 @@ export class HeadlessCombobox extends HeadlessElement {
     document.addEventListener("click", this._onClick, { capture: true });
     window.addEventListener("blur", this._onWindowBlur);
     window.addEventListener("focus", this._onWindowFocus);
+    window.addEventListener("keydown", this._onWindowKeyDown, { capture: true });
     this.setAttribute("data-hp-component", "combobox");
     this._setupRefs();
     this._bind();
@@ -202,6 +205,7 @@ export class HeadlessCombobox extends HeadlessElement {
     document.removeEventListener("click", this._onClick, { capture: true });
     window.removeEventListener("blur", this._onWindowBlur);
     window.removeEventListener("focus", this._onWindowFocus);
+    window.removeEventListener("keydown", this._onWindowKeyDown, { capture: true });
     this._isWindowAway = false;
     this._pressPath = null;
     this._layer.disconnect();
@@ -296,12 +300,24 @@ export class HeadlessCombobox extends HeadlessElement {
     });
   };
 
+  private _onWindowKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Tab") return;
+    this._tab = event;
+    setTimeout(() => {
+      if (this._tab === event) this._tab = null;
+    });
+  };
+
   // A menu or a modal that closes gives the focus back to what had it. The user did not go to
   // the input. A native `<dialog>` has already lost its `open` by then.
-  private _isGivenBack({ relatedTarget }: FocusEvent): boolean {
+  private _isGivenBack(event: FocusEvent): boolean {
+    const { relatedTarget } = event;
     if (!(relatedTarget instanceof Element)) return false;
+    // The browser moves the focus with Tab after every listener of the key. In one of them, it
+    // is the menu that moves it.
+    if (this._tab?.eventPhase === Event.NONE) return false;
     const layer = relatedTarget.closest('[role="menu"], [aria-modal="true"], dialog:not([open])');
-    return layer !== null && !layer.contains(this);
+    return layer !== null && !event.composedPath().includes(layer);
   }
 
   private _onInputKeyDown = (event: KeyboardEvent) => {

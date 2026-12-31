@@ -504,6 +504,45 @@ describe("what opens it", () => {
       expect(combobox.open).toBe(opens);
     });
 
+    // The browser moves the focus after every listener of the key.
+    it("but Tab from a menu of the page", () => {
+      document.body.insertAdjacentHTML("beforeend", `<div role="menu"><button>Item</button></div>`);
+      const item = document.querySelector<HTMLElement>('[role="menu"] button')!;
+      item.focus();
+      press("Tab", {}, item);
+      input.focus();
+      expect(combobox.open).toBe(true);
+    });
+
+    it("with Tab, when the menu moves the focus in a listener of the key", () => {
+      document.body.insertAdjacentHTML("beforeend", `<div role="menu"><button>Item</button></div>`);
+      const item = document.querySelector<HTMLElement>('[role="menu"] button')!;
+      item.focus();
+      item.addEventListener("keydown", () => input.focus());
+      press("Tab", {}, item);
+      expect(events).toEqual([]);
+    });
+
+    // The browser sends the click of Enter after the listeners of the key.
+    it("with Enter on an item", () => {
+      document.body.insertAdjacentHTML("beforeend", `<div role="menu"><button>Item</button></div>`);
+      const item = document.querySelector<HTMLElement>('[role="menu"] button')!;
+      item.focus();
+      press("Enter", {}, item);
+      input.focus();
+      expect(events).toEqual([]);
+    });
+
+    it("some time after a Tab", async () => {
+      document.body.insertAdjacentHTML("beforeend", `<div role="menu"><button>Item</button></div>`);
+      const item = document.querySelector<HTMLElement>('[role="menu"] button')!;
+      item.focus();
+      press("Tab", {}, item);
+      await afterClick();
+      input.focus();
+      expect(events).toEqual([]);
+    });
+
     it("from a native dialog", () => {
       document.body.insertAdjacentHTML("beforeend", `<dialog open><button>Item</button></dialog>`);
       const dialog = document.querySelector("dialog")!;
@@ -511,6 +550,18 @@ describe("what opens it", () => {
       dialog.removeAttribute("open");
       input.focus();
       expect(combobox.open).toBe(false);
+    });
+
+    it("but a control of the modal around the shadow root that it is in", () => {
+      const modal = document.createElement("div");
+      modal.setAttribute("aria-modal", "true");
+      const host = document.createElement("div");
+      document.body.append(modal);
+      modal.append(outside, host);
+      host.attachShadow({ mode: "open" }).append(combobox);
+      outside.focus();
+      input.focus();
+      expect(combobox.open).toBe(true);
     });
 
     it("but a control beside it in the same modal", () => {

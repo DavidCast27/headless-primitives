@@ -19,7 +19,7 @@
 
 - A click on the input opens the list also when the input already has the focus, for example after choosing an option or pressing `Escape`. A click with the list open leaves it open.
 - The list no longer opens when the user comes back from another window or tab.
-- It no longer opens when a menu or a modal closes and gives the focus back to the input.
+- It no longer opens when a menu or a modal closes and gives the focus back to the input. `Tab` from one of them to the input opens it, as before.
 - `openCombobox()`, `toggle()` and `open = true` work from the click of a button outside: that click no longer closes the list. If the combobox is the first control of an `hp-dialog`, the list that opens with the dialog stays open.
 
 **Fixed**
