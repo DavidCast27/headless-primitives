@@ -1,3 +1,4 @@
+import { Layer } from "@headless-primitives/utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "./index.js";
 import type { HeadlessCombobox } from "./combobox.js";
@@ -382,6 +383,29 @@ describe("with other layers and moves", () => {
     expect([combobox.open, other.open]).toEqual([false, true]);
     press("Escape", {}, document.body);
     expect(other.open).toBe(false);
+  });
+
+  it.each([
+    ["", (panel: HTMLElement) => panel],
+    [", in a shadow root", (panel: HTMLElement) => panel.attachShadow({ mode: "open" })],
+  ])("reports hp-close before the layer around that a listener closes%s", (_, placeIn) => {
+    const panel = document.createElement("div");
+    document.body.append(panel);
+    placeIn(panel).append(combobox);
+    const around = new Layer({
+      root: panel,
+      content: () => panel,
+      onClose: () => {},
+    });
+    around.open();
+    input.focus();
+    combobox.addEventListener("hp-change", () => {
+      around.close();
+      events.push("closed around");
+    });
+    click(option("banana"));
+    expect(events).toEqual(["hp-open", "hp-change", "hp-close", "closed around"]);
+    expect(combobox.open).toBe(false);
   });
 
   it("closes with an Escape when it opened before its content arrived", () => {

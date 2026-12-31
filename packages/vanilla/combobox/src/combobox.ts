@@ -130,9 +130,9 @@ export class HeadlessCombobox extends HeadlessElement {
     returnFocus: () => {
       if (this._open) this._focusInput();
     },
-    onClose: () => {
+    onClose: (reason) => {
       // A listener of hp-change can move the focus. hp-close comes after every one of them.
-      if (!this._isSelecting) this.open = false;
+      if (reason !== "focus-out" || !this._isSelecting) this.open = false;
     },
   });
 
