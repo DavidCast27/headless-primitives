@@ -13,7 +13,7 @@ import {
   type LayerRecord,
 } from "./layer-stack.js";
 import { closeOverlaysIn } from "./nested-overlays.js";
-import { hasOldModalInside } from "./old-layers.js";
+import { dismissOldModalIn, hasOldModalInside } from "./old-layers.js";
 import { isScrollContainer } from "./scroll-container.js";
 
 export type { LayerCloseReason } from "./layer-stack.js";
@@ -196,7 +196,10 @@ export class Layer {
       ignoresScroll: () => this._ignoredScroll !== null,
       contains: (path) => this._contains(path),
       requestClose: (reason, event) => {
-        if (this._record === record) this._closeNow(reason, event);
+        if (this._record !== record) return;
+        const isOnBackdrop = record.modal && reason === "outside-press";
+        if (isOnBackdrop && dismissOldModalIn(record, layerRegistry().open)) return;
+        this._closeNow(reason, event);
       },
       layersInsideClosed: () => runSafely(() => options.onLayersInsideClosed?.()),
     };

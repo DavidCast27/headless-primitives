@@ -2214,6 +2214,63 @@ describe("overlays of packages that do not use Layer", () => {
     expect(closed).toEqual(["a escape"]);
   });
 
+  describe("that are modals inside a modal", () => {
+    const names = ["dialog", "alert-dialog", "drawer"];
+
+    /** The old one, with the method that closes it. */
+    function oldModal(name: string, parent: ParentNode) {
+      const modal = overlay(name, parent);
+      const close = vi.fn(() => (modal.content.dataset.state = "closed"));
+      Object.assign(modal.root, { [name === "drawer" ? "hide" : "close"]: close });
+      return { ...modal, close };
+    }
+
+    it.each(names)("get the press on its backdrop, as an old %s", async (name) => {
+      const outer = new Panel("a", { modal: true }).open();
+      const { content, close } = oldModal(name, outer.content);
+      await press(outer.backdrop);
+      expect(close).toHaveBeenCalledTimes(name === "alert-dialog" ? 0 : 1);
+      expect(closed).toEqual([]);
+
+      content.dataset.state = "closed";
+      await press(outer.backdrop);
+      expect(closed).toEqual(["a outside-press"]);
+    });
+
+    it("get it from the one on top to the one below", async () => {
+      const outer = new Panel("a", { modal: true }).open();
+      const middle = oldModal("dialog", outer.content);
+      const inner = oldModal("drawer", middle.content);
+      await press(outer.backdrop);
+      expect([inner.close, middle.close].map(({ mock }) => mock.calls.length)).toEqual([1, 0]);
+      await press(outer.backdrop);
+      expect([inner.close, middle.close].map(({ mock }) => mock.calls.length)).toEqual([1, 1]);
+      expect(closed).toEqual([]);
+    });
+
+    it.each(names)("keep the Escape without the focus, as an old %s", (name) => {
+      const outer = new Panel("a", { modal: true }).open();
+      const { content } = oldModal(name, outer.content);
+      expect(escape().defaultPrevented).toBe(false);
+      expect(closed).toEqual([]);
+      content.dataset.state = "closed";
+      escape();
+      expect(closed).toEqual(["a escape"]);
+    });
+
+    it("do not get either when their package uses Layer", async () => {
+      const outer = new Panel("a", { modal: true }).open();
+      const { root, content, close } = oldModal("dialog", outer.content);
+      // Not on screen, so it is not the one on top.
+      const onClose = () => void (content.dataset.state = "closed");
+      const isActive = () => false;
+      new Panel("new", { root, content: () => content, modal: true, isActive, onClose }).open();
+      await press(outer.backdrop);
+      expect(close).not.toHaveBeenCalled();
+      expect(closed).toEqual(["new parent", "a outside-press"]);
+    });
+  });
+
   // It leaves the key to the page, but these would close with it, and it with them.
   it("do not take the Escape that an inert layer inside them leaves", () => {
     for (const name of ["dialog", "drawer", "navigation-menu"]) {
