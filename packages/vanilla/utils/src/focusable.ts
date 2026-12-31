@@ -4,27 +4,48 @@ import { composedPathOf } from "./composed-tree.js";
 const DISABLED =
   ":disabled, button[disabled], input[disabled], select[disabled], textarea[disabled]";
 
-/** Whether the styles let `element` show. Without `checkVisibility()`, they are taken to. */
-const isRendered = (element: Element) =>
-  element.checkVisibility?.({ checkVisibilityCSS: true }) ?? true;
+/** Whether the styles let `element` show. `undefined` where there is no `checkVisibility()`. */
+const isRendered = (element: Element): boolean | undefined =>
+  element.checkVisibility?.({ checkVisibilityCSS: true });
+
+function isModalDialog(element: Element): boolean {
+  try {
+    return element.matches("dialog:modal");
+  } catch {
+    // The browser does not know the selector.
+    return false;
+  }
+}
 
 /**
  * Whether nothing stops `element` from taking the focus: `disabled`, its own or the one of a
- * `<fieldset>`, `hidden`, `inert`, or styles that do not render it. It does not say whether the
- * element is of a kind that takes the focus.
+ * `<fieldset>`, `inert`, or styles that do not render it, as with `hidden`. It does not say
+ * whether the element is of a kind that takes the focus.
  *
  * With `within`, only what is inside that element counts, and not what hides all of it: the
  * controls of a closed dialog are the ones that it has when it opens.
  */
 export function canTakeFocus(element: Element, within?: Element): boolean {
   if (element.matches(DISABLED)) return false;
-  for (const around of composedPathOf(element)) {
-    if (around === within) break;
-    if (around instanceof Element && around.matches("[hidden], [inert]")) return false;
+  const path = composedPathOf(element);
+  const end = within ? path.indexOf(within) : -1;
+  const around = path
+    .slice(0, end === -1 ? undefined : end)
+    .filter((node) => node instanceof Element);
+  for (const each of around) {
+    if (each.hasAttribute("inert")) return false;
+    // It is not inert because of what is around it.
+    if (isModalDialog(each)) break;
   }
-  if (isRendered(element)) return true;
+
+  const rendered = isRendered(element);
+  if (rendered) return true;
   // With `display: contents` it has no box, but what is in it can have one.
-  return !!within && !isRendered(within) && getComputedStyle(within).display !== "contents";
+  const isWithinHidden =
+    !!within && isRendered(within) === false && getComputedStyle(within).display !== "contents";
+  if (rendered === false && !isWithinHidden) return false;
+  // The styles tell nothing here, so the markup does.
+  return !around.some((each) => each.hasAttribute("hidden"));
 }
 
 /**

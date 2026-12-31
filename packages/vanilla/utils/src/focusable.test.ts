@@ -29,9 +29,7 @@ describe("canTakeFocus()", () => {
 
   it.each([
     ["disabled", "<button id='it' disabled></button>"],
-    ["hidden", "<button id='it' hidden></button>"],
     ["inert", "<button id='it' inert></button>"],
-    ["in something hidden", "<p hidden><button id='it'></button></p>"],
     ["in something inert", "<p inert><button id='it'></button></p>"],
   ])("is false for a button that is %s", (_, html) => {
     document.body.innerHTML = html;
@@ -42,6 +40,26 @@ describe("canTakeFocus()", () => {
     document.body.innerHTML = "<fieldset disabled><button id='it'></button></fieldset>";
     answer(":disabled", (element) => element.closest("fieldset[disabled]") !== null);
     expect(canTakeFocus($("#it"))).toBe(false);
+  });
+
+  it("is true in a modal <dialog> inside something inert, and false if the dialog is inert", () => {
+    document.body.innerHTML = "<div inert><dialog open><button id='it'></button></dialog></div>";
+    expect(canTakeFocus($("#it"))).toBe(false);
+    answer("dialog:modal", (element) => element.localName === "dialog");
+    expect(canTakeFocus($("#it"))).toBe(true);
+    $("dialog").inert = true;
+    expect(canTakeFocus($("#it"))).toBe(false);
+  });
+
+  it("works where the browser does not know :modal", () => {
+    document.body.innerHTML = "<div inert><button id='it'></button></div><button id='ok'></button>";
+    const native = Element.prototype.matches;
+    vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, asked) {
+      if (asked.includes(":modal")) throw new SyntaxError();
+      return native.call(this, asked);
+    });
+    expect(canTakeFocus($("#it"))).toBe(false);
+    expect(canTakeFocus($("#ok"))).toBe(true);
   });
 
   it("looks around the shadow root of the element", () => {
@@ -65,6 +83,17 @@ describe("canTakeFocus()", () => {
       expect(canTakeFocus($("#it"), $("#in"))).toBe(false);
     });
 
+    it("lets them show what has `hidden`", () => {
+      document.body.innerHTML = "<p id='in' hidden><button id='it' hidden></button></p>";
+      expect(canTakeFocus($("#it"))).toBe(true);
+      expect(canTakeFocus($("#it"), $("#in"))).toBe(true);
+    });
+
+    it("goes by `hidden` where they tell nothing, inside a `within` that is not rendered", () => {
+      document.body.innerHTML = "<p id='in' data-none><button id='it' hidden></button></p>";
+      expect(canTakeFocus($("#it"), $("#in"))).toBe(false);
+    });
+
     it("leaves out what hides all of `within`", () => {
       document.body.innerHTML = "<div data-none><p id='in'><button id='it'></button></p></div>";
       expect(canTakeFocus($("#it"))).toBe(false);
@@ -75,6 +104,26 @@ describe("canTakeFocus()", () => {
       document.body.innerHTML =
         "<p id='in' style='display: contents'><button id='it' data-none></button></p>";
       expect(canTakeFocus($("#it"), $("#in"))).toBe(false);
+    });
+  });
+
+  describe("without checkVisibility(), as in Safari before 17.4", () => {
+    const native = Object.getOwnPropertyDescriptor(Element.prototype, "checkVisibility")!;
+    beforeEach(() => {
+      Reflect.deleteProperty(Element.prototype, "checkVisibility");
+    });
+    afterEach(() => {
+      Object.defineProperty(Element.prototype, "checkVisibility", native);
+    });
+
+    it.each([
+      ["on it", "<p id='in'><button id='it' hidden></button></p>"],
+      ["around it", "<p id='in'><span hidden><button id='it'></button></span></p>"],
+    ])("goes by `hidden` %s", (_, html) => {
+      document.body.innerHTML = html;
+      expect(canTakeFocus($("#it"))).toBe(false);
+      expect(canTakeFocus($("#it"), $("#in"))).toBe(false);
+      expect(canTakeFocus($("#in"))).toBe(true);
     });
   });
 
