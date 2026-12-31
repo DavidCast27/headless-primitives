@@ -59,7 +59,7 @@ export const knownFailures: Record<string, KnownFailures> = {
   menubar: {
     S10: "it stays open, and its items still act",
     "S1 opened from code": "it hears Escape only with the focus on it",
-    "S9 Escape": "the move takes the focus out, and it hears Escape only with the focus on it",
+    "S9 Escape": "it hears Escape only with the focus on it",
   },
 
   "navigation-menu": {
