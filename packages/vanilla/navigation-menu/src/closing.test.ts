@@ -382,6 +382,12 @@ describe("Escape", () => {
   });
 });
 
+it.each(["scroll", "resize"])("a %s leaves the panel open", (type) => {
+  nav.open("a");
+  window.dispatchEvent(new Event(type));
+  expect(nav.value).toBe("a");
+});
+
 describe("what is open inside", () => {
   beforeEach(() => {
     nav.open("a");
@@ -451,7 +457,7 @@ describe("in and out of the document", () => {
     expect(press(outside, "Escape").defaultPrevented).toBe(false);
     click(outside);
     await afterClick();
-    expect(events).toEqual(["hp-open a"]);
+    expect(nav.value).toBe("a");
   });
 
   it("closes with the click whose handler removes it", async () => {
@@ -468,6 +474,17 @@ describe("in and out of the document", () => {
     click(outside);
     await afterClick();
     expect(events).toEqual(["hp-open a", "hp-close a"]);
+  });
+
+  it("leaves open the panel that opens in the click that removes the open item", async () => {
+    nav.open("a");
+    outside.addEventListener("click", () => {
+      byId("a-item").remove();
+      nav.open("b");
+    });
+    click(outside);
+    await afterClick();
+    expect(nav.value).toBe("b");
   });
 
   it("an item that comes back closed does not use the Escape", () => {

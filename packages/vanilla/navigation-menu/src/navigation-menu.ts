@@ -209,7 +209,6 @@ export class NavigationMenuItem extends HeadlessElement {
     requestAnimationFrame(() => this._sync());
     // Moved, or removed and added again, while open: it stays open.
     this._layer.reconnect();
-    syncMenuOf(this);
   }
 
   disconnectedCallback() {
