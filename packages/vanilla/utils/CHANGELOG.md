@@ -1,5 +1,79 @@
 # @headless-primitives/utils
 
+## 1.4.0
+
+### Minor Changes
+
+- fb71b57: `hp-context-menu` inside a scroll container no longer closes when the keyboard moves through its items, or as soon as it opens. The panel now stays in the visible part of the container, and focus on an item scrolls only the panel. Update both packages.
+
+  **Position**
+  - The panel opens on the other side of the pointer when it does not fit in the container, and not only when it does not fit in the window. An ancestor counts when its `overflow` is not `visible`, or when it has `contain: paint` or `content-visibility: auto`.
+  - When it fits on neither side, it moves away from the pointer as far as it needs. Before, it went out of view. This also applies to a menu opened from code, which could open outside the container.
+  - The panel no longer goes under the scrollbars of the window.
+  - None of this applies inside an ancestor that has a `clip-path`, or that is scaled, zoomed, rotated or skewed. The menu behaves as before there. An ancestor that is only translated in 2D is fine.
+
+  **Size**
+  - The panel is as wide as its content needs, up to the visible width. Before, its automatic width depended on its position, so near an edge the labels wrapped in a panel as narrow as its `min-width`, and in a narrow window the panel could move in every frame. Set a `max-width` if your labels can be long. A fixed `width` of yours applies as before; `stretch` and `fit-content` now count the whole window as the available room.
+  - A panel that is larger than the visible part has an inline `max-height` or `max-width` while it is open. It needs `overflow-y: auto` to reach every item, which `base.css` has. If you wrote your own styles for the panel, add it.
+  - While it is open, the panel also has an inline `margin-right` and `right`. Your own inline values come back when it closes, after its exit animation, except an inline `margin` written with `var()` or `!important`.
+
+  **Closing**
+  - `scroll-padding`, `scroll-margin` and `scroll-behavior: smooth` on the container no longer make the menu close on focus, also when the focused item is removed and another one takes over. Those of the panel and its items still leave room for a sticky label or footer.
+  - A scroll by the user or from a script, and a resize of the window, still close it.
+  - It also closes, as before, when the panel cannot show the focused item: for example, without `overflow-y: auto`.
+  - A context menu nested in the content of another one no longer closes both when it opens where the outer panel clips it.
+
+  `MenuController` has a new option, `keepVisible`, that turns this on, and a new method, `focusItem()`. It is off by default: `hp-dropdown-menu` and `hp-menubar` place their panels as before.
+
+- 581bd5b: Add `FormAssociatedElement`, the base class of the components that send a value with a form. It extends `HeadlessElement` and uses `ElementInternals`, so a component adds no `<input type="hidden">` to the page.
+  - `setFormValue(value, state)` sets what the form sends under the `name` of the element. `null` sends nothing.
+  - `form` returns the form of the element.
+  - `internals` gives a subclass the `ElementInternals` of the element. A subclass must use it and not call `attachInternals()`, which throws the second time.
+  - `isInDisabledFieldset` is on inside a disabled `<fieldset>` or `hp-fieldset`, and `formDisabledCallback()` runs when that can have changed.
+
+  In a browser without `ElementInternals` (Safari before 16.4), the component works and sends nothing.
+
+- ffba736: **The ES module of each package no longer runs on its own in a browser, and Lit now comes from your install.** `dist/index.js` imports `lit` and the other `@headless-primitives/*` packages instead of containing them. That is why this is a minor release.
+  - With a bundler, such as Vite, esbuild or Next, you change nothing. It resolves those imports from `node_modules`: they were already in `dependencies`, so you install nothing new.
+  - Without a bundler, `<script type="module" src=".../dist/index.js">` now fails with `Failed to resolve module specifier "@headless-primitives/utils"`. Add an import map, or load `dist/index.umd.cjs` from a `<script>` tag: that file still contains everything.
+    - The import map needs an entry for each package you load, for `@headless-primitives/utils`, and for `lit` and `lit/`. If it points to the files as npm publishes them, it also needs the packages that Lit imports: `lit-html`, `lit-html/`, `lit-element/`, `@lit/reactive-element` and `@lit/reactive-element/`.
+    - On a CDN, check how it serves `.cjs` files. At the time of this release, jsDelivr sends them as `application/node` with `X-Content-Type-Options: nosniff`, which Chromium refuses to run as a script, and unpkg sends them as `text/javascript`.
+  - The version and the build of Lit are now the ones that your app resolves. The version is any that satisfies `^3.3.2`, shared with the rest of your app. Outside a production build, bundlers and test runners select the development build of Lit, which logs `Lit is in dev mode` once. Before, each package carried its own production build.
+
+  Every package can now be imported in Node without a DOM. Before, the import failed with `ReferenceError: HTMLElement is not defined`, so a module that used a package could not load on the server of a framework that renders there. Only importing is supported on the server: the components do not render there, and the elements are registered when the browser loads the package. "Server" means Node: edge and worker runtimes are not covered.
+  - An app can now have one copy of Lit and of `utils`, where each package brought its own: the 47 files go from 1,953 kB to 415 kB in total, before minification. For `utils` this holds while all the `@headless-primitives/*` packages of the app come from the same release. Each package depends on one exact version of `utils`, so packages from different releases can bring different copies.
+  - `dist/index.umd.cjs` is about 7 kB smaller in most packages. It had part of Lit twice.
+  - `require()` of a package also works in Node without a DOM, in Node 22.12 or later and in Node 20 from 20.19. There it loads `dist/index.js`, through the `module-sync` condition of `exports`, and returns the same classes as `import`. Node 22.12, and 23.0 to 23.4, print an `ExperimentalWarning` when they do; 23.5 does not. The other versions (20.18 and earlier, 21, and 22.0 to 22.11) and the runtimes that cannot `require` an ES module still get `dist/index.umd.cjs`, which needs a DOM.
+  - If React hydrates `<hp-*>` markup that the server rendered, as in Next, import the packages inside `useEffect`. The effect covers the hydration of its own component, not of boundaries that stream in later: for those, see the server rendering section of the quick start guide. A static import registers the elements before the hydration, and in development React then reports that the attributes they add do not match the HTML of the server.
+
+### Patch Changes
+
+- ffba736: The elements no longer get an empty comment node at the end of their content. `HeadlessElement` let Lit render into the element, and Lit added that node to mark the place of a template that these components do not have.
+  - With the development build of Lit, an element whose content was replaced failed every later update with `This ChildPart has no parentNode`. React and Vue replace the content that way when they write a text child. The published packages carried the production build of Lit, which does not check this.
+  - A class that extends `HeadlessElement` and defines `render()` still renders its template.
+
+- 57c4b5a: Every package now loads with `require()`, and TypeScript finds its types there.
+  - 25 packages had no `require` entry in `exports`, so `require("@headless-primitives/select")` failed with `ERR_PACKAGE_PATH_NOT_EXPORTED`. All of them now have one, as `@headless-primitives/dialog` already did. This matters for bundlers and test runners that load packages with `require`. A runtime that does not read the `module-sync` condition gets `dist/index.umd.cjs`, which needs a DOM. Node 22.12 or later, and Node 20 from 20.19, gets the ES module and needs none.
+  - CommonJS code in TypeScript now gets types. Each package publishes CommonJS declarations (`dist/*.d.cts`) for the `require` condition. Before, `require` was typed as `any`, and in `stepper`, `tabs` and `utils` it did not compile with `moduleResolution: "node16"`.
+  - **CommonJS projects that use `moduleResolution` `node16` or `nodenext` on TypeScript older than 5.3 stop compiling.** This is a project that TypeScript compiles to CommonJS with one of those two settings, whether its code says `require` or `import`. The new declarations use an import attribute that those versions cannot parse, so they report `error TS1005` in `utils/dist/headless-element.d.cts`, and `skipLibCheck` does not hide it. Update TypeScript to 5.3 or later. CommonJS projects with the classic `moduleResolution: "node"` keep compiling.
+  - ES module projects are not affected, on any TypeScript version: `import` resolves the same files as before.
+
+- 09057d1: `hp-scroll-area`: `base.css` now makes the viewport scroll. Before, an area with a fixed height did not scroll without other CSS. The viewport gets `overflow: auto`. A root that contains only its own parts gets `display: grid`, which fits the viewport to the `height` or `max-height` of the root.
+
+  What changes on screen:
+  - **With `base.css` only**, content that is taller or wider than the area no longer spills out of it. The area scrolls with the native scrollbar. `base.css` does not hide that scrollbar, because the custom thumb has no color there.
+  - **With `max-height` on the root**, the area now scrolls, also with the styles package. Before, the content was cut off or spilled out.
+  - **With `min-height` on the root**, or with `height` and no styles package, a viewport with short content now fills the root. Before, it was as tall as its content.
+  - **With `overflow: auto` on the root as a workaround**, the viewport scrolls instead of the root. Read `scrollTop` from the viewport.
+  - **An unstyled vertical scrollbar** still takes 20px, but now at the bottom of an area with a fixed height, and not right after the content or outside the area.
+  - **If you rely on `overflow: visible`** on the viewport, set it with a class or a later rule. From an `@layer`, such as the utilities of Tailwind v4, any `overflow` on the viewport now needs `!important`.
+  - **If you center the viewport** with `max-width` and `margin: 0 auto`, add `width: 100%`. Without it, the viewport shrinks to its content. The styles package already sets it.
+  - **If the root has text directly inside**, outside any element, the text takes a grid row of its own and can push a short viewport down. Wrap it in an element. A `::before` or `::after` of the root that is not absolutely positioned does the same.
+
+  A root with other elements of yours, such as a header, keeps its layout. There, `base.css` alone does not size the viewport: give it a height, such as `height: calc(100% - 40px)`.
+
+  `@headless-primitives/styles` still sets the `overflow` of the viewport, so it also works with an older `base.css`. It is now `auto` and not `scroll`, which looks the same because the native scrollbar is hidden.
+
 ## 1.3.1
 
 ### Patch Changes

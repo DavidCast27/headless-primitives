@@ -1,5 +1,68 @@
 # @headless-primitives/playground
 
+## 0.0.8
+
+### Patch Changes
+
+- Updated dependencies [581bd5b]
+- Updated dependencies [fb71b57]
+- Updated dependencies [581bd5b]
+- Updated dependencies [ffba736]
+- Updated dependencies [ffba736]
+- Updated dependencies [581bd5b]
+- Updated dependencies [57c4b5a]
+- Updated dependencies [09057d1]
+- Updated dependencies [6cb933c]
+- Updated dependencies [581bd5b]
+  - @headless-primitives/checkbox@1.2.0
+  - @headless-primitives/context-menu@1.3.0
+  - @headless-primitives/utils@1.4.0
+  - @headless-primitives/accordion@1.3.0
+  - @headless-primitives/alert-dialog@1.2.0
+  - @headless-primitives/aspect-ratio@1.2.0
+  - @headless-primitives/avatar@1.2.0
+  - @headless-primitives/badge@1.2.0
+  - @headless-primitives/breadcrumb@1.2.0
+  - @headless-primitives/button@1.2.0
+  - @headless-primitives/callout@1.2.0
+  - @headless-primitives/carousel@1.2.0
+  - @headless-primitives/collapsible@1.2.0
+  - @headless-primitives/color-picker@1.2.0
+  - @headless-primitives/combobox@1.2.0
+  - @headless-primitives/command@1.2.0
+  - @headless-primitives/dialog@1.3.0
+  - @headless-primitives/drawer@1.2.0
+  - @headless-primitives/dropdown-menu@1.3.0
+  - @headless-primitives/field@1.2.0
+  - @headless-primitives/fieldset@1.2.0
+  - @headless-primitives/hover-card@1.2.0
+  - @headless-primitives/label@1.2.0
+  - @headless-primitives/menubar@1.2.0
+  - @headless-primitives/meter@1.2.0
+  - @headless-primitives/navigation-menu@1.2.0
+  - @headless-primitives/pin-input@1.2.0
+  - @headless-primitives/popover@1.2.0
+  - @headless-primitives/progress@1.3.0
+  - @headless-primitives/radio-group@1.2.0
+  - @headless-primitives/resizable@1.2.0
+  - @headless-primitives/scroll-area@1.2.0
+  - @headless-primitives/select@1.2.0
+  - @headless-primitives/separator@1.2.0
+  - @headless-primitives/skeleton@1.2.0
+  - @headless-primitives/slider@1.3.0
+  - @headless-primitives/stepper@1.2.0
+  - @headless-primitives/switch@1.2.0
+  - @headless-primitives/tabs@1.2.0
+  - @headless-primitives/tag-group@1.2.0
+  - @headless-primitives/toast@1.2.0
+  - @headless-primitives/toggle@1.2.0
+  - @headless-primitives/toggle-group@1.3.0
+  - @headless-primitives/toolbar@1.2.0
+  - @headless-primitives/tooltip@1.2.0
+  - @headless-primitives/tree@1.2.0
+  - @headless-primitives/visually-hidden@1.2.0
+  - @headless-primitives/styles@1.2.3
+
 ## 0.0.7
 
 ### Patch Changes
