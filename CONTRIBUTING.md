@@ -50,6 +50,11 @@ HP_CHROMIUM="/ruta/al/ejecutable/de/chromium" pnpm run test:browser
 
 `HP_CHROMIUM` es la ruta del ejecutable de un Chromium o Chrome que ya tengas instalado: no hace falta descargar otro. Sin esa variable, Playwright busca el navegador que descarga `playwright install`, que es lo que hace la CI. No escribas tu ruta en un archivo del repositorio.
 
+Las reglas de cierre (Escape, clic fuera, `Tab`, devolución del foco...) son las mismas para todos los componentes que se abren sobre la página, y están en `layers.spec.ts`. Los tests no nombran ningún componente:
+
+- **`subjects/layers.ts`** describe cada uno: su HTML, cómo se abre y las diferencias que son una decisión de diseño. Un paquete nuevo se añade ahí, a `layers` o a `notLayers` con el motivo. Si no está, falla `coverage.spec.ts`.
+- **`known-failures.ts`** lista lo que falla hoy, con su issue o su motivo. Un test de la lista tiene que fallar: si tu cambio lo arregla, la CI falla hasta que borres su línea. No añadas una línea para algo que antes funcionaba.
+
 Si un test falla en la CI, el job `Browser Tests` guarda el informe en el artefacto `playwright-report`.
 
 ## Reglas para Agentes de IA
