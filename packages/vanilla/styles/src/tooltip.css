@@ -12,13 +12,7 @@ hp-tooltip {
 
 /* Content (Req 11.2) */
 hp-tooltip-content {
-  /* position: absolute ya definido en base.css para [data-hp-tooltip-content]. Con un tamaño
-     propio, un `top` del consumidor gana a este `bottom` sin aplastar el contenido. */
-  bottom: calc(100% + 8px);
-  left: 50%;
-  width: max-content;
-  height: max-content;
-  transform: translateX(-50%);
+  /* posicionamiento absoluto ya definido en base.css para [data-hp-tooltip-content] */
   display: inline-block;
   padding: var(--hp-space-1) var(--hp-space-2);
   background-color: var(--hp-text);
@@ -29,6 +23,7 @@ hp-tooltip-content {
   border-radius: var(--hp-radius-sm);
   box-shadow: var(--hp-shadow-md);
   white-space: nowrap;
+  pointer-events: none;
   z-index: var(--hp-z-index-tooltip, 1300);
 }
 
@@ -44,16 +39,6 @@ hp-tooltip-content[data-state="open"] {
 
 hp-tooltip-content[data-state="closed"] {
   animation: hp-tooltip-out var(--hp-duration-fast) var(--hp-ease) both;
-}
-
-/* Cubre el espacio hasta el trigger, para que un puntero lento llegue al texto (WCAG 1.4.13) */
-hp-tooltip-content::before {
-  content: "";
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  height: 8px;
 }
 
 /* Flecha apuntando al trigger (Req 11.4) */
