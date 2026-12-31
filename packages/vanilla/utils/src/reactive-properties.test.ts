@@ -1,6 +1,11 @@
 /// <reference types="vite/client" />
 import type { PropertyDeclaration } from "lit";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { connect, withEarlyProperties } from "../test/browser-lifecycle.js";
+import { entries, installFakeInternals, removeFakeInternals } from "../test/fake-internals.js";
+import { knownFailures } from "../test/known-property-failures.js";
+import { declarations, fixtures, KEPT, type Declaration } from "../test/property-fixtures.js";
+import { HeadlessElement } from "./index.js";
 
 // Every package of the monorepo is loaded here, so a new component is covered as
 // soon as its folder exists.
@@ -43,6 +48,13 @@ describe("reactive properties of every registered element", () => {
     expect(registered).toEqual(expect.arrayContaining(["hp-tab", "hp-switch", "hp-select"]));
     expect(packages.length).toBeGreaterThan(30);
     expect(elements.length).toBeGreaterThan(packages.length);
+  });
+
+  // A package that another one imports would come from its last build, which can be old. Its
+  // elements would then extend the class of the build of utils, and not this one.
+  it("loads them from their source", () => {
+    const built = elements.filter(([, ctor]) => !(ctor.prototype instanceof HeadlessElement));
+    expect(built.map(([tag]) => tag)).toEqual([]);
   });
 
   it.each(elements)("%s does not shadow its Lit accessors", (tag, ctor) => {
@@ -116,101 +128,282 @@ describe("reactive properties of every registered element", () => {
     }
     expect(failures).toEqual([]);
   });
+});
 
-  // React assigns null or undefined to clear a property. Vue assigns "" to a text property and 0
-  // to a number property, and then removes the attribute. Either way, the element is left as if
-  // the property had never been set. These are the properties fixed in #151.
-  const clearable: [tag: string, property: string, value: string | number | boolean][] = [
-    ["hp-toolbar", "label", "Formatting"],
-    ["hp-stepper", "value", 1],
-    ["hp-stepper", "steps", 3],
-    ["hp-stepper", "linear", true],
-    ["hp-stepper-item", "index", 2],
-    ["hp-carousel", "orientation", "vertical"],
-    ["hp-carousel", "interval", 3000],
-    ["hp-breadcrumb", "label", "Trail"],
-    ["hp-slider", "value", 30],
-    ["hp-slider", "min", 10],
-    ["hp-slider", "max", 50],
-    ["hp-slider", "step", 5],
-    ["hp-progress", "value", 30],
-    ["hp-progress", "min", 10],
-    ["hp-progress", "max", 50],
-  ];
+type Target = HTMLElement & Record<string, unknown>;
 
-  // The state of these two shows in their parts, so they are mounted with them.
-  const steps = [1, 2, 3];
-  const parts: Record<string, string> = {
-    "hp-stepper": `
-      <hp-stepper-list>${steps.map((step) => `<hp-stepper-item>${step}</hp-stepper-item>`).join("")}</hp-stepper-list>
-      ${steps.map((step) => `<hp-stepper-panel>${step}</hp-stepper-panel>`).join("")}
-      <hp-stepper-prev>Previous</hp-stepper-prev>
-      <hp-stepper-next>Next</hp-stepper-next>
-      <hp-stepper-finish>Finish</hp-stepper-finish>`,
-    "hp-carousel": `
-      <hp-carousel-content>${steps.map((step) => `<hp-carousel-item>${step}</hp-carousel-item>`).join("")}</hp-carousel-content>
-      <hp-carousel-previous>Previous</hp-carousel-previous>
-      <hp-carousel-next>Next</hp-carousel-next>
-      ${steps.map((_, index) => `<hp-carousel-dot index="${index}"></hp-carousel-dot>`).join("")}`,
-  };
+interface Case {
+  /** Follows the name of the property in the name of the case. */
+  label: string;
+  assign: (element: Target) => void;
+  /** What the property has to be, or `KEPT`. */
+  expected: unknown;
+}
 
-  /**
-   * The ARIA and state attributes of `element` and of the elements inside it, by position.
-   * The ones that hold an id are left out: each element has its own. An attribute that was
-   * removed and written again is a later one, so they are read in the order of their names.
-   */
-  function stateOf(element: Element): string[] {
-    const holdsId = ["aria-controls", "aria-labelledby", "aria-describedby"];
-    return [element, ...element.querySelectorAll("*")].flatMap((el, position) =>
-      el
-        .getAttributeNames()
-        .filter((name) => name.startsWith("aria-") || name === "data-state")
-        .filter((name) => !holdsId.includes(name))
-        .sort()
-        .map((name) => `${position} ${el.localName} ${name}="${el.getAttribute(name)}"`),
-    );
+const properties = elements.flatMap(([tag, ctor]) =>
+  [...declaredProperties(ctor).map(String), ...plainAccessors(ctor)].map((name) => {
+    const { attribute } = ctor.elementProperties?.get(name) ?? {};
+    return {
+      property: `${tag}.${name}`,
+      tag,
+      name,
+      attribute: typeof attribute === "string" ? attribute : name.toLowerCase(),
+    };
+  }),
+);
+
+const frames = async (count: number) => {
+  while (count--) await new Promise(requestAnimationFrame);
+};
+// Each element has its own generated ids.
+const withoutUuids = (text: string) =>
+  text.replace(/[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/g, "uuid");
+
+const withoutPosition = (style: string) =>
+  style.replace(/(left|top|min-width|transform):[^;]*; ?/g, "");
+
+/**
+ * What the page shows of the elements in `form`, and what the form sends. It leaves out:
+ * - the attributes that hold an id, because each element has its own;
+ * - what follows the focus and the position, which happy-dom does not compute;
+ * - the attribute of each property, because a value can be written there and be the default.
+ */
+function stateOf(form: HTMLFormElement): string[] {
+  const ignored = /^(id|aria-(controls|labelledby|describedby|activedescendant)|data-highlighted)$/;
+  const state = Array.from(form.querySelectorAll("*")).flatMap((element, position) => {
+    const { elementProperties } = element.constructor as ReactiveElementClass;
+    const own = new Set<string>();
+    for (const [name, { attribute }] of elementProperties ?? []) {
+      own.add(typeof attribute === "string" ? attribute : String(name).toLowerCase());
+    }
+    const shown = element
+      .getAttributeNames()
+      .filter((name) => !ignored.test(name) && (/^(aria|data)-/.test(name) || !own.has(name)))
+      .map((name) => `${name}="${element.getAttribute(name)}"`)
+      .map((line) => (line.startsWith("style=") ? withoutPosition(line) : line))
+      .filter((line) => line !== 'style=""')
+      .sort();
+    if (element instanceof HTMLInputElement) shown.push(`value: ${element.value}`);
+    if (!element.children.length) shown.push(`text: ${element.textContent}`);
+    return shown.map((line) => withoutUuids(`${position} ${element.localName} ${line}`));
+  });
+  // happy-dom creates a form behind a proxy. This is the object that its controls return.
+  const owner = form.firstElementChild!.closest("form");
+  return [...state, `form: ${JSON.stringify(entries(owner))}`];
+}
+
+/** The lines that are only in one of the two states. */
+const difference = (actual: string[], expected: string[]) => [
+  ...actual.filter((line) => !expected.includes(line)).map((line) => `+ ${line}`),
+  ...expected.filter((line) => !actual.includes(line)).map((line) => `- ${line}`),
+];
+
+/**
+ * Whether a property that returns `actual` has the value `expected`. A boolean that returns
+ * `null` and a text that returns a number are not faults if the page shows the right state,
+ * which is checked apart.
+ */
+function hasValue(actual: unknown, expected: unknown): boolean {
+  if (typeof expected === "boolean") return Boolean(actual) === expected;
+  if (expected === null || expected === undefined) return (actual ?? "") === "";
+  if (actual === null || actual === undefined) return false;
+  return withoutUuids(String(actual)) === withoutUuids(String(expected));
+}
+
+function declarationOf(property: string, byDefault: unknown): Declaration {
+  if (declarations[property]) return declarations[property];
+  if (typeof byDefault === "boolean") return { value: !byDefault };
+  if (typeof byDefault === "number") return { value: byDefault + 1 };
+  if (byDefault === "") return { value: "x" };
+  throw new Error(`Declare ${property} in test/property-fixtures.ts: its default says too little.`);
+}
+
+function casesOf(
+  { name, attribute }: (typeof properties)[number],
+  byDefault: unknown,
+  declaration: Declaration,
+) {
+  const { value, oneOf, ignores, real = [], more = [] } = declaration;
+  const wrong = ignores ? KEPT : byDefault;
+  const cleared = ignores === "wrong and empty" ? KEPT : byDefault;
+  const assigning = (assigned: unknown, expected: unknown): Case => ({
+    label: `= ${Number.isNaN(assigned) ? "NaN" : (JSON.stringify(assigned) ?? "undefined")}`,
+    assign: (element) => (element[name] = assigned),
+    expected: real.includes(assigned) ? assigned : expected,
+  });
+  // Vue assigns the empty value of the type, and then removes the attribute.
+  const clearedByVue = (empty: unknown): Case => ({
+    label: "cleared by Vue",
+    assign: (element) => {
+      element[name] = empty;
+      element.removeAttribute(name);
+    },
+    expected: cleared,
+  });
+
+  // React clears a property with one of the first two.
+  const cases = [assigning(null, cleared), assigning(undefined, cleared), assigning("", cleared)];
+  if (typeof value === "boolean") {
+    cases.push(assigning(1, true));
+    // HTML has no boolean with a dash in its name, and there Vue writes the text "false".
+    if (attribute.includes("-")) {
+      cases.push({
+        label: `with ${attribute}="false"`,
+        assign: (element) => element.setAttribute(attribute, "false"),
+        expected: false,
+      });
+    }
+  } else if (typeof value === "number") {
+    cases.push(assigning(NaN, cleared), assigning("wrong", wrong), assigning(String(value), value));
+    cases.push(real.includes(0) ? assigning(0, 0) : clearedByVue(0));
+  } else if (typeof value === "string") {
+    cases.push(clearedByVue(""), oneOf ? assigning("wrong", wrong) : assigning(7, "7"));
+  }
+  return [...cases, ...more.map(([assigned, expected]) => assigning(assigned, expected))];
+}
+
+// The right value after a clear is a decision of each component. Without one, it is the default.
+describe("every property with cleared, wrong and early values", () => {
+  beforeAll(installFakeInternals);
+  afterAll(removeFakeInternals);
+
+  /** Creates the markup of an element, and assigns before and after it connects. */
+  async function mount(
+    { tag, attribute }: (typeof properties)[number],
+    {
+      early,
+      before,
+      after,
+    }: {
+      early?: Record<string, unknown>;
+      before?: (element: Target) => void;
+      after?: ((element: Target) => void)[];
+    } = {},
+  ) {
+    const opening = new RegExp(`<${tag}(?=[ >])[^>]*>`);
+    const markup = fixtures.find((fixture) => opening.test(fixture)) ?? `<${tag}></${tag}>`;
+    const form = document.createElement("form");
+    const create = () => {
+      form.innerHTML = markup.replace(opening, (start) =>
+        start.replace(new RegExp(` ${attribute}="[^"]*"`), ""),
+      );
+    };
+    if (early) withEarlyProperties(tag, early, create);
+    else create();
+    const element = form.querySelector(tag) as Target;
+    try {
+      before?.(element);
+      connect(form);
+      // hp-toggle-group waits two frames for its toggles, and one more to correct them.
+      await frames(3);
+      for (const assign of after ?? []) {
+        assign(element);
+        await frames(2);
+      }
+      return { element, state: stateOf(form) };
+    } finally {
+      form.remove();
+    }
   }
 
-  it.each(clearable)(
-    "%s.%s goes back to its default when it is cleared",
-    async (tag, name, value) => {
-      type Clearable = HTMLElement & Record<string, unknown>;
-      const mount = async (assign?: (element: Clearable) => void) => {
-        const element = document.createElement(tag) as Clearable;
-        element.innerHTML = parts[tag] ?? "";
-        document.body.append(element);
-        assign?.(element);
-        await new Promise(requestAnimationFrame);
-        return element;
-      };
-      const neverSet = await mount();
-      const set = await mount((element) => (element[name] = value));
-      expect(set[name]).toBe(value);
-      expect(set[name]).not.toEqual(neverSet[name]);
-      if (parts[tag]) expect(stateOf(neverSet).length).toBeGreaterThan(10);
+  async function failuresOf(target: (typeof properties)[number]) {
+    const { property, name, attribute } = target;
+    const neverSet = await mount(target);
+    const read = declarations[property]?.read ?? ((element) => (element as Target)[name]);
+    const byDefault = read(neverSet.element);
+    const declaration = declarationOf(property, byDefault);
+    const { value, atStart } = declaration;
+    const assign = (assigned: unknown) => (element: Target) => void (element[name] = assigned);
 
-      const empties: unknown[] = [null, undefined];
-      if (typeof value !== "boolean") empties.push("");
-      if (typeof value === "number") empties.push(NaN);
-      const ways = empties.map((empty) => (element: Clearable) => (element[name] = empty));
-      if (typeof value !== "boolean") {
-        ways.push((element) => {
-          element[name] = typeof value === "number" ? 0 : "";
-          element.removeAttribute(name);
-        });
-      }
+    const set = await mount(target, { after: [assign(value)] });
+    // If not, the rest would prove nothing.
+    expect(read(set.element), `the value that is declared for ${property}`).toEqual(value);
+    expect(value).not.toEqual(byDefault);
 
-      for (const clear of ways) {
-        const element = await mount((el) => (el[name] = value));
-        clear(element);
-        await new Promise(requestAnimationFrame);
-        expect(element[name]).toEqual(neverSet[name]);
-        expect(stateOf(element)).toEqual(stateOf(neverSet));
-        expect(element.outerHTML).not.toMatch(/null|undefined|NaN|aria-[a-z]+=""/);
-        element.remove();
+    const failures: Record<string, string[]> = {};
+    const check = async (
+      label: string,
+      moment: string,
+      expected: unknown,
+      reference: string[],
+      run: () => ReturnType<typeof mount>,
+    ) => {
+      const problems: string[] = [];
+      try {
+        const { element, state } = await run();
+        const actual = read(element);
+        if (!hasValue(actual, expected)) {
+          problems.push(`it is ${String(actual)}, not ${String(expected)}`);
+        }
+        problems.push(...difference(state, reference));
+        const written = [
+          ...state,
+          ...element.getAttributeNames().map((a) => element.getAttribute(a)!),
+        ];
+        if (/null|undefined|NaN/.test(written.join())) {
+          problems.push("an empty value is written as text");
+        }
+        // Lit writes "false" for the booleans that are true by default.
+        if (label.startsWith("with ") && element.hasAttribute(attribute)) {
+          problems.push(`the attribute ${attribute} stays`);
+        }
+        if (Object.hasOwn(element, name)) problems.push("an own property hides the accessor");
+      } catch (error) {
+        problems.push(String(error));
       }
-      neverSet.remove();
-      set.remove();
-    },
-  );
+      if (!problems.length) return;
+      (failures[label] ??= []).push(...problems.map((text) => `${moment}: ${text}`));
+    };
+
+    // The state of an element that has the right value, by moment and value.
+    const references = new Map<string, string[]>();
+    for (const { label, assign: assignCase, expected } of casesOf(target, byDefault, declaration)) {
+      for (const moment of ["on the first render", "after another value"]) {
+        const first = moment === "on the first render";
+        const run = (last: (element: Target) => void) =>
+          mount(target, first ? { before: last } : { after: [assign(value), last] });
+        const right = expected !== KEPT ? expected : first ? byDefault : value;
+        // The default of a boolean is a value that can be assigned. The one of the others can
+        // only be seen in an element that never had another.
+        const isCleared = right === byDefault && typeof right !== "boolean";
+        const key = `${moment} ${typeof right} ${String(right)}`;
+        if (!references.has(key)) {
+          references.set(key, isCleared ? neverSet.state : (await run(assign(right))).state);
+        }
+        await check(label, moment, right, references.get(key)!, () => run(assignCase));
+      }
+    }
+
+    const connected = await mount(target, { before: assign(value) });
+    if (atStart) expect(connected.state).not.toEqual(neverSet.state);
+    const reference = atStart ? connected.state : set.state;
+    await check("before it is connected", "then", value, reference, async () => connected);
+    await check("before it is defined", "then", value, reference, () =>
+      mount(target, { early: { [name]: value } }),
+    );
+    return failures;
+  }
+
+  it("lists only properties that exist", () => {
+    const names = Object.values(knownFailures).flatMap((block) => Object.keys(block));
+    const exists = (line: string) =>
+      properties.some(({ property }) => line.startsWith(`${property} `));
+    expect(names.filter((line) => !exists(line))).toEqual([]);
+    const declared = Object.keys(declarations);
+    expect(declared.filter((line) => !exists(`${line} `))).toEqual([]);
+  });
+
+  it.each(properties)("$property", { timeout: 30_000 }, async (target) => {
+    const failures = Object.entries(await failuresOf(target));
+    const listed = Object.values(knownFailures)
+      .flatMap((block) => Object.keys(block))
+      .filter((line) => line.startsWith(`${target.property} `));
+    const failing = failures.map(([label]) => `${target.property} ${label}`);
+    expect({
+      failsAndIsNotListed: failures.filter(
+        ([label]) => !listed.includes(`${target.property} ${label}`),
+      ),
+      isListedAndDoesNotFail: listed.filter((line) => !failing.includes(line)),
+    }).toEqual({ failsAndIsNotListed: [], isListedAndDoesNotFail: [] });
+  });
 });
