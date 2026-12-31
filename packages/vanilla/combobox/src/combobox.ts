@@ -98,6 +98,7 @@ export class HeadlessCombobox extends HeadlessElement {
   private _rafId: number | null = null;
   private _isInputBound = false;
   private _isContentBound = false;
+  private _isSelecting = false;
   private _suppressFocusOpen = false;
   /** Whether the window lost the focus while the input had it, and has not got it back. */
   private _isWindowAway = false;
@@ -119,7 +120,8 @@ export class HeadlessCombobox extends HeadlessElement {
       if (this._open) this._focusInput();
     },
     onClose: () => {
-      this.open = false;
+      // A listener of hp-change can move the focus. hp-close comes after every one of them.
+      if (!this._isSelecting) this.open = false;
     },
   });
 
@@ -278,7 +280,7 @@ export class HeadlessCombobox extends HeadlessElement {
 
   // The input that has the focus already gets no `focus` with a press.
   private _onInputClick = () => {
-    if (!this.disabled && !this._open) this.open = true;
+    if (!this._open) this.open = true;
   };
 
   // The browser sends `focus` to the input again when the user comes back to the window, right
@@ -463,7 +465,9 @@ export class HeadlessCombobox extends HeadlessElement {
     this._value = option.value;
     this._inputValue = label;
     this._syncSelection();
+    this._isSelecting = true;
     this._emitChange();
+    this._isSelecting = false;
     this.close();
   }
 
@@ -536,11 +540,11 @@ export class HeadlessCombobox extends HeadlessElement {
 
   // A press that began in the combobox closes no layer, but its click may hide a panel of the
   // page around the combobox. The list closes with it, once every listener of the click has
-  // run. A click from the keyboard or from code has no press, and counts none in `detail`.
+  // run.
   private _onClick = (event: MouseEvent) => {
     const pressPath = this._pressPath;
     this._pressPath = null;
-    if (!pressPath || !this._open || event.detail === 0) return;
+    if (!pressPath || !this._open) return;
     if (event.composedPath().includes(this)) return;
     setTimeout(() => {
       if (this._open && this._isContainerClosed(pressPath)) this.open = false;

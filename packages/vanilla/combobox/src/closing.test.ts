@@ -113,6 +113,21 @@ describe("when the focus leaves", () => {
   });
 });
 
+it("reports hp-close after hp-change, also when a listener of hp-change moves the focus", () => {
+  const order: string[] = [];
+  const record = ({ type }: Event) => order.push(type);
+  document.addEventListener("hp-change", record);
+  document.addEventListener("hp-close", record);
+  input.focus();
+  combobox.addEventListener("hp-change", () => outside.focus());
+  click(option("banana"));
+  expect(order).toEqual(["hp-change", "hp-close"]);
+  expect(combobox.open).toBe(false);
+  expect(document.activeElement).toBe(outside);
+  document.removeEventListener("hp-change", record);
+  document.removeEventListener("hp-close", record);
+});
+
 describe("Tab", () => {
   it.each([{}, { shiftKey: true }, { altKey: true }])(
     "closes, and leaves the key to the browser, with %o",
@@ -322,6 +337,13 @@ describe("with other layers and moves", () => {
     expect(other.open).toBe(false);
   });
 
+  it("closes with an Escape when it opened before its content arrived", () => {
+    content.remove();
+    combobox.open = true;
+    press("Escape", {}, document.body);
+    expect(events).toEqual(["hp-open", "hp-close"]);
+  });
+
   it("leaves an Escape that something else used", () => {
     input.focus();
     input.addEventListener("keydown", (event) => event.preventDefault());
@@ -345,6 +367,7 @@ describe("with other layers and moves", () => {
   it("does not place its list while it is out of the document", async () => {
     combobox.open = true;
     combobox.remove();
+    combobox.value = "apple";
     const read = vi.spyOn(combobox, "getBoundingClientRect");
     await nextFrame();
     await nextFrame();
