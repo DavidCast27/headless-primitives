@@ -126,6 +126,8 @@ set value(v: string) { this._value = v; this._sync(); }
 
 El test `packages/vanilla/utils/src/reactive-properties.test.ts` comprueba en todos los paquetes que ningún elemento tape sus accessors y que a ningún campo le falte `useDefault`.
 
+El mismo test asigna a cada propiedad los valores con los que React y Vue la borran (`null`, `undefined`, `""` y `0`), otros de un tipo incorrecto, y uno anterior a que el elemento esté definido. Lo que falla hoy está en `packages/vanilla/utils/test/known-property-failures.ts`, una lista que solo se acorta. Si una propiedad nueva necesita que se declare un valor válido, el test falla e indica dónde.
+
 ---
 
 ## Consecuencias
