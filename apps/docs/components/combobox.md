@@ -196,7 +196,7 @@ La excepción es el scroll que causa el propio combobox, al mostrar la opción d
 
 Si es la aplicación la que quita opciones, por ejemplo al recibir los resultados de una búsqueda, y la página retrocede porque la lista es más corta, la lista se cierra.
 
-Un clic fuera del combobox también cierra la lista, salvo que la pulsación haya empezado dentro: por ejemplo, al seleccionar con el ratón el texto del input y soltar el botón fuera. Si ese mismo clic cierra el popover que contiene el combobox, la lista se cierra con él. En un panel propio de la aplicación ocurre lo mismo si el clic lo oculta en el acto o le pone `data-state="closed"`; si el panel se desvanece sin ese atributo, la lista queda abierta.
+Un clic fuera del combobox también cierra la lista, salvo que la pulsación haya empezado dentro: por ejemplo, al seleccionar con el ratón el texto del input y soltar el botón fuera. Ese clic tampoco cierra el `hp-popover` que contiene el combobox. Si el combobox está en un panel propio de la aplicación y ese clic lo oculta en el acto o le pone `data-state="closed"`, la lista se cierra con él; si el panel se desvanece sin ese atributo, la lista queda abierta.
 
 ### `hp-combobox-input`
 
