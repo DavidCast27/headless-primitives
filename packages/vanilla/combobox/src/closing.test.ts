@@ -215,56 +215,6 @@ describe("Tab", () => {
   });
 });
 
-describe("a press on what is not an option", () => {
-  // In a modal the press takes the focus to its content.
-  function pressInModal() {
-    const modal = document.createElement("div");
-    modal.tabIndex = -1;
-    document.body.append(modal);
-    modal.append(combobox, outside);
-    input.focus();
-    modal.focus();
-    combobox.open = true;
-  }
-
-  it("gives the focus back to the input, and the next Tab closes the list", () => {
-    pressInModal();
-    click(content);
-    expect(document.activeElement).toBe(input);
-    expect(combobox.open).toBe(true);
-    outside.focus();
-    expect(combobox.open).toBe(false);
-  });
-
-  it("does the same in a shadow root", () => {
-    pressInModal();
-    const modal = combobox.parentElement!;
-    const host = document.createElement("div");
-    modal.append(host);
-    host.attachShadow({ mode: "open" }).append(combobox);
-    modal.focus();
-    click(content);
-    expect(host.shadowRoot!.activeElement).toBe(input);
-    const more = document.createElement("button");
-    content.append(more);
-    more.focus();
-    click(more);
-    expect(host.shadowRoot!.activeElement).toBe(more);
-  });
-
-  it("leaves the focus on a control of the list, or where the control sent it", () => {
-    const more = document.createElement("button");
-    content.append(more);
-    combobox.open = true;
-    more.focus();
-    click(more);
-    expect(document.activeElement).toBe(more);
-    more.addEventListener("click", () => outside.focus());
-    click(more);
-    expect(document.activeElement).toBe(outside);
-  });
-});
-
 describe("a key that an input method uses", () => {
   const COMPOSING = [{ isComposing: true }, { keyCode: 229 }];
   const KEYS = ["Enter", "Escape", "ArrowDown", "ArrowUp", "Home", "End", "Tab"];

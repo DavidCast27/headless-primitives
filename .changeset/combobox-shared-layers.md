@@ -30,5 +30,5 @@
 - A press on the trigger of an `hp-popover` closes the list. A drag that starts outside and ends in the combobox does not.
 - `aria-activedescendant` is removed when the list closes.
 - When the list closes and gives the focus back to the input, the page does not scroll to it.
-- A press on the text of the list, or on a disabled option, gives the focus back to the input. Before, no element had it, or the `hp-dialog` around it did, and `Tab` left the list open.
+- After a press on the text of the list, Escape puts the focus in the input. Before, no element had it.
 - A combobox that is removed while it is open no longer computes its position in every frame. One that is moved stays open, as before.

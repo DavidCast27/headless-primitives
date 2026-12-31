@@ -378,10 +378,7 @@ export class HeadlessCombobox extends HeadlessElement {
     const target = (event.target as HTMLElement).closest(
       "hp-combobox-option",
     ) as HeadlessComboboxOption | null;
-    if (!target || target.disabled || this._isDisabled) {
-      if (this._isFocusLost(event)) this._focusInput();
-      return;
-    }
+    if (!target || target.disabled || this._isDisabled) return;
     // A label around the combobox would click the input, and that opens the list again.
     event.preventDefault();
     // The press on an option took focus out of the input. It goes back before
@@ -393,14 +390,6 @@ export class HeadlessCombobox extends HeadlessElement {
       this._selectOption(target);
     }
   };
-
-  // A press on the text of the list, or on a disabled option, takes the focus to the page or to
-  // the modal around the combobox. From there, the next Tab would leave the list open.
-  private _isFocusLost(event: MouseEvent): boolean {
-    let active = document.activeElement;
-    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-    return !active || (event.composedPath().includes(active) && !this.contains(active));
-  }
 
   private _filterOptions() {
     const search = this._inputValue.trim().toLowerCase();
