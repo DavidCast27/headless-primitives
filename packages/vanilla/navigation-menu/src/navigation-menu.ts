@@ -1,6 +1,36 @@
-import { HeadlessElement, customElement, syncTriggerTabindex } from "@headless-primitives/utils";
+import {
+  HeadlessElement,
+  Layer,
+  customElement,
+  syncTriggerTabindex,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { NavigationMenuOpenDetail, NavigationMenuCloseDetail } from "./types.js";
+
+/** What `Tab` stops at in a panel. */
+const TAB_STOPS = [
+  "a[href]",
+  "area[href]",
+  "button",
+  "input",
+  "select",
+  "textarea",
+  "summary",
+  "iframe",
+  "[contenteditable]",
+  "[tabindex]",
+]
+  .map((selector) => `${selector}:not([tabindex^="-"])`)
+  .join(", ");
+
+/** The open content of an hp-dialog, hp-alert-dialog or hp-drawer. */
+const OPEN_MODAL = '[aria-modal="true"][data-state="open"]';
+
+/** Tells the menu around `part` that it has arrived: it can belong to the open item. */
+function syncMenuOf(part: HTMLElement) {
+  // The menu may not be upgraded yet
+  part.closest<NavigationMenu>("hp-navigation-menu")?.["_sync"]?.();
+}
 
 // ---------------------------------------------------------------------------
 // NavigationMenuIndicator — visual indicator tracking active trigger
@@ -72,6 +102,7 @@ export class NavigationMenuContent extends HeadlessElement {
     if (!this.id) this.id = `hp-navigation-menu-content-${this.hpId}`;
     this._sync();
     requestAnimationFrame(() => this._sync());
+    syncMenuOf(this);
   }
 
   private _sync() {
@@ -118,6 +149,7 @@ export class NavigationMenuTrigger extends HeadlessElement {
     if (this.disabled) syncTriggerTabindex(this, true);
     this._sync();
     requestAnimationFrame(() => this._sync());
+    syncMenuOf(this);
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -145,6 +177,20 @@ export class NavigationMenuTrigger extends HeadlessElement {
 @customElement("hp-navigation-menu-item")
 export class NavigationMenuItem extends HeadlessElement {
   private _value = "";
+  /** The menu that opened it. It also closes when the page takes the item out of the menu. */
+  private _menu: NavigationMenu | null = null;
+  // One for each item: with one for the whole menu, a press on the trigger of another item would
+  // be inside it.
+  private _layer: Layer = new Layer({
+    root: this,
+    // Open before its content arrives, it still closes with an Escape.
+    content: () => this.getContent() ?? this,
+    trigger: () => this.getTrigger(),
+    scroll: "ignore",
+    onClose: () => {
+      if (this._menu?.value === this._value) this._menu.close();
+    },
+  });
 
   @property({ type: String, reflect: true })
   get value(): string {
@@ -161,6 +207,14 @@ export class NavigationMenuItem extends HeadlessElement {
     this.setAttribute("role", "none");
     this._sync();
     requestAnimationFrame(() => this._sync());
+    // Moved, or removed and added again, while open: it stays open.
+    this._layer.reconnect();
+    syncMenuOf(this);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._layer.disconnect();
   }
 
   private _sync() {
@@ -209,6 +263,8 @@ export class NavigationMenu extends HeadlessElement {
   private _closeDelay = 300;
   private _openTimer: number | null = null;
   private _closeTimer: number | null = null;
+  /** The pointer opened the panel and is still on its trigger. */
+  private _openedByPointer = false;
   private _items: NavigationMenuItem[] = [];
   private _indicator: NavigationMenuIndicator | null = null;
 
@@ -217,8 +273,7 @@ export class NavigationMenu extends HeadlessElement {
     return this._value;
   }
   set value(v: string) {
-    this._value = v;
-    this._sync();
+    this._change(v);
   }
 
   @property({ type: Number, attribute: "delay" })
@@ -263,7 +318,6 @@ export class NavigationMenu extends HeadlessElement {
     this.removeEventListener("keydown", this._onDelegatedKeyDown);
     this.removeEventListener("mouseenter", this._onDelegatedMouseEnter, true);
     this.removeEventListener("mouseleave", this._onDelegatedMouseLeave, true);
-    this._removeGlobalListeners();
     this._clearTimers();
   }
 
@@ -347,7 +401,11 @@ export class NavigationMenu extends HeadlessElement {
     e.stopPropagation();
     const item = this._getItemByTrigger(trigger);
     if (!item) return;
-    this._clearTimers();
+    if (this._openedByPointer && item.value === this._value) {
+      // The same movement opened the panel and pressed the trigger.
+      this._openedByPointer = false;
+      return;
+    }
     this.toggle(item.value);
   };
 
@@ -361,25 +419,18 @@ export class NavigationMenu extends HeadlessElement {
 
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      this._clearTimers();
       this.toggle(itemValue);
     } else if (e.key === "Escape") {
-      this._clearTimers();
-      // With no panel open the key is not used: leave it to whatever contains the
-      // menu, such as a dialog.
-      if (!this._value) return;
-      e.preventDefault();
-      this.close();
-      trigger.focus();
+      // `Layer` closes an open panel. This is for the one that the pointer is going to open.
+      this._clearOpenTimer();
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
       this._focusAdjacentTrigger(trigger, 1);
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
       this._focusAdjacentTrigger(trigger, -1);
-    } else if (e.key === "Tab") {
-      this._clearTimers();
-      this.close();
+    } else if (e.key === "ArrowDown" && itemValue && itemValue === this._value) {
+      if (this._focusFirstIn(item.getContent())) e.preventDefault();
     }
   };
 
@@ -391,14 +442,14 @@ export class NavigationMenu extends HeadlessElement {
       const item = this._getItemByTrigger(trigger);
       if (!item) return;
       const itemValue = item.value;
-      this._clearCloseTimer();
-      this._clearOpenTimer();
-      if (this._value && this._value !== itemValue) {
-        this.open(itemValue);
+      this._clearTimers();
+      if (this._value === itemValue) return;
+      if (this._value) {
+        this._openWithPointer(itemValue);
       } else {
         this._openTimer = window.setTimeout(() => {
           // It may have been disabled during the delay
-          if (!(trigger as NavigationMenuTrigger).disabled) this.open(itemValue);
+          if (!(trigger as NavigationMenuTrigger).disabled) this._openWithPointer(itemValue);
         }, this._delay);
       }
       return;
@@ -409,19 +460,29 @@ export class NavigationMenu extends HeadlessElement {
     }
   };
 
+  private _openWithPointer(itemValue: string) {
+    this.open(itemValue);
+    this._openedByPointer = this._value === itemValue;
+  }
+
   private _onDelegatedMouseLeave = (e: MouseEvent) => {
     this._setupRefs();
     const trigger = this._getTriggerFromEvent(e);
     const content = this._getContentFromEvent(e);
     if (!trigger && !content) return;
+    if (e.target === trigger) this._openedByPointer = false;
 
     const related = e.relatedTarget as Node | null;
     if (related && this.contains(related)) return;
     if (related && this._isInsideActiveContent(related)) return;
     if (related && this._isInsideActiveItem(related)) return;
 
-    this._clearOpenTimer();
-    this._closeTimer = window.setTimeout(() => this.close(), this._closeDelay);
+    // It runs once for each element that the pointer leaves: only the last timer may stay.
+    this._clearTimers();
+    this._closeTimer = window.setTimeout(() => {
+      // Something over a modal of the panel takes the pointer too, and the modal would close
+      if (!this.querySelector(OPEN_MODAL)) this.close();
+    }, this._closeDelay);
   };
 
   private _isInsideActiveContent(node: Node): boolean {
@@ -436,27 +497,6 @@ export class NavigationMenu extends HeadlessElement {
     return activeItem ? activeItem.contains(node) : false;
   }
 
-  private _onClickOutside = (e: MouseEvent) => {
-    if (!this._value) return;
-    const target = e.target as Node;
-    if (!this.contains(target)) {
-      this._clearTimers();
-      this.close();
-    }
-  };
-
-  private _onGlobalKeydown = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && this._value) {
-      e.preventDefault();
-      this._clearTimers();
-      // Return focus to the active trigger
-      const activeItem = this._items.find((i) => i.value === this._value);
-      const activeTrigger = activeItem?.getTrigger();
-      this.close();
-      activeTrigger?.focus();
-    }
-  };
-
   private _focusAdjacentTrigger(current: NavigationMenuTrigger, delta: number) {
     const triggers = this._items
       .map((i) => i.getTrigger())
@@ -468,13 +508,50 @@ export class NavigationMenu extends HeadlessElement {
     triggers[next]?.focus();
   }
 
+  /** Moves the focus to the first tab stop of `content`. Returns whether there is one. */
+  private _focusFirstIn(content: HTMLElement | null): boolean {
+    const candidates = content?.querySelectorAll<HTMLElement>(TAB_STOPS) ?? [];
+    for (const candidate of candidates) {
+      candidate.focus();
+      // One that is hidden or disabled does not take it, and only the browser knows it
+      if (candidate.matches(":focus, :focus-within")) return true;
+    }
+    return false;
+  }
+
+  private _openItems(): NavigationMenuItem[] {
+    return this._items.filter((item) => item.value !== "" && item.value === this._value);
+  }
+
+  /** Shows the panel of `value`, or none with "". Returns the value that it replaces. */
+  private _change(value: string): string {
+    this._clearTimers();
+    this._setupRefs();
+    const before = this._value;
+    if (value !== before) {
+      // Closes the layers inside and gives the focus back, so it goes before the state changes.
+      for (const item of this._openItems()) item["_layer"].close();
+      // A listener of the page that runs then can close the panel, and open another one.
+      if (!value && this._value !== before) return "";
+      this._openedByPointer = false;
+    }
+    const replaced = this._value;
+    this._value = value;
+    this._sync();
+    // Also when it is open: then the press in progress does not close it.
+    if (value === before) for (const item of this._openItems()) item["_layer"].open();
+    return replaced;
+  }
+
   private _sync() {
     this._setupRefs();
+
+    const openItems = this._openItems();
 
     for (const item of this._items) {
       const trigger = item.getTrigger();
       const content = item.getContent();
-      const isOpen = item.value !== "" && item.value === this._value;
+      const isOpen = openItems.includes(item);
 
       if (trigger) {
         trigger.setExpanded(isOpen);
@@ -487,19 +564,18 @@ export class NavigationMenu extends HeadlessElement {
       if (content) {
         content.setOpen(isOpen);
       }
+
+      if (isOpen) {
+        item["_menu"] = this;
+        // Not again for one that is open: that would keep it open in a press outside
+        if (!item["_layer"].isOpen) item["_layer"].open();
+      } else {
+        item["_layer"].close();
+      }
     }
 
     // Update indicator position
     this._updateIndicator();
-
-    // Manage global listeners
-    if (this._value) {
-      document.addEventListener("click", this._onClickOutside);
-      document.addEventListener("keydown", this._onGlobalKeydown);
-    } else {
-      document.removeEventListener("click", this._onClickOutside);
-      document.removeEventListener("keydown", this._onGlobalKeydown);
-    }
   }
 
   private _updateIndicator() {
@@ -524,11 +600,6 @@ export class NavigationMenu extends HeadlessElement {
     this._indicator.style.width = `${width}px`;
   }
 
-  private _removeGlobalListeners() {
-    document.removeEventListener("click", this._onClickOutside);
-    document.removeEventListener("keydown", this._onGlobalKeydown);
-  }
-
   private _clearOpenTimer() {
     if (this._openTimer !== null) {
       clearTimeout(this._openTimer);
@@ -551,12 +622,10 @@ export class NavigationMenu extends HeadlessElement {
   // Public API
 
   open(itemValue: string) {
-    if (itemValue === this._value) return;
-    const prevValue = this._value;
-    this._value = itemValue;
-    this._sync();
-    if (prevValue) {
-      const closeDetail: NavigationMenuCloseDetail = { value: prevValue };
+    const replaced = this._change(itemValue);
+    if (replaced === itemValue) return;
+    if (replaced) {
+      const closeDetail: NavigationMenuCloseDetail = { value: replaced };
       this.emit("close", closeDetail);
     }
     const openDetail: NavigationMenuOpenDetail = { value: itemValue };
@@ -564,11 +633,9 @@ export class NavigationMenu extends HeadlessElement {
   }
 
   close() {
-    if (!this._value) return;
-    const prevValue = this._value;
-    this._value = "";
-    this._sync();
-    const closeDetail: NavigationMenuCloseDetail = { value: prevValue };
+    const replaced = this._change("");
+    if (!replaced) return;
+    const closeDetail: NavigationMenuCloseDetail = { value: replaced };
     this.emit("close", closeDetail);
   }
 
