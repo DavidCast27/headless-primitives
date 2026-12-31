@@ -1,6 +1,7 @@
 import { customElement } from "@headless-primitives/utils";
 import { expect, it } from "vitest";
 import { ColorElement } from "./color-element.js";
+import type { HeadlessColorPicker } from "./index.js";
 
 // This file must not import "./index.js" statically: the picker has to be undefined at first.
 
@@ -9,11 +10,6 @@ class LateProbe extends ColorElement {
   get currentOwner() {
     return this.owner;
   }
-  // happy-dom upgrades by replacing the element and leaves its children pointing at the old one,
-  // so closest() cannot reach the upgraded picker as it does in browsers.
-  protected override findPicker() {
-    return document.querySelector("hp-color-picker");
-  }
   protected _sync() {
     this.syncHost();
   }
@@ -21,7 +17,7 @@ class LateProbe extends ColorElement {
 
 it("works alone until its picker is defined, then joins it", async () => {
   document.body.innerHTML = `
-    <hp-color-picker value="#ff0000">
+    <hp-color-picker>
       <test-late-probe value="#0000ff"></test-late-probe>
     </hp-color-picker>`;
   const probe = document.querySelector<LateProbe>("test-late-probe")!;
@@ -33,7 +29,14 @@ it("works alone until its picker is defined, then joins it", async () => {
   await customElements.whenDefined("hp-color-picker");
   await Promise.resolve();
 
-  expect(probe.currentOwner).toBe(document.querySelector("hp-color-picker"));
+  const picker = document.querySelector<HeadlessColorPicker>("hp-color-picker")!;
+  expect(probe.currentOwner).toBe(picker);
+  expect(probe.value).toBe("#000000");
+  expect(probe.style.getPropertyValue("--hp-color-value")).toBe("#000000");
+
+  // Not in the markup: on an upgrade, browsers report the attributes that the element already has
+  // and happy-dom does not.
+  picker.setAttribute("value", "#ff0000");
   expect(probe.value).toBe("#ff0000");
   expect(probe.style.getPropertyValue("--hp-color-value")).toBe("#ff0000");
 });

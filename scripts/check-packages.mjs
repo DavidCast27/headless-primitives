@@ -6,6 +6,15 @@ import ts from "typescript";
 import { EXTERNAL } from "./vite-library.mjs";
 
 const root = resolve(import.meta.dirname, "..");
+// The root declares these for the whole repository. A package with its own version builds and tests
+// with something else than the rest, and nothing fails.
+const ROOT_TOOLS = ["happy-dom", "typescript", "vite", "vitest"];
+const DEPENDENCY_FIELDS = [
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+];
 const TEST_FILE = /\.(test|spec)\.(d\.)?[cm]?[jt]sx?$/;
 const DECLARATION_FILE = /\.d\.[cm]?ts$/;
 const CODE_FILE = /\.[cm]?js$/;
@@ -193,6 +202,14 @@ function checkCodeImports(dir, manifest, files) {
   return errors;
 }
 
+function checkRootTools(manifest) {
+  return DEPENDENCY_FIELDS.flatMap((field) =>
+    ROOT_TOOLS.filter((tool) => tool in (manifest[field] ?? {})).map(
+      (tool) => `"${tool}" is in "${field}": remove it, the package uses the version of the root`,
+    ),
+  );
+}
+
 /** TypeScript accepts a `types` that names JavaScript, and then the package has no types. */
 function checkTypesTargets(targets) {
   return targets
@@ -275,7 +292,7 @@ function checkPackage({ dir, manifest }) {
     errors.push(...checkDeclaration(dir, file, files));
   }
 
-  errors.push(...checkCodeImports(dir, manifest, files));
+  errors.push(...checkCodeImports(dir, manifest, files), ...checkRootTools(manifest));
 
   for (const file of files.filter((path) => TEST_FILE.test(path))) {
     errors.push(`test file ${file} would be published`);

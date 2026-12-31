@@ -3,15 +3,6 @@ import { syncTriggerTabindex } from "@headless-primitives/utils";
 import "./index.js";
 import type { HeadlessToolbar } from "./toolbar.js";
 
-// happy-dom only keeps a WeakRef to the listener of a MutationObserver, so any
-// garbage collection silently stops it. Hold it for the duration of the test.
-class StrongRef<T> {
-  constructor(private _value: T) {}
-  deref() {
-    return this._value;
-  }
-}
-
 // Browsers keep reporting changes of a removed element until the observer runs.
 // happy-dom does not, so its observers watch the whole document instead.
 class BrowserLikeObserver extends MutationObserver {
@@ -23,9 +14,8 @@ class BrowserLikeObserver extends MutationObserver {
 let container: HTMLDivElement;
 
 beforeEach(() => {
-  vi.stubGlobal("WeakRef", StrongRef);
   vi.stubGlobal("MutationObserver", BrowserLikeObserver);
-  // Not implemented by happy-dom
+  // The one of happy-dom takes an element with `hidden` to be visible
   Object.assign(HTMLElement.prototype, {
     checkVisibility(this: HTMLElement, options?: CheckVisibilityOptions) {
       if (options?.checkVisibilityCSS && this.style.visibility === "hidden") return false;
@@ -547,8 +537,8 @@ describe("hp-toolbar tab stop — nested toolbars", () => {
 
 describe("hp-toolbar tab stop — connection", () => {
   it("does nothing while disconnected", async () => {
-    // Without it, detached items count as visible
-    Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility");
+    // Without it, as in Safari before 17.4, detached items count as visible
+    Object.assign(HTMLElement.prototype, { checkVisibility: undefined });
     const toolbar = await mount(buttons("a"));
     toolbar.remove();
     const item = toolbar.querySelector("button") as HTMLButtonElement;

@@ -342,7 +342,7 @@ describe("hp-color-slider", () => {
   });
 
   describe("pointer capture", () => {
-    /** happy-dom does not implement pointer capture. */
+    /** happy-dom records the capture but never rejects or loses it, so the tests decide. */
     function mountCapturing(setPointerCapture: (id: number) => void) {
       const slider = mountSlider();
       const track = trackOf(slider);

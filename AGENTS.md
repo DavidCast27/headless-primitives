@@ -197,7 +197,7 @@ packages/vanilla/mi-componente/
     └── index.ts          # Solo re-exportaciones (sin customElements.define)
 ```
 
-**`package.json` mínimo:**
+**`package.json` mínimo:** no declares `vite`, `vitest`, `happy-dom` ni `typescript`. Todos los paquetes usan las versiones de la raíz, y `pnpm check:packages` rechaza uno que las declare.
 
 ```json
 {

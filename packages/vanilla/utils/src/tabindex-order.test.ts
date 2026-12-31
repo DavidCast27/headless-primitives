@@ -7,8 +7,8 @@ import { describe, expect, it, vi } from "vitest";
 // a page with an example.
 
 // The definitions are held back, so that the first test can define the elements with the
-// markup already in the document. happy-dom then puts a new element in the place of each
-// one, tag by tag, in the order of the definitions.
+// markup already in the document. happy-dom then upgrades the elements tag by tag, in the
+// order of the definitions.
 type Definition = Parameters<CustomElementRegistry["define"]>;
 const held: Definition[] = [];
 const define = customElements.define.bind(customElements);

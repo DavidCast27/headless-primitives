@@ -1461,9 +1461,7 @@ describe("trigger and content that connect after the root", () => {
       document.body.append(other);
     };
 
-    // A browser disconnects and connects an element that moves; happy-dom reports nothing.
     const move = (part: HTMLElement) => {
-      part.remove();
       appendTo(other, part);
     };
 

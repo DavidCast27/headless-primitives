@@ -381,7 +381,7 @@ describe("lockPageScroll and unlockPageScroll", () => {
 
     // A wrapper that renders its overlay only while it is open takes it out of its shadow
     // root, slot included, and what was slotted is no longer rendered. happy-dom has no
-    // checkVisibility(), so each test answers for the browser.
+    // layout and does not know what a slot renders, so each test answers for the browser.
     describe("that are not rendered", () => {
       it("does not count a holder that is not rendered", () => {
         const [first, second] = [holder(), holder()];
@@ -413,7 +413,9 @@ describe("lockPageScroll and unlockPageScroll", () => {
       it("counts a holder without a box when something in it is rendered", () => {
         const [first, second] = [holder(), holder()];
         first.checkVisibility = () => false;
-        holder(holder(first)).checkVisibility = () => true;
+        const child = holder(first);
+        child.checkVisibility = () => false;
+        holder(child).checkVisibility = () => true;
         lockPageScroll(first);
         lockPageScroll(second);
         unlockPageScroll(second);
@@ -717,15 +719,17 @@ describe.each(["open", "closed"] as const)(
       });
 
       // A wrapper that renders its overlay only while it is open takes it out of its shadow
-      // root with the slotted one still open. happy-dom has no checkVisibility(), so the
-      // test answers for the browser: what was in the slot is no longer rendered.
+      // root with the slotted one still open. happy-dom does not know what a slot renders,
+      // so the test answers for the browser: nothing in the slotted one is shown.
       it("is released when the outer one is removed and the slotted one is no longer rendered", () => {
         document.body.style.overflow = "clip";
         const [outerOverlay, innerOverlay] = slotted();
 
         open(outerOverlay);
         open(innerOverlay);
-        innerOverlay.checkVisibility = () => false;
+        for (const each of [innerOverlay, ...innerOverlay.querySelectorAll("*")]) {
+          each.checkVisibility = () => false;
+        }
         outerOverlay.remove();
         expect(bodyStyle()).toBe("overflow: clip;");
         close(innerOverlay);
