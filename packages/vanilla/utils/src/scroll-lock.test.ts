@@ -438,6 +438,19 @@ describe("lockPageScroll and unlockPageScroll", () => {
       });
     });
 
+    it("stays locked for an open overlay that the caller found and that is not a holder", () => {
+      const first = holder();
+      lockPageScroll(first);
+      unlockPageScroll(first, true);
+      expect(bodyStyle()).toBe("overflow: hidden;");
+
+      // The first one is not a holder any more: the second one is the last.
+      const second = holder();
+      lockPageScroll(second);
+      unlockPageScroll(second);
+      expect(bodyStyle()).toBe("");
+    });
+
     // One of a copy of its package that predates the holders.
     describe("with an open modal that is not a holder", () => {
       const oldModal = (name: string, parent?: Node) => {

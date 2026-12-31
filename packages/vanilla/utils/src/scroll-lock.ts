@@ -129,16 +129,18 @@ export function lockPageScroll(holder?: Element) {
  * @param holder The overlay that closes or leaves the document. It stops holding the lock,
  * and the page stays locked while another holder, or an open modal that is not one, is
  * shown. Without a holder, one call releases the lock, however many times it was taken.
+ * @param keepLocked True when the caller found another open overlay that this function does
+ * not. The holder still stops holding the lock.
  *
  * @internal
  */
-export function unlockPageScroll(holder?: Element) {
+export function unlockPageScroll(holder?: Element, keepLocked = false) {
   const body: LockedBody = document.body;
   if (holder) {
     const holders = lockHolders();
     holders.delete(holder);
     dropSlottedHolders(holder, holders);
-    if (Array.from(holders).some(isShown) || isAnyModalShown()) return;
+    if (keepLocked || Array.from(holders).some(isShown) || isAnyModalShown()) return;
   }
   if (!body[SCROLL_LOCK]) return;
   const overflow = pageOverflow(body);
