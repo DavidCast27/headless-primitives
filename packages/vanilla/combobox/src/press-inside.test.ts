@@ -203,8 +203,7 @@ describe("hp-combobox and a click whose press began inside it", () => {
       expect(combobox.open).toBe(false);
     });
 
-    // A panel of the page has no data-state. happy-dom has no checkVisibility(), so the test
-    // answers for the browser.
+    // A panel of the page has no data-state, only styles. The test answers for the browser.
     it("closes when its input is no longer visible", async () => {
       panel.append(combobox);
       pressInput();

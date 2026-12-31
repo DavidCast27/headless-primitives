@@ -984,13 +984,13 @@ describe.each(["open", "closed"] as const)("HpDialog scroll lock in %s shadow ro
   });
 
   // A wrapper that renders its dialog only while it is open takes it out of its shadow root
-  // with the slotted one still open. happy-dom has no checkVisibility(), so the test answers
-  // for the browser: what was in the slot is no longer rendered.
+  // with the slotted one still open. happy-dom does not know what a slot
+  // renders, so the test answers for the browser: nothing in the slotted one is shown.
   it("unlocks the page when the outer dialog is removed and the slotted one is no longer rendered", () => {
     const [outer, inner] = slotted();
     outer.open();
     inner.open();
-    inner.checkVisibility = () => false;
+    for (const each of [inner, ...inner.querySelectorAll("*")]) each.checkVisibility = () => false;
     outer.remove();
     expect(bodyStyle()).toBe("overflow: clip;");
   });
