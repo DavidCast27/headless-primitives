@@ -17,19 +17,21 @@ Ese orden no puede vivir en una variable del módulo. Cada paquete fija la versi
 
 Una clase, `Layer`, en `@headless-primitives/utils`, decide cuándo se cierra una capa. Todas las capas abiertas de la página están en un único orden, guardado en `document` bajo una clave de `Symbol.for()`, como ya hace el bloqueo del scroll.
 
-| Tema                   | Decisión                                                                                                                                  |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Forma                  | Clase simple que el componente crea y a la que delega. No registra elementos. Lo que cambia por componente es una opción                  |
-| Orden                  | La última que se abrió está encima, pero una capa siempre está encima de la que la contiene                                               |
-| Escape                 | Cierra solo la de encima. Se cancela y se detiene, para que nada más lo use                                                               |
-| Quién decide           | Con el foco dentro de la capa, su raíz, cuando la tecla sube: un widget puede usarla antes. Si no, `document`, en captura                 |
-| Un `<dialog>` nativo   | Abierto con `showModal()` encima o dentro de una capa, se queda con el Escape. Si la capa contiene un `popover` nativo, se cierra la capa |
-| Pulsación fuera        | Se decide cuando empieza, contra las capas abiertas en ese momento: el gesto que abre una capa nunca la cierra                            |
-| `click` o al presionar | Con `click`, tiene que empezar y terminar fuera. Los menús usan `pointerdown`                                                             |
-| Capas dentro           | Se cierran antes que la que las contiene, la de encima primero                                                                            |
-| Foco                   | Vuelve antes de `onClose` y solo si se perdería. Una pulsación o una tecla fuera nunca lo mueven                                          |
-| Elemento movido        | La capa sigue abierta y conserva su lugar                                                                                                 |
-| Versiones              | Los campos del registro y de sus entradas solo se añaden: nunca cambian ni se quitan                                                      |
+| Tema                   | Decisión                                                                                                                                                                                                                                                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Forma                  | Clase simple que el componente crea y a la que delega. No registra elementos. Lo que cambia por componente es una opción                                                                                                                                                                                             |
+| Orden                  | La última que se abrió está encima, pero una capa siempre está encima de la que la contiene                                                                                                                                                                                                                          |
+| Escape                 | Cierra solo la de encima, y se cancela para que los elementos que la contienen la vean como usada                                                                                                                                                                                                                    |
+| Quién decide           | Con el foco dentro de la capa, su raíz, cuando la tecla sube: un widget puede usarla antes. La raíz solo la cancela, y la capa se cierra cuando la tecla llega a `document`. Con el foco fuera, `document` en captura, y la detiene. También en captura si la capa se cierra con cualquier Escape, como un `tooltip` |
+| Un `<dialog>` nativo   | Abierto con `showModal()` encima o dentro de una capa, se queda con el Escape. Si hay otro que contiene la capa, solo cuenta el que tiene el foco. Si la capa contiene un `popover` nativo, se cierra la capa                                                                                                        |
+| Pulsación fuera        | Se decide cuando empieza, contra las capas abiertas en ese momento: el gesto que abre una capa nunca la cierra. Un `click` de teclado o de código es una pulsación completa                                                                                                                                          |
+| `click` o al presionar | Con `click`, tiene que empezar y terminar fuera. Los menús usan `pointerdown`                                                                                                                                                                                                                                        |
+| Capas dentro           | Se cierran antes que la que las contiene, la de encima primero                                                                                                                                                                                                                                                       |
+| Foco                   | Vuelve antes de `onClose`, si está dentro de la capa y no en el disparador. Con Escape, también si no está en ningún elemento. Nunca se le quita a un elemento de fuera                                                                                                                                              |
+| Elemento movido        | La capa sigue abierta y conserva su lugar. Si la que la contiene se cerró mientras las dos estaban fuera del documento, se cierra al volver                                                                                                                                                                          |
+| Versiones              | Los campos del registro y de sus entradas solo se añaden: nunca cambian ni se quitan                                                                                                                                                                                                                                 |
+
+La raíz no detiene la tecla porque un framework puede escuchar desde más arriba: React lo hace en el elemento donde se monta, y ahí un campo dentro de la capa todavía puede usar el Escape. Quien la detiene antes de `document` deja la capa abierta. La excepción es un `navigation-menu` que contiene la capa y no usa `Layer`: se cierra también con una tecla cancelada, así que la raíz la detiene.
 
 El componente conserva lo que es suyo: `data-state` y ARIA, los nombres de sus eventos, sus demoras y lo que hace cada tecla. `Layer` le avisa con `onClose(reason)`, y ahí escribe su estado y emite.
 
@@ -37,7 +39,7 @@ El registro es interno. La API pública es `Layer` con sus tipos.
 
 ### Paquetes que todavía no usan `Layer`
 
-Una página puede tener un paquete nuevo junto a uno anterior, que no está en el orden. Para ellos se mantiene la consulta por etiqueta al DOM, aislada en `old-layers.ts`: la capa les deja el Escape si están abiertos dentro de ella, si tienen el foco o si son un `hover-card` o un `tooltip`, y los cierra cuando se cierra ella.
+Una página puede tener un paquete nuevo junto a uno anterior, que no está en el orden. Para ellos se mantiene la consulta por etiqueta al DOM, aislada en `old-layers.ts`: la capa les deja el Escape si tienen el foco, si están abiertos dentro de ella y lo escuchan desde cualquier lugar, o si son un `hover-card` o un `tooltip`. Los que tiene dentro se cierran con ella.
 
 ## Consequences
 
