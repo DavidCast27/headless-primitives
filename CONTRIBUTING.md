@@ -57,6 +57,26 @@ Las reglas de cierre (Escape, clic fuera, `Tab`, devolución del foco...) son la
 
 Si un test falla en la CI, el job `Browser Tests` guarda el informe en el artefacto `playwright-report`.
 
+### Firefox y WebKit
+
+`pnpm run test:browser` y los Pull Requests usan solo Chromium. El workflow **Firefox and WebKit** ejecuta los mismos tests en los otros dos una vez a la semana. No bloquea ningún Pull Request, y guarda el informe de cada navegador como artefacto. Una vez que está en `main`, también se puede iniciar a mano sobre cualquier rama:
+
+```bash
+gh workflow run browsers.yml --ref mi-rama
+```
+
+No hace falta instalar esos navegadores: Playwright usa versiones propias, así que un Firefox o un Safari que ya tengas no sirve. WebKit se ejecuta en macOS porque solo allí un clic y `Tab` mueven el foco como en Safari.
+
+Lo que falla en Chromium suele fallar también en los otros, así que los tres comparten `known-failures.ts`. **`known-failures-by-browser.ts`** tiene solo las diferencias de cada uno:
+
+- Un caso con su issue o su motivo falla solo en ese navegador.
+- Un caso con `null` está en `known-failures.ts`, pero en ese navegador funciona.
+
+Si tu cambio arregla un componente, borra sus líneas de `known-failures.ts` como siempre: con eso cambian los tres navegadores, y no tienes que ejecutar los otros. Si el workflow falla después, el informe dice cuál de estos casos es:
+
+- **Un test que tenía que fallar ha pasado**: borra su línea de `known-failures-by-browser.ts`. Si el caso está en `known-failures.ts` y solo se ha arreglado en ese navegador, añádelo con `null`.
+- **Un test falla y su línea ya no está en `known-failures.ts`**: el arreglo no funciona en ese navegador. Corrígelo, o añade el caso a `known-failures-by-browser.ts` con su motivo.
+
 ## Reglas para Agentes de IA
 
 Si estás usando un agente de IA (Copilot, Cursor, etc.) para contribuir, lee obligatoriamente el archivo `AGENTS.md` en la raíz del proyecto.
