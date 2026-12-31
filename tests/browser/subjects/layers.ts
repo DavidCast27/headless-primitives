@@ -368,7 +368,39 @@ const menubar: LayerSubject = {
     scroll: "stay",
     contains: false,
   },
-  holds: { only: ["tooltip"], reason: `${A_MENU_HOLDS_ITEMS}. Its own submenus have no test yet` },
+  holds: { only: ["tooltip", "menubar-sub"], reason: A_MENU_HOLDS_ITEMS },
+  skip: {},
+};
+
+const menubarSub: LayerSubject = {
+  name: "menubar-sub",
+  package: "menubar",
+  markup: (id) => `
+    <hp-menubar-sub id="${id}">
+      <hp-menubar-sub-trigger id="${id}-trigger">More</hp-menubar-sub-trigger>
+      <hp-menubar-sub-content id="${id}-content" class="list">
+        ${items("hp-menubar-item", id)}
+      </hp-menubar-sub-content>
+    </hp-menubar-sub>`,
+  async open(layer) {
+    while (!(await layer.hasFocusOnTrigger())) await pressArrowDown(layer);
+    await layer.page.keyboard.press("ArrowRight");
+  },
+  openFromCode: (root) => (root.open = true),
+  closeFromCode: (root) => (root.open = false),
+  returnsFocusTo: "trigger",
+  // It has no event of its own, and no rule about two layers counts them.
+  closeEvent: { type: "hp-value-change", fromCode: false },
+  expects: {
+    escape: "close",
+    outsidePress: "close",
+    tabOut: "close",
+    triggerPress: "open",
+    pressEvent: "pointerdown",
+    scroll: "stay",
+    contains: false,
+  },
+  holds: { only: [], reason: "one level is enough: each submenu works as the one around it" },
   skip: {},
 };
 
@@ -536,11 +568,15 @@ export const layerVariants: LayerSubject[] = [
   },
 ];
 
+/** What opens only inside a layer of its own component: the rules about one layer say nothing of it. */
+const innerLayers: LayerSubject[] = [menubarSub];
+
 /** The layers that are tried inside `outer`: all of them, or the ones that it names. */
 export function layersInside({ name, expects, holds }: LayerSubject) {
   if (expects.contains) return layers;
   if (!holds) throw new Error(`Say in "holds" which layers go in "${name}", and why no other one`);
-  return holds.only.map((inner) => layers.find((layer) => layer.name === inner)!);
+  const known = [...layers, ...innerLayers];
+  return holds.only.map((inner) => known.find((layer) => layer.name === inner)!);
 }
 
 const IN_THE_PAGE = "it is part of the page: nothing opens over it";
