@@ -3,9 +3,9 @@ import type { LayerSubject } from "../subjects/layers.js";
 import { loadPage } from "./page.js";
 
 /**
- * Longer than every delay after which a layer closes by itself (300 ms). A check that a layer
- * is still open waits this long first: on a slow machine it can miss a fault, but not see one
- * that is not there.
+ * Longer than every delay after which a layer closes or opens by itself (300 ms). A check that
+ * a layer is still open, or still closed, waits this long first: on a slow machine it can miss
+ * a fault, but not see one that is not there.
  */
 const SETTLE = 400;
 
@@ -136,10 +136,19 @@ export class LayerOnPage {
     await expect(this.content).toBeVisible();
   }
 
-  /** `data-state` after the time in which the layer could still close by itself. */
+  /** `data-state` after the time in which the layer could still close or open by itself. */
   async settledState() {
     await this.page.waitForTimeout(SETTLE);
     return this.content.getAttribute("data-state");
+  }
+
+  /**
+   * Checks that it closes and is still closed after the time in which something could open it
+   * again. What the caller checks next, such as the focus, is also final.
+   */
+  async checkCloses(check: typeof expect, message?: string) {
+    await check(this.content, message).toHaveAttribute("data-state", "closed");
+    check(await this.settledState(), message ?? "it stays closed").toBe("closed");
   }
 
   /** Counts its close events from now on. The function that it returns gives the number. */

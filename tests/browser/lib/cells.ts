@@ -30,7 +30,12 @@ export function ruleGroup(letter: string) {
     /** The layers that `rule` says something about. */
     layersOf(rule: string) {
       rules.add(rule);
-      return allLayers.filter((subject) => !subject.skip[rule]);
+      return allLayers.filter(({ name, only, skip }) => {
+        if (only && !only[letter]) {
+          throw new Error(`Say in "only" which rules ${letter} run on "${name}"`);
+        }
+        return !skip[rule] && (!only || only[letter]!.includes(rule));
+      });
     },
 
     /** The arguments of `test()`, which the spec calls so that a report points to the rule. */
@@ -75,6 +80,11 @@ export function ruleGroup(letter: string) {
         const skips = allLayers.map(({ skip }) => ["", skip] as [string, object]);
         expect(unknown(failures, cells), "known-failures.ts").toEqual([]);
         expect(unknown(skips, rules), "skip, in subjects/layers.ts").toEqual([]);
+        const only = allLayers.flatMap((subject) => subject.only?.[letter] ?? []);
+        expect(
+          only.filter((rule) => !rules.has(rule)),
+          "only, in the same file",
+        ).toEqual([]);
       });
     },
   };

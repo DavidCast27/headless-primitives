@@ -5,6 +5,9 @@ const isCI = Boolean(process.env.CI);
 export default defineConfig({
   fullyParallel: true,
   forbidOnly: isCI,
+  // Most of the time of a test is a wait, so one for each core does not overload the machine.
+  // The default is half of them.
+  workers: isCI ? "100%" : undefined,
   // A test that passes only the second time shows a race in a component: it has to fail.
   retries: 0,
   reporter: isCI ? [["github"], ["list"], ["html", { open: "never" }]] : "list",

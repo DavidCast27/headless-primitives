@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { knownFailures } from "./known-failures.js";
@@ -17,4 +17,20 @@ test("every package is a layer of subjects/layers.ts, or says there why it is no
 test("known-failures.ts has one block for each subject", () => {
   const names = [...layers, ...layerVariants].map((layer) => layer.name);
   expect(Object.keys(knownFailures).sort()).toEqual(names.sort());
+});
+
+test("every line of known-failures.ts names a rule of some spec", () => {
+  // Each spec checks the lines with its own letter. Nothing else would see "s4", or a letter
+  // that no spec has.
+  const letters = readdirSync(import.meta.dirname)
+    .filter((file) => file.endsWith(".spec.ts"))
+    .flatMap((file) => [
+      ...readFileSync(join(import.meta.dirname, file), "utf8").matchAll(/ = ruleGroup\("(\w)"\)/g),
+    ])
+    .map(([, letter]) => letter);
+  expect(letters).toContain("S");
+
+  const line = new RegExp(`^[${letters.join("")}]\\d+( \\S.*)?$`);
+  const lines = Object.values(knownFailures).flatMap((failures) => Object.keys(failures));
+  expect(lines.filter((name) => !line.test(name))).toEqual([]);
 });

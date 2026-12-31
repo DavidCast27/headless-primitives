@@ -53,6 +53,11 @@ export interface LayerSubject {
   };
   /** Rules that say nothing about it, with the reason. */
   skip: Record<string, string>;
+  /**
+   * Only these rules run on it, for each letter of rules. A letter that is not here is an
+   * error: whoever adds a group of rules has to decide which ones are worth running.
+   */
+  only?: Partial<Record<string, string[]>>;
 }
 
 /** Content that can hold anything. */
@@ -326,9 +331,7 @@ const menubar: LayerSubject = {
     scroll: "stay",
     contains: false,
   },
-  skip: {
-    S10: "its docs say that `disabled` stops the user from opening menus, not that it closes one",
-  },
+  skip: {},
 };
 
 const navigationMenu: LayerSubject = {
@@ -451,12 +454,9 @@ export const layers: LayerSubject[] = [
 
 const NO_BACKDROP = {
   expects: { ...MODAL_EXPECTS, outsidePress: "ignore" },
-  skip: Object.fromEntries(
-    ["S2", "S5", "S6", "S7", "S8", "S9", "S10", "S11", "S12"].map((rule) => [
-      rule,
-      "the backdrop makes no difference to it",
-    ]),
-  ),
+  skip: {},
+  // The backdrop makes no difference to the rest.
+  only: { S: ["S1", "S3", "S4"] },
 } satisfies Partial<LayerSubject>;
 
 /** Other markup of a component, for the rules where it makes a difference. */

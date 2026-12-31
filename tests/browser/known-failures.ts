@@ -16,6 +16,7 @@ export const knownFailures: Record<string, KnownFailures> = {
   },
 
   "alert-dialog": {
+    S2: "#272",
     "S1 after a press on the page": "the press takes the focus out, and then it hears no key",
   },
 
@@ -42,6 +43,7 @@ export const knownFailures: Record<string, KnownFailures> = {
   combobox: {
     S2: "#272",
     S6: "#275",
+    "S12 Tab": "#275",
     S10: "#276",
     S11: "#279",
   },
@@ -55,12 +57,15 @@ export const knownFailures: Record<string, KnownFailures> = {
   },
 
   menubar: {
+    S10: "it stays open, and its items still act",
     "S1 opened from code": "it hears Escape only with the focus on it",
+    "S9 Escape": "the move takes the focus out, and it hears Escape only with the focus on it",
   },
 
   "navigation-menu": {
     S2: "#272",
     "S6 Tab": "it stays open when the focus leaves its panel",
+    "S12 Tab": "it stays open when the focus leaves its panel",
     S11: "the click that opens it also closes it",
   },
 

@@ -20,7 +20,7 @@ for (const subject of layersOf("S1")) {
     const check = judge();
     await layer.page.keyboard.press("Escape");
     if (expects.escape === "close") {
-      await check(layer.content).toHaveAttribute("data-state", "closed");
+      await layer.checkCloses(check);
     } else {
       check((await lastKey()).used, "the layer used the key").toBe(true);
       check(await layer.settledState()).toBe("open");
@@ -95,7 +95,9 @@ for (const subject of layersOf("S2")) {
         windowsVirtualKeyCode: 229,
       });
       expect((await lastKey()).composing).toBe(true);
-      judge()(await layer.settledState()).toBe("open");
+      const check = judge();
+      check((await lastKey()).used, "the layer used the key").toBe(false);
+      check(await layer.settledState()).toBe("open");
     }),
   );
 }
@@ -114,11 +116,8 @@ for (const subject of layersOf("S3")) {
       if (outsidePress === "ignore") await page.locator("#quiet").click();
       else await pressPage(page);
       const check = judge();
-      if (outsidePress === "close") {
-        await check(layer.content).toHaveAttribute("data-state", "closed");
-      } else {
-        check(await layer.settledState()).toBe("open");
-      }
+      if (outsidePress === "close") await layer.checkCloses(check);
+      else check(await layer.settledState()).toBe("open");
     }),
   );
 }
@@ -139,7 +138,7 @@ for (const subject of layersOf("S4")) {
       if (isModal) {
         check(await layer.settledState()).toBe("open");
       } else {
-        await check(layer.content).toHaveAttribute("data-state", "closed");
+        await layer.checkCloses(check);
         await check(control).toBeFocused();
       }
     }),
@@ -163,7 +162,7 @@ for (const subject of layersOf("S5")) {
         const lastKey = await watchKeys(page);
         await page.keyboard.press("Escape");
         if (subject.expects.escape === "close") {
-          await check(layer.content).toHaveAttribute("data-state", "closed");
+          await layer.checkCloses(check);
         } else {
           check((await lastKey()).used, "the layer used the key").toBe(true);
         }
@@ -172,28 +171,40 @@ for (const subject of layersOf("S5")) {
   );
 }
 
+/** Presses `Tab` or `Shift+Tab` where it moves the focus out of the layer. */
+async function tabOutOf(layer: LayerOnPage, key: string) {
+  const [first, last] = [layer.part("first"), layer.part("last")];
+  // The lists, the menus and the tooltip have one tab stop, which has the focus after opening.
+  if (await last.count()) {
+    if (key === "Tab") await last.focus();
+    else if (layer.subject.expects.tabOut === "trap") await first.focus();
+    // The trigger is before the content. A trigger with a button inside can be two tab stops.
+    else await layer.root.locator('[tabindex="0"], button, a').first().focus();
+  }
+  await layer.page.keyboard.press(key);
+}
+
 // S6: Tab past its last element, and Shift+Tab before its first one.
 for (const subject of layersOf("S6")) {
   const { tabOut } = subject.expects;
-  const result = { close: "closes it", stay: "leaves it open", trap: "stays inside" }[tabOut];
+  const result = { close: "closes it", stay: "leaves it open", trap: "goes around" }[tabOut];
   for (const key of ["Tab", "Shift+Tab"]) {
     test(
       ...cell(subject, "S6", key, `${key} past its end ${result}`, async ({ page, judge }) => {
         const layer = await show(page, subject);
         await layer.open();
-        // Without a trap, the trigger is the tab stop before the first one inside. It has the
-        // focus after opening, as the lists and menus do in their only tab stop.
-        const edge = layer.part(key === "Tab" ? "last" : "first");
-        const startsAtEdge = (key === "Tab" || tabOut === "trap") && (await edge.count()) > 0;
-        if (startsAtEdge) await edge.focus();
-        await page.keyboard.press(key);
+        await tabOutOf(layer, key);
 
         const check = judge();
         if (tabOut === "close") {
-          await check(layer.content).toHaveAttribute("data-state", "closed");
+          await layer.checkCloses(check);
+          return;
+        }
+        check(await layer.settledState()).toBe("open");
+        if (tabOut === "trap") {
+          await check(layer.part(key === "Tab" ? "first" : "last")).toBeFocused();
         } else {
-          check(await layer.settledState()).toBe("open");
-          await check(layer.focused).toHaveCount(tabOut === "trap" ? 1 : 0);
+          await check(layer.root.locator(":focus"), "the focus left it").toHaveCount(0);
         }
       }),
     );
@@ -206,7 +217,7 @@ for (const subject of layersOf("S7")) {
   const title = "Escape gives the focus back";
   const checkReturn = async (layer: LayerOnPage, check: typeof expect) => {
     await layer.page.keyboard.press("Escape");
-    await check(layer.content).toHaveAttribute("data-state", "closed");
+    await layer.checkCloses(check);
     await check(layer.part(returnsFocusTo)).toBeFocused();
   };
 
@@ -259,30 +270,41 @@ for (const subject of layersOf("S8")) {
   );
 }
 
-// S9: moved to another parent while it is open, one action is enough to open it again.
+// S9: moved to another parent while it is open, it closes as before and one action opens it.
 for (const subject of layersOf("S9")) {
-  test(
-    ...cell(subject, "S9", "", "moved while open, it opens at the next try", async (args) => {
-      const { page, judge } = args;
-      const layer = await show(page, subject);
-      // From code: what a browser does with the focus or the pointer of an element that moves
-      // makes no difference then.
-      await layer.openFromCode();
-      await page.evaluate(() => {
-        const layer = document.querySelector("#stage")!.children;
-        document.querySelector("#destination")!.append(...layer);
-      });
-      const check = judge();
-      // Whether it stays open is not judged.
-      if ((await layer.settledState()) === "open") {
-        if (subject.expects.outsidePress === "block") await layer.part("choice").click();
-        else await pressPage(page);
-        await check(layer.content).toHaveAttribute("data-state", "closed");
-      }
-      await subject.open(layer);
-      await check(layer.content).toHaveAttribute("data-state", "open");
-    }),
-  );
+  const { escape, outsidePress } = subject.expects;
+  const ways: Record<string, (layer: LayerOnPage) => Promise<void>> = {
+    press: (layer) =>
+      outsidePress === "block" ? layer.part("choice").click() : pressPage(layer.page),
+  };
+  if (escape === "close") ways.Escape = (layer) => layer.page.keyboard.press("Escape");
+
+  for (const [way, close] of Object.entries(ways)) {
+    test(
+      ...cell(subject, "S9", way, "moved while open, it works as before", async (args) => {
+        const { page, judge } = args;
+        const layer = await show(page, subject);
+        // From code: what a browser does with the focus or the pointer of an element that moves
+        // makes no difference then.
+        await layer.openFromCode();
+        await page.evaluate(async () => {
+          const layer = document.querySelector("#stage")!.children;
+          document.querySelector("#destination")!.append(...layer);
+          // The parts are set up again in the next two frames.
+          for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+        });
+        const check = judge();
+        // Whether the move closes it is not judged.
+        if ((await layer.content.getAttribute("data-state")) === "open") {
+          await close(layer);
+          await layer.checkCloses(check);
+        }
+        await subject.open(layer);
+        await check(layer.content).toHaveAttribute("data-state", "open");
+        check(await layer.settledState(), "it stays open").toBe("open");
+      }),
+    );
+  }
 }
 
 // S10: `disabled` set while it is open closes it.
@@ -292,7 +314,7 @@ for (const subject of layersOf("S10")) {
       const layer = await show(page, subject);
       await layer.open();
       await layer.root.evaluate((root) => Object.assign(root, { disabled: true }));
-      await judge()(layer.content).toHaveAttribute("data-state", "closed");
+      await layer.checkCloses(judge());
     }),
   );
 }
@@ -312,36 +334,50 @@ for (const subject of layersOf("S11")) {
 
 // S12: one close event for each close, whatever closes it.
 for (const subject of layersOf("S12")) {
+  const { closeEvent, expects } = subject;
+  const title = "one close event for each close";
   test(
-    ...cell(subject, "S12", "", "one close event for each close", async ({ page, judge }) => {
-      const { closeEvent, expects } = subject;
+    ...cell(subject, "S12", "", title, async ({ page, judge }) => {
       const layer = await show(page, subject);
       const isModal = expects.tabOut === "trap";
-      const ways: Record<string, () => Promise<unknown>> = {
-        "from code": () => layer.closeFromCode(),
-      };
+      const ways: Record<string, () => Promise<unknown>> = {};
       if (expects.escape === "close") ways.Escape = () => page.keyboard.press("Escape");
       if (!isModal) ways["a press on a control"] = () => page.locator("#control").click();
       else if (expects.outsidePress === "close") ways["a press outside"] = () => pressPage(page);
+      // No other rule checks that it stays closed after these two.
+      const settled: typeof ways = { "from code": () => layer.closeFromCode() };
       const choice = layer.part("choice");
-      if (await choice.count()) ways["a press on an item"] = () => choice.click();
+      if (await choice.count()) settled["a press on an item"] = () => choice.click();
 
       const countCloseEvents = await layer.countCloseEvents();
       const check = judge();
       let expected = 0;
-      for (const [way, close] of Object.entries(ways)) {
+      for (const [way, close] of Object.entries({ ...ways, ...settled })) {
         await layer.part("before").focus();
         await layer.open();
         await close();
-        await check(layer.content, way).toHaveAttribute("data-state", "closed");
+        if (way in settled) await layer.checkCloses(check, way);
+        else await check(layer.content, way).toHaveAttribute("data-state", "closed");
         if (way !== "from code" || closeEvent.fromCode) expected++;
+        // One more that comes late breaks the count of the next way.
         await check.poll(countCloseEvents, way).toBe(expected);
       }
-      // One more could come late.
-      await layer.settledState();
-      check(await countCloseEvents()).toBe(expected);
     }),
   );
+
+  if (expects.tabOut === "close") {
+    test(
+      ...cell(subject, "S12", "Tab", title, async ({ page, judge }) => {
+        const layer = await show(page, subject);
+        await layer.open();
+        const countCloseEvents = await layer.countCloseEvents();
+        await tabOutOf(layer, "Tab");
+        const check = judge();
+        await layer.checkCloses(check);
+        check(await countCloseEvents()).toBe(1);
+      }),
+    );
+  }
 }
 
 checkLists();
