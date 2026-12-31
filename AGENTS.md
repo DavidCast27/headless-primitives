@@ -283,6 +283,16 @@ export default defineConfig({
 
 ---
 
+## Plan en curso: comportamiento compartido
+
+El comportamiento que cada componente escribió por su cuenta (cierre de capas, posición, partes, teclado) pasa a clases de `packages/vanilla/utils`, con un test de contrato para todos los componentes. El plan está en [`docs/superpowers/plans/2026-12-30-shared-behaviour/README.md`](docs/superpowers/plans/2026-12-30-shared-behaviour/README.md).
+
+- Si el responsable del proyecto pide una parte ("vamos a hacer capas"), sigue ese README: dice qué PRs abrir, en qué orden y con qué reglas.
+- Antes de arreglar un bug de cierre, teclado, posición o partes en un solo componente, busca en el plan qué PR lo resuelve para todos.
+- No agregues un componente nuevo que necesite una pieza que todavía no existe.
+
+---
+
 ## ADRs de referencia
 
 | ADR                                                           | Decisión                                           |

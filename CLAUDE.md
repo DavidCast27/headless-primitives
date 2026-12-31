@@ -74,5 +74,6 @@ Never use `updated()` or `willUpdate()` for ARIA/state sync.
 ## Key References
 
 - `AGENTS.md` — comprehensive rules for AI agents (Spanish)
+- `docs/superpowers/plans/2026-12-30-shared-behaviour/README.md` — plan in progress to move shared behaviour into `utils`. When the owner says "vamos a hacer <part>", follow it. Before fixing closing, keyboard, position or parts in one component, check which PR of the plan fixes it for all
 - `docs/adr/` — Architecture Decision Records (ADR 0012: Premium doc template v2, ADR 0010: Lit migration, ADR 0011: property+sync pattern, ADR 0002: Light DOM, ADR 0016: forms with ElementInternals)
 - `CONTRIBUTING.md` — contributor setup and workflow
