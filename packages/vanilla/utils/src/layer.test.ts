@@ -1400,14 +1400,28 @@ describe("a close", () => {
       expect(closed).toEqual(["a disabled"]);
     });
 
-    it("stays open when it opens before it is in the document", async () => {
+    it.each(["before", "after"])(
+      "stays open when both come before it connects, %s",
+      async (when) => {
+        const panel = new Panel("a");
+        panel.remove();
+        if (when === "after") panel.open();
+        Object.assign(panel.root, { disabled: true });
+        panel.open();
+        await task();
+        panel.moveTo(document.body);
+        setDisabled(panel, true);
+        await task();
+        expect(panel.root.hasAttribute("disabled")).toBe(true);
+        expect(closed).toEqual([]);
+      },
+    );
+
+    it("stays open when it is moved before the attribute comes", async () => {
       const panel = new Panel("a");
-      panel.remove();
-      Object.assign(panel.root, { disabled: true });
-      panel.open();
-      await task();
-      panel.moveTo(document.body);
       setDisabled(panel, true);
+      panel.open();
+      panel.moveTo(add("div", document.body));
       await task();
       expect(panel.root.hasAttribute("disabled")).toBe(true);
       expect(closed).toEqual([]);
