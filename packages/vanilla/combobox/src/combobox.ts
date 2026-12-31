@@ -297,10 +297,10 @@ export class HeadlessCombobox extends HeadlessElement {
   };
 
   // A menu or a modal that closes gives the focus back to what had it. The user did not go to
-  // the input.
+  // the input. A native `<dialog>` has already lost its `open` by then.
   private _isGivenBack({ relatedTarget }: FocusEvent): boolean {
     if (!(relatedTarget instanceof Element)) return false;
-    const layer = relatedTarget.closest('[role="menu"], [aria-modal="true"]');
+    const layer = relatedTarget.closest('[role="menu"], [aria-modal="true"], dialog:not([open])');
     return layer !== null && !layer.contains(this);
   }
 

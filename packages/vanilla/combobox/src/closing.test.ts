@@ -493,6 +493,15 @@ describe("what opens it", () => {
       expect(combobox.open).toBe(opens);
     });
 
+    it("from a native dialog", () => {
+      document.body.insertAdjacentHTML("beforeend", `<dialog open><button>Item</button></dialog>`);
+      const dialog = document.querySelector("dialog")!;
+      dialog.querySelector("button")!.focus();
+      dialog.removeAttribute("open");
+      input.focus();
+      expect(combobox.open).toBe(false);
+    });
+
     it("but a control beside it in the same modal", () => {
       const modal = document.createElement("div");
       modal.setAttribute("aria-modal", "true");
