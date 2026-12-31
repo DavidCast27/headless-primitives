@@ -135,7 +135,9 @@ export class HeadlessSelect extends HeadlessElement {
     this._trigger = this.querySelector("hp-select-trigger");
     this._content = this.querySelector("hp-select-content");
     this._valueDisplay = this.querySelector("hp-select-value");
-    this._items = Array.from(this.querySelectorAll("hp-select-item"));
+    // Without the ones of a nested hp-select, which has its own value and its own highlight.
+    const items = this.querySelectorAll<HeadlessSelectItem>("hp-select-item");
+    this._items = Array.from(items).filter((item) => item.closest("hp-select") === this);
   }
 
   private _ensureHiddenInput() {
@@ -186,10 +188,9 @@ export class HeadlessSelect extends HeadlessElement {
     this._bindParts();
   }
 
-  // One click listener on each item of this select, none on the items that left it
-  // or that belong to a nested hp-select.
+  // One click listener on each item of this select, none on the items that left it.
   private _bindItems() {
-    const own = new Set(this._items.filter((item) => item.closest("hp-select") === this));
+    const own = new Set(this._items);
     for (const item of own) item.addEventListener("click", this._onItemClick);
     const left = [...this._boundItems].filter((item) => !own.has(item));
     this._boundItems = own;
@@ -555,12 +556,9 @@ export class HeadlessSelect extends HeadlessElement {
 
     // On close, the items leave the tab order before the panel is marked closed. Tab from
     // the trigger must not stop on an item of a panel that fades out, and the browser takes
-    // focus from an item whose tabindex is written in a closed panel. A nested hp-select
-    // keeps its own items.
+    // focus from an item whose tabindex is written in a closed panel.
     if (!this._open && this._prevOpen) {
-      for (const item of this._items) {
-        if (item.closest("hp-select") === this) item.setAttribute("tabindex", "-1");
-      }
+      for (const item of this._items) item.setAttribute("tabindex", "-1");
     }
 
     // content ARIA/state
