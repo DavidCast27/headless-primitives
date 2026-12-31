@@ -1,3 +1,5 @@
+import { isScrollContainer } from "./scroll-container.js";
+
 /**
  * Utilities shared by overlay components (popover, dropdown-menu, context-menu, select).
  * Centralizes scroll-parent detection, anchored positioning and a rAF-driven
@@ -13,8 +15,7 @@ export function getScrollParents(el: HTMLElement): EventTarget[] {
   const parents: EventTarget[] = [];
   let node: HTMLElement | null = el.parentElement;
   while (node) {
-    const { overflow, overflowY, overflowX } = getComputedStyle(node);
-    if (/auto|scroll|overlay/.test(overflow + overflowY + overflowX)) parents.push(node);
+    if (isScrollContainer(node)) parents.push(node);
     node = node.parentElement;
   }
   parents.push(window);

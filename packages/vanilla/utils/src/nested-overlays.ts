@@ -1,19 +1,8 @@
+import { MODALS, PANELS } from "./overlay-names.js";
+
 // hp-dialog, hp-alert-dialog and hp-drawer can be nested in the content of each other. Each
 // package bundles its own copy of this module, so they share no module state: the DOM tells
 // which ones are open, and their public methods close them.
-const MODALS = ["hp-dialog", "hp-alert-dialog", "hp-drawer"];
-
-// The panels that wait for a click outside or an Escape to close. hp-menubar, hp-hover-card
-// and hp-tooltip are not here: they close when the focus or the pointer leaves them, and for
-// the first two only that emits their event.
-const PANELS = [
-  "hp-popover",
-  "hp-select",
-  "hp-combobox",
-  "hp-dropdown-menu",
-  "hp-context-menu",
-  "hp-navigation-menu",
-];
 
 type Overlay = HTMLElement & { open?: unknown; close?: () => void; hide?: () => void };
 
