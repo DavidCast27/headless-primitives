@@ -2539,6 +2539,15 @@ describe("what closes the list", () => {
       expect(events).toEqual(["hp-open"]);
     });
 
+    it("does not close it when the button is in the select, beside the trigger", async () => {
+      select.prepend(outside);
+      select.open = true;
+      outside.focus();
+      outside.click();
+      await nextTask();
+      expect(select.open).toBe(true);
+    });
+
     it("closes it also when a part arrives during the click", async () => {
       outside.addEventListener("click", () => {
         content.replaceWith(document.createElement("hp-select-content"));
@@ -2602,6 +2611,17 @@ describe("what closes the list", () => {
         </hp-select>`;
       await settle();
       expect((document.querySelector("hp-select") as any).open).toBe(true);
+    });
+
+    it("does not close it when the trigger is disabled before it connects", async () => {
+      const root = document.createElement("hp-select") as any;
+      const part = document.createElement("hp-select-trigger");
+      root.append(part, document.createElement("hp-select-content"));
+      root.open = true;
+      part.setAttribute("disabled", "");
+      document.body.append(root);
+      await settle();
+      expect(root.open).toBe(true);
     });
 
     it("does not close it when the trigger was disabled in another place", async () => {
@@ -2758,6 +2778,12 @@ describe("what closes the list", () => {
       expect(await countInOneFrame()).toBe(1);
       select.open = false;
       expect(await countInOneFrame()).toBe(0);
+      select.addEventListener("hp-highlight", () => (select.open = false), { once: true });
+      select.open = true;
+      expect(await countInOneFrame()).toBe(0);
+      select.remove();
+      select.open = true;
+      expect(await countInOneFrame()).toBe(0);
     });
   });
 
@@ -2778,7 +2804,10 @@ describe("what closes the list", () => {
       expect(events).toEqual([]);
     });
 
-    it("of the focus of the trigger that closes it and opens it again keeps it open", () => {
+    it.each<[string, (field: HTMLElement) => unknown]>([
+      ["Escape", (field) => press(field, "Escape")],
+      ["open set to false", () => (select.open = false)],
+    ])("of the focus that closes and opens it again keeps it open after %s", (_name, close) => {
       const field = document.createElement("input");
       content.append(field);
       select.open = true;
@@ -2788,7 +2817,7 @@ describe("what closes the list", () => {
         select.open = true;
       };
       trigger.addEventListener("focus", again, { once: true });
-      press(field, "Escape");
+      close(field);
       expect(select.open).toBe(true);
       expect(content.getAttribute("data-state")).toBe("open");
       expect(events).toEqual(["hp-open", "hp-close", "hp-open"]);

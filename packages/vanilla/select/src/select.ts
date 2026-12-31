@@ -640,7 +640,6 @@ export class HeadlessSelect extends HeadlessElement {
     // A listener of the page that runs then can close the select, and open it again.
     this._layer.close();
     if (!this._open || this._layer.isOpen) return;
-    this._keyChoice = null;
     this._open = false;
     this._sync();
   }
