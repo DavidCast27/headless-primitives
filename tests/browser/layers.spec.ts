@@ -225,6 +225,40 @@ for (const subject of layersOf("S5")) {
   );
 }
 
+// A list with a field takes no press from what else the page puts in it.
+for (const subject of layersOf("S5").filter(isFieldWithList)) {
+  const fieldTitle = "a field in a shadow root in it can be used";
+  test(
+    ...cell(subject, "S5", "field in a shadow root", fieldTitle, async ({ page, judge }) => {
+      const layer = await show(page, subject);
+      await layer.part("text").evaluate((text) => {
+        text.attachShadow({ mode: "open" }).innerHTML = `<input id="search">`;
+      });
+      await layer.open();
+      await page.locator("#search").click();
+      await page.keyboard.type("abc");
+      const check = judge();
+      await check(page.locator("#search")).toHaveValue("abc");
+      check(await layer.settledState()).toBe("open");
+    }),
+  );
+
+  test(
+    ...cell(subject, "S5", "drag", "its text can be selected", async ({ page, judge }) => {
+      const layer = await show(page, subject);
+      await layer.open();
+      const { x, y, height } = (await layer.part("text").boundingBox())!;
+      await page.mouse.move(x + 1, y + height / 2);
+      await page.mouse.down();
+      await page.mouse.move(x + 100, y + height / 2, { steps: 5 });
+      await page.mouse.up();
+      const check = judge();
+      check(await layer.settledState()).toBe("open");
+      check(await page.evaluate(() => getSelection()!.toString().trim())).toBe("Fruits");
+    }),
+  );
+}
+
 /** Presses `Tab` or `Shift+Tab` where it moves the focus out of the layer. */
 async function tabOutOf(layer: LayerOnPage, key: "Tab" | "Shift+Tab") {
   const [first, last] = [layer.part("first"), layer.part("last")];
