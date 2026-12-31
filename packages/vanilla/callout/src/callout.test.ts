@@ -68,13 +68,7 @@ describe("HeadlessCallout", () => {
     expect(el.getAttribute("aria-live")).toBe("assertive");
   });
 
-  /** Sets the role before connecting: happy-dom connects parsed elements before their attributes. */
-  function withRole(role: string, attrs: Record<string, string> = {}) {
-    const el = document.createElement("hp-callout") as HeadlessCallout;
-    for (const [name, value] of Object.entries({ role, ...attrs })) el.setAttribute(name, value);
-    document.body.append(el);
-    return el;
-  }
+  const withRole = (role: string) => mount(`<hp-callout role="${role}">Message</hp-callout>`);
 
   it.each(["region", "status"])(
     "keeps a consumer role=%s while live and severity change",
@@ -380,11 +374,9 @@ describe("HeadlessCallout", () => {
     await nextFrame();
     const button = dismissOf(el)!;
     button.focus();
-    // Browsers blur a moved element, happy-dom does not, so check the call.
-    const focus = vi.spyOn(button, "focus");
     el.append(document.createElement("p"));
     await tick();
-    expect(focus).toHaveBeenCalledTimes(1);
+    expect(el.lastChild).toBe(button);
     expect(document.activeElement).toBe(button);
   });
 

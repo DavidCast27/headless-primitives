@@ -922,8 +922,6 @@ describe("tab stop of hp-tooltip-trigger", () => {
     it("is taken from a control that is moved out of the trigger", async () => {
       const { trigger, content } = await open(`<button>Save</button><button>Copy</button>`);
       const [save, copy] = trigger.querySelectorAll("button");
-      // happy-dom reports no mutation for an element that append() takes from its parent.
-      save.remove();
       document.body.append(save);
       await settle();
       expect(save.hasAttribute("aria-describedby")).toBe(false);
