@@ -23,5 +23,5 @@
 - With an inert popover open inside it, for example in a form that you make inert while it saves, Escape closes neither.
 - A backdrop that is replaced while it is open works.
 - Removed while it is open and added again after the modal around it has closed, it closes too. Before, it came back open.
-- An open one that was removed with another modal open in its `<slot>` no longer leaves the page locked.
+- An open one that was removed with another modal open in its `<slot>` no longer leaves the page locked, or the Tab key without effect.
 - With two copies of the package on the page, the second one with a tag of its own, a drawer that hides inside another no longer hides that one too.

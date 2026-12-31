@@ -12,8 +12,8 @@
 **Fixed**
 
 - After a click on its backdrop it still uses Escape. Before, the key went to the page, and could close something else.
-- A click on its backdrop closes an `hp-dialog` or an `hp-drawer` that is open inside it. Before, it did nothing.
+- A click on its backdrop closes an `hp-dialog` or an `hp-drawer` that is open inside it. Before, it did nothing. Update that package too: with an older one, the click still does nothing.
 - It leaves alone the Escape that cancels a text in composition, for example in Japanese.
 - With an inert popover open inside it, it leaves the Escape to the page.
 - Removed while it is open and added again after the modal around it has closed, it closes too. Before, it came back open.
-- An open one that was removed with another modal open in its `<slot>` no longer leaves the page locked.
+- An open one that was removed with another modal open in its `<slot>` no longer leaves the page locked, or the Tab key without effect.

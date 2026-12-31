@@ -62,9 +62,9 @@ Algunos se cierran también con una tecla cancelada. Si uno de ellos está abier
 - ❌ Cada copia escucha las pulsaciones de la página desde la primera capa que se crea, aunque ninguna esté abierta.
 - ❌ El botón Atrás de Android no cierra una capa: solo llega a los mecanismos nativos.
 - ❌ Conviven dos sistemas hasta que los doce componentes usen `Layer`.
-- ❌ Dentro de un shadow root cerrado, el recorrido de un evento no muestra la capa desde `document`. Un widget no puede usar el Escape antes que ella, y una pulsación dentro de la capa cuenta como una de fuera.
+- ❌ Dentro de un shadow root cerrado, el recorrido de un evento no muestra la capa desde `window`. La copia que oye la pulsación la sigue hasta ese shadow root y decide otra vez con el recorrido completo. Si la página detiene el evento antes, en captura, una pulsación dentro de la capa cuenta como una de fuera.
 - ❌ Hasta que `navigation-menu` use `Layer`, y con versiones anteriores de `dialog` y `drawer`: una capa inerte abierta dentro de uno de ellos usa el Escape si ese componente se cerraría con la tecla. Si la dejara pasar, se cerrarían los dos.
-- ❌ Con una versión anterior de `dialog`, `alert-dialog` o `drawer` abierta dentro de una capa que no es un modal y el foco en `<body>`, un Escape cierra los dos. Dentro de un modal, el Escape no cierra nada hasta que el foco vuelve al de dentro, y el clic en el backdrop de fuera es para el de dentro.
+- ❌ Con una versión anterior de `dialog`, `alert-dialog` o `drawer` abierta dentro de una capa que no es un modal y el foco en `<body>`, un Escape cierra los dos. Dentro de un modal, el Escape no cierra nada hasta que el foco vuelve al de dentro, y el clic en el backdrop de fuera es para el de dentro, también si está en un `popover` abierto en medio.
 
 ## Alternatives Considered
 
