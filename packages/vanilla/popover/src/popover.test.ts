@@ -380,6 +380,22 @@ describe("hp-popover trigger and content that connect after the root", () => {
       expect(closes).toBe(1);
     });
 
+    it("is closed when it comes back if the click outside that removed it closes it", async () => {
+      document.body.append(popover);
+      const outside = document.createElement("button");
+      outside.addEventListener("click", () => popover.remove());
+      document.body.append(outside);
+      outside.click();
+      await nextTask();
+      expect(closes).toBe(1);
+      document.body.append(popover);
+      expect(content.getAttribute("data-state")).toBe("closed");
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      await nextTask();
+      expect(closes).toBe(1);
+      expect(opens).toBe(1);
+    });
+
     it("stops computing its position while it is out", async () => {
       await nextFrame();
       const measure = vi.spyOn(trigger, "getClientRects");
@@ -1002,6 +1018,45 @@ describe("hp-popover in a shadow root", () => {
     inPage.click();
     await nextTask();
     expect(content.getAttribute("data-state")).toBe("closed");
+  });
+});
+
+describe("hp-popover in a closed shadow root", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it.each<[string, (popover: HeadlessPopover, field: HTMLElement) => void]>([
+    [
+      "Escape",
+      (_popover, field) =>
+        field.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Escape",
+            bubbles: true,
+            composed: true,
+            cancelable: true,
+          }),
+        ),
+    ],
+    ["close()", (popover) => popover.close()],
+    ["a resize", () => window.dispatchEvent(new Event("resize"))],
+  ])("gives the focus back to the trigger after %s", (_name, act) => {
+    const host = document.createElement("div");
+    const shadow = host.attachShadow({ mode: "closed" });
+    const popover = document.createElement("hp-popover") as HeadlessPopover;
+    const trigger = document.createElement("hp-popover-trigger") as HeadlessPopoverTrigger;
+    const content = document.createElement("hp-popover-content") as HeadlessPopoverContent;
+    const field = document.createElement("input");
+    content.append(field);
+    popover.append(trigger, content);
+    shadow.append(popover);
+    document.body.replaceChildren(host);
+    popover.open();
+    field.focus();
+    act(popover, field);
+    expect(content.getAttribute("data-state")).toBe("closed");
+    expect(shadow.activeElement).toBe(trigger);
   });
 });
 

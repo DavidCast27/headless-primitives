@@ -11,7 +11,7 @@
   - A test that checks the state after `click()` has to wait: `await new Promise((resolve) => setTimeout(resolve))`.
   - Listeners of `click` on `window`, or added to `document` while the popover is open, now find `data-state="open"`. Use `hp-close` to know that it closed.
   - A handler outside that calls `toggle()` after a wait, such as a `fetch`, opens it again, as before. Read the state before the wait, and call `open()` or `close()` after it.
-- **An Escape with the focus inside closes it at the end of the event, on `window`.** Listeners of `keydown` on `document`, or added to `window` before the popover opened, now find it open. One that calls `stopPropagation()` on `document` keeps it open. This includes the handlers of a React app mounted on `document`. Do not stop that key, or call `close()` there.
+- **An Escape with the focus inside closes it at the end of the event, on `window`.** Listeners of `keydown` on `document` or `window` now find it open. One that calls `stopPropagation()` on `document` keeps it open. This includes the handlers of a React app mounted on `document`. Do not stop that key, or call `close()` there.
 - **A simulated click with a `detail` above 0 and no `pointerdown` before it closes nothing.** Use `element.click()`, or send the `pointerdown` too.
 
 **What else closes it, or does not**
