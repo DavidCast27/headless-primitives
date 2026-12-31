@@ -1,6 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import { ARIA_CONTROL_SELECTOR, NATIVE_CONTROL_SELECTOR } from "./types.js";
+import { syncControls } from "./disabled-controls.js";
 
 @customElement("hp-fieldset")
 export class HeadlessFieldset extends HeadlessElement {
@@ -12,7 +12,8 @@ export class HeadlessFieldset extends HeadlessElement {
     return this._disabled;
   }
   set disabled(v: boolean) {
-    this._disabled = v;
+    // React clears a property with null or undefined.
+    this._disabled = Boolean(v);
     this._sync();
   }
 
@@ -33,52 +34,10 @@ export class HeadlessFieldset extends HeadlessElement {
   }
 
   private _sync() {
-    if (this._disabled) {
-      this.setAttribute("aria-disabled", "true");
-      this.setAttribute("data-state", "disabled");
-
-      // Native controls
-      this.querySelectorAll<HTMLElement>(NATIVE_CONTROL_SELECTOR).forEach((el) => {
-        if (el.hasAttribute("disabled")) {
-          el.setAttribute("data-hp-was-disabled", "");
-        }
-        el.setAttribute("disabled", "");
-      });
-
-      // ARIA controls
-      this.querySelectorAll<HTMLElement>(ARIA_CONTROL_SELECTOR).forEach((el) => {
-        if (el.getAttribute("aria-disabled") === "true") {
-          el.setAttribute("data-hp-was-disabled", "");
-        }
-        el.setAttribute("aria-disabled", "true");
-      });
-    } else {
-      this.removeAttribute("aria-disabled");
-      this.setAttribute("data-state", "enabled");
-
-      // Only restore controls when transitioning FROM disabled (not on initial sync)
-      if (this._previousDisabled) {
-        // Native controls
-        this.querySelectorAll<HTMLElement>(NATIVE_CONTROL_SELECTOR).forEach((el) => {
-          if (!el.hasAttribute("data-hp-was-disabled")) {
-            el.removeAttribute("disabled");
-          }
-        });
-
-        // ARIA controls
-        this.querySelectorAll<HTMLElement>(ARIA_CONTROL_SELECTOR).forEach((el) => {
-          if (!el.hasAttribute("data-hp-was-disabled")) {
-            el.removeAttribute("aria-disabled");
-          }
-        });
-
-        // Clean up marker from all descendants
-        const allControls = `${NATIVE_CONTROL_SELECTOR}, ${ARIA_CONTROL_SELECTOR}`;
-        this.querySelectorAll<HTMLElement>(allControls).forEach((el) => {
-          el.removeAttribute("data-hp-was-disabled");
-        });
-      }
-    }
+    if (this._disabled) this.setAttribute("aria-disabled", "true");
+    else this.removeAttribute("aria-disabled");
+    this.setAttribute("data-state", this._disabled ? "disabled" : "enabled");
+    syncControls(this, this._disabled);
 
     // Emit events only on transition
     if (!this._previousDisabled && this._disabled) {

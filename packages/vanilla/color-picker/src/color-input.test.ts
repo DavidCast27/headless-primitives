@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import "../../fieldset/src/index.js";
 import "./index.js";
 import type { ColorFormat, HeadlessColorInput, HeadlessColorPicker } from "./index.js";
 
@@ -519,6 +520,28 @@ describe("hp-color-input", () => {
       expect(nativeOf(clone).disabled).toBe(true);
       clone.disabled = false;
       expect(nativeOf(clone).disabled).toBe(false);
+    });
+
+    // hp-fieldset also writes disabled on the input, and removes what it wrote.
+    it("stays disabled by its picker when an hp-fieldset is enabled", async () => {
+      // The happy-dom of this package reports mutations a frame later, not in a microtask.
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+      const { picker, input } = mountInPicker("", "", "<input>");
+      const fieldset = document.createElement("hp-fieldset") as HTMLElement & { disabled: boolean };
+      picker.replaceWith(fieldset);
+      fieldset.append(picker);
+      fieldset.disabled = true;
+      picker.disabled = true;
+      await settle();
+      fieldset.disabled = false;
+      expect(input.disabled).toBe(true);
+
+      fieldset.disabled = true;
+      picker.disabled = false;
+      await settle();
+      expect(input.disabled).toBe(true);
+      fieldset.disabled = false;
+      expect(input.disabled).toBe(false);
     });
 
     it("discards the pending edit", () => {

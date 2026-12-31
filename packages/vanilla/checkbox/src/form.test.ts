@@ -342,6 +342,23 @@ describe.each(["fieldset", "hp-fieldset"] as const)("hp-checkbox in a disabled %
   });
 });
 
+describe("hp-checkbox in the legend of a disabled hp-fieldset", () => {
+  // As in HTML.
+  it.each(["legend", "hp-fieldset-legend"])("is sent from the first <%s>", async (legend) => {
+    document.body.innerHTML = `
+      <form><hp-fieldset>
+        <${legend}><hp-checkbox name="plan" value="a" checked></hp-checkbox></${legend}>
+      </hp-fieldset></form>`;
+    await settle();
+    document.querySelector<HTMLElement & { disabled: boolean }>("hp-fieldset")!.disabled = true;
+    await settle();
+    const element = document.querySelector("hp-checkbox")!;
+    expect(element.getAttribute("aria-disabled")).toBeNull();
+    expect(element.getAttribute("tabindex")).toBe("0");
+    expect(entries(document.querySelector("form"))).toEqual([["plan", "a"]]);
+  });
+});
+
 describe("formDisabledCallback of hp-checkbox", () => {
   it("does not give back a tabindex that the page removed", async () => {
     const { checkbox } = await mount();

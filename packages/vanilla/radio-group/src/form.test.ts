@@ -485,6 +485,23 @@ describe("hp-radio-group in a disabled fieldset", () => {
   );
 });
 
+describe("hp-radio-group in the legend of a disabled hp-fieldset", () => {
+  // As in HTML.
+  it.each(["legend", "hp-fieldset-legend"])("is sent from the first <%s>", async (legend) => {
+    document.body.innerHTML = `
+      <form><hp-fieldset>
+        <${legend}><hp-radio-group name="plan" value="a"><hp-radio value="a"></hp-radio></hp-radio-group></${legend}>
+      </hp-fieldset></form>`;
+    await settle();
+    document.querySelector<HTMLElement & { disabled: boolean }>("hp-fieldset")!.disabled = true;
+    await settle();
+    const element = document.querySelector("hp-radio")!;
+    expect(element.getAttribute("aria-disabled")).toBeNull();
+    expect(element.getAttribute("tabindex")).toBe("0");
+    expect(entries(document.querySelector("form"))).toEqual([["plan", "a"]]);
+  });
+});
+
 describe("entry of a group whose radios are rendered with lit-html", () => {
   // lit-html owns the children of the group, and removes and adds radios on its own.
   function renderGroup(values: string[], value: string) {

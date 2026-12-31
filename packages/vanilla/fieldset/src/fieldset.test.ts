@@ -177,7 +177,7 @@ describe("hp-fieldset disabled propagation", () => {
     }
   });
 
-  it("restores controls on re-enable (no data-hp-was-disabled remaining)", () => {
+  it("restores controls on re-enable and leaves nothing behind", () => {
     const fieldset = document.createElement("hp-fieldset") as HeadlessFieldset;
     const input = document.createElement("input");
     fieldset.appendChild(input);
@@ -186,8 +186,7 @@ describe("hp-fieldset disabled propagation", () => {
     fieldset.disabled = true;
     fieldset.disabled = false;
 
-    expect(input.hasAttribute("disabled")).toBe(false);
-    expect(input.hasAttribute("data-hp-was-disabled")).toBe(false);
+    expect(input.getAttributeNames()).toEqual([]);
   });
 
   it("preserves pre-disabled controls on re-enable", () => {
@@ -448,8 +447,8 @@ describe("Property tests", () => {
     );
   });
 
-  // Feature: fieldset, Property 8: Ciclo disable→enable limpia data-hp-was-disabled
-  it("P8: disable→enable cycle cleans data-hp-was-disabled from all descendants", () => {
+  // Feature: fieldset, Property 8: Ciclo disable→enable deja los controles como estaban
+  it("P8: disable→enable cycle leaves the controls as they were", () => {
     fc.assert(
       fc.property(
         fc.array(fc.constantFrom("input", "select", "textarea", "button"), {
@@ -473,14 +472,14 @@ describe("Property tests", () => {
             fieldset.appendChild(el);
           }
           container.appendChild(fieldset);
+          const before = fieldset.innerHTML;
 
           fieldset.disabled = true;
           fieldset.disabled = false;
 
-          const allDescendants = Array.from(fieldset.querySelectorAll("*"));
-          const hasMarker = allDescendants.some((el) => el.hasAttribute("data-hp-was-disabled"));
+          const after = fieldset.innerHTML;
           fieldset.remove();
-          return !hasMarker;
+          return after === before;
         },
       ),
       { numRuns: 100 },
