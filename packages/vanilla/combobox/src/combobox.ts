@@ -363,6 +363,8 @@ export class HeadlessCombobox extends HeadlessElement {
       "hp-combobox-option",
     ) as HeadlessComboboxOption | null;
     if (!target || target.disabled || this._isDisabled) return;
+    // A label around the combobox would click the input, and that opens the list again.
+    event.preventDefault();
     // The press on an option took focus out of the input. It goes back before
     // hp-change, so that a listener can send it out of the combobox.
     try {

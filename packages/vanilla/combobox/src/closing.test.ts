@@ -420,6 +420,17 @@ describe("what opens it", () => {
     expect(events).toEqual(["hp-open"]);
   });
 
+  // happy-dom does not send the click of a label, so the test looks at what stops it.
+  it("is not the click that a label around it would send after a choice", () => {
+    input.focus();
+    let isCancelled = false;
+    document.body.addEventListener("click", (event) => (isCancelled = event.defaultPrevented), {
+      once: true,
+    });
+    click(option("banana"));
+    expect(isCancelled).toBe(true);
+  });
+
   it("is not a click on the input of a disabled one", () => {
     combobox.disabled = true;
     click(input);

@@ -833,6 +833,23 @@ for (const subject of layersOf("X17")) {
       }),
     );
   }
+
+  // The field of the layer gets the second click of a label around all of it.
+  if (subject.textField === "trigger" && subject.markup("layer").includes("layer-choice")) {
+    const title = "in a label, a press on an item closes it once";
+    test(
+      ...cell(subject, "X17", "label around it", title, async ({ page, judge }) => {
+        await loadStage(page, `<label>Name ${subject.markup("layer")}</label>`, [subject.package]);
+        const layer = new LayerOnPage(page, subject, "layer");
+        await layer.open();
+        const states = await layer.watchStates();
+        await layer.part("choice").click();
+        const check = judge();
+        await layer.checkCloses(check);
+        check(await states()).toEqual(["closed"]);
+      }),
+    );
+  }
 }
 
 // X18: a button of the page that opens and closes it. Each press gives one change. A layer that

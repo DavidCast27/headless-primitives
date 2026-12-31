@@ -13,6 +13,7 @@
 - **An Escape with the focus inside closes it at the end of the event, on `window`.** Listeners of `keydown` on `document` or `window` now find it open. One that calls `stopPropagation()` on `document` keeps it open.
 - **An Escape that something else used no longer closes it.** With the focus outside the combobox, an Escape that closes the list does not reach your page.
 - **A simulated click with a `detail` above 0 and no `pointerdown` before it closes nothing.** Use `element.click()`, or send the `pointerdown` too.
+- **The click that chooses an option is cancelled** (`preventDefault()`), so that a `<label>` around the combobox does not open the list again. A link or a checkbox inside an option does nothing with that click.
 
 **What opens it**
 
