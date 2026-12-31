@@ -49,6 +49,8 @@ connectedCallback() {
 
 La compatibilidad con SSR (VitePress) fue el factor decisivo. `crypto.randomUUID()` no está disponible en todos los contextos de build.
 
+> **Actualización (2026-12-31):** `uuid` está en `devDependencies` de `utils` ([#297](https://github.com/DavidCast27/headless-primitives/issues/297)). El build copia su código en `dist`, y ningún archivo publicado lo importa: el consumidor no tiene que instalarlo.
+
 ---
 
 ## Decisión 2: Patrón `@property` + setter + `_sync()`
