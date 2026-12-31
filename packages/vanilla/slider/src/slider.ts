@@ -27,6 +27,9 @@ function toStep(value: unknown): number {
 /** The id that a slider generates for its label. A clone brings the one of the original. */
 const GENERATED_LABEL_ID = /^hp-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}-label$/;
 
+/** Lists what a disabled `hp-fieldset` wrote on a control, such as the thumb. */
+const FIELDSET_MARK = "data-hp-fieldset-disabled";
+
 @customElement("hp-slider")
 export class HeadlessSlider extends HeadlessElement {
   // The value that was asked for: see `_value`.
@@ -248,6 +251,7 @@ export class HeadlessSlider extends HeadlessElement {
    * this slider. A clone brings copies of the ones of the original, without their listeners.
    */
   private _connectParts() {
+    const ownThumb = this._thumb;
     this._rail = this._findPart("rail");
     this._track = this._findPart("track");
     this._range = this._findPart("range");
@@ -256,8 +260,8 @@ export class HeadlessSlider extends HeadlessElement {
     this._labelEl = this._findPart("label");
     this._output = this._findPart("output");
 
-    if (this._rail && this._track && this._range && this._thumb) this._ownLabelId();
-    else this._buildDOM();
+    if (!this._rail || !this._track || !this._range || !this._thumb) this._buildDOM();
+    else if (this._thumb !== ownThumb) this._adoptCopy(this._thumb);
 
     // pointerdown en track Y en thumb para cubrir ambos casos de inicio de drag.
     // Adding the same listener again does nothing.
@@ -268,13 +272,19 @@ export class HeadlessSlider extends HeadlessElement {
     this._updateHeader();
   }
 
-  /** Replaces the id that a clone copied from the label of the original. */
-  private _ownLabelId() {
+  /** Removes from the parts that a clone brought what only holds for the original. */
+  private _adoptCopy(thumb: HTMLDivElement) {
+    // The copy may be outside of the fieldset. One around the copy disables it again.
+    if (thumb.hasAttribute(FIELDSET_MARK)) {
+      thumb.removeAttribute(FIELDSET_MARK);
+      thumb.removeAttribute("aria-disabled");
+    }
+
     const copied = this._labelEl?.id ?? "";
     if (!GENERATED_LABEL_ID.test(copied)) return;
     this._labelEl!.id = this._labelId;
-    const names = this._thumb!.getAttribute("aria-labelledby");
-    if (names) this._thumb!.setAttribute("aria-labelledby", names.replace(copied, this._labelId));
+    const names = thumb.getAttribute("aria-labelledby");
+    if (names) thumb.setAttribute("aria-labelledby", names.replace(copied, this._labelId));
   }
 
   private get _labelId(): string {

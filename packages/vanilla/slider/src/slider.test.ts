@@ -1355,6 +1355,23 @@ describe("HpSlider moved or cloned", () => {
     expect(part(target, "thumb").getAttribute("aria-labelledby")).toBe(label.id);
   });
 
+  it("does not keep in a copy that a fieldset disabled the original", () => {
+    const thumb = part(slider, "thumb");
+    thumb.setAttribute("aria-disabled", "true");
+    thumb.setAttribute("data-hp-fieldset-disabled", "aria-disabled");
+    target.append(slider.cloneNode(true));
+    expect(part(target, "thumb").hasAttribute("aria-disabled")).toBe(false);
+    expect(part(target, "thumb").hasAttribute("data-hp-fieldset-disabled")).toBe(false);
+    move(slider, target);
+    expect(thumb.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("keeps in a copy the aria-disabled that the author wrote on the thumb", () => {
+    part(slider, "thumb").setAttribute("aria-disabled", "true");
+    target.append(slider.cloneNode(true));
+    expect(part(target, "thumb").getAttribute("aria-disabled")).toBe("true");
+  });
+
   it("keeps an id that the author gave to the label in a copy", () => {
     part(slider, "label").id = "volume";
     part(slider, "thumb").setAttribute("aria-labelledby", "volume");

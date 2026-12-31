@@ -100,16 +100,23 @@ export class HeadlessPinInput extends HeadlessElement {
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
     super.attributeChangedCallback(name, old, next);
-    if (old === next || !this.isConnected) return;
+    if (old === next) return;
 
+    // Also out of the document: the attributes are not read again when it comes back.
     if (name === "length") {
       const n = parseInt(next ?? "", 10);
       if (!isNaN(n) && n > 0 && n !== this._length) {
         this._length = n;
-        this._buildSlots();
-        this._sync();
+        if (this.isConnected) {
+          this._buildSlots();
+          this._sync();
+        }
       }
-    } else if (name === "type") {
+      return;
+    }
+    if (!this.isConnected) return;
+
+    if (name === "type") {
       const allowed: PinInputType[] = ["numeric", "alphanumeric"];
       const v = next as PinInputType;
       this._type = allowed.includes(v) ? v : "numeric";

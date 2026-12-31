@@ -206,6 +206,46 @@ describe("hp-avatar moved, cloned or with an error", () => {
     expect(fallbackOpacity(delayed)).toBe("1");
   });
 
+  describe("a copy of a loaded avatar", () => {
+    const copyWith = (complete: boolean, delay = 0) => {
+      finish(avatar, "load");
+      avatar.delay = delay;
+      const copy = avatar.cloneNode(true) as HeadlessAvatar;
+      copy.delay = delay;
+      Object.defineProperty(imageOf(copy), "complete", { value: complete });
+      const changes = vi.fn();
+      copy.addEventListener("hp-state-change", changes);
+      target.append(copy);
+      return { copy, changes };
+    };
+
+    it("starts loading when its image is not ready", () => {
+      const { copy, changes } = copyWith(false);
+      expect(copy.state).toBe("loading");
+      expect(copy.getAttribute("data-state")).toBe("loading");
+      expect(fallbackOpacity(copy)).toBe("1");
+      expect(changes).not.toHaveBeenCalled();
+      finish(copy, "load");
+      expect(copy.getAttribute("data-state")).toBe("loaded");
+      expect(changes).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits for the delay before it shows the fallback", () => {
+      vi.useFakeTimers();
+      const { copy } = copyWith(false, 500);
+      expect(fallbackOpacity(copy)).toBe("0");
+      vi.advanceTimersByTime(600);
+      expect(fallbackOpacity(copy)).toBe("1");
+      vi.useRealTimers();
+    });
+
+    it("starts loaded when its image is ready", () => {
+      const { copy } = copyWith(true);
+      expect(copy.getAttribute("data-state")).toBe("loaded");
+      expect(fallbackOpacity(copy)).toBe("0");
+    });
+  });
+
   it("does not take an image that the author wrote as its own", () => {
     const own = document.createElement("img");
     own.src = "badge.png";

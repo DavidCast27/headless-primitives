@@ -17,6 +17,11 @@ export class HeadlessAvatar extends HeadlessElement {
     // Set initial data-state synchronously (reflect doesn't run until Lit's async cycle)
     this.setAttribute("data-state", this.state || "loading");
 
+    this._startFallback();
+  }
+
+  private _startFallback() {
+    if (this._delayTimeout) clearTimeout(this._delayTimeout);
     // An avatar that is moved after its image loaded or failed has nothing to wait for.
     if (this.delay > 0 && this.state === "loading") {
       this._showFallback(false);
@@ -26,6 +31,16 @@ export class HeadlessAvatar extends HeadlessElement {
     } else {
       this._showFallback(this.state !== "loaded");
     }
+  }
+
+  /**
+   * A copy brings the state of the original, but its image loads again.
+   * @internal
+   */
+  restartLoading() {
+    this.state = "loading";
+    this.setAttribute("data-state", "loading");
+    this._startFallback();
   }
 
   disconnectedCallback() {
@@ -96,6 +111,8 @@ export class HeadlessAvatarImage extends HeadlessElement {
     // Also in a clone: its image may have finished before it had the listeners.
     this._load(this._img);
     if (!found) this.appendChild(this._img);
+    // A cached image is ready at once. Its event comes next, and the fallback must not flash.
+    else if (!found.complete) this.closest<HeadlessAvatar>("hp-avatar")?.restartLoading();
   }
 
   private _createImage(): HTMLImageElement {

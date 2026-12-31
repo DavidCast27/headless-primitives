@@ -399,6 +399,23 @@ describe("HpPinInput moved or cloned", () => {
     expect(slots(pin)).toHaveLength(3);
   });
 
+  it.each([
+    ["4px", 4],
+    ["6px", 6],
+    ["1e1", 1],
+  ])("reads the length attribute %s as %i, in the document or out of it", (text, length) => {
+    const connected = document.createElement("hp-pin-input") as HeadlessPinInput;
+    target.append(connected);
+    connected.setAttribute("length", text);
+    pin.remove();
+    pin.setAttribute("length", text);
+    target.append(pin);
+    for (const each of [connected, pin]) {
+      expect(each.length).toBe(length);
+      expect(slots(each)).toHaveLength(length);
+    }
+  });
+
   it("builds its boxes again when they were deleted", () => {
     pin.replaceChildren();
     move(pin, target);
