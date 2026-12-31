@@ -16,9 +16,9 @@
 
 **What else closes it, or does not**
 
-- A click outside, a scroll of the page and a resize also close a popover that has no trigger. So does `disabled` on `<hp-popover>`, which has no such property: put it on the trigger.
+- A click outside and a scroll of the page also close a popover that has no trigger. Before, only a resize did. So does `disabled` on `<hp-popover>`, which has no such property: put it on the trigger.
 - A popover that is open but hidden by something around it ignores Escape.
-- When one click closes several popovers, the last one that opened closes first, also when they are side by side. Before, it was the first one in the page.
+- When one click closes several popovers, the last one that opened closes first, also when they are side by side. Before, the first one that opened did.
 - With the focus outside the popover, an Escape that closes it does not reach your page. In an `hp-dialog` with an open popover and the focus elsewhere in the dialog, the first Escape closes the popover and the next one the dialog. Before, one closed both.
 - With an `hp-dialog` open inside the popover and the focus on no element, Escape closes both. Before, the dialog stayed open and hidden.
 - With an `hp-select`, `hp-combobox` or `hp-navigation-menu` open beside a popover that opened earlier, and the focus in neither, the first Escape closes only the popover. Before, it closed both.
