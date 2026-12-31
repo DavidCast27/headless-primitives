@@ -137,6 +137,7 @@ export class HeadlessMenubarContent extends HeadlessElement {
     this._trigger = trigger;
     this._controller = new MenuController({
       ...itemOptions(this),
+      root: menubarOf(this) ?? this,
       content: this,
       trigger,
       placement: "bottom-start",

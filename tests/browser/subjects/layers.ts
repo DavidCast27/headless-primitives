@@ -386,6 +386,7 @@ const menubarSub: LayerSubject = {
     while (!(await layer.hasFocusOnTrigger())) await pressArrowDown(layer);
     await layer.page.keyboard.press("ArrowRight");
   },
+  openWithHover: hoverTrigger,
   openFromCode: (root) => (root.open = true),
   closeFromCode: (root) => (root.open = false),
   returnsFocusTo: "trigger",

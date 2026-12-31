@@ -400,14 +400,17 @@ describe("hp-menubar", () => {
       expect(openMenus()).toEqual(["View"]);
     });
 
-    it("Escape closes the open menu and goes no further", () => {
+    it("Escape closes the open menu, and the page sees that it was used", () => {
       mount();
       trigger("File").focus();
       trigger("File").click();
       const changes = record("hp-value-change");
-      const outer = record("keydown");
+      const used: boolean[] = [];
+      document.body.addEventListener("keydown", (e) => used.push(e.defaultPrevented), {
+        once: true,
+      });
       expect(press("Escape").defaultPrevented).toBe(true);
-      expect(outer).toEqual([]);
+      expect(used).toEqual([true]);
       expect(openMenus()).toEqual([]);
       expect(focused()).toBe("File");
       expect(changes).toEqual([{ value: "" }]);
@@ -429,6 +432,21 @@ describe("hp-menubar", () => {
       expect(press("Tab").defaultPrevented).toBe(false);
       expect(openMenus()).toEqual([]);
       expect(changes).toEqual([{ value: "" }]);
+    });
+
+    // In Safari, Tab stops at the buttons only with Option.
+    it.each([
+      ["a trigger", false],
+      ["an item", true],
+    ])("Tab with Option closes the open menu from %s", (_from, isInPanel) => {
+      mount();
+      trigger("File").focus();
+      trigger("File").click();
+      if (isInPanel) press("ArrowDown");
+      expect(focused()).toBe(isInPanel ? "New" : "File");
+      expect(press("Tab", { altKey: true, shiftKey: true }).defaultPrevented).toBe(false);
+      expect(openMenus()).toEqual([]);
+      expect(focused()).toBe("File");
     });
 
     it.each(["ctrlKey", "metaKey", "altKey"])("leaves combinations with %s alone", (modifier) => {
@@ -725,6 +743,70 @@ describe("hp-menubar", () => {
       expect(openMenus()).toEqual([]);
       expect(document.activeElement).toBe(outside);
       expect(changes).toEqual([{ value: "" }]);
+    });
+
+    it("closes a menu that code opened with Escape, wherever the focus is", () => {
+      const menubar = mount();
+      const outside = document.createElement("button");
+      document.body.append(outside);
+      const changes = record("hp-value-change");
+      menubar.value = "file";
+      expect(press("Escape").defaultPrevented).toBe(true);
+      expect(openMenus()).toEqual([]);
+      expect(focused(), "nothing had it").toBe("File");
+
+      outside.focus();
+      menubar.value = "edit";
+      press("Escape");
+      expect(openMenus()).toEqual([]);
+      expect(document.activeElement).toBe(outside);
+      expect(changes).toEqual([{ value: "" }, { value: "" }]);
+    });
+
+    it("stays open with an Escape that something else used", () => {
+      mount();
+      trigger("File").focus();
+      press("ArrowDown");
+      itemOf("new").addEventListener("keydown", (event) => event.preventDefault());
+      press("Escape");
+      expect(openMenus()).toEqual(["File"]);
+    });
+
+    it("closes on a click outside that has no press", () => {
+      mount();
+      trigger("File").focus();
+      press("ArrowDown");
+      const outside = document.createElement("button");
+      document.body.append(outside);
+      outside.click();
+      expect(openMenus()).toEqual([]);
+    });
+
+    it.each([
+      ["the property", (menubar: HeadlessMenubar) => (menubar.disabled = true)],
+      ["the attribute", (menubar: HeadlessMenubar) => menubar.setAttribute("disabled", "")],
+    ])("closes when it is disabled with %s, and reports it once", async (_name, disable) => {
+      const menubar = mount();
+      trigger("File").focus();
+      press("ArrowDown");
+      const changes = record("hp-value-change");
+      disable(menubar);
+      await settle();
+      expect(openMenus()).toEqual([]);
+      expect(menubar.value).toBe("");
+      expect(focused()).toBe("File");
+      expect(changes).toEqual([{ value: "" }]);
+
+      menubar.value = "edit";
+      menubar.disabled = true;
+      await settle();
+      expect(openMenus(), "code can open it, and nothing changed").toEqual(["Edit"]);
+    });
+
+    it("starts open and disabled, as the page says", async () => {
+      mount(undefined, 'value="edit" disabled');
+      await settle();
+      expect(openMenus()).toEqual(["Edit"]);
     });
 
     it("can be undone by the change handler", () => {

@@ -244,6 +244,7 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   private _onGlobalKeydown = (e: KeyboardEvent) => {
     if (!this._open) return;
     if (e.key === "Escape") {
+      if (e.defaultPrevented) return;
       // The nested menu closes first, as with focus inside it.
       if (this._isFocusNowhere() && this._openNestedContent) return;
       e.preventDefault();

@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./index.js";
 import type { HeadlessDropdownMenu } from "./dropdown-menu.js";
 
+// The tests of a press outside send only its start: the next test does not begin in the middle.
+afterEach(() => void window.dispatchEvent(new Event("pointercancel")));
+
 describe("HpDropdownMenu", () => {
   let root: HeadlessDropdownMenu;
 
@@ -605,12 +608,17 @@ describe("HpDropdownMenu", () => {
         },
       );
 
-      it("keeps Escape to itself, so that only the menu closes, and lets Tab through", () => {
+      it("cancels the Escape that closes it, for the elements around, and lets Tab through", () => {
         trigger.click();
-        expect(press("Escape").defaultPrevented).toBe(true);
+        const used: boolean[] = [];
+        document.body.addEventListener("keydown", (e) => used.push(e.defaultPrevented), {
+          once: true,
+        });
+        press("Escape");
         expect(root.open).toBe(false);
-        expect(seen).toEqual([]);
+        expect(used).toEqual([true]);
 
+        seen.length = 0;
         trigger.click();
         press("Tab");
         expect(seen).toEqual(["Tab"]);
@@ -1506,14 +1514,13 @@ describe("trigger and content that connect after the root", () => {
       expect(menu.open).toBe(true);
     });
 
-    // Not bubbling: Escape on the document closes every open one.
     it("releases a content that moves to another root", () => {
       mountRootFirst();
       mountOther();
       menu.open = true;
       move(content);
       other.open = true;
-      content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       expect(other.open).toBe(false);
       expect(menu.open).toBe(true);
     });
@@ -2060,11 +2067,9 @@ describe("focus and dismissal", () => {
 
     it("closes when focus moves out of the menu and does not take it back", () => {
       menu.openMenu();
-      item("a").dispatchEvent(
-        new FocusEvent("focusout", { bubbles: true, relatedTarget: outside }),
-      );
+      outside.focus();
       expect(menu.open).toBe(false);
-      expect(document.activeElement).not.toBe(trigger);
+      expect(document.activeElement).toBe(outside);
     });
 
     it("closes on Escape with focus outside the menu", () => {

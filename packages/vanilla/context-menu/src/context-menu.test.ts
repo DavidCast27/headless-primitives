@@ -18,6 +18,9 @@ function focusedItem(from: DocumentOrShadowRoot = document) {
 const pressOutside = (target: Element = document.body) =>
   target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, composed: true }));
 
+// The tests of a press outside send only its start: the next test does not begin in the middle.
+afterEach(() => void window.dispatchEvent(new Event("pointercancel")));
+
 describe("HpContextMenu", () => {
   let root: HeadlessContextMenu;
 
@@ -698,7 +701,14 @@ describe("HpContextMenu", () => {
 
       const pressInShadow = (key: string, init: KeyboardEventInit = {}) =>
         shadow.activeElement!.dispatchEvent(
-          new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
+          // As every key of a browser, it leaves the shadow root.
+          new KeyboardEvent("keydown", {
+            key,
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            ...init,
+          }),
         );
 
       beforeEach(() => {
@@ -2057,8 +2067,7 @@ describe("trigger and content that connect after the root", () => {
       expect(menu.open).toBe(true);
     });
 
-    // Not bubbling: Escape on the document closes every open one. The first menu is opened again
-    // without a content, because opening the other one closes it.
+    // The first menu is opened again without a content, because opening the other one closes it.
     it("releases a content that moves to another root", () => {
       mountRootFirst();
       mountOther();
@@ -2067,7 +2076,7 @@ describe("trigger and content that connect after the root", () => {
       expect(menu.open).toBe(true);
       other.open = true;
       menu.open = true;
-      content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       expect(other.open).toBe(false);
       expect(menu.open).toBe(true);
     });
@@ -2157,9 +2166,9 @@ describe("dismissal and position", () => {
     expect(events).toEqual(["hp-open", "hp-close"]);
   });
 
-  it("does not close on a click outside that has no press", () => {
+  it("closes on a click outside that has no press", () => {
     document.body.click();
-    expect(menu.open).toBe(true);
+    expect(events).toEqual(["hp-open", "hp-close"]);
   });
 
   it("stays open on a press on the trigger", () => {

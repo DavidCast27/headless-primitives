@@ -402,6 +402,7 @@ export class HeadlessContextMenu extends HeadlessElement {
   private _onGlobalKeydown = (e: KeyboardEvent) => {
     if (!this._open) return;
     if (e.key === "Escape") {
+      if (e.defaultPrevented) return;
       e.preventDefault();
       this.close();
       return;

@@ -791,13 +791,8 @@ for (const subject of layersOf("X17")) {
     }),
   );
 
-  // A keyboard, assistive technology and code give a click and nothing before it. A layer that
-  // closes when the press starts does not wait for a click.
-  if (
-    closesWithPress(subject) &&
-    leavesPageInReach(subject) &&
-    subject.expects.pressEvent === "click"
-  ) {
+  // A keyboard, assistive technology and code give a click and nothing before it.
+  if (closesWithPress(subject) && leavesPageInReach(subject)) {
     const title = "a click with no press outside closes it";
     test(
       ...cell(subject, "X17", "only a click", title, async ({ page, judge }) => {
