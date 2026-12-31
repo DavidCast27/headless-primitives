@@ -347,9 +347,13 @@ export class HeadlessSelect extends HeadlessElement {
       this.close();
     }
     // A listener of hp-change or hp-close can move the focus to another control. The browser
-    // would go on from there, to the one after it.
+    // would go on from there, to the one after it, and so would the focus trap of a modal, which
+    // hears the key on the document and does not look at whether it is cancelled.
     const isElsewhere = !this._isFocusIn(this._trigger) && !this._isFocusIn(this._content);
-    if (isElsewhere && document.activeElement !== document.body) e.preventDefault();
+    if (isElsewhere && document.activeElement !== document.body) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
   }
 
   // While the list is open, focus stays on the trigger, which names the highlighted option

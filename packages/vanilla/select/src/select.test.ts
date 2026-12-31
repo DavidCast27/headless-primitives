@@ -2451,7 +2451,13 @@ describe("focus after the list closes", () => {
 
     it.each(["hp-change", "hp-close"])("in %s, Tab does not take it further", (type) => {
       select.addEventListener(type, () => field.focus());
+      // The focus trap of a modal hears `Tab` here, and moves the focus also with a cancelled one.
+      const heard: string[] = [];
+      const hear = ({ key }: KeyboardEvent) => heard.push(key);
+      document.addEventListener("keydown", hear);
       const event = chooseWithTab();
+      document.removeEventListener("keydown", hear);
+      expect(heard).toEqual(["ArrowDown"]);
       expect(select.value).toBe("a");
       expect(events).toEqual(["hp-change", "hp-close"]);
       expect(document.activeElement).toBe(field);
@@ -2730,21 +2736,24 @@ describe("what closes the list", () => {
       },
     );
 
-    it.each(["select", "trigger"])(
-      "of the %s and open set before it connects send no hp-close",
-      async (part) => {
-        const root = document.createElement("hp-select") as any;
-        const button = document.createElement("hp-select-trigger") as any;
-        root.append(button, document.createElement("hp-select-content"));
-        (part === "select" ? root : button).disabled = true;
-        root.open = true;
-        record(root);
-        document.body.append(root);
-        await settle();
-        expect(root.open).toBe(true);
-        expect(events).toEqual([]);
-      },
-    );
+    it.each([
+      ["select", "before"],
+      ["select", "after"],
+      ["trigger", "before"],
+      ["trigger", "after"],
+    ])("of the %s, set %s open and before it connects, sends no hp-close", async (part, when) => {
+      const root = document.createElement("hp-select") as any;
+      const button = document.createElement("hp-select-trigger") as any;
+      root.append(button, document.createElement("hp-select-content"));
+      if (when === "after") root.open = true;
+      (part === "select" ? root : button).disabled = true;
+      root.open = true;
+      record(root);
+      document.body.append(root);
+      await settle();
+      expect(root.open).toBe(true);
+      expect(events).toEqual([]);
+    });
 
     it.each(["select", "trigger"])(
       "of the %s lets code open the list and choose, and a click choose nothing",

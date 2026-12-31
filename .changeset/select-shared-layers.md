@@ -14,7 +14,7 @@
   - A handler outside that calls `toggle()` after a wait, such as a `fetch`, opens it again, as before. Read the state before the wait, and call `openSelect()` or `close()` after it.
 - **The list closes when the focus goes from the select to an element outside**, also when code moves it.
   - Before, only `Tab` on the trigger or the list closed it.
-  - If a listener of `hp-change` or `hp-close` moves the focus to another field, the focus stays there, also when the key is `Tab`. Before, it came back to the trigger.
+  - If a listener of `hp-change` or `hp-close` moves the focus to another field, the focus stays there, also when the key is `Tab`. Before, it came back to the trigger. That one `Tab` is cancelled and does not reach the elements around the select or `document`, so that nothing moves the focus further.
 - **An Escape with the focus inside closes it at the end of the event, on `window`.** Listeners of `keydown` on `document` or `window` now find it open. One that calls `stopPropagation()` on `document` keeps it open. This includes the handlers of a React app mounted on `document`.
 - **In a `<label>` that contains the select, the click that chooses an item is cancelled** (`preventDefault()`). If not, the label would click a `<button>` in the trigger and open the list again. A click on a link, a button or a field inside the item is not cancelled.
 - **A simulated click with a `detail` above 0 and no `pointerdown` before it does not close it from outside.** Use `element.click()`, or send the `pointerdown` too.
