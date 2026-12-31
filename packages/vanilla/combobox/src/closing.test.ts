@@ -604,6 +604,16 @@ describe("what opens it", () => {
       expect(events).toEqual([]);
     });
 
+    it("after a Tab that the menu cancelled", () => {
+      document.body.insertAdjacentHTML("beforeend", `<div role="menu"><button>Item</button></div>`);
+      const item = document.querySelector<HTMLElement>('[role="menu"] button')!;
+      item.focus();
+      item.addEventListener("keydown", (event) => event.preventDefault());
+      press("Tab", {}, item);
+      input.focus();
+      expect(events).toEqual([]);
+    });
+
     it("some time after a Tab", async () => {
       document.body.insertAdjacentHTML("beforeend", `<div role="menu"><button>Item</button></div>`);
       const item = document.querySelector<HTMLElement>('[role="menu"] button')!;

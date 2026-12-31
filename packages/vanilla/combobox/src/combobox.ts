@@ -323,9 +323,10 @@ export class HeadlessCombobox extends HeadlessElement {
   private _isGivenBack(event: FocusEvent): boolean {
     const { relatedTarget } = event;
     if (!(relatedTarget instanceof Element)) return false;
-    // The browser moves the focus with Tab after every listener of the key. In one of them, it
-    // is the menu that moves it.
-    if (this._tab?.eventPhase === Event.NONE) return false;
+    // The browser moves the focus with Tab after every listener of the key, if none cancels it.
+    // Before that, it is the menu that moves it.
+    const tab = this._tab;
+    if (tab && !tab.defaultPrevented && tab.eventPhase === Event.NONE) return false;
     const layer = relatedTarget.closest('[role="menu"], [aria-modal="true"], dialog:not([open])');
     return layer !== null && !event.composedPath().includes(layer);
   }
