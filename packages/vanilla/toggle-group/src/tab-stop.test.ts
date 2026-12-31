@@ -3,18 +3,8 @@ import "./index.js";
 import "../../toolbar/src/index.js";
 import type { HeadlessToggleGroup, HeadlessToggle } from "./toggle-group.js";
 
-// happy-dom only keeps a WeakRef to the listener of a MutationObserver, so any
-// garbage collection silently stops it. Hold it for the duration of the test.
-class StrongRef<T> {
-  constructor(private _value: T) {}
-  deref() {
-    return this._value;
-  }
-}
-
 beforeEach(() => {
-  vi.stubGlobal("WeakRef", StrongRef);
-  // Not implemented by happy-dom
+  // The one of happy-dom takes an element with `hidden` to be visible
   Object.assign(HTMLElement.prototype, {
     checkVisibility(this: HTMLElement) {
       // `data-hide` on the body stands for a stylesheet that hides one element

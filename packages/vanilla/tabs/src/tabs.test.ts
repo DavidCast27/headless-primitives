@@ -109,7 +109,7 @@ describe("Tab Components", () => {
 
   describe("keyboard navigation with tabs that cannot be focused", () => {
     beforeEach(() => {
-      // Not implemented by happy-dom
+      // The one of happy-dom takes an element with `hidden` to be visible
       Object.assign(HTMLElement.prototype, {
         checkVisibility(this: HTMLElement, options?: CheckVisibilityOptions) {
           if (this.closest("[hidden]") || this.style.display === "none") return false;

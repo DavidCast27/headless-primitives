@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "./index.js";
 import type {
   HeadlessTag,
@@ -6,19 +6,6 @@ import type {
   HeadlessTagDismiss,
   HeadlessTagGroup,
 } from "./tag-group.js";
-
-// happy-dom only keeps a WeakRef to the callback of a MutationObserver, so any
-// garbage collection silently stops it. Hold it for the duration of the test.
-class StrongRef<T> {
-  constructor(private _value: T) {}
-  deref() {
-    return this._value;
-  }
-}
-
-beforeEach(() => {
-  vi.stubGlobal("WeakRef", StrongRef);
-});
 
 /** Lets MutationObserver callbacks, timers and animation frames run. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));

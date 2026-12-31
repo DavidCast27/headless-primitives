@@ -89,8 +89,8 @@ const LOCKED = "hidden";
 // the lock and is the one to keep, also when it wrote only one of the two axes.
 function pageOverflow(body: LockedBody): Declaration[] {
   const lock = body[SCROLL_LOCK];
-  // An untouched attribute answers first: after the attribute was emptied, happy-dom 14
-  // (it runs the tests of the components) can read a stale value from the style object.
+  // Nothing was written after the lock when the attribute is untouched: no need to compare
+  // each property.
   if (lock && body.getAttribute("style") === lock.lockedStyle) return lock.overflow;
   const { style } = body;
   return OVERFLOW_PROPERTIES.map((property, index) => {

@@ -14,15 +14,6 @@ import "../../toggle-group/src/index.js";
 import "../../tooltip/src/index.js";
 import type { HeadlessToolbar } from "./toolbar.js";
 
-// happy-dom only keeps a WeakRef to the listener of a MutationObserver, so any
-// garbage collection silently stops it. Hold it for the duration of the test.
-class StrongRef<T> {
-  constructor(private _value: T) {}
-  deref() {
-    return this._value;
-  }
-}
-
 let container: HTMLDivElement;
 let styles: HTMLStyleElement;
 
@@ -35,8 +26,7 @@ const CLOSED = ["dialog", "popover", "dropdown-menu", "select"]
 const HIDDEN = `[hidden], [style*="display: none"], .off`;
 
 beforeEach(() => {
-  vi.stubGlobal("WeakRef", StrongRef);
-  // Not implemented by happy-dom
+  // The one of happy-dom takes an element with `hidden` to be visible, and base.css is not loaded
   Object.assign(HTMLElement.prototype, {
     checkVisibility(this: HTMLElement) {
       return this.isConnected && !this.closest(`${HIDDEN}, ${CLOSED}`);

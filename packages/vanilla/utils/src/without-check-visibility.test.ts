@@ -90,6 +90,19 @@ describe("without checkVisibility()", () => {
     expect(document.activeElement).toBe($("#second"));
   });
 
+  it("hp-toolbar gives the tab stop back after a popup that had the focus closes", async () => {
+    await mount(`
+      <hp-toolbar><button>A</button><button id="opener">Open</button>
+        <div role="menu"><div role="menuitem" tabindex="-1">X</div></div></hp-toolbar>`);
+    const item = $("[role=menuitem]");
+    $("#opener").focus();
+    item.focus();
+    item.blur();
+    item.setAttribute("tabindex", "-1");
+    await settle();
+    expect($("#opener").tabIndex).toBe(0);
+  });
+
   it("the arrows move the focus in hp-dropdown-menu", async () => {
     await mount(`
       <hp-dropdown-menu>
