@@ -228,4 +228,4 @@ Con el foco en un paso (`hp-stepper-item`):
 | `Home`                     | Primer paso.    |
 | `End`                      | Último paso.    |
 
-Fuera de los pasos, el stepper no usa estas teclas. En un campo de un panel mueven el cursor o cambian la opción, y un stepper dentro de un panel responde solo a las suyas.
+Fuera de los pasos, el stepper no usa estas teclas. En un campo de un panel mueven el cursor o cambian la opción, y las de un stepper dentro de un panel no llegan al de fuera.
