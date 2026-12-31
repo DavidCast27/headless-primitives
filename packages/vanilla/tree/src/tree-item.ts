@@ -184,13 +184,14 @@ export class HeadlessTreeItem extends HeadlessElement {
 
   /** The selected item is the tab stop again when it is visible because this item opened. */
   private _returnTabStop() {
-    const value = (this._getTree() as HeadlessTree | null)?.selected;
-    if (!value) return;
-    const selected = Array.from(
-      this.querySelectorAll<HeadlessTreeItem>('hp-tree-item[aria-selected="true"]'),
-    ).find((item) => item.value === value);
-    const items = selected ? this._getVisibleItems() : [];
-    if (!items.includes(selected!)) return;
+    const tree = this._getTree() as HeadlessTree | null;
+    // In multi-select the tab stop does not follow the selection
+    if (!tree?.selected || tree.multiSelect) return;
+    const items = this._getVisibleItems();
+    const selected = items.find(
+      (item) => item.selected && item.value === tree.selected && this.contains(item),
+    );
+    if (!selected) return;
     for (const item of items) item.setAttribute("tabindex", item === selected ? "0" : "-1");
   }
 

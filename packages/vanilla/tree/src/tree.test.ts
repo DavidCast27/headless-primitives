@@ -911,6 +911,27 @@ describe("keyboard in nested items", () => {
       expect(stops()).toEqual(["a1"]);
     });
 
+    it("stays in multi-select, also with one item selected", () => {
+      mount(`<hp-tree multi-select>${item("f")}${item("p", "expanded", item("a1"))}</hp-tree>`);
+      press("a1", "Enter");
+      byId("p").expanded = false;
+      byId("p").expanded = true;
+      expect(stops()).toEqual(["f"]);
+    });
+
+    it("goes back to the selected item, not to one with its value in an inner tree", () => {
+      const inner = `<hp-tree><hp-tree-item id="i" value="same"></hp-tree-item></hp-tree>`;
+      const children =
+        `<hp-tree-item id="holder">${inner}</hp-tree-item>` +
+        `<hp-tree-item id="own" value="same"></hp-tree-item>`;
+      mount(`<hp-tree>${item("p", "expanded", children)}</hp-tree>`);
+      press("i", "Enter");
+      press("own", "Enter");
+      byId("p").expanded = false;
+      byId("p").expanded = true;
+      expect(stops()).toEqual(["i", "own"]);
+    });
+
     it("stays when an item that does not hold the selected one opens", () => {
       mount(`<hp-tree>${item("p", "", item("a"))}${item("z")}</hp-tree>`);
       press("z", "Enter");

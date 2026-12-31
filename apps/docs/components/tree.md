@@ -222,7 +222,7 @@ Nodo del árbol (hoja o padre expandible).
 - `aria-selected` — `"true"` | `"false"`.
 - `aria-disabled` — Sincronizado con `disabled`.
 - `data-state` — `"open"` | `"closed"` | `"leaf"`.
-- `tabindex` — Roving: `0` para seleccionado, `-1` para los demás. Si un nodo se cierra y oculta al que tiene `0`, lo recibe él; al abrirse, vuelve al seleccionado.
+- `tabindex` — Roving: `0` para seleccionado, `-1` para los demás. Si un nodo se cierra y oculta al que tiene `0`, lo recibe él. En selección simple, al abrirse vuelve al seleccionado.
 
 ### `hp-tree-group`
 
