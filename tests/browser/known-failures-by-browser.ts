@@ -20,8 +20,5 @@ export const failuresByBrowser: Record<
     "hover-card": {
       S2: "#272",
     },
-    tooltip: {
-      S2: "#272",
-    },
   },
 };

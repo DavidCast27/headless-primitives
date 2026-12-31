@@ -298,7 +298,10 @@ describe("disabled hp-tooltip-trigger", () => {
 
   it("does not show the tooltip by hover or focus until it is enabled", async () => {
     const { root, trigger, state } = await mount("disabled");
-    trigger.dispatchEvent(new Event("focus"));
+    // The trigger itself takes no focus while it is disabled.
+    trigger.innerHTML = "<button>T</button>";
+    trigger.querySelector("button")!.focus();
+    expect(document.activeElement).toBe(trigger.querySelector("button"));
     trigger.dispatchEvent(new Event("mouseenter"));
     await wait(50);
     expect(state()).toBe("closed");
@@ -323,7 +326,7 @@ describe("disabled hp-tooltip-trigger", () => {
 
   it("still hides a tooltip that was shown before", async () => {
     const { trigger, state } = await mount();
-    trigger.dispatchEvent(new Event("focus"));
+    trigger.focus();
     expect(state()).toBe("open");
     trigger.disabled = true;
     trigger.dispatchEvent(new Event("mouseleave"));

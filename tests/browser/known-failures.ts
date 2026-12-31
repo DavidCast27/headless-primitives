@@ -200,10 +200,5 @@ export const knownFailures: Record<string, KnownFailures> = {
     X19: INERT_USES_ESCAPE,
   },
 
-  tooltip: {
-    S9: "#283",
-    X7: "it closes and opens with the focus of the window",
-    "X13 opened first": "it stops the Escape, and the popover does not get it",
-    X19: INERT_USES_ESCAPE,
-  },
+  tooltip: {},
 };

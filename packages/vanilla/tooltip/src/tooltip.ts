@@ -1,11 +1,17 @@
 /**
  * Headless Tooltip Primitive
  *
- * Accessible floating label shown on hover/focus.
+ * Accessible floating label shown on hover and on the focus of the keyboard.
  * Uses HeadlessElement (LitElement light DOM) + @customElement + @property decorators.
  * Visibility driven by data-state + base.css [data-hp-tooltip-content].
  */
-import { HeadlessElement, customElement, syncTriggerTabindex } from "@headless-primitives/utils";
+import {
+  HeadlessElement,
+  Layer,
+  customElement,
+  hasFocusRing,
+  syncTriggerTabindex,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
 /** Elements that take the focus with no tabindex. */
@@ -48,6 +54,12 @@ const POPUPS =
 /** Whether styles let the element show. Without `checkVisibility`, it is taken to. */
 const isRendered = (el: Element) => el.checkVisibility?.({ checkVisibilityCSS: true }) ?? true;
 
+/** Whether an element between `trigger` and `el` matches. Above the trigger, none counts. */
+function isBelow(trigger: HTMLElement, el: Element | null, selector: string) {
+  const found = el?.closest(selector);
+  return !!found && found !== trigger && trigger.contains(found);
+}
+
 /** The tabindex that the markup gives, or NaN. */
 const tabindexOf = (el: Element) => parseInt(el.getAttribute("tabindex") ?? "", 10);
 
@@ -71,17 +83,12 @@ function isKeyboardStop(el: HTMLElement) {
  * the trigger opens, is not a control of the trigger. Neither is what styles do not render.
  */
 function wrappedControls(trigger: HTMLElement, styles = true): HTMLElement[] {
-  /** Whether an element between the trigger and `el` matches. Above the trigger, none counts. */
-  const isBelow = (el: Element | null, selector: string) => {
-    const found = el?.closest(selector);
-    return !!found && found !== trigger && trigger.contains(found);
-  };
   const candidates = Array.from(trigger.querySelectorAll<HTMLElement>(TAB_STOPS)).filter(
     (el) =>
       isKeyboardStop(el) &&
-      !isBelow(el, "[hidden], [inert]") &&
+      !isBelow(trigger, el, "[hidden], [inert]") &&
       // A popup that Tab stops on is a control itself; what is inside it is not.
-      !isBelow(tabindexOf(el) >= 0 ? el.parentElement : el, POPUPS),
+      !isBelow(trigger, tabindexOf(el) >= 0 ? el.parentElement : el, POPUPS),
   );
   // Styles tell nothing inside a trigger that is not rendered itself, as in a closed dialog.
   if (!styles || !candidates.length || !isRendered(trigger)) return candidates;
@@ -110,10 +117,39 @@ export class HeadlessTooltip extends HeadlessElement {
   private _triggerEl: HTMLElement | null = null;
   /** The elements that got the id of the content in their aria-describedby. */
   private _described: { el: HTMLElement; id: string }[] = [];
+  /** Whether the focus that is in the trigger has already shown the tooltip. */
+  private _hasFocusShown = false;
+  /** Focused when the window lost the focus: its return is not a new focus. */
+  private _awayFrom: EventTarget | null = null;
+  /** The last event of the pointer while it is on the trigger. */
+  private _pointer: MouseEvent | null = null;
+  /** Whether the pointer went from the trigger onto the content, which then stays. */
+  private _isPointerOnContent = false;
+  private _layer: Layer = new Layer({
+    root: this,
+    // Shown before its content arrives, it still closes with an Escape.
+    content: () => this._content ?? this,
+    // The delays of the component decide about the pointer and the focus.
+    focusOut: "ignore",
+    outsidePress: "ignore",
+    scroll: "ignore",
+    returnFocus: null,
+    closesWithOthers: true,
+    holdsParent: false,
+    // A container can hide the trigger while the tooltip is still open: the hide is pending, or
+    // no mouseleave came. Nothing is on screen to dismiss, so the key is not used.
+    isActive: () => this._isTriggerRendered,
+    onClose: () => {
+      this._clearTimeouts();
+      this._hide();
+    },
+  });
 
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "tooltip");
+    // Shown while it was out of the document.
+    this._layer.reconnect();
     // Sync attach for tests (children already connected when parent fires connectedCallback
     // if they were appended before the parent was inserted into the document)
     this._attachTriggerListeners();
@@ -126,10 +162,14 @@ export class HeadlessTooltip extends HeadlessElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._clearTimeouts();
-    document.removeEventListener("keydown", this._handleDocumentKeyDown, true);
-    // The content leaves with the tooltip: no element is left pointing at its id, wherever
-    // the element is by now.
-    this._describe([]);
+    // Removed or moved, it comes back closed: the pointer and the focus have left it.
+    if (this._isVisible) {
+      this._layer.close();
+      this._setVisible(false);
+    }
+    this._hasFocusShown = false;
+    this._awayFrom = null;
+    this._pointer = null;
     this._triggerEl = null;
   }
 
@@ -139,12 +179,25 @@ export class HeadlessTooltip extends HeadlessElement {
     this._triggerEl = trigger;
     const opts = { signal: this.signal };
     trigger.addEventListener("mouseenter", this._handleMouseEnter, opts);
+    trigger.addEventListener("mousemove", this._handleMouseMove, opts);
     trigger.addEventListener("mouseleave", this._handleMouseLeave, opts);
     // focus and blur do not bubble. Taken on capture, the trigger also sees them for the
     // elements inside it, such as a wrapped button.
     const focusOpts = { ...opts, capture: true };
     trigger.addEventListener("focus", this._handleFocus, focusOpts);
     trigger.addEventListener("blur", this._handleBlur, focusOpts);
+    this._syncDescription();
+  }
+
+  /** @internal The content calls it when it connects, with the signal of that connection. */
+  _attachContent(content: HTMLElement, signal: AbortSignal) {
+    if (content !== this._content) return;
+    content.addEventListener("mouseenter", this._handleContentEnter, { signal });
+    content.addEventListener("mousemove", this._letTriggerGetPointer, { signal });
+    content.addEventListener("mouseleave", this._handleContentLeave, { signal });
+    // The entry animation moves it.
+    content.addEventListener("animationend", this._checkStillPointer, { signal });
+    if (this._isVisible) this._setVisible(true);
   }
 
   private get _content() {
@@ -172,7 +225,12 @@ export class HeadlessTooltip extends HeadlessElement {
     return other instanceof Node && Boolean(this._triggerEl?.contains(other));
   }
 
-  private _handleMouseEnter = () => {
+  private _handleMouseMove = (event: MouseEvent) => {
+    this._pointer = event;
+  };
+
+  private _handleMouseEnter = (event: MouseEvent) => {
+    this._pointer = event;
     if (this._isTriggerDisabled) return;
     this._clearTimeouts();
     this._showTimeout = window.setTimeout(() => {
@@ -182,27 +240,108 @@ export class HeadlessTooltip extends HeadlessElement {
   };
 
   private _handleMouseLeave = () => {
+    this._pointer = null;
+    this._content?.removeAttribute("data-hp-covers-trigger");
+    this._scheduleHide();
+  };
+
+  private _scheduleHide() {
     this._clearTimeouts();
     this._hideTimeout = window.setTimeout(() => this._hide(), this.hideDelay);
+  }
+
+  /**
+   * The pointer can move from the trigger onto the text (WCAG 1.4.13). One that only crosses the
+   * text, without a pending hide, changes nothing.
+   */
+  private _handleContentEnter = (event: MouseEvent) => {
+    this._letTriggerGetPointer(event);
+    if (!this._isVisible || !this._hideTimeout) return;
+    this._clearTimeouts();
+    this._isPointerOnContent = true;
+  };
+
+  private _handleContentLeave = (event: MouseEvent) => {
+    // From where it covers the trigger to a place with neither of the two.
+    if (!this._triggerEl?.contains(event.relatedTarget as Node | null)) {
+      this._content?.removeAttribute("data-hp-covers-trigger");
+    }
+    if (!this._isPointerOnContent) return;
+    this._isPointerOnContent = false;
+    this._scheduleHide();
+  };
+
+  /** The content can open under a pointer that does not move, which then sends no event. */
+  private _checkStillPointer = () => {
+    if (this._pointer) this._letTriggerGetPointer(this._pointer);
+  };
+
+  /**
+   * With no place of its own, the content can cover the trigger. Where it does, the pointer goes
+   * through it until it leaves the trigger, so that a click gets to what is under it.
+   */
+  private _letTriggerGetPointer = ({ clientX, clientY }: MouseEvent) => {
+    const content = this._content;
+    if (!content || !this._isVisible) return;
+    const root = this.getRootNode() as Partial<DocumentOrShadowRoot>;
+    const stack = root.elementsFromPoint?.(clientX, clientY) ?? [];
+    const under = stack.find((el) => !content.contains(el));
+    if (under !== stack[0] && this._triggerEl?.contains(under ?? null)) {
+      content.setAttribute("data-hp-covers-trigger", "");
+    }
   };
 
   private _handleFocus = (event: FocusEvent) => {
-    if (this._staysInTrigger(event)) {
-      // A trigger that held the focus gives up its tab stop as the focus moves on to the
-      // control that it wraps: the description goes with it.
-      this._syncDescription();
-      return;
-    }
-    if (this._isTriggerDisabled) return;
+    const target = event.target as HTMLElement;
+    const isBack = target === this._awayFrom;
+    this._awayFrom = null;
+    if (isBack) return;
+    const staysInTrigger = this._staysInTrigger(event);
+    // A trigger that held the focus gives up its tab stop as the focus moves on to the
+    // control that it wraps: the description goes with it.
+    if (staysInTrigger) this._syncDescription();
+    if (this._isTriggerDisabled || !hasFocusRing(target)) return;
+    // A click can have brought the focus in without showing it, and then the keyboard moves it to
+    // another control. Not into the menu that one of them opened, or back from it.
+    const isMenuMove = [target, event.relatedTarget].some((el) =>
+      isBelow(this._triggerEl!, el as Element | null, POPUPS),
+    );
+    if (staysInTrigger && (this._hasFocusShown || isMenuMove)) return;
+    this._hasFocusShown = true;
     this._clearTimeouts();
     this._show();
   };
 
   private _handleBlur = (event: FocusEvent) => {
     if (this._staysInTrigger(event)) return;
-    this._clearTimeouts();
-    this._hideTimeout = window.setTimeout(() => this._hide(), this.hideDelay);
+    // Still the active element: the window lost the focus, not the element.
+    if (this._isActiveElement(event.target)) {
+      this._awayFrom = event.target;
+      window.addEventListener("focus", this._handleWindowFocus, {
+        once: true,
+        signal: this.signal,
+      });
+      return;
+    }
+    this._leaveFocus();
   };
+
+  /** The page can move the focus while the window does not have it, with no event. */
+  private _handleWindowFocus = () => {
+    if (!this._awayFrom || this._isActiveElement(this._awayFrom)) return;
+    this._awayFrom = null;
+    this._leaveFocus();
+  };
+
+  private _leaveFocus() {
+    this._hasFocusShown = false;
+    // A press on the text, to select it, also takes the focus from the trigger.
+    if (!this._isPointerOnContent) this._scheduleHide();
+  }
+
+  private _isActiveElement(target: EventTarget | null) {
+    return (this.getRootNode() as Partial<DocumentOrShadowRoot>).activeElement === target;
+  }
 
   /**
    * Points `aria-describedby` at the content while the tooltip is visible: from every
@@ -215,10 +354,9 @@ export class HeadlessTooltip extends HeadlessElement {
   _syncDescription() {
     const trigger = this._triggerEl;
     const content = this._content;
-    // A tooltip that left the document while it was visible comes back closed.
-    const isOpen = this._isVisible && content?.getAttribute("data-state") === "open";
-    if (trigger && content && isOpen) this._describe(this._elementsToDescribe(trigger), content.id);
-    else this._describe([]);
+    if (trigger && content && this._isVisible) {
+      this._describe(this._elementsToDescribe(trigger), content.id);
+    } else this._describe([]);
   }
 
   /**
@@ -258,48 +396,34 @@ export class HeadlessTooltip extends HeadlessElement {
     return this._triggerEl?.checkVisibility?.({ checkVisibilityCSS: true }) ?? true;
   }
 
-  /**
-   * Escape closes the tooltip from wherever focus is: a tooltip shown by hover has none.
-   * Taken on capture and consumed, so that the same key press does not also close a
-   * dialog, drawer or popover around the trigger.
-   */
-  private _handleDocumentKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || event.isComposing) return;
-    // A container can hide the trigger while the tooltip is still open: the hide is
-    // pending, or no mouseleave came. Nothing is on screen to dismiss, so the key is not used.
-    if (this._isTriggerRendered) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-    this._clearTimeouts();
-    this._hide();
-  };
-
   private _show() {
     if (this._isVisible) return;
-    this._isVisible = true;
-    document.addEventListener("keydown", this._handleDocumentKeyDown, true);
-    const content = this._content;
-    if (content) {
-      content.removeAttribute("data-hp-unopened");
-      content.setAttribute("data-state", "open");
-      content.setAttribute("aria-hidden", "false");
-    }
-    this._syncDescription();
+    this._setVisible(true);
+    this._checkStillPointer();
+    this._layer.open();
     this.emit("open");
   }
 
   private _hide() {
     if (!this._isVisible) return;
+    // First, so that a listener of what closes with it cannot get here again.
     this._isVisible = false;
-    document.removeEventListener("keydown", this._handleDocumentKeyDown, true);
+    this._layer.close();
+    this._setVisible(false);
+    this.emit("close");
+  }
+
+  private _setVisible(visible: boolean) {
+    this._isVisible = visible;
     const content = this._content;
-    if (content) {
-      content.setAttribute("data-state", "closed");
-      content.setAttribute("aria-hidden", "true");
+    content?.setAttribute("data-state", visible ? "open" : "closed");
+    content?.setAttribute("aria-hidden", String(!visible));
+    if (visible) content?.removeAttribute("data-hp-unopened");
+    else {
+      content?.removeAttribute("data-hp-covers-trigger");
+      this._isPointerOnContent = false;
     }
     this._syncDescription();
-    this.emit("close");
   }
 
   /** Public API */
@@ -468,5 +592,7 @@ export class HeadlessTooltipContent extends HeadlessElement {
     this.setAttribute("data-hp-unopened", "");
     this.setAttribute("aria-hidden", "true");
     if (!this.id) this.id = `hp-tooltip-${this.hpId}`;
+    // It can arrive in a tooltip that is already shown.
+    this.closest<HeadlessTooltip>("hp-tooltip")?._attachContent?.(this, this.signal);
   }
 }

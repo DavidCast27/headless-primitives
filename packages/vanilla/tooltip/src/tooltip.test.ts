@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { Layer } from "@headless-primitives/utils";
 import "./index.js"; // triggers @customElement decorator registration
 import type { HeadlessTooltip, HeadlessTooltipTrigger, HeadlessTooltipContent } from "./tooltip.js";
 
@@ -63,14 +64,15 @@ describe("HpTooltip", () => {
   });
 
   it("muestra el tooltip inmediatamente al enfocar el trigger", () => {
-    trigger.dispatchEvent(new FocusEvent("focus"));
+    trigger.focus();
     expect(content.getAttribute("data-state")).toBe("open");
     expect(trigger.getAttribute("aria-describedby")).toBe(content.id);
   });
 
   it("oculta el tooltip tras el delay de blur", () => {
-    trigger.dispatchEvent(new FocusEvent("focus"));
-    trigger.dispatchEvent(new FocusEvent("blur"));
+    trigger.focus();
+    trigger.blur();
+    expect(content.getAttribute("data-state")).toBe("open");
     vi.advanceTimersByTime(150);
     expect(content.getAttribute("data-state")).toBe("closed");
     expect(trigger.hasAttribute("aria-describedby")).toBe(false);
@@ -447,8 +449,8 @@ describe("HpTooltip", () => {
     it("emits hp-close once, also with a hide already pending", () => {
       let closeCount = 0;
       tooltip.addEventListener("hp-close", () => closeCount++);
-      trigger.dispatchEvent(new FocusEvent("focus"));
-      trigger.dispatchEvent(new FocusEvent("blur"));
+      trigger.focus();
+      trigger.blur();
 
       press(document.body);
       expect(closeCount).toBe(1);
@@ -467,7 +469,7 @@ describe("HpTooltip", () => {
       document.addEventListener("keydown", onDocumentKeyDown);
       document.body.appendChild(container);
       container.appendChild(tooltip);
-      trigger.dispatchEvent(new FocusEvent("focus"));
+      trigger.focus();
 
       const first = press(trigger);
       expect(content.getAttribute("data-state")).toBe("closed");
@@ -513,7 +515,10 @@ describe("HpTooltip", () => {
       expect(event.defaultPrevented).toBe(false);
     });
 
-    it("ignores other keys and an Escape that belongs to a text composition", () => {
+    it.each([
+      ["isComposing", { isComposing: true }],
+      ["the key code 229, as in Safari", { keyCode: 229 }],
+    ])("ignores other keys and an Escape that belongs to a text composition: %s", (_, init) => {
       tooltip.show();
 
       expect(press(trigger, "Enter").defaultPrevented).toBe(false);
@@ -521,13 +526,347 @@ describe("HpTooltip", () => {
         key: "Escape",
         bubbles: true,
         cancelable: true,
-        isComposing: true,
+        ...init,
       });
       document.body.dispatchEvent(composing);
 
       expect(composing.defaultPrevented).toBe(false);
       expect(content.getAttribute("data-state")).toBe("open");
     });
+
+    it("closes an inert one and leaves the key for the page", () => {
+      tooltip.show();
+      tooltip.setAttribute("inert", "");
+
+      const event = press(document.body);
+
+      expect(content.getAttribute("data-state")).toBe("closed");
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it("cancels a hover that would show it again", () => {
+      tooltip.show();
+      trigger.dispatchEvent(new MouseEvent("mouseenter"));
+      press(document.body);
+      vi.advanceTimersByTime(1000);
+      expect(content.getAttribute("data-state")).toBe("closed");
+    });
+
+    describe("with another layer", () => {
+      const addLayer = (root: HTMLElement, onClose: () => void) => {
+        const layer = new Layer({ root, content: () => root, onClose });
+        layer.open();
+        return layer;
+      };
+
+      it("closes with the one that opened after it", () => {
+        const panel = document.createElement("div");
+        document.body.append(panel);
+        const onClose = vi.fn();
+        tooltip.show();
+        addLayer(panel, onClose);
+
+        press(document.body);
+
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(content.getAttribute("data-state")).toBe("closed");
+        panel.remove();
+      });
+
+      it("closes alone when it is inside, and with the one around it", () => {
+        const panel = document.createElement("div");
+        document.body.append(panel);
+        panel.append(tooltip);
+        const onClose = vi.fn();
+        const onTooltipClose = vi.fn();
+        tooltip.addEventListener("hp-close", onTooltipClose);
+        const layer = addLayer(panel, onClose);
+
+        tooltip.show();
+        press(document.body);
+        expect(onTooltipClose).toHaveBeenCalledTimes(1);
+        expect(onClose).not.toHaveBeenCalled();
+
+        tooltip.show();
+        layer.close();
+        expect(content.getAttribute("data-state")).toBe("closed");
+        expect(onTooltipClose).toHaveBeenCalledTimes(2);
+        panel.remove();
+      });
+    });
+  });
+
+  describe("a focus without a ring, as the one of a click", () => {
+    let button: HTMLButtonElement;
+    let second: HTMLButtonElement;
+
+    /** happy-dom gives every focus a ring. */
+    const focusWithoutRing = (element: HTMLElement) => {
+      const matches = element.matches.bind(element);
+      const spy = vi
+        .spyOn(element, "matches")
+        .mockImplementation((selector) => selector !== ":focus-visible" && matches(selector));
+      element.focus();
+      spy.mockRestore();
+    };
+
+    beforeEach(() => {
+      trigger.innerHTML = `<button>One</button><button>Two</button>`;
+      [button, second] = trigger.querySelectorAll("button");
+    });
+
+    it("does not show it", () => {
+      focusWithoutRing(button);
+      vi.advanceTimersByTime(1000);
+      expect(content.getAttribute("data-state")).toBe("closed");
+    });
+
+    it("leaves the hover to show it after its delay", () => {
+      trigger.dispatchEvent(new MouseEvent("mouseenter"));
+      vi.advanceTimersByTime(100);
+      focusWithoutRing(button);
+      expect(content.getAttribute("data-state")).toBe("closed");
+      vi.advanceTimersByTime(200);
+      expect(content.getAttribute("data-state")).toBe("open");
+    });
+
+    it("lets the keyboard show it from the next control of the trigger", () => {
+      // An earlier visit of the focus does not count.
+      button.focus();
+      button.blur();
+      vi.advanceTimersByTime(150);
+      focusWithoutRing(button);
+      expect(content.getAttribute("data-state")).toBe("closed");
+      second.focus();
+      expect(content.getAttribute("data-state")).toBe("open");
+    });
+
+    it("does not show it when the focus goes on into a menu of the trigger, or comes back", () => {
+      button.insertAdjacentHTML(
+        "afterend",
+        `<div role="menu"><div role="menuitem" tabindex="0">Item</div></div>`,
+      );
+      focusWithoutRing(button);
+      trigger.querySelector<HTMLElement>("[role='menuitem']")!.focus();
+      expect(content.getAttribute("data-state")).toBe("closed");
+
+      button.focus();
+      expect(content.getAttribute("data-state")).toBe("closed");
+    });
+  });
+
+  describe("another window", () => {
+    // The element is still the active one, which tells it from a focus that moves.
+    const leaveWindow = () => trigger.dispatchEvent(new FocusEvent("blur"));
+    const comeBack = () => {
+      window.dispatchEvent(new FocusEvent("focus"));
+      if (document.activeElement === trigger) trigger.dispatchEvent(new FocusEvent("focus"));
+    };
+
+    it("does not hide it", () => {
+      trigger.focus();
+      leaveWindow();
+      vi.advanceTimersByTime(1000);
+      comeBack();
+      vi.advanceTimersByTime(1000);
+      expect(content.getAttribute("data-state")).toBe("open");
+
+      trigger.blur();
+      vi.advanceTimersByTime(150);
+      expect(content.getAttribute("data-state")).toBe("closed");
+    });
+
+    it("does not show it on the way back", () => {
+      trigger.focus();
+      tooltip.hide();
+      leaveWindow();
+      comeBack();
+      expect(content.getAttribute("data-state")).toBe("closed");
+    });
+
+    it("hides it on the way back when the page has moved the focus meanwhile", () => {
+      trigger.focus();
+      leaveWindow();
+      const stop = (event: Event) => event.stopImmediatePropagation();
+      window.addEventListener("blur", stop, true);
+      trigger.blur();
+      window.removeEventListener("blur", stop, true);
+      expect(document.activeElement).not.toBe(trigger);
+      vi.advanceTimersByTime(1000);
+      expect(content.getAttribute("data-state")).toBe("open");
+
+      comeBack();
+      vi.advanceTimersByTime(150);
+      expect(content.getAttribute("data-state")).toBe("closed");
+    });
+  });
+
+  describe("the pointer on the content", () => {
+    const send = (element: Element, type: string) => element.dispatchEvent(new MouseEvent(type));
+    const showWithHover = () => {
+      send(trigger, "mouseenter");
+      vi.advanceTimersByTime(300);
+      expect(content.getAttribute("data-state")).toBe("open");
+    };
+
+    it("keeps it until the pointer leaves the content", () => {
+      showWithHover();
+      send(trigger, "mouseleave");
+      vi.advanceTimersByTime(100);
+      send(content, "mouseenter");
+      vi.advanceTimersByTime(1000);
+      expect(content.getAttribute("data-state")).toBe("open");
+
+      send(content, "mouseleave");
+      vi.advanceTimersByTime(149);
+      expect(content.getAttribute("data-state")).toBe("open");
+      vi.advanceTimersByTime(1);
+      expect(content.getAttribute("data-state")).toBe("closed");
+    });
+
+    it("keeps it when a press on the text takes the focus from the trigger", () => {
+      trigger.focus();
+      send(trigger, "mouseenter");
+      send(trigger, "mouseleave");
+      send(content, "mouseenter");
+      trigger.blur();
+      vi.advanceTimersByTime(1000);
+      expect(content.getAttribute("data-state")).toBe("open");
+
+      send(content, "mouseleave");
+      vi.advanceTimersByTime(150);
+      expect(content.getAttribute("data-state")).toBe("closed");
+    });
+
+    it("keeps it when the pointer goes back to the trigger", () => {
+      showWithHover();
+      send(trigger, "mouseleave");
+      send(content, "mouseenter");
+      send(content, "mouseleave");
+      send(trigger, "mouseenter");
+      vi.advanceTimersByTime(1000);
+      expect(content.getAttribute("data-state")).toBe("open");
+    });
+
+    it("does not hide one that show() opened by only crossing it", () => {
+      tooltip.show();
+      send(content, "mouseenter");
+      send(content, "mouseleave");
+      vi.advanceTimersByTime(1000);
+      expect(content.getAttribute("data-state")).toBe("open");
+    });
+
+    it("closes with Escape under the pointer, and does not come back", () => {
+      showWithHover();
+      send(trigger, "mouseleave");
+      send(content, "mouseenter");
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(content.getAttribute("data-state")).toBe("closed");
+      send(content, "mouseleave");
+      vi.advanceTimersByTime(1000);
+      expect(content.getAttribute("data-state")).toBe("closed");
+    });
+
+    it("goes to the trigger where the content covers it, until it leaves the trigger", () => {
+      const button = document.createElement("button");
+      trigger.append(button);
+      const isCovering = () => content.hasAttribute("data-hp-covers-trigger");
+      let stack: Element[] = [content, document.body];
+      document.elementsFromPoint = () => stack;
+      try {
+        showWithHover();
+        send(trigger, "mouseleave");
+        send(content, "mouseenter");
+        expect(isCovering()).toBe(false);
+
+        stack = [content, button, trigger, document.body];
+        send(content, "mousemove");
+        expect(isCovering()).toBe(true);
+        content.dispatchEvent(new MouseEvent("mouseleave", { relatedTarget: button }));
+        send(trigger, "mouseenter");
+        expect(isCovering()).toBe(true);
+
+        send(trigger, "mouseleave");
+        expect(isCovering()).toBe(false);
+
+        // And until it leaves both.
+        send(content, "mouseenter");
+        expect(isCovering()).toBe(true);
+        send(content, "mouseleave");
+        expect(isCovering()).toBe(false);
+
+        // It opens under a pointer that does not move.
+        tooltip.hide();
+        showWithHover();
+        expect(isCovering()).toBe(true);
+        tooltip.hide();
+        expect(isCovering()).toBe(false);
+
+        // Not with another place for the content, or after the pointer has left.
+        stack = [button, trigger, document.body];
+        showWithHover();
+        expect(isCovering()).toBe(false);
+        send(trigger, "mouseleave");
+        tooltip.hide();
+        stack = [content, button, trigger, document.body];
+        tooltip.show();
+        expect(isCovering()).toBe(false);
+      } finally {
+        delete (document as Partial<Document>).elementsFromPoint;
+      }
+    });
+  });
+
+  describe("moved, or removed and added again, while it is visible", () => {
+    const ways: [string, () => void][] = [
+      ["hover", () => trigger.dispatchEvent(new MouseEvent("mouseenter"))],
+      ["focus", () => trigger.focus()],
+      ["show()", () => tooltip.show()],
+    ];
+
+    it.each(ways)("comes back closed, and the first %s shows it", (_, show) => {
+      const onOpen = vi.fn();
+      const onClose = vi.fn();
+      tooltip.show();
+      tooltip.addEventListener("hp-open", onOpen);
+      tooltip.addEventListener("hp-close", onClose);
+
+      const destination = document.createElement("div");
+      document.body.append(destination);
+      destination.append(tooltip);
+      expect(content.getAttribute("data-state")).toBe("closed");
+      expect(content.getAttribute("aria-hidden")).toBe("true");
+      expect(trigger.hasAttribute("aria-describedby")).toBe(false);
+
+      trigger.dispatchEvent(new MouseEvent("mouseleave"));
+      vi.advanceTimersByTime(1000);
+      expect(onClose).not.toHaveBeenCalled();
+
+      show();
+      vi.advanceTimersByTime(300);
+      expect(content.getAttribute("data-state")).toBe("open");
+      expect(content.getAttribute("aria-hidden")).toBe("false");
+      expect(trigger.getAttribute("aria-describedby")).toBe(content.id);
+      expect(onOpen).toHaveBeenCalledTimes(1);
+      destination.remove();
+    });
+
+    it("is closed as soon as it leaves the document", () => {
+      tooltip.show();
+      tooltip.remove();
+      expect(content.getAttribute("data-state")).toBe("closed");
+    });
+  });
+
+  it("shown out of the document, it is open when it gets there, and closes with Escape", () => {
+    tooltip.remove();
+    tooltip.show();
+    document.body.append(tooltip);
+    expect(content.getAttribute("data-state")).toBe("open");
+    expect(trigger.getAttribute("aria-describedby")).toBe(content.id);
+
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(content.getAttribute("data-state")).toBe("closed");
   });
 
   it("API pública show()/hide() funciona correctamente", () => {
