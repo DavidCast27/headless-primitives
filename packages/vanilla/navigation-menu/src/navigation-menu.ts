@@ -201,9 +201,9 @@ export class NavigationMenuItem extends HeadlessElement {
   set value(v: string) {
     this._value = v;
     this._sync();
-    // The menu may have been waiting for this value
+    // The menu may have been waiting for this value, or not be upgraded yet
     const menu = this.closest<NavigationMenu>("hp-navigation-menu");
-    if (v && menu?.value === v) menu["_sync"]();
+    if (v && menu?.value === v) menu["_sync"]?.();
   }
 
   connectedCallback() {
@@ -220,7 +220,7 @@ export class NavigationMenuItem extends HeadlessElement {
     super.disconnectedCallback();
     this._layer.disconnect();
     if (!this._layer.isOpen) return;
-    // It may come back in the same task, also in another menu
+    // It may come back right away, also in another menu
     const menu = this._menu;
     const value = this._openValue;
     queueMicrotask(() => menu?.["_closeWithoutItem"](value));

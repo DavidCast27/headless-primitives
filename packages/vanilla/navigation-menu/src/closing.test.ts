@@ -418,6 +418,19 @@ describe("a `value` with no item on the page", () => {
     expect(events).toEqual(["hp-open ghost", "hp-close ghost"]);
   });
 
+  // A `value` set before the package loads. The browser then upgrades an item before its menu.
+  it("opens the item that is upgraded before the menu", () => {
+    const upgraded = Object.getPrototypeOf(nav) as object;
+    Object.setPrototypeOf(nav, HTMLElement.prototype);
+    nav.value = "late";
+    byId<NavigationMenuItem>("b-item").value = "late";
+    // Lit takes the property that hides its accessor, and sets it again
+    Reflect.deleteProperty(nav, "value");
+    Object.setPrototypeOf(nav, upgraded);
+    nav.value = "late";
+    expect(state("b-content")).toBe("open");
+  });
+
   it("closes when the open item is removed", async () => {
     nav.append(document.createElement("hp-navigation-menu-indicator"));
     const indicator = nav.querySelector("hp-navigation-menu-indicator")!;
@@ -454,7 +467,7 @@ describe("a `value` with no item on the page", () => {
     expect(state("a-content")).toBe("open");
   });
 
-  it("stays open when the open item comes back in the same task", async () => {
+  it("stays open when the open item comes back right away", async () => {
     nav.open("a");
     const removed = byId("a-item");
     removed.remove();
@@ -467,7 +480,7 @@ describe("a `value` with no item on the page", () => {
     expect(press(document.body, "Escape").defaultPrevented).toBe(false);
   });
 
-  it("shows closed the open item that comes back in a later task", async () => {
+  it("shows closed the open item that comes back after an `await`", async () => {
     nav.open("a");
     const removed = byId("a-item");
     removed.remove();

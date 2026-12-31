@@ -20,7 +20,7 @@ The keyboard can now reach the links of an open `hp-navigation-menu` panel, and 
 - **A `value` that no item has waits for its item.** An Escape or a click outside no longer empties it: with nothing open, they are for the rest of the page. Call `close()` to empty it.
 - **The menu closes, with `hp-close`, when the open item is removed from it.**
   - Before, `value` stayed until an Escape or a click outside, and an item added back was open. Now it comes back closed.
-  - Nothing closes if that item, or another one with the same `value`, is added in the same task, or if the whole menu is removed and added again.
+  - Nothing closes if that item, or another one with the same `value`, is added right away, with no `await` in between, or if the whole menu is removed and added again.
 - **A simulated click with a `detail` above 0 and no `pointerdown` before it does not close it from outside.** Use `element.click()`, or send the `pointerdown` too.
 
 **Where the focus goes**
