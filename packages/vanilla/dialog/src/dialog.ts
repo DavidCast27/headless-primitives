@@ -18,20 +18,6 @@ import {
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
-const OPEN_OVERLAY_CONTENT =
-  'hp-dialog-content[data-state="open"], hp-alert-dialog-content[data-state="open"], hp-drawer-content[data-state="open"]';
-const CLOSED_OVERLAY_CONTENT =
-  'hp-dialog-content[data-state="closed"], hp-alert-dialog-content[data-state="closed"], hp-drawer-content[data-state="closed"]';
-
-// hp-dialog, hp-alert-dialog and hp-drawer are bundled apart, so they share no state: the
-// DOM tells which ones are open. One inside a closed one is not counted: it is not visible,
-// so it must not keep the page locked.
-function isAnyOverlayOpen() {
-  return Array.from(document.querySelectorAll(OPEN_OVERLAY_CONTENT)).some(
-    (content) => !content.closest(CLOSED_OVERLAY_CONTENT),
-  );
-}
-
 // The whole shape and not just the prefix, which a consumer may use too.
 const GENERATED_ID = /^hp-dialog-(?:content|title|description)-hp-[\da-f-]{36}$/;
 
@@ -142,7 +128,7 @@ export class HeadlessDialog extends HeadlessElement {
     // connectedCallback takes them again when it was only moved.
     if (this._isOpen) {
       this._focusTrap?.deactivate();
-      unlockPageScroll(this, isAnyOverlayOpen());
+      unlockPageScroll(this);
     }
     this._setupDone = false;
     this._content?.removeEventListener("keydown", this._handleKeyDown);
@@ -217,10 +203,7 @@ export class HeadlessDialog extends HeadlessElement {
       trigger.removeAttribute("aria-controls");
     }
 
-    // The page stays locked while another overlay holds the lock, in a shadow root too.
-    // The DOM is asked as well: an open dialog, alert dialog or drawer of an older copy of
-    // its package is not a holder.
-    unlockPageScroll(this, isAnyOverlayOpen());
+    unlockPageScroll(this);
     window.scrollTo(0, this._previousScrollPosition);
 
     this._focusTrap?.deactivate();

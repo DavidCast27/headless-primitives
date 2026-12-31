@@ -438,17 +438,44 @@ describe("lockPageScroll and unlockPageScroll", () => {
       });
     });
 
-    it("stays locked for an open overlay that the caller found and that is not a holder", () => {
-      const first = holder();
-      lockPageScroll(first);
-      unlockPageScroll(first, true);
-      expect(bodyStyle()).toBe("overflow: hidden;");
+    // One of a copy of its package that predates the holders.
+    describe("with an open modal that is not a holder", () => {
+      const oldModal = (name: string, parent?: Node) => {
+        const content = holder(parent).appendChild(document.createElement(`${name}-content`));
+        content.setAttribute("data-state", "open");
+        return content;
+      };
 
-      // The first one is not a holder any more: the second one is the last.
-      const second = holder();
-      lockPageScroll(second);
-      unlockPageScroll(second);
-      expect(bodyStyle()).toBe("");
+      it.each(["hp-dialog", "hp-alert-dialog", "hp-drawer"])("stays locked for an %s", (name) => {
+        const content = oldModal(name);
+        const first = holder();
+        lockPageScroll(first);
+        unlockPageScroll(first);
+        expect(bodyStyle()).toBe("overflow: hidden;");
+
+        // The first one is not a holder any more: the second one is the last.
+        content.setAttribute("data-state", "closed");
+        const second = holder();
+        lockPageScroll(second);
+        unlockPageScroll(second);
+        expect(bodyStyle()).toBe("");
+      });
+
+      it("is released when that one is inside closed overlay content", () => {
+        oldModal("hp-dialog", closedContent());
+        const first = holder();
+        lockPageScroll(first);
+        unlockPageScroll(first);
+        expect(bodyStyle()).toBe("");
+      });
+
+      it("is released when that one is not rendered", () => {
+        oldModal("hp-dialog").checkVisibility = () => false;
+        const first = holder();
+        lockPageScroll(first);
+        unlockPageScroll(first);
+        expect(bodyStyle()).toBe("");
+      });
     });
 
     it("releases the lock for every holder when it is called without one", () => {

@@ -1,3 +1,5 @@
+import { MODALS } from "./overlay-names.js";
+
 // What <body> had before the page was locked. Each package bundles its own copy of this
 // module, so hp-dialog, hp-alert-dialog and hp-drawer share no module state: the key comes
 // from the global symbol registry and the value travels on <body>.
@@ -78,6 +80,14 @@ function dropSlottedHolders(closing: Element, holders: Set<Element>) {
   }
 }
 
+// A modal of a copy of its package that predates the holders is not one of them: only the DOM
+// tells that it is open.
+function isAnyModalShown() {
+  // Not a constant of the module: a bundler would keep it in the packages that do not use it.
+  const openContent = MODALS.map((name) => `${name}-content[data-state="open"]`).join(", ");
+  return Array.from(document.querySelectorAll(openContent)).some(isShown);
+}
+
 // `overflow` goes first: writing it resets both longhands, which are then written on their
 // own. A body with only `overflow-y` has no `overflow` value to read or to give back.
 const OVERFLOW_PROPERTIES = ["overflow", "overflow-x", "overflow-y"];
@@ -126,21 +136,18 @@ export function lockPageScroll(holder?: Element) {
  * lock to release it does nothing.
  *
  * @param holder The overlay that closes or leaves the document. It stops holding the lock,
- * and the page stays locked while another holder is shown. Without a holder, one call
- * releases the lock, however many times it was taken.
- * @param keepLocked True when the caller found another open overlay that may not be a
- * holder, as one from a copy of its package that predates the holders. The holder still
- * stops holding the lock.
+ * and the page stays locked while another holder, or an open modal that is not one, is
+ * shown. Without a holder, one call releases the lock, however many times it was taken.
  *
  * @internal
  */
-export function unlockPageScroll(holder?: Element, keepLocked = false) {
+export function unlockPageScroll(holder?: Element) {
   const body: LockedBody = document.body;
   if (holder) {
     const holders = lockHolders();
     holders.delete(holder);
     dropSlottedHolders(holder, holders);
-    if (keepLocked || Array.from(holders).some(isShown)) return;
+    if (Array.from(holders).some(isShown) || isAnyModalShown()) return;
   }
   if (!body[SCROLL_LOCK]) return;
   const overflow = pageOverflow(body);

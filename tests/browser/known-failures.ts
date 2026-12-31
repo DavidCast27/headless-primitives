@@ -20,7 +20,6 @@ export const knownFailures: Record<string, KnownFailures> = {
     S2: "#272",
     "N1 > navigation-menu opened with hover": NAVIGATION_MENU_INSIDE,
     "N6 > navigation-menu": NAVIGATION_MENU_INSIDE,
-    "X9 with a slot": "the one in the slot keeps the page locked",
     "X13 opened first": "it takes the Escape of the popover that opened after it",
     "X21 focus in it": CLOSES_WITH_INERT,
   },
@@ -34,7 +33,6 @@ export const knownFailures: Record<string, KnownFailures> = {
     "S1 after a press on the page": "the press takes the focus out, and then it hears no key",
     "N4 > dialog": "the press is on the outer backdrop, and nothing listens there",
     "N4 > drawer": "the press is on the outer backdrop, and nothing listens there",
-    "X9 with a slot": "the one in the slot keeps the page locked",
     "X21 focus in it": "it uses every Escape, also with the inert one in it",
   },
 
@@ -42,7 +40,6 @@ export const knownFailures: Record<string, KnownFailures> = {
     S2: "#272",
     "N1 > navigation-menu opened with hover": NAVIGATION_MENU_INSIDE,
     "N6 > navigation-menu": NAVIGATION_MENU_INSIDE,
-    "X9 with a slot": "the one in the slot keeps the page locked",
     "X13 opened first": "it takes the Escape of the popover that opened after it",
     X1: "it knows a drawer inside by its tag, and here the second copy has another tag",
     "X21 focus in it": CLOSES_WITH_INERT,
