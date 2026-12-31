@@ -337,17 +337,28 @@ describe("the Escape key", () => {
       expect(closed).toEqual([]);
     });
 
-    it("closes a layer in the modal, and a layer with the modal inside", () => {
-      const dialog = native("dialog:modal", document.body);
-      const inside = new Panel("inside", {}, { parent: dialog }).open();
-      escape(inside.field);
-      expect(closed).toEqual(["inside escape"]);
+    it("is left to a modal inside the layer, and the next one closes the layer", () => {
+      const { content, field } = new Panel("a").open();
+      const dialog = native("dialog:modal", content);
+      for (const target of [add("button", dialog), document.body, field]) {
+        expect(escape(target).defaultPrevented).toBe(false);
+      }
+      expect(closed).toEqual([]);
       dialog.remove();
-
-      const around = new Panel("around").open();
-      native("dialog:modal", around.content);
       escape();
-      expect(closed).toEqual(["inside escape", "around escape"]);
+      expect(closed).toEqual(["a escape"]);
+    });
+
+    it.each(["dialog:modal", ":popover-open"] as const)("closes a layer inside %s", (kind) => {
+      const { field } = new Panel("a", {}, { parent: native(kind, document.body) }).open();
+      expect(escape(field).defaultPrevented).toBe(true);
+      expect(closed).toEqual(["a escape"]);
+    });
+
+    it("closes a layer with a popover inside that has the focus", () => {
+      const { content } = new Panel("a").open();
+      expect(escape(add("button", native(":popover-open", content))).defaultPrevented).toBe(true);
+      expect(closed).toEqual(["a escape"]);
     });
 
     it("is left to a popover that has the focus, and only then", () => {

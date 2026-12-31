@@ -34,7 +34,10 @@ export interface LayerOptions {
 
   /** Takes every press outside, and only one on a backdrop closes it. Defaults to `false`. */
   modal?: boolean;
-  /** With `"block"`, the layer uses the key and stays open. Defaults to `"close"`. */
+  /**
+   * With `"block"`, the layer uses the key and stays open. Defaults to `"close"`. The key is not
+   * for the layer while a native modal `<dialog>` is open over it or inside it.
+   */
   escape?: "close" | "block";
   /**
    * With `"block"`, the layer stays open and so do the ones below. With `"ignore"`, the press is

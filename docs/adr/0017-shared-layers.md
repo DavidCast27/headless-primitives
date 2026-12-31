@@ -17,18 +17,19 @@ Ese orden no puede vivir en una variable del módulo. Cada paquete fija la versi
 
 Una clase, `Layer`, en `@headless-primitives/utils`, decide cuándo se cierra una capa. Todas las capas abiertas de la página están en un único orden, guardado en `document` bajo una clave de `Symbol.for()`, como ya hace el bloqueo del scroll.
 
-| Tema                   | Decisión                                                                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Forma                  | Clase simple que el componente crea y a la que delega. No registra elementos. Lo que cambia por componente es una opción  |
-| Orden                  | La última que se abrió está encima, pero una capa siempre está encima de la que la contiene                               |
-| Escape                 | Cierra solo la de encima. Se cancela y se detiene, para que nada más lo use                                               |
-| Quién decide           | Con el foco dentro de la capa, su raíz, cuando la tecla sube: un widget puede usarla antes. Si no, `document`, en captura |
-| Pulsación fuera        | Se decide cuando empieza, contra las capas abiertas en ese momento: el gesto que abre una capa nunca la cierra            |
-| `click` o al presionar | Con `click`, tiene que empezar y terminar fuera. Los menús usan `pointerdown`                                             |
-| Capas dentro           | Se cierran antes que la que las contiene, la de encima primero                                                            |
-| Foco                   | Vuelve antes de `onClose` y solo si se perdería. Una pulsación o una tecla fuera nunca lo mueven                          |
-| Elemento movido        | La capa sigue abierta y conserva su lugar                                                                                 |
-| Versiones              | Los campos del registro y de sus entradas solo se añaden: nunca cambian ni se quitan                                      |
+| Tema                   | Decisión                                                                                                                                  |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Forma                  | Clase simple que el componente crea y a la que delega. No registra elementos. Lo que cambia por componente es una opción                  |
+| Orden                  | La última que se abrió está encima, pero una capa siempre está encima de la que la contiene                                               |
+| Escape                 | Cierra solo la de encima. Se cancela y se detiene, para que nada más lo use                                                               |
+| Quién decide           | Con el foco dentro de la capa, su raíz, cuando la tecla sube: un widget puede usarla antes. Si no, `document`, en captura                 |
+| Un `<dialog>` nativo   | Abierto con `showModal()` encima o dentro de una capa, se queda con el Escape. Si la capa contiene un `popover` nativo, se cierra la capa |
+| Pulsación fuera        | Se decide cuando empieza, contra las capas abiertas en ese momento: el gesto que abre una capa nunca la cierra                            |
+| `click` o al presionar | Con `click`, tiene que empezar y terminar fuera. Los menús usan `pointerdown`                                                             |
+| Capas dentro           | Se cierran antes que la que las contiene, la de encima primero                                                                            |
+| Foco                   | Vuelve antes de `onClose` y solo si se perdería. Una pulsación o una tecla fuera nunca lo mueven                                          |
+| Elemento movido        | La capa sigue abierta y conserva su lugar                                                                                                 |
+| Versiones              | Los campos del registro y de sus entradas solo se añaden: nunca cambian ni se quitan                                                      |
 
 El componente conserva lo que es suyo: `data-state` y ARIA, los nombres de sus eventos, sus demoras y lo que hace cada tecla. `Layer` le avisa con `onClose(reason)`, y ahí escribe su estado y emite.
 

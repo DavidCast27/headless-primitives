@@ -214,7 +214,11 @@ function decideOnEscape(top: LayerRecord, event: KeyboardEvent) {
   if (top.escape === "close") top.requestClose("escape", event);
 }
 
-/** Whether a native modal, or the native popover with the focus, is over `top`. */
+/**
+ * Whether the key is for something native: a modal that is not around `top`, or the popover
+ * with the focus if it is neither around `top` nor inside it. A modal inside `top` is over it
+ * too. If the layer closed first, the modal would stay open and hidden, and the page inert.
+ */
 function isNativeOnTop(top: LayerRecord, path: Path): boolean {
   const matches = (target: EventTarget, selector: string) => {
     try {
@@ -228,9 +232,10 @@ function isNativeOnTop(top: LayerRecord, path: Path): boolean {
     matches(target, "dialog:modal"),
   );
   const popovers = path.filter((target) => matches(target, ":popover-open"));
-  return [...modals, ...popovers].some(
-    (native) =>
-      !isWithin(top.root, native as Element) && !isWithin(native as Element, top.content()),
+  const isAround = (native: EventTarget) => isWithin(top.root, native as Element);
+  return (
+    modals.some((modal) => !isAround(modal)) ||
+    popovers.some((popover) => !isAround(popover) && !isWithin(popover as Element, top.content()))
   );
 }
 
