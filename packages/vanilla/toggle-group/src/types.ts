@@ -1,3 +1,6 @@
+/** What can be assigned to `value`. Reading it always returns an array. */
+export type ToggleGroupValue = string[] | string | number | false | null | undefined;
+
 export interface ToggleGroupOptions {
   value?: string[];
   disabled?: boolean;
