@@ -464,6 +464,12 @@ for (const subject of layersOf("S14")) {
   test(
     ...cell(subject, "S14", "", "a pointer that comes back keeps it", async ({ page, judge }) => {
       const layer = await show(page, subject);
+      // The default is so short that a slow machine can come back too late.
+      const closeDelay = 1500;
+      await layer.root.evaluate(
+        (root, delay) => root.setAttribute("close-delay", String(delay)),
+        closeDelay,
+      );
       await openWithHover(layer);
       await layer.expectOpen();
       // On an element inside: the pointer leaves two elements, and each one can count.
@@ -471,6 +477,7 @@ for (const subject of layersOf("S14")) {
       const box = (await layer.part("first").boundingBox())!;
       await leavePointer(page);
       await page.mouse.move(box.x + 5, box.y + 5);
+      await page.waitForTimeout(closeDelay);
       judge()(await layer.settledState()).toBe("open");
     }),
   );
