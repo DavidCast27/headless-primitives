@@ -27,7 +27,7 @@ const GROUPS = `
 
 const nextFrame = () => new Promise(requestAnimationFrame);
 
-/** happy-dom delivers mutations in a frame, and Lit reflects properties before that. */
+/** Lets Lit reflect the properties, the observer report them, and the palette use its frame. */
 async function flush() {
   await nextFrame();
   await nextFrame();
@@ -1023,7 +1023,7 @@ describe("hp-command", () => {
     const expectOuterUnchanged = () => {
       expect([root.value, root.search]).toEqual(["One", ""]);
       expect(visible().filter((value) => ["One", "Two"].includes(value))).toEqual(outerVisible);
-      // The region of the outer palette is its last child. happy-dom does not support :scope.
+      // The region of the outer palette is its last child.
       expect(root.lastElementChild!.hasAttribute("data-hp-command-status")).toBe(true);
       expect(root.lastElementChild!.textContent).toBe("");
     };

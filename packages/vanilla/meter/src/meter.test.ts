@@ -174,11 +174,8 @@ describe("hp-meter data-range", () => {
 });
 
 describe("hp-meter consumer attributes", () => {
-  // happy-dom connects parsed elements before their attributes, so set the role first.
   it("keeps a role set before connecting", () => {
-    const meter = document.createElement("hp-meter") as HeadlessMeter;
-    meter.setAttribute("role", "meter progressbar");
-    document.body.append(meter);
+    const meter = render('role="meter progressbar"');
     meter.value = 80;
     expect(meter.getAttribute("role")).toBe("meter progressbar");
   });

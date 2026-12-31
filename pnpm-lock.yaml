@@ -411,16 +411,6 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
-    devDependencies:
-      happy-dom:
-        specifier: ^14.12.3
-        version: 14.12.3
-      vite:
-        specifier: ^5.4.2
-        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
-      vitest:
-        specifier: ^2.0.5
-        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/badge:
     dependencies:
@@ -457,16 +447,6 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
-    devDependencies:
-      happy-dom:
-        specifier: ^14.12.3
-        version: 14.12.3
-      vite:
-        specifier: ^5.4.2
-        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
-      vitest:
-        specifier: ^2.0.5
-        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/carousel:
     dependencies:
@@ -531,16 +511,6 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
-    devDependencies:
-      happy-dom:
-        specifier: ^14.12.3
-        version: 14.12.3
-      vite:
-        specifier: ^5.4.2
-        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
-      vitest:
-        specifier: ^2.0.5
-        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/context-menu:
     dependencies:
@@ -632,16 +602,6 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
-    devDependencies:
-      happy-dom:
-        specifier: ^14.12.3
-        version: 14.12.3
-      vite:
-        specifier: ^5.4.2
-        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
-      vitest:
-        specifier: ^2.0.5
-        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/fieldset:
     dependencies:
@@ -673,16 +633,6 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
-    devDependencies:
-      happy-dom:
-        specifier: ^14.12.3
-        version: 14.12.3
-      vite:
-        specifier: ^5.4.2
-        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
-      vitest:
-        specifier: ^2.0.5
-        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/menubar:
     dependencies:
@@ -711,16 +661,6 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
-    devDependencies:
-      happy-dom:
-        specifier: ^14.12.3
-        version: 14.12.3
-      vite:
-        specifier: ^5.4.2
-        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
-      vitest:
-        specifier: ^2.0.5
-        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/navigation-menu:
     dependencies:
@@ -730,19 +670,6 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
-    devDependencies:
-      happy-dom:
-        specifier: ^14.12.3
-        version: 14.12.3
-      typescript:
-        specifier: ^5.4.0
-        version: 5.9.3
-      vite:
-        specifier: ^5.4.2
-        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
-      vitest:
-        specifier: ^2.0.5
-        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/pin-input:
     dependencies:
@@ -780,16 +707,6 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
-    devDependencies:
-      happy-dom:
-        specifier: ^14.12.3
-        version: 14.12.3
-      vite:
-        specifier: ^5.4.2
-        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
-      vitest:
-        specifier: ^2.0.5
-        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/radio-group:
     dependencies:
@@ -808,16 +725,6 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
-    devDependencies:
-      happy-dom:
-        specifier: ^14.12.3
-        version: 14.12.3
-      vite:
-        specifier: ^5.4.2
-        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
-      vitest:
-        specifier: ^2.0.5
-        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/scroll-area:
     dependencies:
@@ -858,16 +765,6 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
-    devDependencies:
-      happy-dom:
-        specifier: ^14.12.3
-        version: 14.12.3
-      vite:
-        specifier: ^5.4.2
-        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
-      vitest:
-        specifier: ^2.0.5
-        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/skeleton:
     dependencies:
@@ -877,16 +774,6 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
-    devDependencies:
-      happy-dom:
-        specifier: ^14.12.3
-        version: 14.12.3
-      vite:
-        specifier: ^5.4.2
-        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
-      vitest:
-        specifier: ^2.0.5
-        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/slider:
     dependencies:
@@ -943,16 +830,6 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
-    devDependencies:
-      happy-dom:
-        specifier: ^14.12.3
-        version: 14.12.3
-      vite:
-        specifier: ^5.4.2
-        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
-      vitest:
-        specifier: ^2.0.5
-        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/toggle:
     dependencies:
@@ -992,16 +869,6 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
-    devDependencies:
-      happy-dom:
-        specifier: ^14.12.3
-        version: 14.12.3
-      vite:
-        specifier: ^5.4.2
-        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
-      vitest:
-        specifier: ^2.0.5
-        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   packages/vanilla/tree:
     dependencies:
@@ -1030,16 +897,6 @@ importers:
       lit:
         specifier: ^3.3.2
         version: 3.3.2
-    devDependencies:
-      happy-dom:
-        specifier: ^14.12.3
-        version: 14.12.3
-      vite:
-        specifier: ^5.4.2
-        version: 5.4.21(@types/node@25.5.0)(lightningcss@1.32.0)
-      vitest:
-        specifier: ^2.0.5
-        version: 2.1.9(@types/node@25.5.0)(happy-dom@14.12.3)(jsdom@29.0.1)(lightningcss@1.32.0)
 
   tests/browser:
     devDependencies:

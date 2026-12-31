@@ -22,12 +22,11 @@ function mount(html: string): HeadlessResizable {
   return document.body.firstElementChild as HeadlessResizable;
 }
 
-// happy-dom matches nothing with ":scope >", so direct children are filtered by hand.
-const childrenOf = <T extends Element>(root: Element, tag: string) =>
-  Array.from(root.children).filter((child) => child.localName === tag) as T[];
-const panelsOf = (root: Element) => childrenOf<HeadlessResizablePanel>(root, "hp-resizable-panel");
+const panelsOf = (root: Element) => [
+  ...root.querySelectorAll<HeadlessResizablePanel>(":scope > hp-resizable-panel"),
+];
 const handleOf = (root: Element) =>
-  childrenOf<HeadlessResizableHandle>(root, "hp-resizable-handle")[0];
+  root.querySelector<HeadlessResizableHandle>(":scope > hp-resizable-handle")!;
 const sizeOf = (panel: HTMLElement) => panel.style.getPropertyValue("--hp-resizable-size");
 const macrotask = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -540,7 +539,6 @@ describe("hp-resizable", () => {
       root.sizes = [40, 60];
       const [a, b] = panelsOf(root);
       root.insertBefore(b, a);
-      // happy-dom runs no connect callbacks on a move; only the observer reports it.
       await macrotask();
       expect(root.sizes).toEqual([60, 40]);
     });
@@ -820,7 +818,7 @@ describe("hp-resizable", () => {
 
   // A pointer focuses the handle without a ring, and keys alone do not bring it back.
   describe("focus ring on key presses", () => {
-    // happy-dom never matches :focus-visible, so the tests decide.
+    // happy-dom matches :focus-visible on anything that has the focus, so the tests decide.
     function mountFocused(visible: () => boolean) {
       const root = mount(BASE);
       const handle = handleOf(root);
