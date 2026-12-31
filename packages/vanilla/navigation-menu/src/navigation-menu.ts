@@ -179,6 +179,8 @@ export class NavigationMenuItem extends HeadlessElement {
   private _value = "";
   /** The menu that opened it. It also closes when the page takes the item out of the menu. */
   private _menu: NavigationMenu | null = null;
+  /** The value that it opened with. Its own can change while it is open. */
+  private _openValue = "";
   // One for each item: with one for the whole menu, a press on the trigger of another item would
   // be inside it.
   private _layer: Layer = new Layer({
@@ -188,7 +190,7 @@ export class NavigationMenuItem extends HeadlessElement {
     trigger: () => this.getTrigger(),
     scroll: "ignore",
     onClose: () => {
-      if (this._menu?.value === this._value) this._menu.close();
+      if (this._menu?.value === this._openValue) this._menu.close();
     },
   });
 
@@ -214,6 +216,8 @@ export class NavigationMenuItem extends HeadlessElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._layer.disconnect();
+    // Out of the menu, it leaves it with no open item
+    if (this._layer.isOpen) this._menu?.["_sync"]();
   }
 
   private _sync() {
@@ -264,6 +268,22 @@ export class NavigationMenu extends HeadlessElement {
   private _closeTimer: number | null = null;
   /** The pointer opened the panel and is still on its trigger. */
   private _openedByPointer = false;
+  private _noContent = document.createElement("div");
+  /**
+   * For a `value` with no item: the open one was removed, or it has not arrived. Nothing is on
+   * screen, but an Escape or a click outside still empties it.
+   */
+  private _layer: Layer = new Layer({
+    root: this,
+    // Not the menu: the panels in it are not inside this layer, and would close with it
+    content: () => this._noContent,
+    isInside: (path) => path.includes(this),
+    isActive: () => (this.checkVisibility?.() ?? true) && !this.closest("[inert]"),
+    focusOut: "ignore",
+    scroll: "ignore",
+    returnFocus: null,
+    onClose: () => this.close(),
+  });
   private _items: NavigationMenuItem[] = [];
   private _indicator: NavigationMenuIndicator | null = null;
 
@@ -272,7 +292,9 @@ export class NavigationMenu extends HeadlessElement {
     return this._value;
   }
   set value(v: string) {
-    this._change(v);
+    // Vue writes it again on each render: only open() says that the panel must stay open
+    if (v === this._value) this._sync();
+    else this._change(v);
   }
 
   @property({ type: Number, attribute: "delay" })
@@ -303,6 +325,7 @@ export class NavigationMenu extends HeadlessElement {
     this.addEventListener("keydown", this._onDelegatedKeyDown);
     this.addEventListener("mouseenter", this._onDelegatedMouseEnter, true);
     this.addEventListener("mouseleave", this._onDelegatedMouseLeave, true);
+    this._layer.reconnect();
     this._setupRefs();
     this._sync();
     requestAnimationFrame(() => {
@@ -317,7 +340,9 @@ export class NavigationMenu extends HeadlessElement {
     this.removeEventListener("keydown", this._onDelegatedKeyDown);
     this.removeEventListener("mouseenter", this._onDelegatedMouseEnter, true);
     this.removeEventListener("mouseleave", this._onDelegatedMouseLeave, true);
+    this._layer.disconnect();
     this._clearTimers();
+    this._openedByPointer = false;
   }
 
   private _setupRefs() {
@@ -429,6 +454,7 @@ export class NavigationMenu extends HeadlessElement {
       e.preventDefault();
       this._focusAdjacentTrigger(trigger, -1);
     } else if (e.key === "ArrowDown" && itemValue && itemValue === this._value) {
+      if (e.defaultPrevented || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
       if (this._focusFirstIn(item.getContent())) e.preventDefault();
     }
   };
@@ -529,7 +555,7 @@ export class NavigationMenu extends HeadlessElement {
     const before = this._value;
     if (value !== before) {
       // Closes the layers inside and gives the focus back, so it goes before the state changes.
-      for (const item of this._openItems()) item["_layer"].close();
+      for (const item of this._items) item["_layer"].close();
       // A listener of the page that runs then can close the panel, and open another one.
       if (!value && this._value !== before) return "";
       this._openedByPointer = false;
@@ -546,6 +572,7 @@ export class NavigationMenu extends HeadlessElement {
     this._setupRefs();
 
     const openItems = this._openItems();
+    if (openItems.length || !this._value) this._layer.close();
 
     for (const item of this._items) {
       const trigger = item.getTrigger();
@@ -566,12 +593,15 @@ export class NavigationMenu extends HeadlessElement {
 
       if (isOpen) {
         item["_menu"] = this;
+        item["_openValue"] = this._value;
         // Not again for one that is open: that would keep it open in a press outside
         if (!item["_layer"].isOpen) item["_layer"].open();
       } else {
         item["_layer"].close();
       }
     }
+
+    if (this._value && !openItems.length && !this._layer.isOpen) this._layer.open();
 
     // Update indicator position
     this._updateIndicator();
