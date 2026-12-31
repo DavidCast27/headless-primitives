@@ -40,12 +40,6 @@ function record(target: EventTarget) {
   return events;
 }
 
-/** happy-dom runs no lifecycle callbacks on a direct move between parents; browsers do. */
-function moveTo(parent: HTMLElement, element: HTMLElement) {
-  element.remove();
-  parent.append(element);
-}
-
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
 afterEach(() => {
@@ -301,7 +295,7 @@ describe("ColorElement", () => {
     expect(picker.value).toBe("#ff0000");
     expect(probe.value).toBe("#ff0000");
 
-    moveTo(document.body, probe);
+    document.body.append(probe);
     expect(probe.value).toBe("#00ffff");
     expect(probe.style.getPropertyValue("--hp-color-value")).toBe("#00ffff");
   });
@@ -312,7 +306,7 @@ describe("ColorElement", () => {
     const second = document.createElement("hp-color-picker") as HeadlessColorPicker;
     second.value = "#00ff00";
     document.body.append(second);
-    moveTo(second, probe);
+    second.append(probe);
     await nextFrame();
     expect(probe.value).toBe("#00ff00");
 

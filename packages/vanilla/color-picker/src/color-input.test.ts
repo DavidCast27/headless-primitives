@@ -179,10 +179,8 @@ describe("hp-color-input", () => {
       ["a label by id", '<label for="hex">Hex</label><input id="hex">', null],
       ["aria-labelledby", '<input aria-labelledby="name">', null],
       ["aria-label", '<input aria-label="Hex">', "Hex"],
-    ])("does not name an input that has %s", async (_name, children, expected) => {
+    ])("does not name an input that has %s", (_name, children, expected) => {
       const element = mountInput('label="Background"', children);
-      // happy-dom finds labels by id only once the whole tree is connected.
-      await nextFrame();
       expect(nativeOf(element).getAttribute("aria-label")).toBe(expected);
     });
 
@@ -524,8 +522,7 @@ describe("hp-color-input", () => {
 
     // hp-fieldset also writes disabled on the input, and removes what it wrote.
     it("stays disabled by its picker when an hp-fieldset is enabled", async () => {
-      // The happy-dom of this package reports mutations a frame later, not in a microtask.
-      const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+      const settle = () => new Promise((resolve) => setTimeout(resolve));
       const { picker, input } = mountInPicker("", "", "<input>");
       const fieldset = document.createElement("hp-fieldset") as HTMLElement & { disabled: boolean };
       picker.replaceWith(fieldset);

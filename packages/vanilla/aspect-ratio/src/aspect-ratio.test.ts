@@ -121,15 +121,14 @@ describe("hp-aspect-ratio", () => {
     expect(el.getAttributeNames().filter((name) => name.startsWith("aria-"))).toEqual([]);
   });
 
-  // Reads the declarations of base.css: happy-dom reports `display: block` without any rule
+  // Reads the declarations of base.css, and not the computed style, to tell them from any default
   describe("base.css", () => {
     let style: HTMLStyleElement;
     let rules: CSSStyleRule[];
 
     beforeEach(() => {
       style = document.createElement("style");
-      // happy-dom matches every element against a selector list that spans several lines
-      style.textContent = baseCss.replace(/,\s+/g, ", ");
+      style.textContent = baseCss;
       document.head.appendChild(style);
       rules = Array.from(style.sheet!.cssRules as Iterable<CSSRule>).filter(
         (rule): rule is CSSStyleRule => "selectorText" in rule,
@@ -140,12 +139,9 @@ describe("hp-aspect-ratio", () => {
       style.remove();
     });
 
-    // Not target.matches(): happy-dom treats `>` as a descendant combinator there
     const declared = (target: Element, property: string) =>
       rules
-        .filter(({ selectorText }) =>
-          Array.from(document.querySelectorAll(selectorText)).includes(target),
-        )
+        .filter(({ selectorText }) => target.matches(selectorText))
         .map((rule) => rule.style.getPropertyValue(property))
         .findLast(Boolean);
 
@@ -189,12 +185,12 @@ describe("hp-aspect-ratio", () => {
       );
     });
 
-    // happy-dom does not support :has(), so this looks the rule up by its selector
     it("drops the automatic minimum height of boxes that hold media", () => {
-      const rule = rules.find(({ selectorText }) => selectorText.includes("hp-aspect-ratio:has("));
-
-      expect(rule?.selectorText).toBe(":where(hp-aspect-ratio:has(> :is(img, video, iframe)))");
-      expect(rule?.style.minHeight).toBe("0");
+      expect(declared(el, "min-height")).toBeUndefined();
+      el.innerHTML = "<div><img /></div>";
+      expect(declared(el, "min-height")).toBeUndefined();
+      el.innerHTML = "<img />";
+      expect(declared(el, "min-height")).toBe("0");
     });
   });
 });
