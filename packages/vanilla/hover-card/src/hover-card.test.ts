@@ -319,6 +319,19 @@ describe("Escape", () => {
     expect(changes).toEqual([]);
   });
 
+  it.each([
+    ["in the trigger", () => link, () => link],
+    ["elsewhere", () => outside, () => window],
+  ])("leaves a pending open alone when the page has cancelled the key, %s", (_, from, by) => {
+    const cancel = (event: Event) => event.preventDefault();
+    by().addEventListener("keydown", cancel, true);
+    enter(link);
+    escape(from());
+    by().removeEventListener("keydown", cancel, true);
+    vi.advanceTimersByTime(700);
+    expect(isOpen()).toBe(true);
+  });
+
   it("returns focus from the content to the trigger without reopening", () => {
     link.focus();
     vi.advanceTimersByTime(700);

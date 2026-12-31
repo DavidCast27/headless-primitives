@@ -189,6 +189,7 @@ export class HeadlessHoverCard extends HeadlessElement {
     this.addEventListener("pointerout", this._handlePointerOut, options);
     this.addEventListener("focusin", this._handleFocusIn, options);
     this.addEventListener("focusout", this._handleFocusOut, options);
+    this.addEventListener("keydown", this._handleKeyDown, options);
     this.addEventListener("click", this._handleTriggerClick, options);
 
     this._applyDefaultOpen();
@@ -450,7 +451,13 @@ export class HeadlessHoverCard extends HeadlessElement {
 
   /** An open card closes through its layer. This one cancels a pending open, and uses no key. */
   private _handleKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape" && !isComposing(event) && !this._open) this._cancelOpen();
+    if (event.key !== "Escape" || event.defaultPrevented || isComposing(event)) return;
+    if (!this._open) this._cancelOpen();
+  };
+
+  /** On the document, and on capture. From inside, the key first goes to what has the focus. */
+  private _handleOutsideKeyDown = (event: KeyboardEvent) => {
+    if (!event.composedPath().includes(this)) this._handleKeyDown(event);
   };
 
   private _handlePointerDown = (event: Event) => {
@@ -478,7 +485,7 @@ export class HeadlessHoverCard extends HeadlessElement {
     this._watcher = new AbortController();
     const { signal } = this._watcher;
     const options = { capture: true, signal };
-    document.addEventListener("keydown", this._handleKeyDown, options);
+    document.addEventListener("keydown", this._handleOutsideKeyDown, options);
     document.addEventListener("pointerover", this._handleDocumentPointerOver, options);
     document.addEventListener("pointerdown", this._handlePointerDown, options);
     document.addEventListener("pointerup", this._handleRelease, options);
