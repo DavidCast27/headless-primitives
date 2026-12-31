@@ -41,6 +41,7 @@ export class HeadlessTreeItem extends HeadlessElement {
   set expanded(v: boolean) {
     this._expanded = v;
     this._sync();
+    if (!v) this._takeTabStop();
   }
 
   connectedCallback() {
@@ -66,60 +67,66 @@ export class HeadlessTreeItem extends HeadlessElement {
    * Returns true if this item has a hp-tree-group child (making it a parent node).
    */
   isExpandable(): boolean {
-    return !!this.querySelector("hp-tree-group");
+    return !!this.getGroup();
   }
 
   /**
    * Returns the hp-tree-group child, if any.
    */
   getGroup(): Element | null {
-    return this.querySelector("hp-tree-group");
+    // A group of a tree inside this item belongs to that tree
+    const tree = this._getTree();
+    const isOwn = (group: Element) => group.closest("hp-tree") === tree;
+    const first = this.querySelector("hp-tree-group");
+    if (!first || isOwn(first)) return first;
+    return Array.from(this.querySelectorAll("hp-tree-group")).find(isOwn) ?? null;
   }
 
   /**
    * Returns the parent hp-tree-item, if this item is nested inside one.
    */
   getParentItem(): HeadlessTreeItem | null {
-    const group = this.closest("hp-tree-group");
-    if (!group) return null;
+    // The first level of a tree has no parent, even if the tree is inside an item of another one
+    const group = this.closest("hp-tree-group, hp-tree");
+    if (group?.localName !== "hp-tree-group") return null;
     return group.closest("hp-tree-item") as HeadlessTreeItem | null;
   }
 
+  /** An event of a nested item bubbles up to here: only the innermost item handles it. */
+  private _isOwnEvent(e: Event): boolean {
+    return e.composedPath().find((node) => node instanceof HeadlessTreeItem) === this;
+  }
+
   private _handleClick = (e: MouseEvent) => {
-    if (this.disabled) return;
-    // Only handle clicks on this item's trigger area, not on child items
-    const closestItem = (e.target as Element).closest("hp-tree-item");
-    if (closestItem !== this) return;
+    if (this.disabled || !this._isOwnEvent(e)) return;
 
     e.stopPropagation();
     this._activate();
   };
 
   private _handleKeyDown = (e: KeyboardEvent) => {
-    if (this.disabled) return;
+    if (!this._isOwnEvent(e)) return;
 
+    // The focus can be on a disabled item, so the keys that move work there too
     switch (e.key) {
       case "Enter":
       case " ":
         e.preventDefault();
-        this._activate();
+        if (!this.disabled) this._activate();
         break;
       case "ArrowRight":
         e.preventDefault();
-        if (this.isExpandable() && !this._expanded) {
+        if (this._expanded) {
+          // Move focus to first child item
+          this.getGroup()?.querySelector<HeadlessTreeItem>(":scope > hp-tree-item")?.focus();
+        } else if (this.isExpandable() && !this.disabled) {
           this.expanded = true;
           this.emit("expand", { value: this.value, item: this });
-        } else if (this.isExpandable() && this._expanded) {
-          // Move focus to first child item
-          const firstChild = this.querySelector(
-            "hp-tree-group > hp-tree-item",
-          ) as HeadlessTreeItem | null;
-          if (firstChild && !firstChild.disabled) firstChild.focus();
         }
         break;
       case "ArrowLeft":
         e.preventDefault();
-        if (this.isExpandable() && this._expanded) {
+        if (this.isExpandable() && this._expanded && !this.disabled) {
           this.expanded = false;
           this.emit("collapse", { value: this.value, item: this });
         } else {
@@ -130,11 +137,11 @@ export class HeadlessTreeItem extends HeadlessElement {
         break;
       case "ArrowDown":
         e.preventDefault();
-        this._focusNext();
+        this._moveFocus(1);
         break;
       case "ArrowUp":
         e.preventDefault();
-        this._focusPrev();
+        this._moveFocus(-1);
         break;
       case "Home":
         e.preventDefault();
@@ -161,6 +168,17 @@ export class HeadlessTreeItem extends HeadlessElement {
     this.emit("item-select", { value: this.value, item: this });
   }
 
+  /** Tab could not enter the tree if its only tab stop were in the group that this item hides. */
+  private _takeTabStop() {
+    const tree = this._getTree();
+    const stops = this.getGroup()?.querySelectorAll('hp-tree-item[tabindex="0"]') ?? [];
+    for (const stop of stops) {
+      if (stop.closest("hp-tree") !== tree) continue;
+      stop.setAttribute("tabindex", "-1");
+      this.setAttribute("tabindex", "0");
+    }
+  }
+
   private _getTree(): Element | null {
     return this.closest("hp-tree");
   }
@@ -171,16 +189,11 @@ export class HeadlessTreeItem extends HeadlessElement {
     return _getVisibleTreeItems(tree as HTMLElement);
   }
 
-  private _focusNext() {
+  private _moveFocus(offset: 1 | -1) {
     const items = this._getVisibleItems();
-    const idx = items.indexOf(this);
-    if (idx < items.length - 1) items[idx + 1].focus();
-  }
-
-  private _focusPrev() {
-    const items = this._getVisibleItems();
-    const idx = items.indexOf(this);
-    if (idx > 0) items[idx - 1].focus();
+    // An item that is not in the list, as in a group with a wrapper, moves from its ancestor
+    const from = items.findLastIndex((item) => item.contains(this));
+    if (from !== -1) items[from + offset]?.focus();
   }
 
   private _focusFirst() {

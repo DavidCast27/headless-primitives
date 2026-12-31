@@ -53,6 +53,8 @@ export class HeadlessTree extends HeadlessElement {
 
   private _handleItemSelect = (e: CustomEvent) => {
     const { value, item } = e.detail as { value: string; item: HeadlessTreeItem };
+    // A tree inside an item keeps its own selection, and its events bubble up to here
+    if (e.composedPath().find((node) => node instanceof HeadlessTree) !== this) return;
 
     if (this.multiSelect) {
       if (this._selectedValues.has(value)) {
@@ -72,15 +74,24 @@ export class HeadlessTree extends HeadlessElement {
     }
   };
 
+  /** All the items, also the hidden ones, without those of a tree inside an item. */
+  private _getItems(): HeadlessTreeItem[] {
+    const items = Array.from(this.querySelectorAll<HeadlessTreeItem>("hp-tree-item"));
+    return items.filter((item) => {
+      const tree = item.closest("hp-tree");
+      return !tree || tree.contains(this);
+    });
+  }
+
   private _selectByValue(value: string) {
-    const allItems = Array.from(this.querySelectorAll("hp-tree-item")) as HeadlessTreeItem[];
+    const allItems = this._getItems();
     this._selectedValues.clear();
     if (value) this._selectedValues.add(value);
     this._updateSelection(allItems.find((item) => item.value === value) ?? null);
   }
 
   private _updateSelection(selectedItem: HeadlessTreeItem | null) {
-    const allItems = Array.from(this.querySelectorAll("hp-tree-item")) as HeadlessTreeItem[];
+    const allItems = this._getItems();
 
     allItems.forEach((item) => {
       item.selected = item === selectedItem;
@@ -91,7 +102,7 @@ export class HeadlessTree extends HeadlessElement {
   }
 
   private _updateMultiSelection() {
-    const allItems = Array.from(this.querySelectorAll("hp-tree-item")) as HeadlessTreeItem[];
+    const allItems = this._getItems();
 
     allItems.forEach((item) => {
       const isSelected = this._selectedValues.has(item.value);
