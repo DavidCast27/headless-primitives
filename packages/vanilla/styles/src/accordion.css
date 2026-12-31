@@ -79,7 +79,7 @@ hp-accordion-content {
   overflow-wrap: break-word;
   word-break: break-word;
   animation: hp-panel-in var(--hp-duration-slow, 200ms)
-    var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+    var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) backwards;
 }
 
 /* === Accesibilidad — prefers-reduced-motion === */

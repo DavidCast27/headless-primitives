@@ -342,6 +342,86 @@ describe("base.css motion declarations", () => {
   );
 });
 
+// With `both` or `forwards`, a finished animation keeps applying its last frame. A `transform` in it
+// makes the open panel the containing block of a modal inside it, so the backdrop of that modal is
+// as big as the panel and not as the window. An `opacity` makes the panel a stacking context, so an
+// element of the page with a `z-index` is painted over that backdrop.
+// happy-dom runs no animations, so the backdrop itself is checked in a browser.
+describe("opening animations", () => {
+  const sheets = [{ file: "base.css", css: baseCss }, ...styleSheets];
+
+  // These keep their last frame:
+  const KEEP_LAST_FRAME = new Set([
+    // It has nothing inside.
+    "hp-backdrop-in",
+    // The last frame is the `transform` that centres the content, which it has without animation.
+    "hp-dialog-in",
+    "hp-tooltip-in",
+  ]);
+
+  const openings = sheets.flatMap(({ file, css }) =>
+    readDeclarations(css, ["animation"]).flatMap(({ selector, value }) =>
+      splitTopLevel(value, ",")
+        .map((item) => ({ file, selector, item, parts: splitTopLevel(item, " ") }))
+        .filter(({ parts }) => /^hp-.+-in(-|$)/.test(parts[0]) && !KEEP_LAST_FRAME.has(parts[0])),
+    ),
+  );
+
+  it("leave nothing applied to the open panel", () => {
+    expect(openings.map(({ parts }) => parts[0])).toEqual(
+      expect.arrayContaining(["hp-overlay-in", "hp-overlay-in-up", "hp-toast-in", "hp-panel-in"]),
+    );
+
+    const filled = openings
+      .filter(({ parts }) => parts.includes("both") || parts.includes("forwards"))
+      .map(({ file, selector, item }) => `${file}: ${selector} { animation: ${item} }`);
+
+    expect(filled).toEqual([]);
+  });
+
+  /** The properties that one frame of `name` sets, in every sheet that defines it. */
+  const readFrame = (name: string, frame: "from" | "to") =>
+    sheets.flatMap(({ css }) => {
+      const source = withoutComments(css);
+      const start = source.indexOf(`@keyframes ${name} {`);
+      if (start === -1) return [];
+      const next = source.indexOf("@keyframes", start + 1);
+      const block = source.slice(start, next === -1 ? undefined : next);
+      const end = block.search(/\}\s*\}/);
+      return readDeclarations(`${block.slice(0, end)}}}`, ["opacity", "transform"])
+        .filter(({ selector }) => selector === frame)
+        .map(({ property }) => property);
+    });
+
+  // The panel shows its own style once the animation ends. A last frame with other values would make
+  // a panel that has an `opacity` or a `transform` of the consumer jump to them at that moment.
+  it.each([...new Set(openings.map(({ parts }) => parts[0]))])(
+    "%s ends in the style of the panel",
+    (name) => {
+      expect(readFrame(name, "from")).toContain("opacity");
+      expect(readFrame(name, "to")).toEqual([]);
+    },
+  );
+
+  // The `transform` that the animation left on the toast also placed its absolute children, such as
+  // a close button of the consumer.
+  it("leaves the toast as the containing block of its absolute children", () => {
+    const positions = readDeclarations(baseCss, ["position"])
+      .filter(({ selector }) => selector === "hp-toast")
+      .map(({ value }) => value);
+
+    expect(positions).toEqual(["relative"]);
+  });
+
+  it.each(["hp-overlay-out", "hp-overlay-out-up", "hp-hover-card-out", "hp-toast-out"])(
+    "%s starts from the transform of the panel",
+    (name) => {
+      expect(readFrame(name, "to")).toContain("transform");
+      expect(readFrame(name, "from")).not.toContain("transform");
+    },
+  );
+});
+
 // An element has no data-state before its definition loads, so the rules that hide closed
 // content do not match it yet. happy-dom has every registered element defined, so the rule
 // is read from the source.

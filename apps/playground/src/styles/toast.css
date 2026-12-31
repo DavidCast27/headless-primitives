@@ -59,7 +59,7 @@ hp-toast {
   background: var(--hp-surface);
   border: 1px solid var(--hp-border);
   color: var(--hp-text);
-  animation: hp-toast-in var(--hp-duration, 200ms) ease-out forwards;
+  animation: hp-toast-in var(--hp-duration, 200ms) ease-out backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

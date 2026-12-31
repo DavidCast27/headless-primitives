@@ -213,7 +213,7 @@ Contenido flotante no modal con posicionamiento computado. No tiene focus trap: 
 
 #### Separación y ancho
 
-El componente calcula `top` y `left`, así que un `margin` no mueve el content. Para separarlo más del trigger usa `translate`, con el valor opuesto cuando se abre hacia arriba. `transform` no sirve: la animación de entrada lo reemplaza.
+El componente calcula `top` y `left`, así que un `margin` no mueve el content. Para separarlo más del trigger usa `translate`, con el valor opuesto cuando se abre hacia arriba. También puedes usar `transform`. Con cualquiera de los dos, el backdrop de un modal abierto dentro del content, como un `hp-dialog`, cubre solo el content y no la ventana.
 
 ```css
 hp-popover-content {
