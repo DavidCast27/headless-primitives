@@ -1,6 +1,6 @@
 import { composedPathOf, deepActiveElement, isWithin } from "./composed-tree.js";
 import { isComposing } from "./keyboard.js";
-import { hasOldLayerThatTakesUsed, isOldLayerOnTop } from "./old-layers.js";
+import { hasOldLayerThatTakesUsed, isInOldLayerThatCloses, isOldLayerOnTop } from "./old-layers.js";
 
 /** Why a layer closes. */
 export type LayerCloseReason =
@@ -199,18 +199,28 @@ const decidesAtRoot = new WeakMap<Event, LayerRecord>();
 /** On the document and on capture: no other element has seen the key yet. */
 function handleKeyDown(event: KeyboardEvent) {
   if (event.key !== "Escape" || isComposing(event)) return;
-  const { decided } = layerRegistry();
+  const { decided, open } = layerRegistry();
   if (decided.has(event)) return;
 
   const layers = layersFromTop();
-  const top = layers.find((layer) => layer.isActive() && !isInert(layer));
   const path = event.composedPath();
-  if (top && isNativeOnTop(top, path)) {
+  const active = layers.filter((layer) => layer.isActive());
+  // The page made these inert, so the key is not for them. It is not for the ones around them
+  // either: one that closes also closes what it has inside.
+  const inert = active.filter(isInert);
+  const holding = inert.filter((layer) => layer.holdsParent);
+  const isHeld = (layer: LayerRecord) => holding.some((inner) => isInside(inner, layer));
+  const top =
+    active.find((layer) => !inert.includes(layer) && !isHeld(layer)) ??
+    holding.find((layer) => isInOldLayerThatCloses(layer, open, path));
+  const highest = top ?? active.at(0);
+  if (highest && isNativeOnTop(highest, path)) {
     decided.add(event);
     return;
   }
   for (const layer of layers) {
-    if (layer !== top && layer.closesWithOthers) layer.requestClose("escape", event);
+    if (layer === top || !layer.closesWithOthers || isHeld(layer)) continue;
+    layer.requestClose("escape", event);
   }
   if (!top) {
     // Not for the next copy either: an older one can find a layer that this one leaves out.

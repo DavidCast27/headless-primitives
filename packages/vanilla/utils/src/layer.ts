@@ -75,7 +75,8 @@ export interface LayerOptions {
   returnFocus?: (() => void) | null;
   /**
    * Whether it can use an Escape now. Defaults to whether the content is rendered. It never uses
-   * one while its content is inside an element with `inert`, whatever this says.
+   * one, whatever this says, while its content is inside an element with `inert`, or while it has
+   * such a layer inside. One with `holdsParent: false` does not count.
    */
   isActive?(): boolean;
   /**

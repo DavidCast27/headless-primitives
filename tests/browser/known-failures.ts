@@ -6,6 +6,7 @@ const OUTER_USES_ESCAPE = "one Escape closes both: it does not look at the inner
 const NAVIGATION_MENU_INSIDE =
   "one Escape closes both: the inner one gets the key after the outer one";
 const INERT_USES_ESCAPE = "it takes the Escape of the modal of the page that makes it inert";
+const CLOSES_WITH_INERT = "the inert one closes, so that this one does not close with it";
 
 /**
  * What fails today, for each entry of `subjects/layers.ts`. A test that is here has to fail:
@@ -21,6 +22,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     "N6 > navigation-menu": NAVIGATION_MENU_INSIDE,
     "X9 with a slot": "the one in the slot keeps the page locked",
     "X13 opened first": "it takes the Escape of the popover that opened after it",
+    "X21 focus in it": CLOSES_WITH_INERT,
   },
 
   "dialog without a backdrop": {
@@ -33,6 +35,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     "N4 > dialog": "the press is on the outer backdrop, and nothing listens there",
     "N4 > drawer": "the press is on the outer backdrop, and nothing listens there",
     "X9 with a slot": "the one in the slot keeps the page locked",
+    "X21 focus in it": "it uses every Escape, also with the inert one in it",
   },
 
   drawer: {
@@ -42,6 +45,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X9 with a slot": "the one in the slot keeps the page locked",
     "X13 opened first": "it takes the Escape of the popover that opened after it",
     X1: "it knows a drawer inside by its tag, and here the second copy has another tag",
+    "X21 focus in it": CLOSES_WITH_INERT,
   },
 
   "drawer without a backdrop": {
@@ -179,6 +183,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X8 focus on the page": "the page gets the Escape that closes it",
     X19: INERT_USES_ESCAPE,
     "X20 around a dialog": "it closes with a press on the modal, and hides the dialog in it",
+    X21: CLOSES_WITH_INERT,
   },
 
   "hover-card": {

@@ -972,4 +972,36 @@ for (const subject of layersOf("X20")) {
   }
 }
 
+// X21: the page makes inert only what is inside a layer, as a form that it is saving. Closing the
+// layer would close the inert one with it, so the key is for the page.
+for (const subject of layersOf("X21").filter(({ expects }) => expects.contains)) {
+  const title = "with an inert popover in it, Escape is for the page";
+  for (const focus of ["in it", "on the page"]) {
+    test(
+      ...cell(subject, "X21", `focus ${focus}`, title, async ({ page, judge }) => {
+        const markup = layerMarkup(subject, "outer", { inner: layerMarkup(POPOVER, "inner") });
+        await loadStage(page, markup, [...new Set([subject.package, POPOVER.package])]);
+        const outer = new LayerOnPage(page, subject, "outer");
+        const inner = new LayerOnPage(page, POPOVER, "inner");
+        await outer.open();
+        await inner.open();
+        await inner.root.evaluate((root) => root.parentElement!.toggleAttribute("inert", true));
+        if (focus === "in it") await outer.part("first").focus();
+        else await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+        await expect(focus === "in it" ? outer.part("first") : page.locator("body")).toBeFocused();
+        expect(await outer.settledState()).toBe("open");
+        await inner.expectOpen();
+
+        const lastKey = await watchKeys(page);
+        await page.keyboard.press("Escape");
+        const check = judge();
+        check((await lastKey()).used, "a layer used the key").toBe(false);
+        for (const layer of [inner, outer]) {
+          check(await layer.settledState(), layer.id).toBe("open");
+        }
+      }),
+    );
+  }
+}
+
 checkLists();
