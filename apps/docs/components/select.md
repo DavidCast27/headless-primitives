@@ -197,6 +197,8 @@ Contenedor raíz con gestión de estado y formularios.
 | `select(value)`     | Selecciona un item por valor, también si el select está deshabilitado.         |
 | `clear()`           | Limpia la selección (`value = null`).                                          |
 
+Puedes llamarlos desde el clic de un botón que está fuera del select: el clic que lo abre no lo cierra.
+
 #### Eventos
 
 | Evento         | Detalle                  | Descripción                                                                                                                                                 |
@@ -206,8 +208,6 @@ Contenedor raíz con gestión de estado y formularios.
 | `hp-open`      | —                        | Cuando el popup se abre.                                                                                                                                    |
 | `hp-close`     | —                        | Cuando el popup se cierra.                                                                                                                                  |
 
-Puedes llamarlos desde el clic de un botón que está fuera del select: el clic que lo abre no lo cierra.
-
 #### Cierre con un clic fuera
 
 Un clic cierra la lista si empieza y termina fuera del select, y deja el foco en el control pulsado. Si el foco sigue en un control de la lista, pasa al trigger. Se cierra después de los manejadores de ese clic, así que un test que comprueba el estado tiene que esperar una tarea después de `click()`.
@@ -216,7 +216,7 @@ Un clic cierra la lista si empieza y termina fuera del select, y deja el foco en
 
 #### Cierre cuando sale el foco
 
-La lista se cierra cuando el foco pasa del select a un elemento de fuera, también si lo mueve el código. El foco se queda donde está. Si abres la lista por código y el foco nunca entra en el select, moverlo no la cierra.
+La lista se cierra cuando el foco pasa del select a un elemento de fuera, también si lo mueve el código. El foco se queda donde está. Si lo mueve un listener de `hp-change`, `hp-close` se emite después de todos los listeners de `hp-change`. Si abres la lista por código y el foco nunca entra en el select, moverlo no la cierra.
 
 #### Cierre al deshabilitar
 
@@ -297,5 +297,11 @@ Al abrir, el foco permanece en el trigger y `aria-activedescendant` indica el it
 | `End`               | —                                     | Activa el último item habilitado.                                                                                                                                     |
 | `Escape`            | —                                     | Cierra. Si el foco está en la lista o en ningún elemento, lo lleva al trigger.                                                                                        |
 | `Tab` / `Shift+Tab` | Pasa al control siguiente o anterior. | Cierra y pasa al control siguiente o anterior al select. Selecciona el item activo solo si se llegó a él con las flechas, `Home` o `End` desde que se abrió la lista. |
+
+Al elegir un item, el foco ya está en el trigger cuando se emite `hp-change`. Si un listener de `hp-change` o de `hp-close` lo mueve a otro campo, se queda ahí, también cuando la tecla es `Tab`.
+
+Si la página cancela `Tab` con `preventDefault()` antes de que llegue al select, la lista sigue abierta y no se selecciona nada.
+
+Dentro de un `<label>` que contiene el select, el clic que elige un item queda cancelado: si no, el `<label>` pulsaría el botón del trigger y abriría la lista otra vez. El clic en un enlace, un botón o un campo dentro del item no se cancela.
 
 `Escape` cierra un solo nivel: si el select está dentro de un `hp-popover` o un `hp-dialog`, el primer `Escape` cierra la lista y el siguiente, el contenedor. Si un elemento del select usa la tecla antes y la cancela con `preventDefault()`, la lista sigue abierta.

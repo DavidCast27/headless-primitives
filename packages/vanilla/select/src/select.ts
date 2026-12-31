@@ -31,6 +31,16 @@ function takesFocus(element: Element): boolean {
   return element.matches(TAKES_FOCUS) && !element.matches(":disabled");
 }
 
+const CONTROLS = "a[href], button, input, select, textarea, label";
+
+/** Whether `event` is on a control inside `item`, also in a shadow root. */
+function isOnControl(event: Event, item: Element): boolean {
+  const path = event.composedPath();
+  return path
+    .slice(0, path.indexOf(item))
+    .some((node) => node instanceof Element && node.matches(CONTROLS));
+}
+
 @customElement("hp-select")
 export class HeadlessSelect extends HeadlessElement {
   private _value: string | null = null;
@@ -52,7 +62,10 @@ export class HeadlessSelect extends HeadlessElement {
     trigger: () => this._trigger,
     // Also what the page puts beside the trigger and the list, as a button that clears the value.
     isInside: (path) => path.includes(this),
-    onClose: () => (this.open = false),
+    onClose: (reason) => {
+      // A listener of hp-change can move the focus. hp-close comes after every one of them.
+      if (reason !== "focus-out" || !this._isSelecting) this.open = false;
+    },
   });
   // Never disconnected: an item removed while the select is out of the document
   // must lose its click listener too.
@@ -61,6 +74,7 @@ export class HeadlessSelect extends HeadlessElement {
   private _boundTrigger: HeadlessSelectTrigger | null = null;
   private _boundContent: HeadlessSelectContent | null = null;
   private _listHighlightReported = false;
+  private _isSelecting = false;
   // The value of the option that the arrows, Home or End reached since the list opened:
   // the one that Tab selects. The option that is highlighted when the list opens is not a
   // choice of the user.
@@ -325,13 +339,17 @@ export class HeadlessSelect extends HeadlessElement {
   private _leaveWithTab(e: KeyboardEvent, highlighted?: HeadlessSelectItem) {
     // Ctrl+Tab and Meta+Tab are shortcuts of the browser or the system: focus stays here.
     // Alt+Tab is not one of them, on macOS it moves focus as Tab does.
-    if (e.ctrlKey || e.metaKey) return;
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey) return;
     const chosen = highlighted && !highlighted.disabled && highlighted.value === this._keyChoice;
     if (chosen) {
       this._selectItem(highlighted);
     } else {
       this.close();
     }
+    // A listener of hp-change or hp-close can move the focus to another control. The browser
+    // would go on from there, to the one after it.
+    const isElsewhere = !this._isFocusIn(this._trigger) && !this._isFocusIn(this._content);
+    if (isElsewhere && document.activeElement !== document.body) e.preventDefault();
   }
 
   // While the list is open, focus stays on the trigger, which names the highlighted option
@@ -357,6 +375,9 @@ export class HeadlessSelect extends HeadlessElement {
   private _onItemClick = (e: Event) => {
     const item = e.currentTarget as HeadlessSelectItem;
     if (!this._isOwn(e) || item.disabled || this._isDisabled()) return;
+    // A label around the select would click a button in the trigger, and that opens the list
+    // again. The browser does not do it for a click on a control, which needs its click.
+    if (this.closest("label") && !isOnControl(e, item)) e.preventDefault();
     this._selectItem(item);
   };
 
@@ -444,9 +465,13 @@ export class HeadlessSelect extends HeadlessElement {
     }
     this._value = newValue;
     this._syncSelection();
+    // Before hp-change, so that a listener can move it to another field.
+    if (this._open) this._focusTrigger();
+    this._isSelecting = true;
     // With the item: a click listener of the page may have removed it by now.
     this._emitChange(item);
-    this.close();
+    this._isSelecting = false;
+    this.open = false;
   }
 
   private _emitChange(item = this._currentItem()) {
@@ -644,6 +669,17 @@ export class HeadlessSelect extends HeadlessElement {
     this._sync();
   }
 
+  private _isFocusIn(part: HTMLElement | null): boolean {
+    const { activeElement } = this.getRootNode() as Document | ShadowRoot;
+    // The selector also finds a control that a slot shows in it.
+    return !!part && (part.contains(activeElement) || part.matches(":focus-within"));
+  }
+
+  /** From wherever the focus is, and not only from the list as the other ways to close. */
+  private _focusTrigger() {
+    if (!this._isFocusIn(this._trigger)) this._trigger?.focus({ preventScroll: true });
+  }
+
   // Public API
   openSelect(edge?: "first" | "last") {
     if (this.disabled) return;
@@ -653,9 +689,7 @@ export class HeadlessSelect extends HeadlessElement {
 
   close() {
     if (!this._open) return;
-    // From wherever it is, and not only from the list as the other ways to close.
-    const { activeElement } = this.getRootNode() as Document | ShadowRoot;
-    if (!this._trigger?.contains(activeElement)) this._trigger?.focus({ preventScroll: true });
+    this._focusTrigger();
     this.open = false;
   }
 
@@ -695,7 +729,19 @@ export class HeadlessSelectTrigger extends HeadlessElement {
   // The root it reported to. A trigger or a content that leaves it is released there.
   private _root: HeadlessSelect | null = null;
 
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  private _disabled = false;
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    const isNew = Boolean(v) && !this._disabled;
+    this._disabled = Boolean(v);
+    // `Layer` does the same for the root. Not when it connects disabled in an open select.
+    const root = this.closest<HeadlessSelect>("hp-select");
+    if (isNew && root && root === this._root) root.open = false;
+  }
 
   connectedCallback() {
     super.connectedCallback();
@@ -726,10 +772,7 @@ export class HeadlessSelectTrigger extends HeadlessElement {
       this.removeAttribute("aria-disabled");
     }
     syncTriggerTabindex(this, next !== null);
-    const root = this.closest<HeadlessSelect>("hp-select");
-    root?.["_syncDisabled"]?.();
-    // `Layer` does the same for the root. Not when it connects disabled in an open select.
-    if (root && root === this._root && next !== null) root.open = false;
+    this.closest<HeadlessSelect>("hp-select")?.["_syncDisabled"]?.();
   }
 }
 

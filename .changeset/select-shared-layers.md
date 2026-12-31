@@ -14,13 +14,14 @@
   - A handler outside that calls `toggle()` after a wait, such as a `fetch`, opens it again, as before. Read the state before the wait, and call `openSelect()` or `close()` after it.
 - **The list closes when the focus goes from the select to an element outside**, also when code moves it.
   - Before, only `Tab` on the trigger or the list closed it.
-  - If a listener of `hp-change` moves the focus to another field, the focus stays there. Before, it came back to the trigger. The list closes when the focus leaves, so the listeners that run after that one get `hp-close` before `hp-change`.
+  - If a listener of `hp-change` or `hp-close` moves the focus to another field, the focus stays there, also when the key is `Tab`. Before, it came back to the trigger.
 - **An Escape with the focus inside closes it at the end of the event, on `window`.** Listeners of `keydown` on `document` or `window` now find it open. One that calls `stopPropagation()` on `document` keeps it open. This includes the handlers of a React app mounted on `document`.
+- **In a `<label>` that contains the select, the click that chooses an item is cancelled** (`preventDefault()`). If not, the label would click a `<button>` in the trigger and open the list again. A click on a link, a button or a field inside the item is not cancelled.
 - **A simulated click with a `detail` above 0 and no `pointerdown` before it does not close it from outside.** Use `element.click()`, or send the `pointerdown` too.
 
 **Where the focus goes**
 
-- It goes to the trigger before `hp-close`, and not after it. It never scrolls the page.
+- It goes to the trigger before `hp-change` and `hp-close`, and not after them. It never scrolls the page.
 - A scroll, a resize and an Escape no longer take the focus from an element outside the select, when code opened the list. `close()` and choosing an item still take it to the trigger.
 - `close()` does nothing on a closed list. Before, it moved the focus to the trigger. The same for `select(value)`, which still changes the value.
 - With a `<button>` inside the trigger, the focus stays on that button. Before, it went to the `hp-select-trigger` around it.
@@ -30,7 +31,7 @@
 - Setting `disabled` on the select, or on its trigger, closes an open list, and a click or a key on an item never changes the value of a disabled select. `select(value)` from code still does.
 - `openSelect()`, `toggle()` and `open = true` work from the click of a button outside: that click no longer closes the list.
 - `aria-activedescendant` leaves the trigger when the list closes, whatever closes it.
-- One Escape closes only the list, and not the `hp-dropdown-menu`, `hp-context-menu` or `hp-navigation-menu` around it. If an element in the select has cancelled the key, the list stays open. With the focus outside the select, an Escape that closes the list does not reach your page.
+- One Escape closes only the list, and not the `hp-dropdown-menu`, `hp-context-menu` or `hp-navigation-menu` around it. If an element in the select has cancelled the key, the list stays open. A `Tab` that your page has cancelled no longer chooses an item or closes the list. With the focus outside the select, an Escape that closes the list does not reach your page.
 - A list that is open but hidden by something around it ignores Escape.
 - When your page opens a modal of its own and sets `inert` on the rest, the first Escape is for that modal, and the list under it stays open.
 - A press on the trigger of another select, popover or dropdown menu closes the list.
