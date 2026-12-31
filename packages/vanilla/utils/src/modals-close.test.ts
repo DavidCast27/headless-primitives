@@ -176,19 +176,27 @@ describe.each(kinds)("hp-$kind", ({ kind, closeEvent }) => {
     expect(state("b")).toBe("closed");
   });
 
-  // The page could scroll since it left.
-  it("leaves the page where it is when it closes as it comes back", async () => {
+  // The page is not locked while it is out, and the user can scroll.
+  it("leaves the page where it is when it closes before it is back", async () => {
     await mount(modal("dialog", "a", modal(kind, "b")));
+    const scrollTo = vi.spyOn(window, "scrollTo");
     open("a");
     open("b");
-    const inner = byId("b");
+    const [inner, content] = [byId("b"), byId("b-content")];
     inner.remove();
     close("a");
-    const scrollTo = vi.spyOn(window, "scrollTo");
+    scrollTo.mockClear();
     byId("a-content").append(inner);
     expect(state("b")).toBe("closed");
+
+    // The one around it can close it before a browser tells it that it is back.
+    open("b");
+    inner.remove();
+    (inner.close ?? inner.hide)!.call(inner);
+    expect(content.getAttribute("data-state")).toBe("closed");
     expect(scrollTo).not.toHaveBeenCalled();
-    open("a");
+
+    byId("a-content").append(inner);
     open("b");
     close("b");
     expect(scrollTo).toHaveBeenCalledTimes(1);
