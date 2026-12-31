@@ -200,7 +200,7 @@ for (const subject of layersOf("X4").filter(leavesPageInReach)) {
   const title = `a press on the scrollbar ${closes ? "closes it" : "does nothing"}`;
   test(
     ...cell(subject, "X4", "", title, async ({ page, browserName, judge }) => {
-      test.skip(browserName === "firefox", "Playwright shows no scrollbar in Firefox");
+      test.skip(browserName === "firefox", "Firefox shows no scrollbar without a window");
       await loadStage(page, SCROLLBAR + layerMarkup(subject, "layer"), [subject.package]);
       const layer = new LayerOnPage(page, subject, "layer");
       await layer.open();

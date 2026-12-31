@@ -20,6 +20,19 @@ test("known-failures.ts has one block for each subject", () => {
   expect(Object.keys(knownFailures).sort()).toEqual(names.sort());
 });
 
+test("every `null` of known-failures-by-browser.ts takes back a line of known-failures.ts", () => {
+  // Without that line it does nothing. A line for the whole rule covers each of its ways.
+  const unused = Object.entries(failuresByBrowser).flatMap(([browser, lists]) =>
+    Object.entries(lists).flatMap(([name, failures]) =>
+      Object.keys(failures)
+        .filter((id) => failures[id] === null)
+        .filter((id) => !knownFailures[name]?.[id] && !knownFailures[name]?.[id.split(" ")[0]!])
+        .map((id) => `${browser}: ${name}: ${id}`),
+    ),
+  );
+  expect(unused).toEqual([]);
+});
+
 test("every line of known-failures*.ts names a rule of some spec", () => {
   // Each spec checks the lines with its own letter. Nothing else would see "s4", or a letter
   // that no spec has.

@@ -2,6 +2,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { ruleGroup } from "./lib/cells.js";
 import {
+  isWebKit,
   layerMarkup,
   LayerOnPage,
   loadStage,
@@ -231,8 +232,9 @@ async function tabOutOf(layer: LayerOnPage, key: "Tab" | "Shift+Tab") {
     if (key === "Tab") await last.focus();
     else if (layer.subject.expects.tabOut === "trap") await first.focus();
     else {
-      // From the content, because Safari moves on from the last press if the focus does not change.
-      await first.focus();
+      // Safari moves on from the last press if the focus does not change. The others go straight
+      // from the trigger, as a user who never was in the content.
+      if (isWebKit(layer.page)) await first.focus();
       // The trigger is before the content. A trigger with a button inside can be two tab stops.
       await layer.root.locator('[tabindex="0"], button, a').first().focus();
     }

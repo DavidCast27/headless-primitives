@@ -16,6 +16,8 @@ export const EMPTY: [number, number] = [1200, 650];
  * Leaves every part, and the page around it, in reach of the pointer in a window of 1280 x 720. A
  * tooltip has no place of its own here and can cover its trigger, so the pointer goes through it:
  * WebKit tells the trigger that the pointer left, and that it is back, also if it does not move.
+ * This hides a fault of the library in every browser. With the optional styles, an open tooltip
+ * covers its trigger and takes the pointer, so it closes and opens while the pointer moves there.
  */
 const CSS = `
   * { box-sizing: border-box; }
@@ -255,9 +257,10 @@ export class LayerOnPage {
   }
 }
 
+export const isWebKit = (page: Page) => page.context().browser()!.browserType().name() === "webkit";
+
 /** Playwright has no Safari, and its WebKit behaves as Safari only on macOS. */
-const isSafari = (page: Page) =>
-  process.platform === "darwin" && page.context().browser()!.browserType().name() === "webkit";
+const isSafari = (page: Page) => process.platform === "darwin" && isWebKit(page);
 
 /**
  * `Tab` as the user of each browser presses it. With that key alone, Safari stops only at text
@@ -296,14 +299,15 @@ export async function watchKeys(page: Page) {
   });
   /**
    * The last key: whether a layer used it, and whether it was part of a composition. Safari ends
-   * the composition before the key, and then only the code 229 says it.
+   * the composition before the key, and then only the code 229 says it. In the others the code
+   * proves nothing, because the test sends it.
    */
   return () =>
-    keys.evaluate((events) => {
+    keys.evaluate((events, isWebKit) => {
       const event = events.at(-1);
       return {
         used: event?.defaultPrevented,
-        composing: event?.isComposing || event?.keyCode === 229,
+        composing: event?.isComposing || (isWebKit && event?.keyCode === 229),
       };
-    });
+    }, isWebKit(page));
 }
