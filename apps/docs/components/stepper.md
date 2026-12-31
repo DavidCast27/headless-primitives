@@ -219,9 +219,13 @@ Usa el patrón `tablist`/`tab`/`tabpanel` del W3C.
 
 ### Navegación por teclado
 
+Con el foco en un paso (`hp-stepper-item`):
+
 | Tecla                      | Acción          |
 | -------------------------- | --------------- |
 | `ArrowRight` / `ArrowDown` | Siguiente paso. |
 | `ArrowLeft` / `ArrowUp`    | Paso anterior.  |
 | `Home`                     | Primer paso.    |
 | `End`                      | Último paso.    |
+
+Fuera de los pasos, el stepper no usa estas teclas. En un campo de un panel mueven el cursor o cambian la opción, y un stepper dentro de un panel responde solo a las suyas.
