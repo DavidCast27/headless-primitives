@@ -327,8 +327,9 @@ function expectedGlobal(packageName) {
 }
 
 /**
- * On a page with two bundles of the same global, the second one replaces the first. The names of
- * the packages are unique, so a global made from the name is unique too.
+ * On a page with two bundles of the same global, the second one replaces the first. A global made
+ * from the name of the package is not repeated, unless two names differ only in a dash before a
+ * digit (`foo-1` and `foo1`).
  */
 function checkUmdGlobals() {
   const errors = [];
