@@ -1,0 +1,318 @@
+import { composedPathOf, deepActiveElement, isWithin } from "./composed-tree.js";
+import {
+  enterLayer,
+  handleRootKeyDown,
+  hasHoldingLayersInside,
+  isPressInProgress,
+  layersInside,
+  leaveLayer,
+  listenForPresses,
+  type LayerCloseReason,
+  type LayerRecord,
+} from "./layer-stack.js";
+import { closeOverlaysIn } from "./nested-overlays.js";
+import { hasOldModalInside } from "./old-layers.js";
+
+export type { LayerCloseReason } from "./layer-stack.js";
+
+export interface LayerOptions {
+  /** The element of the component. While the layer is open, `disabled` on it closes the layer. */
+  root: HTMLElement;
+  /** What the layer shows. Read on each use, so a replaced part needs no new layer. */
+  content(): HTMLElement | null;
+  /** Counts as inside, and gets the focus back. */
+  trigger?(): HTMLElement | null;
+  /** A press on it closes the layer. Only with `modal`. */
+  backdrop?(): HTMLElement | null;
+  /**
+   * The layer has closed: the component writes its state and emits its own event here. It can
+   * open the layer again. Never runs for `close()`.
+   */
+  onClose(reason: LayerCloseReason, event?: Event): void;
+  /** The last layer inside has closed or left. Runs in a microtask. */
+  onLayersInsideClosed?(): void;
+
+  /** Takes every press outside, and only one on a backdrop closes it. Defaults to `false`. */
+  modal?: boolean;
+  /** With `"block"`, the layer uses the key and stays open. Defaults to `"close"`. */
+  escape?: "close" | "block";
+  /**
+   * With `"block"`, the layer stays open and so do the ones below. With `"ignore"`, the press is
+   * only for the ones below. Defaults to `"close"`.
+   */
+  outsidePress?: "close" | "block" | "ignore";
+  /**
+   * `"click"`, the default, closes after the handlers of the click, and only if the press starts
+   * and ends outside. `"pointerdown"` closes when it starts.
+   */
+  pressEvent?: "click" | "pointerdown";
+  /** Whether it closes when the focus goes from inside to an element outside. The default. */
+  focusOut?: "close" | "ignore";
+  /** Whether it closes when what holds the trigger scrolls, or the window is resized. The default. */
+  scroll?: "close" | "ignore";
+  /** Defaults to the content or the trigger. */
+  isInside?(path: readonly EventTarget[]): boolean;
+  /**
+   * Gives the focus back, without a scroll. Runs before `onClose`, and only when the focus would
+   * be lost. Defaults to focusing the trigger. With `null`, the focus does not move.
+   */
+  returnFocus?: (() => void) | null;
+  /** Whether it can use an Escape now. Defaults to whether the content is rendered. */
+  isActive?(): boolean;
+  /** Also closes with an Escape that something else uses. Defaults to `false`. */
+  closesWithOthers?: boolean;
+  /** Whether it counts in `hasLayersInside` of the layers around it. Defaults to `true`. */
+  holdsParent?: boolean;
+}
+
+/**
+ * Decides when something that opens over the page closes: Escape, a press outside, the focus
+ * leaving, a scroll, or the layer around it. All the open layers of the page share one order,
+ * so that one key or one press closes only what it should.
+ */
+export class Layer {
+  private _options: LayerOptions;
+  /** This opening. An element that leaves the document while it is open keeps it. */
+  private _record: LayerRecord | null = null;
+  /** Ends every listener of this opening. Without it, the layer is not in the shared order. */
+  private _scope: AbortController | null = null;
+  private _isClosing = false;
+  private _gaveFocusBack = false;
+  /** Whether the focus was last inside. */
+  private _hadFocus = false;
+  /** What was above it when it left the document. */
+  private _above: LayerRecord[] = [];
+  private _ignoredScroll: object | null = null;
+
+  constructor(options: LayerOptions) {
+    this._options = options;
+    listenForPresses();
+  }
+
+  /** Also `true` while the element is out of the document. */
+  get isOpen(): boolean {
+    return this._record !== null;
+  }
+
+  /** Whether a layer is open inside, of the ones with `holdsParent`. */
+  get hasLayersInside(): boolean {
+    return this._record !== null && hasHoldingLayersInside(this._record);
+  }
+
+  /**
+   * Call it when the content is visible. With no content it does nothing: call it again when
+   * the content arrives.
+   */
+  open(): void {
+    if (this._record || !this._options.content()) return;
+    this._record = this._createRecord();
+    this._hadFocus = false;
+    this._enter();
+  }
+
+  /**
+   * For a close that the component decides. Closes the layers inside and gives the focus back,
+   * so call it before the content is hidden. Does not call `onClose`.
+   */
+  close(): void {
+    // From a callback of a close in progress, this one ends it.
+    if (this._record && this._prepareToClose(this._record)) this._end();
+  }
+
+  /** Runs an action whose scroll must not close the layer. */
+  ignoreScroll(action: () => void): void {
+    const token = {};
+    this._ignoredScroll = token;
+    try {
+      action();
+    } finally {
+      // The browser sends the event of the scroll in the next frame, before its callbacks.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (this._ignoredScroll === token) this._ignoredScroll = null;
+        });
+      });
+    }
+  }
+
+  /** For `disconnectedCallback`. An open layer keeps its state. */
+  disconnect(): void {
+    if (this._scope) this._above = this._leave();
+  }
+
+  /** For `connectedCallback`. An open layer goes back to its place in the order. */
+  reconnect(): void {
+    if (this._record && !this._scope) this._enter();
+  }
+
+  private _createRecord(): LayerRecord {
+    const options = this._options;
+    const record: LayerRecord = {
+      root: options.root,
+      modal: options.modal ?? false,
+      escape: options.escape ?? "close",
+      outsidePress: options.outsidePress ?? "close",
+      pressEvent: options.pressEvent ?? "click",
+      closesWithOthers: options.closesWithOthers ?? false,
+      holdsParent: options.holdsParent ?? true,
+      content: () => options.content(),
+      backdrop: () => options.backdrop?.() ?? null,
+      isActive: () => this._record === record && !this._isClosing && this._isActive(),
+      contains: (path) => this._contains(path),
+      requestClose: (reason, event) => {
+        if (this._record === record) this._closeFor(reason, event);
+      },
+      layersInsideClosed: () => {
+        if (this._record === record && !this._isClosing) {
+          runSafely(() => options.onLayersInsideClosed?.());
+        }
+      },
+    };
+    return record;
+  }
+
+  private _isActive(): boolean {
+    if (this._options.isActive) return this._options.isActive();
+    const content = this._options.content();
+    return content !== null && (content.checkVisibility?.() ?? true);
+  }
+
+  private _contains(path: readonly EventTarget[]): boolean {
+    const options = this._options;
+    if (options.isInside) return options.isInside(path);
+    return [options.content(), options.trigger?.()].some((part) => part && path.includes(part));
+  }
+
+  private _enter() {
+    const record = this._record;
+    const { root, focusOut = "close", scroll = "close" } = this._options;
+    if (!record || !root.isConnected) return;
+
+    this._scope = new AbortController();
+    const { signal } = this._scope;
+    enterLayer(record, this._above);
+    this._above = [];
+
+    root.addEventListener("keydown", (event) => handleRootKeyDown(record, event), { signal });
+
+    const disabled = new MutationObserver(() => {
+      if (root.hasAttribute("disabled")) this._closeFor("disabled");
+    });
+    disabled.observe(root, { attributeFilter: ["disabled"] });
+    signal.addEventListener("abort", () => disabled.disconnect());
+
+    // A focus that moves inside one shadow root, and every scroll in it, never leave it.
+    const shadowRoots = composedPathOf(root).filter((node) => node instanceof ShadowRoot);
+    const options = { capture: true, signal };
+    if (focusOut === "close") {
+      const focused = deepActiveElement();
+      if (focused && this._holdsFocus(record, composedPathOf(focused))) this._hadFocus = true;
+      for (const scope of [document, ...shadowRoots]) {
+        scope.addEventListener("focusin", (event) => this._handleFocusIn(record, event), options);
+      }
+    }
+    if (scroll === "close") {
+      for (const scope of [window, ...shadowRoots]) {
+        scope.addEventListener("scroll", (event) => this._handleScroll(event), options);
+      }
+      window.addEventListener("resize", (event) => this._closeForMovement("resize", event), {
+        signal,
+      });
+    }
+  }
+
+  private _leave(): LayerRecord[] {
+    this._scope?.abort();
+    this._scope = null;
+    return this._record ? leaveLayer(this._record) : [];
+  }
+
+  private _end() {
+    this._leave();
+    this._record = null;
+    this._isClosing = false;
+    this._gaveFocusBack = false;
+    this._above = [];
+  }
+
+  private _closeFor(reason: LayerCloseReason, event?: Event) {
+    const record = this._record;
+    if (!record || !this._scope || this._isClosing) return;
+    if (!this._prepareToClose(record, reason, event)) return;
+    this._end();
+    runSafely(() => this._options.onClose(reason, event));
+  }
+
+  /** Returns whether the close goes on. A callback can end it with `close()`, and open again. */
+  private _prepareToClose(record: LayerRecord, reason?: LayerCloseReason, event?: Event): boolean {
+    this._isClosing = true;
+    // Twice, because closing one can open another.
+    for (let pass = 0; pass < 2; pass++) {
+      for (const inner of layersInside(record)) {
+        if (this._record !== record) return false;
+        inner.requestClose("parent", event);
+      }
+    }
+    if (this._record === record) runSafely(() => closeOverlaysIn(record.content()));
+    if (this._record === record) this._giveFocusBack(record, reason);
+    return this._record === record;
+  }
+
+  private _giveFocusBack(record: LayerRecord, reason?: LayerCloseReason) {
+    const { returnFocus } = this._options;
+    if (returnFocus === null || this._gaveFocusBack) return;
+    // The press takes the focus to where it is.
+    if (reason === "outside-press" && record.pressEvent === "pointerdown") return;
+
+    const trigger = this._options.trigger?.() ?? null;
+    const focused = deepActiveElement();
+    if (!focused || focused === document.body) {
+      if (reason !== "escape") return;
+    } else {
+      // The trigger stays visible, so the focus is not lost there.
+      const path = composedPathOf(focused);
+      if (!record.contains(path) || (trigger && path.includes(trigger))) return;
+    }
+    this._gaveFocusBack = true;
+    runSafely(returnFocus ?? (() => trigger?.focus({ preventScroll: true })));
+  }
+
+  private _holdsFocus(record: LayerRecord, path: readonly EventTarget[]): boolean {
+    return record.contains(path) || layersInside(record).some((inner) => inner.contains(path));
+  }
+
+  private _handleFocusIn(record: LayerRecord, event: Event) {
+    const hadFocus = this._hadFocus;
+    this._hadFocus = this._holdsFocus(record, event.composedPath());
+    if (hadFocus && !this._hadFocus && !isPressInProgress()) this._closeFor("focus-out", event);
+  }
+
+  private _handleScroll(event: Event) {
+    if (this._ignoredScroll) return;
+    const [scroller] = event.composedPath();
+    const anchor = this._options.trigger?.() ?? this._options.root;
+    // A handler of the page can send the event to the window, which is not a node.
+    if (!(scroller instanceof Node) || isWithin(anchor, scroller)) {
+      this._closeForMovement("scroll", event);
+    }
+  }
+
+  private _closeForMovement(reason: "scroll" | "resize", event: Event) {
+    // The modal would be hidden with the layer.
+    const record = this._record;
+    if (!record || layersInside(record).some((inner) => inner.modal)) return;
+    if (hasOldModalInside(record.content())) return;
+    this._closeFor(reason, event);
+  }
+}
+
+/** An error in a callback is reported and does not stop the close of the other layers. */
+function runSafely(callback: () => void) {
+  try {
+    callback();
+  } catch (error) {
+    setTimeout(() => {
+      throw error;
+    });
+  }
+}

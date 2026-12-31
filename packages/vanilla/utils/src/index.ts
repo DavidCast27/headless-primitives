@@ -1,3 +1,5 @@
+import { deepActiveElement } from "./composed-tree.js";
+
 export * from "./headless-element.js";
 export * from "./form-associated-element.js";
 export * from "./disabled-fieldset.js";
@@ -9,6 +11,7 @@ export * from "./menu-controller.js";
 export * from "./trigger-tabindex.js";
 export * from "./scroll-lock.js";
 export * from "./property-values.js";
+export * from "./layer.js";
 
 /**
  * Handles roving tabindex for a group of elements.
@@ -113,13 +116,6 @@ function composedContains(ancestor: Node, node: Node | null): boolean {
     if (current === ancestor) return true;
   }
   return false;
-}
-
-/** The focused element. For one inside a shadow root, `document.activeElement` is the host. */
-function deepActiveElement(): Element | null {
-  let active = document.activeElement;
-  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-  return active;
 }
 
 /**
