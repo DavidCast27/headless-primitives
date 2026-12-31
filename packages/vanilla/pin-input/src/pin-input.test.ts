@@ -416,6 +416,25 @@ describe("HpPinInput moved or cloned", () => {
     }
   });
 
+  it.each([
+    ["4px", 4],
+    ["1e1", 1],
+    ["abc", 4],
+  ])("reads the length attribute %s as %i each time that it is written", (text, length) => {
+    const expectLength = () => {
+      expect(pin.length).toBe(length);
+      expect(slots(pin)).toHaveLength(length);
+    };
+    pin.setAttribute("length", text);
+    pin.setAttribute("length", text);
+    expectLength();
+    pin.remove();
+    pin.setAttribute("length", text);
+    pin.setAttribute("length", text);
+    target.append(pin);
+    expectLength();
+  });
+
   it("builds its boxes again when they were deleted", () => {
     pin.replaceChildren();
     move(pin, target);

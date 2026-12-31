@@ -33,11 +33,8 @@ export class HeadlessAvatar extends HeadlessElement {
     }
   }
 
-  /**
-   * A copy brings the state of the original, but its image loads again.
-   * @internal
-   */
-  restartLoading() {
+  /** For `hp-avatar-image`: a copy brings the state of the original, but its image loads again. */
+  private _restartLoading() {
     this.state = "loading";
     this.setAttribute("data-state", "loading");
     this._startFallback();
@@ -112,7 +109,7 @@ export class HeadlessAvatarImage extends HeadlessElement {
     this._load(this._img);
     if (!found) this.appendChild(this._img);
     // A cached image is ready at once. Its event comes next, and the fallback must not flash.
-    else if (!found.complete) this.closest<HeadlessAvatar>("hp-avatar")?.restartLoading();
+    else if (!found.complete) this.closest<HeadlessAvatar>("hp-avatar")?.["_restartLoading"]();
   }
 
   private _createImage(): HTMLImageElement {

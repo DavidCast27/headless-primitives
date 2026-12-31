@@ -16,7 +16,7 @@ export class HeadlessPinInput extends HeadlessElement {
   }
   set length(v: number) {
     const n = Math.max(1, Math.floor(v));
-    if (n === this._length) return;
+    if (Number.isNaN(n) || n === this._length) return;
     this._length = n;
     if (this.isConnected) {
       this._buildSlots();
@@ -100,9 +100,9 @@ export class HeadlessPinInput extends HeadlessElement {
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
     super.attributeChangedCallback(name, old, next);
-    if (old === next) return;
 
-    // Also out of the document: the attributes are not read again when it comes back.
+    // Also out of the document, where the attributes are not read again when it comes back, and
+    // for the same text again: Lit has just assigned it as a number, which "1e1" makes 10.
     if (name === "length") {
       const n = parseInt(next ?? "", 10);
       if (!isNaN(n) && n > 0 && n !== this._length) {
@@ -114,7 +114,7 @@ export class HeadlessPinInput extends HeadlessElement {
       }
       return;
     }
-    if (!this.isConnected) return;
+    if (old === next || !this.isConnected) return;
 
     if (name === "type") {
       const allowed: PinInputType[] = ["numeric", "alphanumeric"];
