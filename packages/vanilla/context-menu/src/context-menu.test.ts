@@ -2154,6 +2154,18 @@ describe("dismissal and position", () => {
     expect(events).toEqual(["hp-open", "hp-close"]);
   });
 
+  it("closes when a container between it and its trigger scrolls", () => {
+    const inner = document.createElement("div");
+    inner.style.overflow = "auto";
+    trigger().replaceWith(inner);
+    inner.append(document.createElement("hp-context-menu-trigger"));
+    rightClick(120, 80);
+    events.length = 0;
+    inner.dispatchEvent(new Event("scroll"));
+    expect(menu.open).toBe(false);
+    expect(events).toEqual(["hp-close"]);
+  });
+
   it("stays open when the panel itself scrolls", () => {
     content().dispatchEvent(new Event("scroll"));
     expect(menu.open).toBe(true);

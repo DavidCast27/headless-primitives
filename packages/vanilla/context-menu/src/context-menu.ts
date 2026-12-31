@@ -101,9 +101,15 @@ export class HeadlessContextMenu extends HeadlessElement {
   }
 
   private _createController(content: HeadlessContextMenuContent): MenuController {
+    // oxlint-disable-next-line typescript/no-this-alias
+    const root = this;
     return new MenuController({
-      root: this,
+      root,
       content,
+      // Read on each use: it may be replaced. A scroll that moves it closes the menu.
+      get trigger() {
+        return root._trigger ?? undefined;
+      },
       anchor: () => new DOMRect(this._cursorX, this._cursorY, 0, 0),
       placement: "inline-end",
       // Otherwise focus on an item scrolls a container of the trigger, and that closes the menu
