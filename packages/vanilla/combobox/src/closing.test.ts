@@ -1,0 +1,279 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "./index.js";
+import type { HeadlessCombobox } from "./combobox.js";
+
+let combobox: HeadlessCombobox;
+let input: HTMLInputElement;
+let content: HTMLElement;
+let inside: HTMLButtonElement;
+let outside: HTMLButtonElement;
+let events: string[];
+
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+/** A click closes the list one task later, after every handler of it. */
+const afterClick = () => new Promise((resolve) => setTimeout(resolve));
+const option = (value: string) => combobox.querySelector<HTMLElement>(`[value="${value}"]`)!;
+
+function press(key: string, init: KeyboardEventInit = {}, target: Element = input) {
+  const event = new KeyboardEvent("keydown", {
+    key,
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    ...init,
+  });
+  target.dispatchEvent(event);
+  return event;
+}
+
+/** A press of a mouse on something that does not take the focus. */
+function click(target: Element) {
+  const init = { bubbles: true, cancelable: true, composed: true };
+  target.dispatchEvent(new PointerEvent("pointerdown", init));
+  target.dispatchEvent(new PointerEvent("pointerup", init));
+  target.dispatchEvent(new MouseEvent("click", { ...init, detail: 1 }));
+}
+
+const markup = (id = "") => `
+  <hp-combobox id="${id}">
+    <hp-combobox-input></hp-combobox-input>
+    <button type="button">Clear</button>
+    <hp-combobox-content>
+      <hp-combobox-option value="apple">Apple</hp-combobox-option>
+      <hp-combobox-option value="banana">Banana</hp-combobox-option>
+      <hp-combobox-option value="cherry" disabled>Cherry</hp-combobox-option>
+    </hp-combobox-content>
+  </hp-combobox>`;
+
+beforeEach(async () => {
+  document.body.innerHTML = `${markup()}<button type="button" id="outside">Outside</button>`;
+  combobox = document.querySelector("hp-combobox")!;
+  // The root connects before hp-combobox-input has its input, and binds it in the next frame.
+  await nextFrame();
+  input = combobox.querySelector("input")!;
+  content = combobox.querySelector("hp-combobox-content")!;
+  inside = combobox.querySelector("button")!;
+  outside = document.querySelector("#outside")!;
+  events = [];
+  for (const name of ["hp-open", "hp-change", "hp-close"]) {
+    combobox.addEventListener(name, () => events.push(name));
+  }
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+});
+
+describe("when the focus leaves", () => {
+  it("closes and leaves the focus where it went", () => {
+    input.focus();
+    outside.focus();
+    expect(combobox.open).toBe(false);
+    expect(content.getAttribute("data-state")).toBe("closed");
+    expect(events).toEqual(["hp-open", "hp-close"]);
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it("removes the `open` attribute", async () => {
+    input.focus();
+    await combobox.updateComplete;
+    expect(combobox.hasAttribute("open")).toBe(true);
+    outside.focus();
+    await combobox.updateComplete;
+    expect(combobox.hasAttribute("open")).toBe(false);
+  });
+
+  it("stays open when the focus goes to another control of the combobox", () => {
+    input.focus();
+    inside.focus();
+    expect(combobox.open).toBe(true);
+    outside.focus();
+    expect(combobox.open).toBe(false);
+  });
+
+  it("stays open when it never had the focus", () => {
+    combobox.open = true;
+    outside.focus();
+    expect(combobox.open).toBe(true);
+  });
+
+  it("selects the option of a press that took the focus out of the input", () => {
+    input.focus();
+    input.blur();
+    expect(combobox.open).toBe(true);
+    click(option("banana"));
+    expect(combobox.value).toBe("banana");
+    expect(events).toEqual(["hp-open", "hp-change", "hp-close"]);
+  });
+});
+
+describe("disabled while it is open", () => {
+  it.each([
+    ["hp-combobox", () => (combobox.disabled = true)],
+    ["the attribute of hp-combobox", () => combobox.setAttribute("disabled", "")],
+    [
+      "hp-combobox-input",
+      () => ((combobox.querySelector("hp-combobox-input") as HeadlessCombobox).disabled = true),
+    ],
+  ])("closes with %s", async (_name, disable) => {
+    input.focus();
+    disable();
+    expect(combobox.open).toBe(false);
+    await combobox.updateComplete;
+    await nextFrame();
+    expect(events).toEqual(["hp-open", "hp-close"]);
+  });
+
+  it("does not move the focus to the input that it disables", () => {
+    inside.focus();
+    combobox.open = true;
+    combobox.disabled = true;
+    expect(document.activeElement).toBe(inside);
+  });
+
+  it.each(["hp-combobox", "hp-combobox-input"])(
+    "changes no value with a click on an option, with %s disabled",
+    (name) => {
+      const part = document.querySelector(name) as HeadlessCombobox;
+      part.disabled = true;
+      combobox.open = true;
+      click(option("banana"));
+      expect(combobox.value).toBeNull();
+      expect(events).toEqual(["hp-open"]);
+    },
+  );
+
+  it("stays open when the page writes `disabled` again", () => {
+    combobox.disabled = true;
+    combobox.open = true;
+    combobox.disabled = true;
+    expect(combobox.open).toBe(true);
+  });
+
+  it("still changes its value with select()", () => {
+    combobox.disabled = true;
+    combobox.select("banana");
+    expect(combobox.value).toBe("banana");
+  });
+});
+
+describe("a button outside", () => {
+  it.each([
+    ["openCombobox()", () => combobox.openCombobox()],
+    ["toggle()", () => combobox.toggle()],
+    ["open = true", () => (combobox.open = true)],
+  ])("opens it with %s, and the next click outside closes it", async (_name, open) => {
+    outside.addEventListener("click", open, { once: true });
+    click(outside);
+    await afterClick();
+    expect(combobox.open).toBe(true);
+    expect(events).toEqual(["hp-open"]);
+
+    click(outside);
+    await afterClick();
+    expect(events).toEqual(["hp-open", "hp-close"]);
+  });
+
+  it("closes it with toggle(), once", async () => {
+    combobox.open = true;
+    outside.addEventListener("click", () => combobox.toggle());
+    click(outside);
+    await afterClick();
+    expect(events).toEqual(["hp-open", "hp-close"]);
+  });
+
+  it("closes it when it stops its click", async () => {
+    combobox.open = true;
+    outside.addEventListener("click", (event) => event.stopPropagation());
+    click(outside);
+    await afterClick();
+    expect(combobox.open).toBe(false);
+  });
+});
+
+describe("with other layers and moves", () => {
+  it("closes with an Escape only the one that opened last", async () => {
+    document.body.insertAdjacentHTML("beforeend", markup("other"));
+    await nextFrame();
+    const other = document.querySelector<HeadlessCombobox>("#other")!;
+    other.open = true;
+    combobox.open = true;
+    press("Escape", {}, document.body);
+    expect([combobox.open, other.open]).toEqual([false, true]);
+    press("Escape", {}, document.body);
+    expect(other.open).toBe(false);
+  });
+
+  it("leaves an Escape that something else used", () => {
+    input.focus();
+    input.addEventListener("keydown", (event) => event.preventDefault());
+    press("Escape");
+    expect(combobox.open).toBe(true);
+  });
+
+  it("stays open when it is moved, and closes as before", async () => {
+    combobox.open = true;
+    const place = document.createElement("div");
+    document.body.append(place);
+    place.append(combobox);
+    await nextFrame();
+    expect(combobox.open).toBe(true);
+    expect(content.getAttribute("data-state")).toBe("open");
+    expect(events).toEqual(["hp-open"]);
+    press("Escape", {}, document.body);
+    expect(events).toEqual(["hp-open", "hp-close"]);
+  });
+
+  it("does not place its list while it is out of the document", async () => {
+    combobox.open = true;
+    combobox.remove();
+    const read = vi.spyOn(combobox, "getBoundingClientRect");
+    await nextFrame();
+    await nextFrame();
+    expect(read).not.toHaveBeenCalled();
+    document.body.append(combobox);
+    await nextFrame();
+    expect(read).toHaveBeenCalled();
+  });
+
+  it("gives the focus back without a scroll when a resize closes it", () => {
+    inside.focus();
+    combobox.open = true;
+    const focus = vi.spyOn(input, "focus");
+    window.dispatchEvent(new Event("resize"));
+    expect(combobox.open).toBe(false);
+    expect(document.activeElement).toBe(input);
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+  });
+});
+
+describe("aria-activedescendant", () => {
+  it.each([
+    ["Escape", () => press("Escape")],
+    ["a choice", () => press("Enter")],
+    ["the focus that leaves", () => outside.focus()],
+    ["close()", () => combobox.close()],
+    ["open = false", () => (combobox.open = false)],
+  ])("is removed when the list closes with %s", (_name, close) => {
+    input.focus();
+    expect(input.getAttribute("aria-activedescendant")).toBe(option("apple").id);
+    close();
+    expect(combobox.open).toBe(false);
+    expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+  });
+
+  it("is not written while the list is closed", () => {
+    press("End");
+    expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+  });
+
+  it("names the same option when the list opens again", () => {
+    input.focus();
+    press("ArrowDown");
+    press("Escape");
+    press("ArrowDown");
+    expect(input.getAttribute("aria-activedescendant")).toBe(option("banana").id);
+    expect(option("banana").hasAttribute("data-highlighted")).toBe(true);
+  });
+});
