@@ -3,6 +3,7 @@ import { deepActiveElement } from "./composed-tree.js";
 export * from "./headless-element.js";
 export * from "./form-associated-element.js";
 export * from "./disabled-fieldset.js";
+export * from "./focusable.js";
 export * from "./uid.js";
 export * from "./custom-element.js";
 export * from "./overlay-position.js";
