@@ -365,6 +365,123 @@ describe("with other layers and moves", () => {
   });
 });
 
+describe("what opens it", () => {
+  const closeWithFocus = () => {
+    input.focus();
+    press("Escape");
+    expect(document.activeElement).toBe(input);
+    events.length = 0;
+  };
+
+  it("is a click on the input that has the focus", () => {
+    closeWithFocus();
+    click(input);
+    expect(events).toEqual(["hp-open"]);
+  });
+
+  it("is the first press on the input, once", async () => {
+    const init = { bubbles: true, composed: true };
+    input.dispatchEvent(new PointerEvent("pointerdown", init));
+    input.focus();
+    input.dispatchEvent(new PointerEvent("pointerup", init));
+    input.dispatchEvent(new MouseEvent("click", { ...init, detail: 1 }));
+    await afterClick();
+    expect(combobox.open).toBe(true);
+    expect(events).toEqual(["hp-open"]);
+  });
+
+  it("is not a click on the input while the list is open: it stays open", async () => {
+    input.focus();
+    click(input);
+    await afterClick();
+    expect(events).toEqual(["hp-open"]);
+  });
+
+  it("is not a click on the input of a disabled one", () => {
+    combobox.disabled = true;
+    click(input);
+    expect(combobox.open).toBe(false);
+  });
+
+  // The browser sends the same `focus` to the input when the window gets the focus back.
+  describe("not the window that gets the focus back", () => {
+    const leaveWindow = () => window.dispatchEvent(new FocusEvent("blur"));
+    const focusInput = () => input.dispatchEvent(new FocusEvent("focus"));
+    const comeBack = () => {
+      window.dispatchEvent(new FocusEvent("focus"));
+      focusInput();
+    };
+
+    it("with the list closed", () => {
+      closeWithFocus();
+      leaveWindow();
+      comeBack();
+      expect(events).toEqual([]);
+    });
+
+    it("with the list open, which stays open", () => {
+      input.focus();
+      leaveWindow();
+      comeBack();
+      expect(events).toEqual(["hp-open"]);
+    });
+
+    it("but the next focus of the user", async () => {
+      closeWithFocus();
+      leaveWindow();
+      comeBack();
+      await afterClick();
+      outside.focus();
+      input.focus();
+      expect(events).toEqual(["hp-open"]);
+    });
+
+    it("but a focus that comes later, when the page moved the focus in the meantime", async () => {
+      closeWithFocus();
+      leaveWindow();
+      outside.focus();
+      window.dispatchEvent(new FocusEvent("focus"));
+      await afterClick();
+      input.focus();
+      expect(events).toEqual(["hp-open"]);
+    });
+
+    it("but the user, when the focus was somewhere else", () => {
+      outside.focus();
+      leaveWindow();
+      window.dispatchEvent(new FocusEvent("focus"));
+      input.focus();
+      expect(events).toEqual(["hp-open"]);
+    });
+  });
+
+  describe("not a menu or a modal that gives the focus back", () => {
+    it.each([
+      [`role="menu"`, false],
+      [`role="dialog" aria-modal="true"`, false],
+      [`role="dialog"`, true],
+    ])("from %s: %s", (attributes, opens) => {
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        `<div ${attributes}><button id="item">Item</button></div>`,
+      );
+      document.querySelector<HTMLElement>("#item")!.focus();
+      input.focus();
+      expect(combobox.open).toBe(opens);
+    });
+
+    it("but a control beside it in the same modal", () => {
+      const modal = document.createElement("div");
+      modal.setAttribute("aria-modal", "true");
+      document.body.append(modal);
+      modal.append(outside, combobox);
+      outside.focus();
+      input.focus();
+      expect(combobox.open).toBe(true);
+    });
+  });
+});
+
 describe("aria-activedescendant", () => {
   it.each([
     ["Escape", () => press("Escape")],

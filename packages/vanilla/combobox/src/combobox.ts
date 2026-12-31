@@ -99,6 +99,8 @@ export class HeadlessCombobox extends HeadlessElement {
   private _isInputBound = false;
   private _isContentBound = false;
   private _suppressFocusOpen = false;
+  /** Whether the window lost the focus while the input had it, and has not got it back. */
+  private _isWindowAway = false;
   private _prevOpen = false;
   /**
    * What contained the combobox, and was not closed, at a press that began in it. Null once
@@ -177,6 +179,8 @@ export class HeadlessCombobox extends HeadlessElement {
     super.connectedCallback();
     document.addEventListener("pointerdown", this._onPress, { capture: true });
     document.addEventListener("click", this._onClick, { capture: true });
+    window.addEventListener("blur", this._onWindowBlur);
+    window.addEventListener("focus", this._onWindowFocus);
     this.setAttribute("data-hp-component", "combobox");
     this._setupRefs();
     this._bind();
@@ -194,6 +198,9 @@ export class HeadlessCombobox extends HeadlessElement {
     super.disconnectedCallback();
     document.removeEventListener("pointerdown", this._onPress, { capture: true });
     document.removeEventListener("click", this._onClick, { capture: true });
+    window.removeEventListener("blur", this._onWindowBlur);
+    window.removeEventListener("focus", this._onWindowFocus);
+    this._isWindowAway = false;
     this._pressPath = null;
     this._layer.disconnect();
     this._stopPositionLoop();
@@ -213,6 +220,7 @@ export class HeadlessCombobox extends HeadlessElement {
       this._inputElement.addEventListener("input", this._onInput);
       this._inputElement.addEventListener("keydown", this._onInputKeyDown);
       this._inputElement.addEventListener("focus", this._onInputFocus);
+      this._inputElement.addEventListener("click", this._onInputClick);
       this._isInputBound = true;
     }
 
@@ -262,10 +270,37 @@ export class HeadlessCombobox extends HeadlessElement {
     }
   };
 
-  private _onInputFocus = () => {
-    if (this.disabled || this._suppressFocusOpen) return;
+  private _onInputFocus = (event: FocusEvent) => {
+    if (this.disabled || this._suppressFocusOpen || this._isWindowAway) return;
+    if (this._isGivenBack(event)) return;
     this.open = true;
   };
+
+  // The input that has the focus already gets no `focus` with a press.
+  private _onInputClick = () => {
+    if (!this.disabled && !this._open) this.open = true;
+  };
+
+  // The browser sends `focus` to the input again when the user comes back to the window, right
+  // after the one of the window.
+  private _onWindowBlur = () => {
+    const root = this.getRootNode() as Document | ShadowRoot;
+    this._isWindowAway = root.activeElement === this._inputElement;
+  };
+
+  private _onWindowFocus = () => {
+    setTimeout(() => {
+      this._isWindowAway = false;
+    });
+  };
+
+  // A menu or a modal that closes gives the focus back to what had it. The user did not go to
+  // the input.
+  private _isGivenBack({ relatedTarget }: FocusEvent): boolean {
+    if (!(relatedTarget instanceof Element)) return false;
+    const layer = relatedTarget.closest('[role="menu"], [aria-modal="true"]');
+    return layer !== null && !layer.contains(this);
+  }
 
   private _onInputKeyDown = (event: KeyboardEvent) => {
     if (this.disabled || isComposing(event)) return;
