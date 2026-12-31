@@ -53,7 +53,7 @@ set value(v) { this._value = v; this._sync(); }
 
 Never use `updated()` or `willUpdate()` for ARIA/state sync.
 
-**Never declare a reactive property as a class field** (`@property() value = ""`). The build emits native fields that shadow the Lit accessor, so a value set as a property (what React 19 and Vue do) updates and reflects nothing. Always use getter/setter, even if the property does not touch the DOM. Several existing components still have this pattern ([#82](https://github.com/DavidCast27/headless-primitives/issues/82)): do not copy it.
+**Class fields:** Declare a reactive property as a class field (`@property() showDelay = 300`) only if it does not touch the DOM. The field goes through the Lit accessor, but Lit reflects the attribute later and nothing calls `_sync()`: if the value affects ARIA, `data-state` or another element, use getter/setter. Never change `useDefineForClassFields: false` in `tsconfig.base.json`: with `true`, every field hides its accessor, and a value set as a property (what React 19 and Vue do) updates and reflects nothing ([#82](https://github.com/DavidCast27/headless-primitives/issues/82)). With `reflect: true`, add `useDefault: true` if the default is not `false` or `null`.
 
 **Registration:** Use `@customElement("hp-name")` decorator from utils. Never call `customElements.define()` manually.
 
