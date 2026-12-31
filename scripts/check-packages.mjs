@@ -351,6 +351,15 @@ function checkUmdGlobals() {
   return errors;
 }
 
+/** `changeset publish` publishes every workspace that is not private, also an app or the tests. */
+function checkPrivateWorkspaces() {
+  return globSync("{apps,tests}/*/package.json", { cwd: root })
+    .sort()
+    .map((path) => ({ path, manifest: JSON.parse(readFileSync(join(root, path), "utf8")) }))
+    .filter(({ manifest }) => manifest.private !== true)
+    .map(({ path, manifest }) => [path, `${manifest.name} should have "private": true`]);
+}
+
 let errorCount = 0;
 function report(file, message) {
   errorCount += 1;
@@ -363,6 +372,7 @@ for (const pkg of packages) {
 }
 for (const [file, error] of checkDocsRegistration()) report(file, `${file}: ${error}`);
 for (const [file, error] of checkUmdGlobals()) report(file, error);
+for (const [file, error] of checkPrivateWorkspaces()) report(file, error);
 
 if (errorCount > 0) {
   process.stderr.write(`\nFound ${errorCount} packaging problems. Did you run \`pnpm build\`?\n`);

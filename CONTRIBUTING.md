@@ -39,6 +39,19 @@ pnpm run docs:dev
    - `chore: update dependencies`
 5. Abre un Pull Request contra `main`.
 
+## Tests en un Navegador
+
+`pnpm run test` usa happy-dom, que no tiene layout, transiciones ni foco real. Lo que depende de eso se prueba en `tests/browser`, con [Playwright](https://playwright.dev) y Chromium. Estos tests cargan los archivos de `dist/`, así que construye los paquetes antes, y otra vez después de cada cambio:
+
+```bash
+pnpm run build
+HP_CHROMIUM="/ruta/al/ejecutable/de/chromium" pnpm run test:browser
+```
+
+`HP_CHROMIUM` es la ruta del ejecutable de un Chromium o Chrome que ya tengas instalado: no hace falta descargar otro. Sin esa variable, Playwright busca el navegador que descarga `playwright install`, que es lo que hace la CI. No escribas tu ruta en un archivo del repositorio.
+
+Si un test falla en la CI, el job `Browser Tests` guarda el informe en el artefacto `playwright-report`.
+
 ## Reglas para Agentes de IA
 
 Si estás usando un agente de IA (Copilot, Cursor, etc.) para contribuir, lee obligatoriamente el archivo `AGENTS.md` en la raíz del proyecto.
@@ -53,6 +66,8 @@ headless-primitives/
 ├── packages/
 │   └── vanilla/
 │       └── button/    # Primitivo: hp-button
+├── tests/
+│   └── browser/       # Tests en un navegador real (Playwright)
 ├── docs/
 │   └── adr/           # Architecture Decision Records
 └── AGENTS.md          # Reglas para agentes de IA
