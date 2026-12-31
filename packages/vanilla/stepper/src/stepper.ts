@@ -245,6 +245,11 @@ export class Stepper extends HeadlessElement {
   }
 
   private _handleKeyDown(event: KeyboardEvent) {
+    // Only the keys of this stepper's own steps. The rest belong to whatever has the focus: a
+    // field in a panel, or a stepper inside a panel.
+    const step = (event.target as Element).closest("hp-stepper-item");
+    if (step?.closest("hp-stepper") !== this) return;
+
     const list = this.querySelector("hp-stepper-list");
     if (!list) return;
 

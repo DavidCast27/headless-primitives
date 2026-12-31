@@ -381,44 +381,119 @@ describe("Stepper Components", () => {
 
   // --- Keyboard navigation ---
 
-  it("ArrowRight moves to the next step", async () => {
-    const root = createStepper(0);
-    await waitForUpdate(root);
+  /** Sends a key to the element that has the focus, as a browser does. */
+  function press(key: string) {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    document.activeElement!.dispatchEvent(event);
+    return event;
+  }
 
-    root.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  function focusStep(root: Stepper, index: number) {
+    root.querySelectorAll<HTMLElement>("hp-stepper-item")[index].focus();
+  }
+
+  describe.each(["horizontal", "vertical"] as const)("keys on a step, %s", (orientation) => {
+    it.each([
+      ["ArrowRight", 0, 1],
+      ["ArrowDown", 0, 1],
+      ["ArrowRight", 2, 0],
+      ["ArrowLeft", 1, 0],
+      ["ArrowUp", 1, 0],
+      ["ArrowLeft", 0, 2],
+      ["Home", 2, 0],
+      ["End", 0, 2],
+    ])("%s moves from step %i to step %i", async (key, from, to) => {
+      const root = createStepper(from);
+      root.orientation = orientation;
+      await waitForUpdate(root);
+      focusStep(root, from);
+
+      const event = press(key);
+
+      expect(event.defaultPrevented).toBe(true);
+      expect(root.value).toBe(to);
+      expect(document.activeElement).toBe(root.querySelectorAll("hp-stepper-item")[to]);
+    });
+  });
+
+  it("End in linear mode moves to the last step that can be reached", async () => {
+    const root = createStepper(0, true);
     await waitForUpdate(root);
+    focusStep(root, 0);
+
+    press("End");
 
     expect(root.value).toBe(1);
   });
 
-  it("ArrowLeft moves to the previous step", async () => {
-    const root = createStepper(1);
-    await waitForUpdate(root);
-
-    root.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
-    await waitForUpdate(root);
-
-    expect(root.value).toBe(0);
-  });
-
-  it("Home moves to the first step", async () => {
-    const root = createStepper(2);
-    await waitForUpdate(root);
-
-    root.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
-    await waitForUpdate(root);
-
-    expect(root.value).toBe(0);
-  });
-
-  it("End moves to the last step", async () => {
+  it("handles the keys of an element inside a step", async () => {
     const root = createStepper(0);
+    root.querySelector("hp-stepper-item")!.innerHTML = "<span>1</span><button>Edit</button>";
     await waitForUpdate(root);
+    root.querySelector("button")!.focus();
 
-    root.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
-    await waitForUpdate(root);
+    press("ArrowRight");
 
-    expect(root.value).toBe(2);
+    expect(root.value).toBe(1);
+  });
+
+  describe("keys outside the steps", () => {
+    const navigationKeys = ["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "Home", "End"];
+
+    it.each([
+      ["an input", "<input />"],
+      ["a textarea", "<textarea></textarea>"],
+      ["a select", "<select><option>a</option><option>b</option></select>"],
+      ["editable text", '<div contenteditable="true" tabindex="0">text</div>'],
+    ])("leaves the keys to %s of a panel", async (_name, html) => {
+      const root = createStepper(1);
+      const panel = root.querySelectorAll("hp-stepper-panel")[1];
+      panel.innerHTML = html;
+      await waitForUpdate(root);
+      const field = panel.firstElementChild as HTMLElement;
+      field.focus();
+
+      for (const key of navigationKeys) {
+        expect(press(key).defaultPrevented, key).toBe(false);
+        expect(root.value, key).toBe(1);
+        expect(document.activeElement, key).toBe(field);
+      }
+    });
+
+    it("leaves the keys to the panel itself, which can scroll", async () => {
+      const root = createStepper(1);
+      await waitForUpdate(root);
+      root.querySelectorAll<HTMLElement>("hp-stepper-panel")[1].focus();
+
+      for (const key of navigationKeys) {
+        expect(press(key).defaultPrevented, key).toBe(false);
+        expect(root.value, key).toBe(1);
+      }
+    });
+
+    it("leaves the keys to a button of hp-stepper-next", async () => {
+      const root = createStepper(1);
+      root.querySelector("hp-stepper-next")!.innerHTML = "<button>Next</button>";
+      await waitForUpdate(root);
+      root.querySelector("button")!.focus();
+
+      expect(press("Home").defaultPrevented).toBe(false);
+      expect(root.value).toBe(1);
+    });
+
+    it("leaves the keys to a stepper inside a panel", async () => {
+      const root = createStepper(0);
+      const inner = createStepper(0);
+      root.querySelector("hp-stepper-panel")!.replaceChildren(inner);
+      await waitForUpdate(root);
+      focusStep(inner, 0);
+
+      press("ArrowRight");
+
+      expect(inner.value).toBe(1);
+      expect(root.value).toBe(0);
+      expect(document.activeElement).toBe(inner.querySelectorAll("hp-stepper-item")[1]);
+    });
   });
 
   // --- orientation without a value: React assigns null or undefined to clear a property ---
