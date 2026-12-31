@@ -14,6 +14,7 @@ import {
 } from "./layer-stack.js";
 import { closeOverlaysIn } from "./nested-overlays.js";
 import { dismissOldModalIn, hasOldModalInside } from "./old-layers.js";
+import { isRendered } from "./rendered.js";
 import { isScrollContainer } from "./scroll-container.js";
 
 export type { LayerCloseReason } from "./layer-stack.js";
@@ -209,7 +210,7 @@ export class Layer {
   private _isActive(): boolean {
     if (this._options.isActive) return this._options.isActive();
     const content = this._options.content();
-    return content !== null && (content.checkVisibility?.() ?? true);
+    return content !== null && isRendered(content);
   }
 
   private _contains(path: readonly EventTarget[]): boolean {
