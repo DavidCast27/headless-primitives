@@ -438,8 +438,15 @@ function claim(event: Event, claimed = layerRegistry().decided): boolean {
   return true;
 }
 
-/** Whether this copy is the one that follows `event`, which can be decided by another one. */
-const claimPath = (event: Event) => claim(event, (layerRegistry().followed ??= new WeakSet()));
+/**
+ * Whether this copy is the one that follows `event`. If another one has decided, only into a closed
+ * root: anywhere else it is right, and it can have opened a layer that this press must not close.
+ */
+function claimPath(event: Event, isFirst: boolean): boolean {
+  const path = event.composedPath();
+  if (!isFirst && !closedRoots().some(({ host }) => path.includes(host))) return false;
+  return claim(event, (layerRegistry().followed ??= new WeakSet()));
+}
 
 /** Which of `layers` a press on `path` closes. They come with the one on top first. */
 function closedByPress(path: Path, layers: readonly LayerRecord[]): LayerRecord[] {
@@ -523,14 +530,15 @@ function handlePointerDown(event: Event) {
   const registry = layerRegistry();
   const isFirst = claim(event);
   const press = isFirst ? createPress() : registry.press;
-  if (press && claimPath(event)) followPath(event, decideAtStart(press, event));
+  if (press && claimPath(event, isFirst)) followPath(event, decideAtStart(press, event));
   if (isFirst) registry.press = press;
 }
 
 function handleRelease(event: PointerEvent) {
   const { press } = layerRegistry();
   if (!press) return;
-  if (claim(event)) {
+  const isFirst = claim(event);
+  if (isFirst) {
     // Only the main button gives a click.
     if (event.button > 0) return losePress();
     press.endPath = event.composedPath();
@@ -538,7 +546,9 @@ function handleRelease(event: PointerEvent) {
       if (layerRegistry().press === press) losePress();
     }, CLICK_TIMEOUT_MS);
   }
-  if (press.endPath && claimPath(event)) followPath(event, (path) => addToEnd(press, path));
+  if (press.endPath && claimPath(event, isFirst)) {
+    followPath(event, (path) => addToEnd(press, path));
+  }
 }
 
 /**
@@ -589,8 +599,9 @@ function handleClick(event: MouseEvent) {
   // A keyboard, assistive technology and code send a click with nothing before it: each one is a
   // press of its own, also in the middle of the one of a pointer.
   const isAlone = event.detail === 0;
-  const press = claim(event) ? endPress(event, isAlone) : pressEndedBy(event);
-  if (!claimPath(event) || !press) return;
+  const isFirst = claim(event);
+  const press = isFirst ? endPress(event, isAlone) : pressEndedBy(event);
+  if (!claimPath(event, isFirst) || !press) return;
   const decide = isAlone ? decideAtStart(press, event) : null;
   followPath(event, (path, isWhole) => {
     addToEnd(press, path);

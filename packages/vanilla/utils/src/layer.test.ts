@@ -2370,6 +2370,33 @@ describe("two copies of the module", () => {
     expect(first.layer.isOpen, "the press started before it").toBe(true);
   });
 
+  // An older copy reads only the window. Outside of closed shadow roots, what it decides is right.
+  it.each(["pointerdown", "click"])("leave a %s that an older one has decided", async (type) => {
+    const registry = layerRegistry();
+    const popover = new Panel("popover");
+    // Also with a closed shadow root in another place of the page.
+    const shadow = add("div", document.body).attachShadow({ mode: "closed" });
+    new Panel("far", { focusOut: "ignore" }, { parent: shadow as unknown as ParentNode }).open();
+    const onClose = () => popover.open();
+    new Panel("menu", { pressEvent: "pointerdown", onClose }).open();
+    const event = new MouseEvent(type, { bubbles: true, composed: true });
+    registry.decided.add(event);
+    const [far, menu] = registry.open;
+    const endPath = [outside, document.body, document.documentElement, document, window];
+    const press: LayerPress = {
+      endPath: type === "click" ? endPath : null,
+      holdsFocus: true,
+      focusLeft: new Set(),
+      closes: [menu, far],
+    };
+    if (type === "click") registry.clicked.add(press);
+    else registry.press = press;
+    menu.requestClose("outside-press", event);
+    outside.dispatchEvent(event);
+    expect(press.closes).toEqual([menu, far]);
+    registry.clicked.delete(press);
+  });
+
   it("know the backdrop of each other", async () => {
     const LayerClass = await anotherCopy();
     const outer = new Panel("outer", { modal: true }, { LayerClass }).open();
