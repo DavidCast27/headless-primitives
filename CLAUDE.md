@@ -72,6 +72,8 @@ Never use `updated()` or `willUpdate()` for ARIA/state sync.
 
 **Tests:** Import `"./index.js"` (triggers decorator registration), use type-only imports for the class.
 
+**Closing rules:** `tests/browser/layers.spec.ts` checks in a real browser how every component that opens over the page closes. Register a new package in `subjects/layers.ts` (`layers`, or `notLayers` with the reason). `known-failures.ts` lists what fails today: remove the line when a change fixes it, and never add one for something that worked.
+
 ## Key References
 
 - `AGENTS.md` — comprehensive rules for AI agents (Spanish)

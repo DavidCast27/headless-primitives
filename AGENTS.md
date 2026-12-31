@@ -175,6 +175,7 @@ Ningún primitivo puede darse por concluido sin integrarse al `apps/playground` 
 - **Formatting:** Usamos **Oxfmt** (no Prettier). Ejecuta `pnpm run format` antes de hacer commit.
 - **Testing:** Todo componente **DEBE** tener `[nombre].test.ts` con Vitest + happy-dom cubriendo: atributos ARIA, estados disabled, interacción con teclado y eventos custom.
 - **Tests en un navegador:** `tests/browser` prueba con Playwright los paquetes ya construidos, en un Chromium real. Usa ese lugar para lo que happy-dom no puede comprobar: foco, teclado y ratón reales, layout o transiciones. Ejecuta `pnpm build` antes de `pnpm test:browser`. En la máquina de un desarrollador no ejecutes `playwright install`: indica un Chromium instalado en la variable `HP_CHROMIUM` ([CONTRIBUTING.md](CONTRIBUTING.md#tests-en-un-navegador)).
+- **Componente nuevo en `tests/browser`:** añádelo a `subjects/layers.ts`. Si se abre sobre la página, va en `layers` y tiene que cumplir las reglas de cierre de los demás; si no, en `notLayers` con el motivo. Si un cambio tuyo arregla algo de `known-failures.ts`, borra su línea en el mismo PR. Nunca añadas una línea para algo que antes funcionaba.
 - **Commits:** Seguimos **Conventional Commits** (`feat:`, `fix:`, `chore:`, `docs:`). Commitlint los valida automáticamente.
 
 ---

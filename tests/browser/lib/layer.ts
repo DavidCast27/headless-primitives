@@ -1,0 +1,190 @@
+import { expect, type Locator, type Page } from "@playwright/test";
+import type { LayerSubject } from "../subjects/layers.js";
+import { loadPage } from "./page.js";
+
+/**
+ * Longer than every delay after which a layer closes or opens by itself (300 ms). A check that
+ * a layer is still open, or still closed, waits this long first: on a slow machine it can miss
+ * a fault, but not see one that is not there.
+ */
+const SETTLE = 400;
+
+/** An empty point of the page, away from every layer. A backdrop covers it. */
+const EMPTY: [number, number] = [1200, 650];
+
+/** Leaves every part, and the page around it, in reach of the pointer in a window of 1280 x 720. */
+const CSS = `
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 3000px; font: 14px/18px sans-serif; }
+  #stage { position: absolute; left: 20px; top: 20px; width: 220px; }
+  #destination { position: absolute; left: 300px; top: 20px; width: 220px; }
+  #control, #next-control, #quiet { position: absolute; left: 1100px; width: 120px; margin: 0; }
+  #control { top: 20px; }
+  #next-control { top: 60px; }
+  #quiet { top: 110px; }
+  .area { width: 200px; height: 30px; }
+  .list { width: 200px; background: #fff; }
+  .panel { width: 300px; height: 180px; background: #fff; }
+  .panel:has(.slot) { width: 700px; height: 560px; }
+  hp-drawer-content:has(.slot) { --hp-drawer-width: 700px; }
+  .panel-body { position: relative; height: 100%; }
+  .panel-body > * { position: absolute; margin: 0; }
+  .first { left: 10px; top: 10px; width: 100px; }
+  .field { left: 130px; top: 10px; width: 100px; }
+  .slot { left: 10px; top: 60px; width: 200px; }
+  .text { right: 10px; bottom: 10px; }
+  .cancel { left: 120px; bottom: 10px; }
+  .last { left: 10px; bottom: 10px; width: 100px; }`;
+
+/**
+ * The markup of `subject` after a button, so that `Tab` can reach its trigger from there. Give
+ * the result as the `inner` of another layer to nest them.
+ */
+export function layerMarkup(
+  subject: LayerSubject,
+  id: string,
+  options?: Parameters<LayerSubject["markup"]>[1],
+) {
+  return `<button id="${id}-before">Before</button>${subject.markup(id, options)}`;
+}
+
+/** Shows `markup` in a page with other controls outside of it, and loads `packages`. */
+export async function loadStage(page: Page, markup: string, packages: string[]) {
+  await loadPage(
+    page,
+    `<style>${CSS}</style>
+    <div id="stage">${markup}</div>
+    <div id="destination"></div>
+    <button id="control">Control</button>
+    <button id="next-control">Next control</button>
+    <p id="quiet" onmousedown="event.preventDefault()">Keeps the focus</p>`,
+    packages,
+  );
+}
+
+/** One layer on the page. Every action is a real key or a real press, except the ones from code. */
+export class LayerOnPage {
+  readonly root: Locator;
+  readonly trigger: Locator;
+  readonly content: Locator;
+
+  constructor(
+    readonly page: Page,
+    readonly subject: LayerSubject,
+    readonly id: string,
+  ) {
+    this.root = page.locator(`#${id}`);
+    this.trigger = this.part("trigger");
+    this.content = this.part("content");
+  }
+
+  /** The element with the id `<id of the layer>-<name>`. */
+  part(name: string) {
+    return this.page.locator(`#${this.id}-${name}`);
+  }
+
+  /** The element of the content that has the focus, if there is one. */
+  get focused() {
+    return this.content.locator(":focus");
+  }
+
+  async open() {
+    await this.subject.open(this);
+    await this.expectOpen();
+  }
+
+  async openFromCode() {
+    await this.root.evaluate(this.subject.openFromCode);
+    await this.expectOpen();
+  }
+
+  /**
+   * Makes a click on `selector` open it from code, as the page of a consumer does. The function
+   * that it returns gives how many clicks found it closed and opened it.
+   */
+  async openOnClickOf(selector: string) {
+    const result = await this.content.evaluateHandle(
+      (content, { id, selector, source }) => {
+        const open = new Function(`return ${source}`)() as (root: Element) => void;
+        const result = { opened: 0 };
+        document.querySelector(selector)!.addEventListener("click", () => {
+          const before = content.getAttribute("data-state");
+          open(document.getElementById(id)!);
+          if (before !== "open" && content.getAttribute("data-state") === "open") result.opened++;
+        });
+        return result;
+      },
+      { id: this.id, selector, source: String(this.subject.openFromCode) },
+    );
+    return () => result.evaluate(({ opened }) => opened);
+  }
+
+  async closeFromCode() {
+    await this.root.evaluate(this.subject.closeFromCode);
+  }
+
+  /** Moves the focus to the trigger with the keyboard. */
+  async tabToTrigger() {
+    await this.part("before").focus();
+    await this.page.keyboard.press("Tab");
+    await expect(this.trigger).toBeFocused();
+  }
+
+  /** Fails if it does not open and get visible. */
+  async expectOpen() {
+    await expect(this.content).toHaveAttribute("data-state", "open");
+    await expect(this.content).toBeVisible();
+  }
+
+  /** `data-state` after the time in which the layer could still close or open by itself. */
+  async settledState() {
+    await this.page.waitForTimeout(SETTLE);
+    return this.content.getAttribute("data-state");
+  }
+
+  /**
+   * Checks that it closes and is still closed after the time in which something could open it
+   * again. What the caller checks next, such as the focus, is also final.
+   */
+  async checkCloses(check: typeof expect, message?: string) {
+    await check(this.content, message).toHaveAttribute("data-state", "closed");
+    check(await this.settledState(), message ?? "it stays closed").toBe("closed");
+  }
+
+  /** Counts its close events from now on. The function that it returns gives the number. */
+  async countCloseEvents() {
+    const events = await this.root.evaluateHandle((root, { type, detail = {} }) => {
+      const events: string[] = [];
+      root.addEventListener(type, (event) => {
+        // The events of a layer inside this one bubble through it.
+        if (event.target !== root) return;
+        const actual = (event as CustomEvent<Record<string, unknown>>).detail;
+        if (Object.entries(detail).every(([key, value]) => actual[key] === value)) {
+          events.push(event.type);
+        }
+      });
+      return events;
+    }, this.subject.closeEvent);
+    return () => events.evaluate((all) => all.length);
+  }
+}
+
+/** A press on an empty part of the page, or on the backdrop that covers it. */
+export async function pressPage(page: Page) {
+  await page.mouse.click(...EMPTY);
+}
+
+/** Notes what the page got of each key from now on. */
+export async function watchKeys(page: Page) {
+  const keys = await page.evaluateHandle(() => {
+    const events: KeyboardEvent[] = [];
+    window.addEventListener("keydown", (event) => events.push(event), true);
+    return events;
+  });
+  /** The last key: whether a layer used it, and whether it was part of a composition. */
+  return () =>
+    keys.evaluate((events) => {
+      const event = events.at(-1);
+      return { used: event?.defaultPrevented, composing: event?.isComposing };
+    });
+}

@@ -1,7 +1,7 @@
 import { join, resolve } from "node:path";
 import type { Page } from "@playwright/test";
 
-const PACKAGES = resolve(import.meta.dirname, "../../../packages/vanilla");
+export const PACKAGES = resolve(import.meta.dirname, "../../../packages/vanilla");
 
 /**
  * Shows `markup` in a page that loads the built `packages` as a site does with `<script>`
