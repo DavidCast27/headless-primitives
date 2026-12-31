@@ -410,12 +410,10 @@ describe("lockPageScroll and unlockPageScroll", () => {
       });
 
       // With `display: contents` it has no box of its own, and what is in it is shown.
-      it("counts a holder without a box when something in it is rendered", () => {
+      it("counts a holder without a box when what is around it is rendered", () => {
         const [first, second] = [holder(), holder()];
+        first.style.display = "contents";
         first.checkVisibility = () => false;
-        const child = holder(first);
-        child.checkVisibility = () => false;
-        holder(child).checkVisibility = () => true;
         lockPageScroll(first);
         lockPageScroll(second);
         unlockPageScroll(second);

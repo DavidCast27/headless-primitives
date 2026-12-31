@@ -279,8 +279,7 @@ describe("the Escape key", () => {
 
   it("is not for a layer whose content is not rendered", () => {
     const panel = new Panel("a").open();
-    // The browser says it of everything in it too.
-    for (const element of [panel.content, panel.field]) element.checkVisibility = () => false;
+    panel.content.checkVisibility = () => false;
     expect(escape().defaultPrevented).toBe(false);
     expect(closed).toEqual([]);
   });
@@ -288,6 +287,7 @@ describe("the Escape key", () => {
   // With `display: contents`, for a page that gives the box to an element inside.
   it("is for a layer whose content has no box and shows what is in it", async () => {
     const panel = new Panel("a", { modal: true }).open();
+    panel.content.style.display = "contents";
     panel.content.checkVisibility = () => false;
     expect(escape().defaultPrevented).toBe(true);
     panel.open();
