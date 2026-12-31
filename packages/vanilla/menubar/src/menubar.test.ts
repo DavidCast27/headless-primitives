@@ -153,6 +153,9 @@ function recordOrder(...types: string[]) {
 /** Runs the pending mutation callbacks and animation frames. */
 const settle = () => vi.advanceTimersByTimeAsync(50);
 
+/** Runs only the pending mutation callbacks: what waits for a frame is too late. */
+const deliverMutations = () => Promise.resolve();
+
 let cleanups: (() => void)[] = [];
 
 beforeEach(() => {
@@ -1395,14 +1398,14 @@ describe("hp-menubar", () => {
       press("ArrowDown");
       const changes = record("hp-value-change");
       itemOf("new").remove();
-      await settle();
+      await deliverMutations();
       expect(document.activeElement).toBe(panel("File"));
       expect(openMenus()).toEqual(["File"]);
       expect(changes).toEqual([]);
       press("ArrowDown");
       expect(focused()).toBe("Open");
       itemOf("open").remove();
-      await settle();
+      await deliverMutations();
       press("Escape");
       expect(document.activeElement).toBe(trigger("File"));
     });
@@ -1411,7 +1414,7 @@ describe("hp-menubar", () => {
       mount(NESTED);
       enterShare();
       itemOf("email").remove();
-      await settle();
+      await deliverMutations();
       expect(document.activeElement).toBe(subPanel("Share"));
       expect(openSubs()).toEqual(["Share"]);
       press("ArrowLeft");
@@ -1422,7 +1425,7 @@ describe("hp-menubar", () => {
       mount(NESTED);
       enterShare();
       subOf("Share").remove();
-      await settle();
+      await deliverMutations();
       expect(document.activeElement).toBe(panel("File"));
     });
 
@@ -1431,11 +1434,11 @@ describe("hp-menubar", () => {
       trigger("File").focus();
       press("ArrowDown");
       itemOf("open").remove();
-      await settle();
+      await deliverMutations();
       expect(document.activeElement).toBe(itemOf("new"));
       itemOf("new").remove();
       trigger("File").focus();
-      await settle();
+      await deliverMutations();
       expect(document.activeElement).toBe(trigger("File"));
     });
 
@@ -1445,7 +1448,7 @@ describe("hp-menubar", () => {
       press("ArrowDown");
       itemOf("new").blur();
       itemOf("open").remove();
-      await settle();
+      await deliverMutations();
       expect(document.activeElement).toBe(document.body);
     });
 
@@ -1458,7 +1461,7 @@ describe("hp-menubar", () => {
       old.blur();
       menubar.value = "file";
       old.remove();
-      await settle();
+      await deliverMutations();
       expect(openMenus()).toEqual(["File"]);
       expect(document.activeElement).toBe(document.body);
     });
@@ -1477,7 +1480,7 @@ describe("hp-menubar", () => {
         cleanups.push(() => vi.unstubAllGlobals());
         expect(window.parent).not.toBe(window);
         itemOf("new").remove();
-        await settle();
+        await deliverMutations();
         expect(document.activeElement).toBe(document.body);
         expect(openMenus()).toEqual(["File"]);
       });
@@ -1485,7 +1488,7 @@ describe("hp-menubar", () => {
       it("still moves focus to the panel in a page of its own, as in an inactive window", async () => {
         expect(window.parent).toBe(window);
         itemOf("new").remove();
-        await settle();
+        await deliverMutations();
         expect(document.activeElement).toBe(panel("File"));
       });
     });
@@ -1573,7 +1576,7 @@ describe("hp-menubar", () => {
     });
 
     // Browsers mark a whole tree as connected first, so the menubar can open a panel before the
-    // panel itself connects. That never happens in happy-dom.
+    // panel itself connects.
     it("shows a panel that opened before its own connectedCallback", () => {
       const menubar = mount();
       menubar.value = "file";
@@ -1581,8 +1584,9 @@ describe("hp-menubar", () => {
       expect(openMenus()).toEqual(["File"]);
     });
 
-    it("shows as closed a panel whose markup says open", async () => {
-      mount(FILE.replace("-content>", "-content data-state='open'>"));
+    it("shows as closed a panel that is marked as open after it connects", async () => {
+      mount();
+      panel("File").setAttribute("data-state", "open");
       await settle();
       expect(openMenus()).toEqual([]);
     });
@@ -2150,7 +2154,7 @@ describe("hp-menubar", () => {
 
     describe("changes in the DOM", () => {
       // Browsers mark a whole tree as connected first, so the menubar opens the panels before
-      // their own connectedCallback runs. That never happens in happy-dom.
+      // their own connectedCallback runs.
       it("keeps its state when the parts connect after it opened", () => {
         mount(NESTED);
         enterThirdPanel();
@@ -2348,8 +2352,9 @@ describe("hp-menubar", () => {
         expect(openSubs()).toEqual([]);
       });
 
-      it("shows as closed a panel whose markup says open", async () => {
-        mount(NESTED.replace("<hp-menubar-sub-content", "$& data-state='open'"), 'value="file"');
+      it("shows as closed a panel that is marked as open after it connects", async () => {
+        mount(NESTED, 'value="file"');
+        subPanel("Share").setAttribute("data-state", "open");
         await settle();
         expect(openSubs()).toEqual([]);
       });
