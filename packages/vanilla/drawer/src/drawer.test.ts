@@ -1153,6 +1153,16 @@ describe("HpDrawer with a drawer nested in its content", () => {
     expect(state("outer-content")).toBe(outer);
   });
 
+  // An app that brings two copies of the package registers the second one with a tag of its own.
+  it("stays open when a drawer with another tag hides inside it", () => {
+    drawer("outer").show();
+    const copy = document.createElement("copy-drawer");
+    copy.setAttribute("data-hp-component", "drawer");
+    document.getElementById("outer-content")!.appendChild(copy);
+    requestHide(copy);
+    expect(state("outer-content")).toBe("open");
+  });
+
   it.each(["inner", "outer"])("hides only the %s drawer from its own close button", (id) => {
     drawer("outer").show();
     if (id === "inner") drawer("inner").show();

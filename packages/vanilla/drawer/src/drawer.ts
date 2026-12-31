@@ -29,6 +29,9 @@ function syncId(element: HeadlessElement, part: "content" | "title" | "descripti
   if (element.id !== id) element.id = id;
 }
 
+// By its mark and not by its tag: a second copy of this package can be registered with another one.
+const isDrawer = (node: Partial<Element>) => node.getAttribute?.("data-hp-component") === "drawer";
+
 @customElement("hp-drawer")
 export class HeadlessDrawer extends HeadlessElement {
   private _isOpen = false;
@@ -212,7 +215,7 @@ export class HeadlessDrawer extends HeadlessElement {
   // dispatched on, or the one around the close button or the element that dispatched it.
   private _hide = (event?: Event) => {
     const path = event?.composedPath() as Element[] | undefined;
-    if (path && path.find((node) => node.localName === "hp-drawer") !== this) return;
+    if (path && path.find(isDrawer) !== this) return;
     // Closes what is open inside first. A listener of the page that runs then can close it, and
     // open it again.
     this._layer.close();
