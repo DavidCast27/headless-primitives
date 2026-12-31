@@ -6,7 +6,13 @@ import {
   shadowRootsAround,
 } from "./composed-tree.js";
 import { isComposing } from "./keyboard.js";
-import { hasOldLayerThatTakesUsed, isInOldLayerThatCloses, isOldLayerOnTop } from "./old-layers.js";
+import {
+  dismissOldModal,
+  hasOldLayerThatTakesUsed,
+  isInOldLayerThatCloses,
+  isOldLayerOnTop,
+  oldModalOnTopIn,
+} from "./old-layers.js";
 
 /** Why a layer closes. */
 export type LayerCloseReason =
@@ -457,7 +463,14 @@ function closedByPress(path: Path, layers: readonly LayerRecord[]): LayerRecord[
 }
 
 function closeWithPress(layers: readonly LayerRecord[], event: Event) {
-  for (const layer of layers) layer.requestClose("outside-press", event);
+  // A press that closes a modal is on a backdrop. An old modal inside takes it, and what is around
+  // that one stays open.
+  const modal = layers.find((layer) => layer.modal);
+  const old = modal && oldModalOnTopIn(modal, layerRegistry().open);
+  for (const layer of layers) {
+    if (!old || !isWithin(old.content, layer.content())) layer.requestClose("outside-press", event);
+  }
+  if (old) dismissOldModal(old.root);
 }
 
 /** The press in progress ends without a click. */

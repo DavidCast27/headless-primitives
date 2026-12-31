@@ -2536,6 +2536,20 @@ describe("overlays of packages that do not use Layer", () => {
       expect(closed).toEqual([]);
     });
 
+    it.each(names)("get it also from inside a popover, as an old %s", async (name) => {
+      const outer = new Panel("a", { modal: true }).open();
+      const popover = new Panel("popover", {}, { parent: outer.content }).open();
+      const { content, close } = oldModal(name, popover.content);
+      new Panel("beside", {}, { parent: outer.content }).open();
+      await press(outer.backdrop);
+      expect(close).toHaveBeenCalledTimes(name === "alert-dialog" ? 0 : 1);
+      expect(closed).toEqual(["beside outside-press"]);
+
+      content.dataset.state = "closed";
+      await press(outer.backdrop);
+      expect(closed.slice(1)).toEqual(["popover outside-press", "a outside-press"]);
+    });
+
     it.each(names)("keep the Escape without the focus, as an old %s", (name) => {
       const outer = new Panel("a", { modal: true }).open();
       const { content } = oldModal(name, outer.content);

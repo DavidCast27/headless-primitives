@@ -88,19 +88,20 @@ export function isInOldLayerThatCloses(
 }
 
 /**
- * Gives a press on the backdrop of `outer` to the old modal that is on top inside it: the backdrop
- * of that one may only be as big as the content of `outer`. An old alert dialog stays open. Returns
- * whether there was one to take the press.
+ * The old modal that is on top inside `outer`, at any depth. A press on the backdrop of `outer` is
+ * for it: its own backdrop may only be as big as the content of `outer`.
  */
-export function dismissOldModalIn(outer: LayerRecord, shared: readonly LayerRecord[]): boolean {
-  const top = openOldLayers(outer, shared, []).findLast(
+export function oldModalOnTopIn(outer: LayerRecord, shared: readonly LayerRecord[]) {
+  return openOldLayers(outer, shared, []).findLast(
     ({ root, content }) => MODALS.includes(root.localName) && isWithin(content, outer.content()),
   );
-  if (!top) return false;
-  const modal = top.root as Element & { close?: () => void; hide?: () => void };
+}
+
+/** What a press on its backdrop does. An old alert dialog stays open. */
+export function dismissOldModal(root: Element) {
+  const modal = root as Element & { close?: () => void; hide?: () => void };
   if (modal.localName === "hp-drawer") modal.hide?.();
   else if (modal.localName === "hp-dialog") modal.close?.();
-  return true;
 }
 
 export function hasOldModalInside(content: Element | null): boolean {
