@@ -8,6 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ruleGroup } from "./lib/cells.js";
 import {
   EMPTY,
+  isFieldWithList,
   layerMarkup,
   LayerOnPage,
   loadStage,
@@ -835,7 +836,7 @@ for (const subject of layersOf("X17")) {
   }
 
   // The field of the layer gets the second click of a label around all of it.
-  if (subject.textField === "trigger" && subject.markup("layer").includes("layer-choice")) {
+  if (isFieldWithList(subject)) {
     const title = "in a label, a press on an item closes it once";
     test(
       ...cell(subject, "X17", "label around it", title, async ({ page, judge }) => {
@@ -847,6 +848,26 @@ for (const subject of layersOf("X17")) {
         const check = judge();
         await layer.checkCloses(check);
         check(await states()).toEqual(["closed"]);
+      }),
+    );
+
+    const controlTitle = "in a label, a press on a control in an item is also for the control";
+    test(
+      ...cell(subject, "X17", "control in a label", controlTitle, async ({ page, judge }) => {
+        await loadStage(page, `<label>Name ${subject.markup("layer")}</label>`, [subject.package]);
+        const layer = new LayerOnPage(page, subject, "layer");
+        const box = page.locator("#box");
+        await layer.part("choice").evaluate((item) => {
+          const host = item.appendChild(document.createElement("span"));
+          host.attachShadow({ mode: "open" }).innerHTML = `<input type="checkbox" id="box">`;
+        });
+        await layer.open();
+        const states = await layer.watchStates();
+        await box.click();
+        const check = judge();
+        await layer.checkCloses(check);
+        check(await states()).toEqual(["closed"]);
+        await check(box).toBeChecked();
       }),
     );
   }

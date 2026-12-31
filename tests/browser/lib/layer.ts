@@ -74,6 +74,10 @@ export async function loadStage(page: Page, markup: string, packages: string[]) 
   );
 }
 
+/** A text field that has a list of items, which a press on the field opens. */
+export const isFieldWithList = (subject: LayerSubject) =>
+  subject.textField === "trigger" && subject.markup("layer").includes("layer-choice");
+
 /** One layer on the page. Every action is a real key or a real press, except the ones from code. */
 export class LayerOnPage {
   readonly root: Locator;

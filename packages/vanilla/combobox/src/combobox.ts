@@ -3,6 +3,15 @@ import { property } from "lit/decorators.js";
 import type { ComboboxChangeDetail, ComboboxHighlightDetail } from "./types.js";
 
 const HIGHLIGHT_KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
+const CONTROLS = "a[href], button, input, select, textarea, label";
+
+/** Whether a press inside `option` is on a control in it, also in a shadow root. */
+function isOnControl(event: MouseEvent, option: Element): boolean {
+  const path = event.composedPath();
+  return path
+    .slice(0, path.indexOf(option))
+    .some((node) => node instanceof Element && node.matches(CONTROLS));
+}
 
 @customElement("hp-combobox-input")
 export class HeadlessComboboxInput extends HeadlessElement {
@@ -379,8 +388,9 @@ export class HeadlessCombobox extends HeadlessElement {
       "hp-combobox-option",
     ) as HeadlessComboboxOption | null;
     if (!target || target.disabled || this._isDisabled) return;
-    // A label around the combobox would click the input, and that opens the list again.
-    event.preventDefault();
+    // A label around the combobox would click the input, and that opens the list again. The
+    // browser does not do it for a click on a control, which needs its click.
+    if (this.closest("label") && !isOnControl(event, target)) event.preventDefault();
     // The press on an option took focus out of the input. It goes back before
     // hp-change, so that a listener can send it out of the combobox.
     try {

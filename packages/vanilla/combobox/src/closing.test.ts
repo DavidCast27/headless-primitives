@@ -429,15 +429,39 @@ describe("what opens it", () => {
     expect(events).toEqual(["hp-open"]);
   });
 
-  // happy-dom does not send the click of a label, so the test looks at what stops it.
-  it("is not the click that a label around it would send after a choice", () => {
-    input.focus();
-    let isCancelled = false;
-    document.body.addEventListener("click", (event) => (isCancelled = event.defaultPrevented), {
-      once: true,
+  // happy-dom does not send the click of a label, so the tests look at what stops it.
+  describe("is not the click that a label around it would send after a choice", () => {
+    function isClickCancelled(target: Element) {
+      let isCancelled: boolean | undefined;
+      const note = (event: Event) => (isCancelled = event.defaultPrevented);
+      document.body.addEventListener("click", note, { once: true });
+      input.focus();
+      click(target);
+      expect(combobox.value).toBe("banana");
+      return isCancelled;
+    }
+
+    function wrapInLabel() {
+      const label = document.createElement("label");
+      document.body.append(label);
+      label.append(combobox);
+    }
+
+    it("with a label", () => {
+      wrapInLabel();
+      expect(isClickCancelled(option("banana"))).toBe(true);
     });
-    click(option("banana"));
-    expect(isCancelled).toBe(true);
+
+    it("and without one, the click is left alone", () => {
+      expect(isClickCancelled(option("banana"))).toBe(false);
+    });
+
+    // The browser does not send it from a control inside the label.
+    it("and the click on a control inside the option is left alone", () => {
+      wrapInLabel();
+      option("banana").insertAdjacentHTML("beforeend", `<a href="#banana"><b>Link</b></a>`);
+      expect(isClickCancelled(option("banana").querySelector("b")!)).toBe(false);
+    });
   });
 
   it("is not a click on the input of a disabled one", () => {
