@@ -773,3 +773,323 @@ describe("properties changed after connection", () => {
     },
   );
 });
+
+describe("keyboard in nested items", () => {
+  const byId = (id: string) => document.getElementById(id) as HeadlessTreeItem;
+
+  const item = (id: string, attrs = "", children = "") =>
+    `<hp-tree-item id="${id}" value="${id}" ${attrs}>${id}${
+      children && `<hp-tree-group>${children}</hp-tree-group>`
+    }</hp-tree-item>`;
+
+  /** Mounts the HTML and records the events that reach the document, as "type:target:value". */
+  const mount = (html: string) => {
+    // Connect everything at once, so that items find their group on connect
+    const root = document.createElement("div");
+    root.innerHTML = html;
+    document.body.replaceChildren(root);
+    const events: string[] = [];
+    for (const type of ["hp-select", "hp-expand", "hp-collapse"]) {
+      root.addEventListener(type, (e) => {
+        events.push(`${type}:${(e.target as Element).id}:${(e as CustomEvent).detail.value}`);
+      });
+    }
+    return events;
+  };
+
+  /** Sends each key to the element that has the focus, and returns where the focus was after it. */
+  const press = (from: string, ...keys: string[]) => {
+    byId(from).focus();
+    return keys.map((key) => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, composed: true, cancelable: true }),
+      );
+      return document.activeElement!.id;
+    });
+  };
+
+  const repeat = (key: string, times: number) => Array.from({ length: times }, () => key);
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  describe("with three levels", () => {
+    let events: string[];
+
+    beforeEach(() => {
+      const level3 = item("a1") + item("a2") + item("a3");
+      const level2 = item("a", "expanded", level3) + item("b") + item("c");
+      events = mount(
+        `<hp-tree id="tree">${item("docs", "expanded", level2)}${item("z")}</hp-tree>`,
+      );
+    });
+
+    it("ArrowDown and ArrowUp visit every visible item and stop at the ends", () => {
+      expect(press("docs", ...repeat("ArrowDown", 7))).toEqual([
+        "a",
+        "a1",
+        "a2",
+        "a3",
+        "b",
+        "c",
+        "z",
+      ]);
+      expect(press("z", "ArrowDown")).toEqual(["z"]);
+      expect(press("z", ...repeat("ArrowUp", 8))).toEqual([
+        "c",
+        "b",
+        "a3",
+        "a2",
+        "a1",
+        "a",
+        "docs",
+        "docs",
+      ]);
+      expect(events).toEqual([]);
+    });
+
+    it("Home and End go to the ends of the tree", () => {
+      expect(press("a2", "End")).toEqual(["z"]);
+      expect(press("a2", "Home")).toEqual(["docs"]);
+    });
+
+    it("ArrowLeft goes to the parent or closes, one step for each key", () => {
+      expect(press("a2", ...repeat("ArrowLeft", 5))).toEqual(["a", "a", "docs", "docs", "docs"]);
+      expect(events).toEqual(["hp-collapse:a:a", "hp-collapse:docs:docs"]);
+    });
+
+    it("ArrowRight opens or goes to the first child, one step for each key", () => {
+      byId("a").expanded = false;
+      byId("docs").expanded = false;
+      expect(press("docs", ...repeat("ArrowRight", 5))).toEqual(["docs", "a", "a", "a1", "a1"]);
+      expect(events).toEqual(["hp-expand:docs:docs", "hp-expand:a:a"]);
+    });
+
+    it.each(["Enter", " "])("%j acts only on the focused item", (key) => {
+      press("a2", key);
+      expect(events).toEqual(["hp-select:tree:a2"]);
+      expect((byId("tree") as unknown as HeadlessTree).selected).toBe("a2");
+      expect([byId("docs").expanded, byId("a").expanded]).toEqual([true, true]);
+
+      events.length = 0;
+      press("a", key);
+      expect(events).toEqual(["hp-collapse:a:a", "hp-select:tree:a"]);
+      expect([byId("docs").expanded, byId("a").expanded]).toEqual([true, false]);
+    });
+  });
+
+  describe("the tab stop", () => {
+    const stops = () =>
+      Array.from(document.querySelectorAll('hp-tree-item[tabindex="0"]'), (el) => el.id);
+
+    it("goes to the item that hides it when it closes", () => {
+      mount(
+        `<hp-tree>${item("p", "expanded", item("a", "expanded", item("a1")))}${item("z")}</hp-tree>`,
+      );
+      press("a1", "Enter");
+      expect(stops()).toEqual(["a1"]);
+
+      press("a", "ArrowLeft");
+      expect(stops()).toEqual(["a"]);
+
+      byId("p").expanded = false;
+      expect(stops()).toEqual(["p"]);
+    });
+
+    it("goes back to the selected item when it is visible again", () => {
+      mount(
+        `<hp-tree>${item("p", "expanded", item("a", "expanded", item("a1")))}${item("z")}</hp-tree>`,
+      );
+      press("a1", "Enter");
+      byId("a").expanded = false;
+      byId("p").expanded = false;
+
+      byId("p").expanded = true;
+      expect(stops()).toEqual(["p"]);
+      byId("a").expanded = true;
+      expect(stops()).toEqual(["a1"]);
+    });
+
+    it("stays in multi-select, also with one item selected", () => {
+      mount(`<hp-tree multi-select>${item("f")}${item("p", "expanded", item("a1"))}</hp-tree>`);
+      press("a1", "Enter");
+      byId("p").expanded = false;
+      byId("p").expanded = true;
+      expect(stops()).toEqual(["f"]);
+    });
+
+    it("goes back to the selected item, not to one with its value in an inner tree", () => {
+      const inner = `<hp-tree><hp-tree-item id="i" value="same"></hp-tree-item></hp-tree>`;
+      const children =
+        `<hp-tree-item id="holder">${inner}</hp-tree-item>` +
+        `<hp-tree-item id="own" value="same"></hp-tree-item>`;
+      mount(`<hp-tree>${item("p", "expanded", children)}</hp-tree>`);
+      press("i", "Enter");
+      press("own", "Enter");
+      byId("p").expanded = false;
+      byId("p").expanded = true;
+      expect(stops()).toEqual(["i", "own"]);
+    });
+
+    it("stays when an item that does not hold the selected one opens", () => {
+      mount(`<hp-tree>${item("p", "", item("a"))}${item("z")}</hp-tree>`);
+      press("z", "Enter");
+      byId("p").expanded = true;
+      expect(stops()).toEqual(["z"]);
+    });
+
+    it("stays when another item closes, and in a tree inside the item", () => {
+      const inner = `<hp-tree>${item("i")}</hp-tree>`;
+      const children = `<hp-tree-item id="holder">${inner}</hp-tree-item>`;
+      mount(`<hp-tree>${item("z")}${item("p", "expanded", children)}</hp-tree>`);
+      press("z", "Enter");
+      byId("p").expanded = false;
+      expect(stops()).toEqual(["z", "i"]);
+    });
+  });
+
+  describe("with disabled items", () => {
+    let events: string[];
+
+    beforeEach(() => {
+      // happy-dom does not focus an element whose `disabled` property is true. A browser does,
+      // because these are not native controls.
+      vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement) {
+        Object.defineProperty(document, "activeElement", { configurable: true, value: this });
+      });
+      const children =
+        item("leaf", "disabled") +
+        item("open", "disabled expanded", item("inside")) +
+        item("closed", "disabled", item("hidden"));
+      events = mount(
+        `<hp-tree>${item("first", "disabled")}${item("p", "expanded", children)}</hp-tree>`,
+      );
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      Reflect.deleteProperty(document, "activeElement");
+    });
+
+    it("the keys that move work from a disabled item", () => {
+      expect(press("first", ...repeat("ArrowDown", 5))).toEqual([
+        "p",
+        "leaf",
+        "open",
+        "inside",
+        "closed",
+      ]);
+      expect(press("closed", ...repeat("ArrowUp", 5))).toEqual([
+        "inside",
+        "open",
+        "leaf",
+        "p",
+        "first",
+      ]);
+      expect(press("first", "End", "Home")).toEqual(["closed", "first"]);
+      expect(press("leaf", "ArrowLeft")).toEqual(["p"]);
+      expect(press("open", "ArrowRight")).toEqual(["inside"]);
+      expect(events).toEqual([]);
+    });
+
+    it("ArrowRight reaches a first child that is disabled, as ArrowDown does", () => {
+      expect(press("p", "ArrowRight")).toEqual(["leaf"]);
+    });
+
+    it("no key opens, closes or selects a disabled item, or its parent", () => {
+      for (const id of ["first", "leaf", "open", "closed"]) press(id, "Enter", " ");
+      expect(press("closed", "ArrowRight")).toEqual(["closed"]);
+      expect(press("open", "ArrowLeft")).toEqual(["p"]);
+      expect(events).toEqual([]);
+      expect(["p", "open", "closed"].map((id) => byId(id).expanded)).toEqual([true, true, false]);
+    });
+
+    it.each([
+      ["button", "<button id='control'></button>", ["Enter", " "]],
+      ["input", "<input id='control'>", [" ", "ArrowLeft", "ArrowRight", "Home", "End"]],
+      ["checkbox", "<input id='control' type='checkbox'>", [" "]],
+      ["link", "<a id='control' href='#x'></a>", ["Enter"]],
+    ])("leaves its keys to the %s inside a disabled item", (_name, control, keys) => {
+      events = mount(
+        `<hp-tree>${item("x")}<hp-tree-item id="d" disabled>${control}</hp-tree-item>${item("y")}</hp-tree>`,
+      );
+      const focus = vi.mocked(HTMLElement.prototype.focus);
+      focus.mockClear();
+      for (const key of keys) {
+        const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+        document.getElementById("control")!.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+      }
+      expect(focus).not.toHaveBeenCalled();
+      expect(events).toEqual([]);
+    });
+
+    it("Space does not scroll the page from a disabled item", () => {
+      const event = new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true });
+      byId("first").dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    });
+  });
+
+  describe("with a tree in an item of another tree", () => {
+    const inner = `<hp-tree id="inner">${item("i1", "", item("i1a") + item("i1b"))}${item("i2")}</hp-tree>`;
+    const selected = (id: string) => (byId(id) as unknown as HeadlessTree).selected;
+    let events: string[];
+
+    beforeEach(() => {
+      const holder = `<hp-tree-item id="holder" value="holder">${inner}</hp-tree-item>`;
+      events = mount(
+        `<hp-tree id="outer">${item("o", "expanded", holder + item("o2"))}${item("q")}</hp-tree>`,
+      );
+    });
+
+    it("each tree keeps its own keys", () => {
+      expect(press("i1", "ArrowRight", "ArrowRight", ...repeat("ArrowDown", 3))).toEqual([
+        "i1",
+        "i1a",
+        "i1b",
+        "i2",
+        "i2",
+      ]);
+      expect(press("i2", "ArrowLeft", "Home", "End")).toEqual(["i2", "i1", "i2"]);
+      expect(press("o", ...repeat("ArrowDown", 3))).toEqual(["holder", "o2", "q"]);
+      expect(events).toEqual(["hp-expand:i1:i1"]);
+    });
+
+    it("the groups of the inner tree do not make its holder expandable", () => {
+      expect(byId("holder").getAttribute("data-state")).toBe("leaf");
+      expect(byId("holder").hasAttribute("aria-expanded")).toBe(false);
+      expect(byId("holder").getGroup()).toBeNull();
+      expect(byId("i1").getParentItem()).toBeNull();
+    });
+
+    it("finds the group of an item that has a tree before it", () => {
+      mount(
+        `<hp-tree><hp-tree-item id="x">${inner}<hp-tree-group id="own"></hp-tree-group></hp-tree-item></hp-tree>`,
+      );
+      expect(byId("x").getGroup()?.id).toBe("own");
+    });
+
+    it("each tree keeps its own selection", () => {
+      press("o2", "Enter");
+      press("i2", "Enter");
+      expect(events).toEqual(["hp-select:outer:o2", "hp-select:inner:i2"]);
+      expect([selected("outer"), selected("inner")]).toEqual(["o2", "i2"]);
+      expect(byId("o2").getAttribute("aria-selected")).toBe("true");
+
+      press("q", "Enter");
+      expect(byId("o2").getAttribute("aria-selected")).toBe("false");
+      expect(byId("i2").getAttribute("aria-selected")).toBe("true");
+    });
+  });
+
+  it("the arrows leave an item whose group is not a direct child", () => {
+    mount(
+      `<hp-tree>${item("x")}<hp-tree-item id="w" expanded><div><hp-tree-group>${item("w1")}</hp-tree-group></div></hp-tree-item>${item("y")}</hp-tree>`,
+    );
+    expect(press("w1", "ArrowDown")).toEqual(["y"]);
+    expect(press("w1", "ArrowUp")).toEqual(["x"]);
+    expect(press("w1", "ArrowLeft")).toEqual(["w"]);
+  });
+});

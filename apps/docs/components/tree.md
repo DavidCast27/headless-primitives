@@ -196,7 +196,7 @@ Nodo del árbol (hoja o padre expandible).
 | Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                          |
 | -------------------- | --------- | ----------- | ---------------------------------------------------- |
 | `value`              | `string`  | `""`        | Identificador único del nodo.                        |
-| `disabled`           | `boolean` | `false`     | Deshabilita el nodo.                                 |
+| `disabled`           | `boolean` | `false`     | Impide seleccionar, abrir y cerrar el nodo.          |
 | `selected`           | `boolean` | `false`     | Estado de selección.                                 |
 | `expanded`           | `boolean` | `false`     | Estado de expansión (solo si tiene `hp-tree-group`). |
 
@@ -222,7 +222,7 @@ Nodo del árbol (hoja o padre expandible).
 - `aria-selected` — `"true"` | `"false"`.
 - `aria-disabled` — Sincronizado con `disabled`.
 - `data-state` — `"open"` | `"closed"` | `"leaf"`.
-- `tabindex` — Roving: `0` para seleccionado, `-1` para los demás.
+- `tabindex` — Roving: `0` para seleccionado, `-1` para los demás. Si un nodo se cierra y oculta al que tiene `0`, lo recibe él. En selección simple, al abrirse vuelve al seleccionado.
 
 ### `hp-tree-group`
 
@@ -249,3 +249,11 @@ Adhiere al [patrón WAI-ARIA APG para TreeView](https://www.w3.org/WAI/ARIA/apg/
 | `Home`            | Mueve al primer nodo.                                   |
 | `End`             | Mueve al último nodo visible.                           |
 | `Enter` / `Space` | Selecciona y/o expande/colapsa.                         |
+
+Cada tecla actúa solo sobre el nodo que tiene el foco, no sobre los nodos que lo contienen.
+
+Las teclas que mueven el foco también llegan a los nodos con `disabled` y salen de ellos, para que un lector de pantalla los pueda anunciar. En un nodo deshabilitado, `Enter`, `Space` y las flechas no lo seleccionan, abren ni cierran: `ArrowLeft` mueve al nodo padre aunque esté abierto.
+
+### Un árbol dentro de un nodo de otro
+
+Cada `hp-tree` tiene su propia selección y sus propias teclas: las flechas no pasan de un árbol al otro, y se cambia con `Tab`. Los eventos del árbol interior sí burbujean hasta el exterior: si escuchas `hp-select` en el exterior, comprueba `event.target`.
