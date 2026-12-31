@@ -159,11 +159,7 @@ const drawer: LayerSubject = {
   closeFromCode: (root) => root.hide(),
   closeEvent: { type: "hp-hide", fromCode: true },
   expects: MODAL_EXPECTS,
-  skip: {
-    S4: BACKDROP_COVERS_THE_PAGE,
-    S10: ONLY_THE_TRIGGER_IS_DISABLED,
-    X1: "it knows a drawer inside by its tag, and the second copy needs another tag",
-  },
+  skip: { S4: BACKDROP_COVERS_THE_PAGE, S10: ONLY_THE_TRIGGER_IS_DISABLED },
 };
 
 const alertDialog: LayerSubject = {

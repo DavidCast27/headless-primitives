@@ -99,24 +99,31 @@ for (const subject of layersOf("X1").filter(
     text.replaceAll(new RegExp(`(?<![\\w-])hp-(?=${subject.package}\\b)`, "g"), "copy-");
   const read = (path: string) => readFileSync(join(PACKAGES, path), "utf8");
 
-  test(
-    ...cell(subject, "X1", "", "two copies, one Escape for each", async ({ page, judge }) => {
-      const inner = asCopy(layerMarkup(subject, "inner"));
-      await loadStage(page, layerMarkup(subject, "outer", { inner }), [subject.package]);
-      await page.addStyleTag({ content: asCopy(read("utils/src/base.css")) });
-      await page.addScriptTag({ content: asCopy(read(`${subject.package}/dist/index.umd.cjs`)) });
-      const [outerLayer, innerLayer] = ["outer", "inner"].map(
-        (id) => new LayerOnPage(page, subject, id),
-      );
-      await outerLayer.open();
-      await innerLayer.open();
-      expect(await outerLayer.settledState()).toBe("open");
+  // After a press on plain text the focus is on the page. Then the way of the key through the
+  // elements no longer says which layer is on top: the two copies have to agree on it.
+  for (const way of ["after opening", "after a press on its text"]) {
+    const title = "two copies, one Escape for each";
+    test(
+      ...cell(subject, "X1", way, title, async ({ page, judge }) => {
+        const inner = asCopy(layerMarkup(subject, "inner"));
+        await loadStage(page, layerMarkup(subject, "outer", { inner }), [subject.package]);
+        await page.addStyleTag({ content: asCopy(read("utils/src/base.css")) });
+        await page.addScriptTag({ content: asCopy(read(`${subject.package}/dist/index.umd.cjs`)) });
+        const [outerLayer, innerLayer] = ["outer", "inner"].map(
+          (id) => new LayerOnPage(page, subject, id),
+        );
+        await outerLayer.open();
+        await innerLayer.open();
+        if (way === "after a press on its text") await innerLayer.part("text").click();
+        expect(await outerLayer.settledState()).toBe("open");
+        await innerLayer.expectOpen();
 
-      const check = judge();
-      await checkOneEscape(check, innerLayer, [outerLayer]);
-      await checkOneEscape(check, outerLayer, []);
-    }),
-  );
+        const check = judge();
+        await checkOneEscape(check, innerLayer, [outerLayer]);
+        await checkOneEscape(check, outerLayer, []);
+      }),
+    );
+  }
 }
 
 // X2: a press closes it, also on an element that hides its events from the page around it.
@@ -164,10 +171,14 @@ for (const subject of layersOf("X3").filter(closesWithPress)) {
         await layer.open();
         await press(layer, from);
         const check = judge();
-        if (!closes) {
-          check(await layer.settledState()).toBe("open");
-          await pressPage(page);
+        if (closes) {
+          await layer.checkCloses(check);
+          return;
         }
+        check(await layer.settledState()).toBe("open");
+        // The next press works. Here the pointer that goes there would be enough to close it.
+        if (subject.openWithHover) return;
+        await page.mouse.click(...(await quietPoint(layer)));
         await layer.checkCloses(check);
       }),
     );
@@ -331,6 +342,32 @@ for (const subject of layersOf("X8").filter(closesWithEscape)) {
       check((await lastKey()).used).toBe(true);
     }),
   );
+
+  if (leavesPageInReach(subject)) {
+    const title = "with the focus on the page, the page does not get the Escape";
+    test(
+      ...cell(subject, "X8", "focus on the page", title, async ({ page, judge }) => {
+        const layer = await show(page, subject);
+        await layer.openFromCode();
+        await layer.settledState();
+        // Some take the focus when they open.
+        await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+        await expect(page.locator("body")).toBeFocused();
+        expect(await layer.settledState()).toBe("open");
+        const heard = await page.evaluateHandle(() => {
+          const keys: string[] = [];
+          document.body.addEventListener("keydown", ({ key }) => keys.push(key));
+          return keys;
+        });
+        const lastKey = await watchKeys(page);
+        await page.keyboard.press("Escape");
+        const check = judge();
+        await check(layer.content).toHaveAttribute("data-state", "closed");
+        check((await lastKey()).used, "the layer used the key").toBe(true);
+        check(await heard.evaluate((keys) => keys), "what the page heard").toEqual([]);
+      }),
+    );
+  }
 
   const { closesWithOthers } = subject.expects;
   const title = `an Escape that the page used ${closesWithOthers ? "closes it" : "does nothing"}`;
@@ -732,9 +769,28 @@ for (const subject of layersOf("X17")) {
       const opened = await layer.openOnClickOf("#control", "pointerdown");
       await page.locator("#control").click({ delay: 50 });
       expect(await opened(), "the press opened it").toBe(1);
-      judge()(await layer.settledState()).toBe("open");
+      const check = judge();
+      check(await layer.settledState()).toBe("open");
+      // Only that press is not for it.
+      if (closesWithPress(subject)) {
+        await page.mouse.click(...(await quietPoint(layer)));
+        await layer.checkCloses(check, "the next press closes it");
+      }
     }),
   );
+
+  // A keyboard, assistive technology and code give a click and nothing before it.
+  if (closesWithPress(subject) && leavesPageInReach(subject)) {
+    const title = "a click with no press outside closes it";
+    test(
+      ...cell(subject, "X17", "only a click", title, async ({ page, judge }) => {
+        const layer = await show(page, subject);
+        await layer.open();
+        await page.locator("#control").evaluate((control: HTMLElement) => control.click());
+        await layer.checkCloses(judge());
+      }),
+    );
+  }
 
   // The browser sends a second click to the control of the label.
   if (closesWithPress(subject) && leavesPageInReach(subject)) {
@@ -762,8 +818,11 @@ for (const subject of layersOf("X17")) {
   }
 }
 
-// X18: a button of the page that opens and closes it. Each press gives one change.
-for (const subject of layersOf("X18").filter(leavesPageInReach)) {
+// X18: a button of the page that opens and closes it. Each press gives one change. A layer that
+// closes when the press starts cannot do it: the click always finds it closed and opens it.
+for (const subject of layersOf("X18").filter(
+  (layer) => leavesPageInReach(layer) && layer.expects.pressEvent === "click",
+)) {
   const toggleOnClick = (layer: LayerOnPage) =>
     layer.content.evaluate(
       (content, { open, close }) => {

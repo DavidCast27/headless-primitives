@@ -42,6 +42,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X9 with a slot": "the one in the slot keeps the page locked",
     "X13 opened last": "the popover beside it closes with the same Escape",
     "X13 opened first": "it takes the Escape of the popover that opened after it",
+    X1: "it knows a drawer inside by its tag, and here the second copy has another tag",
   },
 
   "drawer without a backdrop": {
@@ -73,6 +74,8 @@ export const knownFailures: Record<string, KnownFailures> = {
       "it closes with the Escape of the native dialog, which stays open",
     "X17 pointerdown": "the click that opens it also closes it",
     X18: "the click that opens it also closes it",
+    "X1 after a press on its text": "two of them close with the same Escape",
+    "X8 focus on the page": "the page gets the Escape that closes it",
   },
 
   select: {
@@ -88,6 +91,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X13 opened first": "it takes the Escape of the popover that opened after it",
     "X17 pointerdown": "#279",
     X18: "#279",
+    "X8 focus on the page": "the page gets the Escape that closes it",
   },
 
   combobox: {
@@ -105,6 +109,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X13 opened first": "it takes the Escape of the popover that opened after it",
     "X17 pointerdown": "#279",
     X18: "#279",
+    "X8 focus on the page": "the page gets the Escape that closes it",
   },
 
   "dropdown-menu": {
@@ -121,7 +126,8 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X8 cancelled by the page": "it closes with an Escape that something else used",
     "X13 opened first": "it takes the Escape of the popover that opened after it",
     "X17 pointerdown": "the focus that the press takes to the button closes it",
-    X18: "the press closes it, and the click finds it closed and opens it",
+    "X8 focus on the page": "the page gets the Escape that closes it",
+    "X17 only a click": "it closes only with a press that starts with pointerdown",
   },
 
   "context-menu": {
@@ -139,7 +145,8 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X8 cancelled by the page": "#300",
     "X13 opened first": "it takes the Escape of the popover that opened after it",
     "X17 pointerdown": "the focus that the press takes to the button closes it",
-    X18: "the press closes it, and the click finds it closed and opens it",
+    "X8 focus on the page": "the page gets the Escape that closes it",
+    "X17 only a click": "it closes only with a press that starts with pointerdown",
   },
 
   menubar: {
@@ -149,7 +156,8 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X8 cancelled by the page": "it closes with an Escape that something else used",
     X12: "it hears Escape only with the focus on it",
     "X13 opened last": "it hears Escape only with the focus on it",
-    X18: "the press closes it, and the click finds it closed and opens it",
+    "X8 focus on the page": "it hears Escape only with the focus on it",
+    "X17 only a click": "it closes only with a press that starts with pointerdown",
   },
 
   "navigation-menu": {
@@ -203,6 +211,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     X14: "it closes with the Escape of the popover, and the dialog closes with its own",
     "X17 pointerdown": "the click that opens it also closes it",
     X18: "the click that opens it also closes it",
+    "X8 focus on the page": "the page gets the Escape that closes it",
   },
 
   "hover-card": {
@@ -215,6 +224,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     "N5 > navigation-menu": INNER_STAYS_OPEN,
     "X3 from outside": "it takes a press that only starts or ends outside for one outside",
     "X13 opened first": "it takes the Escape of the popover that opened after it",
+    "X17 only a click": "it closes only with a press that starts with pointerdown",
   },
 
   tooltip: {
