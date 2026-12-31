@@ -5,8 +5,6 @@ const INNER_STAYS_OPEN = "it closes, and leaves the inner one open";
 const OUTER_USES_ESCAPE = "one Escape closes both: it does not look at the inner one";
 const NAVIGATION_MENU_INSIDE =
   "one Escape closes both: the inner one gets the key after the outer one";
-const BACKDROP_IS_SMALL =
-  "its animation leaves a `transform`, so the backdrop of the inner one does not cover the page";
 
 /**
  * What fails today, for each entry of `subjects/layers.ts`. A test that is here has to fail:
@@ -47,9 +45,6 @@ export const knownFailures: Record<string, KnownFailures> = {
     S11: "the click that opens it also closes it",
     "N1 > navigation-menu opened with hover": NAVIGATION_MENU_INSIDE,
     "N6 > navigation-menu": NAVIGATION_MENU_INSIDE,
-    "N4 > dialog": BACKDROP_IS_SMALL,
-    "N4 > alert-dialog": BACKDROP_IS_SMALL,
-    "N4 > drawer": BACKDROP_IS_SMALL,
     "N5 > dialog": INNER_STAYS_OPEN,
     "N5 > alert-dialog": INNER_STAYS_OPEN,
     "N5 > drawer": INNER_STAYS_OPEN,

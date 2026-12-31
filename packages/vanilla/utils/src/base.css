@@ -2166,6 +2166,13 @@ hp-context-menu-label {
 
 /* --- @keyframes --- */
 
+/* An entry of a panel has no `to` and is applied with `backwards`: it ends in the panel's own style, without a
+   jump, and leaves nothing applied. A `transform` left on an open panel makes it the containing
+   block of a modal inside, whose backdrop then covers the panel and not the window; an `opacity`
+   left on it lets the page show over that backdrop. An exit starts from the panel's `transform`.
+   The dialog and the tooltip keep theirs: it is the one that centres them. The toast keeps it too:
+   that `transform` is what places its absolute children. */
+
 /* Backdrop */
 @keyframes hp-backdrop-in {
   from {
@@ -2218,17 +2225,11 @@ hp-context-menu-label {
     opacity: 0;
     transform: translateY(-6px) scale(0.97);
   }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
 }
 
 @keyframes hp-overlay-out {
   from {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
 
   to {
@@ -2416,10 +2417,6 @@ hp-toast-container[data-position="bottom-center"] hp-toast {
   from {
     opacity: 0;
   }
-
-  to {
-    opacity: 1;
-  }
 }
 
 /* --- Aplicación de animaciones --- */
@@ -2455,11 +2452,11 @@ hp-drawer-backdrop[data-state="closed"] {
 /* Popover — dirección de animación según data-side calculado por el componente */
 hp-popover-content[data-state="open"][data-side="bottom"],
 hp-popover-content[data-state="open"]:not([data-side]) {
-  animation: hp-overlay-in var(--hp-duration) var(--hp-ease-out) both;
+  animation: hp-overlay-in var(--hp-duration) var(--hp-ease-out) backwards;
 }
 
 hp-popover-content[data-state="open"][data-side="top"] {
-  animation: hp-overlay-in-up var(--hp-duration) var(--hp-ease-out) both;
+  animation: hp-overlay-in-up var(--hp-duration) var(--hp-ease-out) backwards;
 }
 
 hp-popover-content[data-state="closed"][data-side="bottom"],
@@ -2476,17 +2473,11 @@ hp-popover-content[data-state="closed"][data-side="top"] {
     opacity: 0;
     transform: translateY(6px) scale(0.97);
   }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
 }
 
 @keyframes hp-overlay-out-up {
   from {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
 
   to {
@@ -2539,17 +2530,11 @@ hp-hover-card-content[data-state="closed"][data-side] {
     opacity: 0;
     transform: translateY(var(--hp-hover-card-slide)) scale(0.97);
   }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
 }
 
 @keyframes hp-hover-card-out {
   from {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
 
   to {

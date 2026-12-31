@@ -70,7 +70,7 @@ hp-tab-panel {
 
 hp-tab-panel[data-state="selected"] {
   animation: hp-panel-in var(--hp-duration-slow, 200ms)
-    var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+    var(--hp-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) backwards;
 }
 
 /* === Accesibilidad — prefers-reduced-motion === */

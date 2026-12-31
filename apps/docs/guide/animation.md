@@ -129,7 +129,7 @@ hp-drawer-content {
 
 ### Overlays: Popover
 
-Slide vertical + scale leve. Salida es más rápida que la entrada (patrón estándar):
+Slide vertical + scale leve. Salida es más rápida que la entrada (patrón estándar). La entrada termina en el estilo del panel y la salida parte de su `transform`, así que las dos respetan el `transform` que definas en él.
 
 ```css
 @keyframes hp-overlay-in {
@@ -137,16 +137,11 @@ Slide vertical + scale leve. Salida es más rápida que la entrada (patrón est�
     opacity: 0;
     transform: translateY(-6px) scale(0.97);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
 }
 
 @keyframes hp-overlay-out {
   from {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
   to {
     opacity: 0;
@@ -154,6 +149,8 @@ Slide vertical + scale leve. Salida es más rápida que la entrada (patrón est�
   }
 }
 ```
+
+> Si cambias la animación de entrada de un popover, un hover card o un panel, usa `backwards`, no `both` ni `forwards`. Con esos dos, el último fotograma sigue aplicado al panel abierto. Si tiene un `transform`, el backdrop de un modal abierto dentro cubre solo el panel, no la ventana. Si tiene `opacity`, un elemento de la página con `z-index` puede quedar por encima de ese backdrop.
 
 ### Overlays: Select, Combobox y menús
 
