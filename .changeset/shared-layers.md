@@ -25,6 +25,8 @@ All the open layers of the page share one order, also when two packages bring di
 - A press outside closes it after the click handlers of your page. The press that opens a layer does not close it, and neither does a drag that starts or ends inside.
 - A layer that closes also closes the ones inside it, and gives the focus back if it would be lost.
 
+With `pressEvent: "pointerdown"`, as in a menu, a press outside closes the layer when it starts. `layer.isClosedByPress` is then `true` until the click of that press is over. Read it in a method that toggles, and do nothing if it is `true`: otherwise a button of the page that calls the method opens the layer again with every click.
+
 Call `layer.disconnect()` and `layer.reconnect()` from `disconnectedCallback` and `connectedCallback`: an open layer that is moved stays open.
 
 This class changes nothing in your page by itself. A component of the library that closes through it says so in its own changelog.

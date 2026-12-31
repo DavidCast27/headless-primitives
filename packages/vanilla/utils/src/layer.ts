@@ -4,6 +4,7 @@ import {
   focusedAt,
   handleRootKeyDown,
   hasHoldingLayersInside,
+  isInCurrentPress,
   keepOpenInPress,
   layerRegistry,
   layersInside,
@@ -55,7 +56,7 @@ export interface LayerOptions {
   outsidePress?: "close" | "block" | "ignore";
   /**
    * `"click"`, the default, closes after the handlers of the click, and only if the press starts
-   * and ends outside. `"pointerdown"` closes when it starts.
+   * and ends outside. `"pointerdown"` closes when it starts: see `isClosedByPress`.
    */
   pressEvent?: "click" | "pointerdown";
   /** With `"close"`, the default, it closes when the focus goes from inside to an element outside. */
@@ -100,6 +101,8 @@ export class Layer {
   /** Ends every listener of this opening. Without it, the layer is not in the shared order. */
   private _scope: AbortController | null = null;
   private _isClosing = false;
+  /** The last opening, if a press outside closed it. */
+  private _closedByPress: LayerRecord | null = null;
   private _gaveFocusBack = false;
   /** Whether the focus was last inside. */
   private _hadFocus = false;
@@ -121,6 +124,16 @@ export class Layer {
   }
 
   /**
+   * Whether the press in progress has closed it, up to the handlers of its click. For a method
+   * that toggles, with `pressEvent: "pointerdown"`: a button of the page that calls it on `click`
+   * finds the layer closed by its own press, and opening it again would make it impossible to
+   * close from there.
+   */
+  get isClosedByPress(): boolean {
+    return !this._record && !!this._closedByPress && isInCurrentPress(this._closedByPress);
+  }
+
+  /**
    * Call it when the content is visible. With no content it does nothing. On a layer that is
    * already open, it says that the press in progress must not close it: call it only when
    * something asks to open.
@@ -129,6 +142,7 @@ export class Layer {
     if (this._record) return keepOpenInPress(this._record);
     if (!this._options.content()) return;
     this._record = this._createRecord();
+    this._closedByPress = null;
     this._hadFocus = false;
     this._enter();
   }
@@ -286,6 +300,7 @@ export class Layer {
     if (!record || this._isClosing) return;
     if (!this._prepareToClose(record, reason, event)) return;
     this._end();
+    this._closedByPress = reason === "outside-press" ? record : null;
     runSafely(() => this._options.onClose(reason, event));
   }
 
