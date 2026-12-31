@@ -2,6 +2,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { ruleGroup } from "./lib/cells.js";
 import {
+  isFieldWithList,
   isWebKit,
   layerMarkup,
   LayerOnPage,
@@ -267,6 +268,29 @@ for (const subject of layersOf("S6")) {
       }),
     );
   }
+}
+
+// A modal around it takes the focus with a press on what does not take it.
+for (const subject of layersOf("S6").filter(isFieldWithList)) {
+  const title = "Tab closes it after a press on a disabled item";
+  test(
+    ...cell(subject, "S6", "disabled item", title, async ({ page, judge }) => {
+      await loadStage(page, `<div tabindex="-1">${subject.markup("layer")}</div>`, [
+        subject.package,
+      ]);
+      const layer = new LayerOnPage(page, subject, "layer");
+      const item = layer.part("choice");
+      await item.evaluate((item: HTMLElement & { disabled: boolean }) => (item.disabled = true));
+      await layer.open();
+      const { x, y, width, height } = (await item.boundingBox())!;
+      await page.mouse.click(x + width / 2, y + height / 2);
+      const check = judge();
+      await check(layer.trigger).toBeFocused();
+      check(await layer.settledState()).toBe("open");
+      await pressTab(page, "Tab");
+      await layer.checkCloses(check);
+    }),
+  );
 }
 
 // S7: Escape gives the focus back to what opened it.

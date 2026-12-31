@@ -241,6 +241,7 @@ export class HeadlessCombobox extends HeadlessElement {
 
     if (this._content && !this._isContentBound) {
       this._content.addEventListener("click", this._onOptionClick as EventListener);
+      this._content.addEventListener("mousedown", this._onContentMouseDown);
       this._isContentBound = true;
     }
   }
@@ -399,6 +400,22 @@ export class HeadlessCombobox extends HeadlessElement {
       // Also when the input fails to take focus.
       this._selectOption(target);
     }
+  };
+
+  // A press on a disabled option would take the focus from the input, for example to the modal
+  // around the combobox. From there, the next Tab would leave the list open.
+  private _onContentMouseDown = (event: MouseEvent) => {
+    const target = event.target as Element;
+    const isOnDisabled = this._options.some((option) => {
+      if (!option.disabled) return false;
+      if (option.contains(target)) return !isOnControl(event, option);
+      // `base.css` gives it `pointer-events: none`: the press goes to what is behind.
+      if (!target.contains(option)) return false;
+      const { left, right, top, bottom } = option.getBoundingClientRect();
+      const { clientX: x, clientY: y } = event;
+      return x >= left && x < right && y >= top && y < bottom;
+    });
+    if (isOnDisabled) event.preventDefault();
   };
 
   private _filterOptions() {

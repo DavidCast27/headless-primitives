@@ -215,6 +215,44 @@ describe("Tab", () => {
   });
 });
 
+describe("a press on a disabled option", () => {
+  function isPressCancelled(target: Element, init: MouseEventInit = {}) {
+    const event = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      ...init,
+    });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  it("does not take the focus from the input", () => {
+    expect(isPressCancelled(option("cherry"))).toBe(true);
+  });
+
+  // `base.css` gives it `pointer-events: none`.
+  it("does not take it when the press goes to what is behind the option", () => {
+    option("cherry").getBoundingClientRect = () => new DOMRect(10, 100, 200, 20);
+    expect(isPressCancelled(content, { clientX: 20, clientY: 110 })).toBe(true);
+    expect(isPressCancelled(content, { clientX: 20, clientY: 90 })).toBe(false);
+    expect(isPressCancelled(content, { clientX: 20, clientY: 130 })).toBe(false);
+    expect(isPressCancelled(content, { clientX: 5, clientY: 110 })).toBe(false);
+    expect(isPressCancelled(content, { clientX: 220, clientY: 110 })).toBe(false);
+    // Something over the option.
+    const header = document.createElement("div");
+    content.append(header);
+    expect(isPressCancelled(header, { clientX: 20, clientY: 110 })).toBe(false);
+  });
+
+  it("leaves alone a control inside it, and the rest of the list", () => {
+    option("cherry").insertAdjacentHTML("beforeend", "<input>");
+    expect(isPressCancelled(option("cherry").querySelector("input")!)).toBe(false);
+    expect(isPressCancelled(option("banana"))).toBe(false);
+    expect(isPressCancelled(content)).toBe(false);
+  });
+});
+
 describe("a key that an input method uses", () => {
   const COMPOSING = [{ isComposing: true }, { keyCode: 229 }];
   const KEYS = ["Enter", "Escape", "ArrowDown", "ArrowUp", "Home", "End", "Tab"];

@@ -31,4 +31,5 @@
 - `aria-activedescendant` is removed when the list closes.
 - When the list closes and gives the focus back to the input, the page does not scroll to it.
 - After a press on the text of the list, Escape puts the focus in the input. Before, no element had it.
+- A press on a disabled option leaves the focus in the input. Before, no element had it, or the `hp-dialog` around it did, and the next `Tab` left the list open.
 - A combobox that is removed while it is open no longer computes its position in every frame. One that is moved stays open, as before.
