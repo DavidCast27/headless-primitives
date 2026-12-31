@@ -90,6 +90,7 @@ const pressArrowDown = (layer: LayerOnPage) => layer.page.keyboard.press("ArrowD
 
 const ONLY_THE_TRIGGER_IS_DISABLED = "the component has no `disabled`, only its trigger";
 const A_MENU_HOLDS_ITEMS = "a menu holds only items, and what opens from one of them";
+const FIELDS_ARE_NOT_DECIDED = `${A_MENU_HOLDS_ITEMS}. #300 decides if it can hold a select or a combobox`;
 const BACKDROP_COVERS_THE_PAGE = "the backdrop covers the controls of the page";
 
 /** The parts that dialog, alert-dialog and drawer share. */
@@ -273,7 +274,10 @@ const dropdownMenu: LayerSubject = {
     scroll: "close",
     contains: false,
   },
-  holds: { only: ["dropdown-menu", "tooltip"], reason: A_MENU_HOLDS_ITEMS },
+  holds: {
+    only: ["dropdown-menu", "tooltip", "select", "combobox"],
+    reason: FIELDS_ARE_NOT_DECIDED,
+  },
   skip: {},
 };
 
@@ -304,7 +308,10 @@ const contextMenu: LayerSubject = {
     scroll: "close",
     contains: false,
   },
-  holds: { only: ["dropdown-menu", "context-menu", "tooltip"], reason: A_MENU_HOLDS_ITEMS },
+  holds: {
+    only: ["dropdown-menu", "context-menu", "tooltip", "select", "combobox"],
+    reason: FIELDS_ARE_NOT_DECIDED,
+  },
   skip: {},
 };
 
@@ -341,7 +348,7 @@ const menubar: LayerSubject = {
     scroll: "stay",
     contains: false,
   },
-  holds: { only: ["tooltip"], reason: A_MENU_HOLDS_ITEMS },
+  holds: { only: ["tooltip"], reason: `${A_MENU_HOLDS_ITEMS}. Its own submenus have no test yet` },
   skip: {},
 };
 

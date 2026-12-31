@@ -159,13 +159,14 @@ export class LayerOnPage {
   }
 
   /**
-   * The function that it returns gives its `data-state` just after the next click. The page
+   * The function that it returns gives its `data-state` 250 ms after the next click: late enough
+   * for what the press closes, and before what closes 300 ms after the pointer leaves. The page
    * reads it, so that a slow machine changes nothing.
    */
   async stateAfterNextClick() {
     const state = await this.content.evaluateHandle((content) => ({
       afterClick: new Promise<string | null>((resolve) => {
-        const read = () => setTimeout(() => resolve(content.getAttribute("data-state")), 50);
+        const read = () => setTimeout(() => resolve(content.getAttribute("data-state")), 250);
         window.addEventListener("click", read, { capture: true, once: true });
       }),
     }));
@@ -218,6 +219,17 @@ export class LayerOnPage {
 /** A press on an empty part of the page, or on the backdrop that covers it. */
 export async function pressPage(page: Page) {
   await page.mouse.click(...EMPTY);
+}
+
+/** Moves the pointer to an empty part of the page, or to the backdrop that covers it. */
+export async function leavePointer(page: Page) {
+  await page.mouse.move(...EMPTY);
+}
+
+/** Turns the wheel over an empty part of the page, which scrolls it if nothing locks it. */
+export async function turnWheel(page: Page) {
+  await leavePointer(page);
+  await page.mouse.wheel(0, 200);
 }
 
 /** Notes what the page got of each key from now on. */

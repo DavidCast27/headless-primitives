@@ -75,12 +75,28 @@ export const knownFailures: Record<string, KnownFailures> = {
 
   "dropdown-menu": {
     S10: "it stays open, and its items still act",
+    "N1 > select": "#300",
+    "N1 > combobox": "#300",
+    "N2 > select": "#300",
+    "N2 > combobox": "#300",
+    "N6 > select": "#300",
+    "N6 > combobox": "#300",
+    "N5 > select": INNER_STAYS_OPEN,
+    "N5 > combobox": INNER_STAYS_OPEN,
   },
 
   "context-menu": {
     S10: "it stays open, and its items still act",
     "N5 > dropdown-menu": INNER_STAYS_OPEN,
     "N5 > context-menu": INNER_STAYS_OPEN,
+    "N1 > select": "#300",
+    "N1 > combobox": "#300",
+    "N2 > select": "#300",
+    "N2 > combobox": "#300",
+    "N6 > select": "#300",
+    "N6 > combobox": "#300",
+    "N5 > select": INNER_STAYS_OPEN,
+    "N5 > combobox": INNER_STAYS_OPEN,
   },
 
   menubar: {

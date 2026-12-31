@@ -1,7 +1,14 @@
 /** The rules that two layers keep when one is open inside the other. */
 import { expect, test, type Page } from "@playwright/test";
 import { ruleGroup } from "./lib/cells.js";
-import { layerMarkup, LayerOnPage, loadStage, pressPage } from "./lib/layer.js";
+import {
+  layerMarkup,
+  LayerOnPage,
+  leavePointer,
+  loadStage,
+  pressPage,
+  turnWheel,
+} from "./lib/layer.js";
 import { layersInside, type LayerSubject } from "./subjects/layers.js";
 
 const { layersOf, cell, checkLists } = ruleGroup("N");
@@ -136,8 +143,8 @@ for (const { outer, inner } of pairsOf("N3")) {
   );
 }
 
-// N4: a press outside both closes them from the top down, and stops at a modal. An alert-dialog
-// takes the press and stays.
+// N4: a press outside both closes both, or only the inner one if that one is a modal. An
+// alert-dialog takes the press and stays.
 for (const { outer, inner } of pairsOf("N4")) {
   const innerState = inner.expects.outsidePress === "block" ? "open" : "closed";
   const isProtected = isModal(inner) || outer.expects.outsidePress === "block";
@@ -166,25 +173,41 @@ for (const { outer, inner } of pairsOf("N4")) {
   );
 }
 
-// N5: the outer one closes from code, and the inner one with it. The page can scroll.
+// N5: the outer one closes from code, and the inner one with it. The page can scroll. Opened
+// again, the outer one is alone, and the next Escape is for it.
 for (const { outer, inner } of pairsOf("N5")) {
   const title = "closed from code, it leaves nothing open";
   test(
     ...cell(outer, "N5", `> ${inner.name}`, title, async ({ page, judge }) => {
       const pair = await openBoth(page, outer, inner);
       await pair.outer.closeFromCode();
+      // What closes because the pointer has left does it now, and not after it is opened again.
+      await leavePointer(page);
       const check = judge();
       await checkStates(check, pair, { outer: "closed", inner: "closed" });
-      await page.mouse.wheel(0, 200);
+      await turnWheel(page);
       await check.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+
+      // A layer that closes with a scroll must not get the one that goes back.
+      await page.evaluate(async () => {
+        window.scrollTo(0, 0);
+        for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+      });
+      await pair.outer.openFromCode();
+      if (!(await pair.outer.focused.count())) await outer.focusInside?.(pair.outer);
+      await checkStates(check, pair, { outer: "open", inner: "closed" });
+      if (outer.expects.escape === "close") {
+        await page.keyboard.press("Escape");
+        await check(pair.outer.content, "opened again").toHaveAttribute("data-state", "closed");
+      }
     }),
   );
 }
 
-// N6: Escape with the focus inside the inner one closes only that one, and leaves the focus in
-// the outer one.
+// N6: Escape with the focus inside the inner one closes only that one, and the focus goes back to
+// what opened it, in the outer one. If the outer one is a modal, the page is still locked.
 for (const { outer, inner } of pairsOf("N6")) {
-  const title = "after Escape, the focus is in the outer one";
+  const title = "Escape gives the focus back in the outer one";
   test(
     ...cell(outer, "N6", `> ${inner.name}`, title, async ({ page, judge }) => {
       const pair = await openBoth(page, outer, inner, "from inside");
@@ -192,6 +215,12 @@ for (const { outer, inner } of pairsOf("N6")) {
       await closeInner(check, pair);
       await checkStates(check, pair, { outer: "open", inner: "closed" });
       await check(pair.outer.focused).toHaveCount(1);
+      if (inner.returnsFocusTo === "trigger") await check(pair.inner.trigger).toBeFocused();
+      if (isModal(outer)) {
+        await turnWheel(page);
+        await pair.outer.settledState();
+        check(await page.evaluate(() => window.scrollY), "the page is locked").toBe(0);
+      }
     }),
   );
 }
