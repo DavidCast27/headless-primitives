@@ -44,6 +44,9 @@ export interface LayerOptions {
   /**
    * With `"block"`, the layer uses the key and stays open. Defaults to `"close"`. The key is not
    * for the layer while a native modal `<dialog>` is open over it or inside it.
+   *
+   * With the focus inside, an element of the layer can cancel the key to keep the layer open.
+   * Above `root` the key is already cancelled: there only `stopPropagation()` keeps it open.
    */
   escape?: "close" | "block";
   /**
@@ -326,7 +329,8 @@ export class Layer {
     if (this._hadFocus) this._leftWith = null;
     if (this._hadFocus || !hadFocus) return;
     // A press outside closes the layer with its click, if it has to.
-    this._leftWith = layerRegistry().press;
+    const { press } = layerRegistry();
+    this._leftWith = press?.holdsFocus ? press : null;
     if (!this._leftWith) this._closeFor("focus-out", event);
   }
 

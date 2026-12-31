@@ -47,7 +47,7 @@ export interface LayerRecord {
   ignoresScroll(): boolean;
   contains(path: Path): boolean;
   requestClose(reason: LayerCloseReason, event?: Event): void;
-  /** `press` has ended without a click. The focus that left with it counts now. */
+  /** `press` does not hold the focus any more. The one that left with it counts now. */
   pressLost(press: LayerPress): void;
   /** Called by the copy that removes the last record inside, which can be another copy. */
   layersInsideClosed(): void;
@@ -57,6 +57,8 @@ export interface LayerRecord {
 export interface LayerPress {
   /** What it touched when it ended. */
   endPath: Path | null;
+  /** Whether a focus that leaves waits for its end. Not after a key: the release can be lost. */
+  holdsFocus: boolean;
   /** What it closes, decided when it started. */
   closes: readonly LayerRecord[];
 }
@@ -152,7 +154,8 @@ export function enterLayer(record: LayerRecord) {
     capture: true,
     signal: escapeListener.signal,
   });
-  document.addEventListener("keydown", handleUsedKeyDown, { signal: escapeListener.signal });
+  // Not on the document: a framework can listen there, when it renders all of it.
+  window.addEventListener("keydown", handleUsedKeyDown, { signal: escapeListener.signal });
 }
 
 export function leaveLayer(record: LayerRecord) {
@@ -192,8 +195,8 @@ function tellWhenEmpty(layers: LayerRecord[]) {
 
 /** The layer whose root decides on an Escape when the key gets there. */
 const decidesAtRoot = new WeakMap<Event, LayerRecord>();
-/** The layer that has used an Escape, and closes when the key gets to the document. */
-const closesAtDocument = new WeakMap<Event, LayerRecord>();
+/** The layer that has used an Escape, and closes when the key gets to the window. */
+const closesAtWindow = new WeakMap<Event, LayerRecord>();
 
 /** On the document and on capture: no other element has seen the key yet. */
 function handleKeyDown(event: KeyboardEvent) {
@@ -227,13 +230,13 @@ export function handleRootKeyDown(record: LayerRecord, event: KeyboardEvent) {
   const path = event.composedPath();
   if (event.defaultPrevented || isOldLayerOnTop(record, open, path)) return;
   event.preventDefault();
-  if (hasOldLayerThatTakesUsed(path, open)) closeWithEscape(record, event);
-  else closesAtDocument.set(event, record);
+  if (hasOldLayerThatTakesUsed(record, open, path)) closeWithEscape(record, event);
+  else closesAtWindow.set(event, record);
 }
 
-/** On the document, when an Escape bubbles to it. */
+/** On the window, when an Escape bubbles to it. */
 function handleUsedKeyDown(event: KeyboardEvent) {
-  const top = closesAtDocument.get(event);
+  const top = closesAtWindow.get(event);
   if (top) closeWithEscape(top, event);
 }
 
@@ -303,7 +306,7 @@ export function listenForPresses() {
   window.addEventListener("contextmenu", losePress, true);
   window.addEventListener("pointercancel", losePress, true);
   window.addEventListener("pointerover", handleLostRelease, true);
-  window.addEventListener("keydown", handleLostRelease, true);
+  window.addEventListener("keydown", handleKeyInPress, true);
   window.addEventListener("click", handleClick, true);
 }
 
@@ -344,11 +347,20 @@ function losePress() {
   const registry = layerRegistry();
   const { press } = registry;
   registry.press = null;
-  if (press) for (const layer of layersFromTop()) layer.pressLost(press);
+  if (press) releaseFocus(press);
+}
+
+function releaseFocus(press: LayerPress) {
+  press.holdsFocus = false;
+  for (const layer of layersFromTop()) layer.pressLost(press);
 }
 
 function startPress(event: Event): LayerPress {
-  const press = { endPath: null, closes: closedByPress(event.composedPath(), layersFromTop()) };
+  const press = {
+    endPath: null,
+    holdsFocus: true,
+    closes: closedByPress(event.composedPath(), layersFromTop()),
+  };
   closeWithPress(
     press.closes.filter((layer) => layer.pressEvent === "pointerdown"),
     event,
@@ -373,14 +385,16 @@ function handleRelease(event: PointerEvent) {
 
 /**
  * The page does not get the release when an alert or the list of a native select opens with the
- * press. The pointer with no button down, or a new key, says that it is over.
+ * press. The pointer with no button down says that it is over.
  */
-function handleLostRelease(event: PointerEvent | KeyboardEvent) {
-  const isOver =
-    event instanceof KeyboardEvent
-      ? !event.repeat
-      : event.buttons === 0 && !layerRegistry().press?.endPath;
-  if (isOver) losePress();
+function handleLostRelease(event: PointerEvent) {
+  if (event.buttons === 0 && !layerRegistry().press?.endPath) losePress();
+}
+
+/** A new key can be the first sign of a lost release, but it can also come in the middle. */
+function handleKeyInPress(event: KeyboardEvent) {
+  const { press } = layerRegistry();
+  if (press && !event.repeat) releaseFocus(press);
 }
 
 /** Takes `record` out of what the presses that have not ended close. */

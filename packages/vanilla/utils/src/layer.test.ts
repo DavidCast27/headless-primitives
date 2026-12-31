@@ -364,15 +364,41 @@ describe("the Escape key", () => {
     expect(closed).toEqual([]);
   });
 
-  it.each(["the layer", "the page"])("is cancelled and stopped, with the focus on %s", (focus) => {
+  it("is cancelled and stopped, with the focus on the page", () => {
     const heard = vi.fn();
     window.addEventListener("keydown", heard);
     outside.addEventListener("keydown", heard);
-    const { field } = new Panel("a").open();
-    expect(escape(focus === "the layer" ? field : outside).defaultPrevented).toBe(true);
+    new Panel("a").open();
+    expect(escape(outside).defaultPrevented).toBe(true);
     window.removeEventListener("keydown", heard);
     expect(closed).toEqual(["a escape"]);
     expect(heard).not.toHaveBeenCalled();
+  });
+
+  // As React does when it renders the whole document.
+  it.each(["before", "after"])("can be stopped on the document, by a listener added %s", (when) => {
+    const panel = new Panel("a");
+    if (when === "after") panel.open();
+    const stop = vi.fn((event: Event) => {
+      expect(event.defaultPrevented).toBe(true);
+      expect(closed, "it closes later").toEqual([]);
+      event.stopPropagation();
+    });
+    document.addEventListener("keydown", stop, { once: true });
+    panel.open();
+    escape(panel.field);
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(closed).toEqual([]);
+    escape(panel.field);
+    expect(closed).toEqual(["a escape"]);
+  });
+
+  it("closes the layer when something above it only cancels the key", () => {
+    const around = add("div", document.body);
+    const { field } = new Panel("a", {}, { parent: around }).open();
+    around.addEventListener("keydown", (event) => event.preventDefault());
+    escape(field);
+    expect(closed).toEqual(["a escape"]);
   });
 
   it("is used by a layer that blocks it, with the focus in it", () => {
@@ -421,6 +447,26 @@ describe("the Escape key", () => {
       expect(closed).toEqual([]);
       dialog.remove();
       escape();
+      expect(closed).toEqual(["a escape"]);
+    });
+
+    it.each(["over", "inside"])("is left to a modal %s the layer, in a shadow root", (where) => {
+      const { content } = new Panel("a").open();
+      const host = add("div", where === "over" ? document.body : content);
+      const shadow = host.attachShadow({ mode: "open" }) as unknown as ParentNode;
+      const dialog = native("dialog:modal", shadow);
+      expect(escape(add("button", dialog)).defaultPrevented).toBe(false);
+      expect(closed).toEqual([]);
+      dialog.remove();
+      escape();
+      expect(closed).toEqual(["a escape"]);
+    });
+
+    it("closes a layer inside a modal in a shadow root", () => {
+      const shadow = add("div", document.body).attachShadow({ mode: "open" });
+      const dialog = native("dialog:modal", shadow as unknown as ParentNode);
+      const { field } = new Panel("a", {}, { parent: dialog }).open();
+      expect(escape(field).defaultPrevented).toBe(true);
       expect(closed).toEqual(["a escape"]);
     });
 
@@ -511,7 +557,6 @@ describe("a press", () => {
     ["a context menu opens", () => pointer("contextmenu", outside)],
     ["another button is released", () => pointer("pointerup", outside, { button: 2 })],
     ["the pointer comes back with no button down", () => pointer("pointerover", outside)],
-    ["a key is pressed", () => key({})],
   ])("is over when %s", async (_when, end) => {
     const panel = new Panel("a", { focusOut: "ignore" }).open();
     pointer("pointerdown", outside);
@@ -526,6 +571,37 @@ describe("a press", () => {
     pointer("pointerdown", outside);
     end();
     outside.focus();
+    expect(closed).toEqual(["b focus-out"]);
+  });
+
+  it.each(["a", "Shift", "Tab"])("goes on after the key %s, but the focus counts", async (name) => {
+    const block = new Panel("a", { focusOut: "ignore" }).open();
+    pointer("pointerdown", outside);
+    key({ key: name });
+    pointer("pointerup", outside);
+    click(outside);
+    await task();
+    expect(closed).toEqual(["a outside-press"]);
+    block.layer.close();
+
+    // The release can be lost, and then the key is the first sign that the press is over.
+    closed = [];
+    const panel = new Panel("b").open();
+    panel.field.focus();
+    pointer("pointerdown", outside);
+    key({ key: name });
+    expect(closed).toEqual([]);
+    outside.focus();
+    expect(closed).toEqual(["b focus-out"]);
+
+    closed = [];
+    panel.open();
+    panel.field.focus();
+    pointer("pointerdown", outside);
+    outside.focus();
+    key({ key: name, repeat: true });
+    expect(closed).toEqual([]);
+    key({ key: name });
     expect(closed).toEqual(["b focus-out"]);
   });
 
@@ -947,6 +1023,22 @@ describe("a close", () => {
     outer.layer.close();
     expect(closed).toEqual(["inner parent", "middle parent"]);
     expect(layerRegistry().open).toHaveLength(1);
+  });
+
+  it("gives the layers inside the event that closes the one around them", () => {
+    const events: (Event | undefined)[] = [];
+    const outer = new Panel("outer").open();
+    const options = { onClose: (_reason: LayerCloseReason, event?: Event) => events.push(event) };
+    const middle = new Panel("middle", options, { parent: outer.content }).open();
+    const inner = new Panel("inner", options, { parent: middle.content }).open();
+    const event = new Event("resize");
+    window.dispatchEvent(event);
+    expect(closed).toEqual(["inner parent", "middle parent", "outer resize"]);
+    expect(events).toEqual([event, event]);
+
+    for (const panel of [outer, middle, inner]) panel.open();
+    outer.layer.close();
+    expect(events.slice(2), "nothing sent it").toEqual([undefined, undefined]);
   });
 
   it("happens once and with one reason", () => {
@@ -1708,29 +1800,77 @@ describe("overlays of packages that do not use Layer", () => {
     expect(closed).toEqual(["a escape"]);
   });
 
-  it("do not get it when they are around and close also with a used one", () => {
+  describe("that close also with a used Escape", () => {
     const heard = vi.fn();
-    const around = add("div", document.body);
-    around.addEventListener("keydown", heard);
-    const shadow = add("div", around).attachShadow({ mode: "open" });
-    const { root, content } = overlay("navigation-menu", shadow as unknown as ParentNode);
-    const panel = new Panel("a", {}, { parent: content }).open();
-    escape(panel.field);
-    expect(closed).toEqual(["a escape"]);
-    expect(heard).not.toHaveBeenCalled();
+    let around: HTMLElement;
 
-    // With its package on Layer, the key goes on.
-    const own = new Panel("new", { root, content: () => content }).open();
-    panel.open();
-    escape(panel.field);
-    expect(closed).toEqual(["a escape", "a escape"]);
-    expect(heard).toHaveBeenCalledTimes(1);
-    own.layer.close();
+    beforeEach(() => {
+      heard.mockClear();
+      around = add("div", document.body);
+      around.addEventListener("keydown", heard);
+    });
 
-    content.dataset.state = "closed";
-    panel.open();
-    escape(panel.field);
-    expect(heard).toHaveBeenCalledTimes(2);
+    const inShadow = (parent: ParentNode) =>
+      add("div", parent).attachShadow({ mode: "open" }) as unknown as ParentNode;
+    const panels = ["select", "combobox", "navigation-menu", "dropdown-menu", "context-menu"];
+
+    it.each([...panels, "menubar"])("do not get it when an old %s is around", (name) => {
+      const { root, content } = overlay(name, inShadow(around));
+      const panel = new Panel("a", {}, { parent: content }).open();
+      expect(escape(panel.field).defaultPrevented).toBe(true);
+      expect(closed).toEqual(["a escape"]);
+      expect(heard).not.toHaveBeenCalled();
+
+      // With its package on Layer, the key goes on.
+      const own = new Panel("new", { root, content: () => content }).open();
+      panel.open();
+      escape(panel.field);
+      expect(closed).toEqual(["a escape", "a escape"]);
+      expect(heard).toHaveBeenCalledTimes(1);
+      own.layer.close();
+
+      content.dataset.state = "closed";
+      panel.open();
+      escape(panel.field);
+      expect(heard).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([...panels, "popover"])("do not get it when an old %s is beside", (name) => {
+      const panel = new Panel("a", {}, { parent: around });
+      const shadow = inShadow(around);
+      const inside = new Panel("b", {}, { parent: shadow });
+      for (const [{ field, layer }, parent] of [
+        [panel, document.body],
+        [inside, document.body],
+        [inside, shadow],
+      ] as const) {
+        const { root, content } = overlay(name, parent);
+        layer.open();
+        heard.mockClear();
+        escape(field);
+        expect(layer.isOpen).toBe(false);
+        expect(heard).not.toHaveBeenCalled();
+
+        content.dataset.state = "closed";
+        layer.open();
+        escape(field);
+        expect(layer.isOpen).toBe(false);
+        expect(heard).toHaveBeenCalledTimes(1);
+        root.remove();
+      }
+    });
+
+    it.each(["popover", "dialog", "drawer"])(
+      "leave it to an old %s around, which sees that it is used",
+      (name) => {
+        const { content } = overlay(name, around);
+        const { field } = new Panel("a", {}, { parent: content }).open();
+        escape(field);
+        expect(closed).toEqual(["a escape"]);
+        expect(heard).toHaveBeenCalledTimes(1);
+        expect(heard.mock.calls[0][0].defaultPrevented).toBe(true);
+      },
+    );
   });
 
   it("keep it when they have the focus, unless the top layer is inside them", () => {
