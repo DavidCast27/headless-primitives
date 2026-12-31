@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./index.js"; // triggers @customElement decorator registration
 import type { HeadlessPopover, HeadlessPopoverTrigger, HeadlessPopoverContent } from "./popover.js";
 
+/** A click outside closes the popover one task later, after the handlers of the page. */
+const nextTask = () => new Promise((resolve) => setTimeout(resolve));
+
 describe("HpPopover", () => {
   let popover: HeadlessPopover;
   let trigger: HeadlessPopoverTrigger;
@@ -68,9 +71,10 @@ describe("HpPopover", () => {
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 
-  it("cierra el popover al hacer click fuera del contenido", () => {
+  it("cierra el popover al hacer click fuera del contenido", async () => {
     trigger.dispatchEvent(new MouseEvent("click"));
     document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await nextTask();
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 
@@ -302,11 +306,124 @@ describe("hp-popover trigger and content that connect after the root", () => {
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 
-  it("stays closed after the root connects again, as before", () => {
-    mountRootFirst();
+  it("stays closed when the content arrives after an Escape", () => {
+    popover = document.createElement("hp-popover") as HeadlessPopover;
+    trigger = document.createElement("hp-popover-trigger") as HeadlessPopoverTrigger;
+    content = document.createElement("hp-popover-content") as HeadlessPopoverContent;
+    let closes = 0;
+    popover.addEventListener("hp-close", () => closes++);
+    document.body.replaceChildren(popover);
+    appendTo(popover, trigger);
     trigger.click();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(closes).toBe(1);
+    appendTo(popover, content);
+    expect(content.getAttribute("data-state")).toBe("closed");
+  });
+
+  describe("a root that leaves the document while it is open", () => {
+    let closes: number;
+
+    const expectOpen = () => {
+      expect(content.getAttribute("data-state")).toBe("open");
+      expect(content.getAttribute("aria-hidden")).toBe("false");
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+      expect(trigger.getAttribute("aria-controls")).toBe(content.id);
+    };
+
+    beforeEach(() => {
+      mountRootFirst();
+      closes = 0;
+      popover.addEventListener("hp-close", () => closes++);
+      trigger.click();
+      popover.remove();
+    });
+
+    it("is open when it connects again, with no event", async () => {
+      await nextFrame();
+      document.body.append(popover);
+      expectOpen();
+      expect(opens).toBe(1);
+      expect(closes).toBe(0);
+    });
+
+    it("closes with the next click on the trigger, and opens with the one after", () => {
+      document.body.append(popover);
+      trigger.click();
+      expect(content.getAttribute("data-state")).toBe("closed");
+      expect(closes).toBe(1);
+      trigger.click();
+      expectOpen();
+      expect(opens).toBe(2);
+    });
+
+    it.each([
+      ["an Escape", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))],
+      ["a click outside", () => document.body.click()],
+      ["a scroll", () => window.dispatchEvent(new Event("scroll"))],
+    ])("closes with %s once it is back, and not before", async (_name, act) => {
+      act();
+      await nextTask();
+      expect(closes).toBe(0);
+      document.body.append(popover);
+      act();
+      await nextTask();
+      expect(content.getAttribute("data-state")).toBe("closed");
+      expect(closes).toBe(1);
+    });
+
+    it("is closed when it connects again if close() was called meanwhile", () => {
+      popover.close();
+      document.body.append(popover);
+      expect(content.getAttribute("data-state")).toBe("closed");
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      expect(closes).toBe(1);
+    });
+
+    it("stops computing its position while it is out", async () => {
+      await nextFrame();
+      const measure = vi.spyOn(trigger, "getClientRects");
+      await nextFrame();
+      expect(measure).not.toHaveBeenCalled();
+      document.body.append(popover);
+      await nextFrame();
+      expect(measure).toHaveBeenCalled();
+    });
+  });
+
+  it("computes its position once in each frame, and only while it is open and connected", async () => {
+    mountRootFirst();
     popover.remove();
+    const measure = vi.spyOn(trigger, "getClientRects");
+    const countInOneFrame = async () => {
+      await nextFrame();
+      measure.mockClear();
+      await nextFrame();
+      return measure.mock.calls.length;
+    };
+    popover.open();
+    expect(await countInOneFrame()).toBe(0);
     document.body.append(popover);
+    expect(await countInOneFrame()).toBe(1);
+    content.replaceWith(
+      (content = document.createElement("hp-popover-content") as HeadlessPopoverContent),
+    );
+    expect(content.getAttribute("data-state")).toBe("open");
+    expect(await countInOneFrame()).toBe(1);
+    popover.close();
+    expect(await countInOneFrame()).toBe(0);
+  });
+
+  it("shows a popover that was opened before it connects", () => {
+    popover = document.createElement("hp-popover") as HeadlessPopover;
+    trigger = document.createElement("hp-popover-trigger") as HeadlessPopoverTrigger;
+    content = document.createElement("hp-popover-content") as HeadlessPopoverContent;
+    popover.append(trigger, content);
+    popover.open();
+    document.body.replaceChildren(popover);
+    expect(content.getAttribute("data-state")).toBe("open");
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 
@@ -490,13 +607,14 @@ describe("hp-popover focus on close", () => {
     expect(document.activeElement).toBe(outside);
   });
 
-  it("does not steal focus from the element clicked outside", () => {
+  it("does not steal focus from the element clicked outside", async () => {
     trigger.focus();
     trigger.click();
     inside.focus();
     // A real click moves focus on mousedown, before the click event
     outside.focus();
     outside.click();
+    await nextTask();
     expect(content.getAttribute("data-state")).toBe("closed");
     expect(document.activeElement).toBe(outside);
   });
@@ -507,6 +625,157 @@ describe("hp-popover focus on close", () => {
     pressEscape();
     expect(content.getAttribute("data-state")).toBe("closed");
     expect(document.activeElement).toBe(outside);
+  });
+
+  it("stays open when the focus leaves it", async () => {
+    popover.open();
+    inside.focus();
+    outside.focus();
+    await nextTask();
+    expect(content.getAttribute("data-state")).toBe("open");
+  });
+
+  it("returns focus to the trigger when Escape closes it with no element focused", () => {
+    // A press on text of the content takes the focus to the body.
+    popover.open();
+    expect(document.activeElement).toBe(document.body);
+    pressEscape();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it.each([
+    ["isComposing", { isComposing: true }],
+    ["key code 229", { keyCode: 229 }],
+  ])("stays open on the Escape of an input method, with %s", (_name, init) => {
+    popover.open();
+    inside.focus();
+    const key = { key: "Escape", bubbles: true, cancelable: true };
+    const event = new KeyboardEvent("keydown", key);
+    // happy-dom takes neither of them from the constructor
+    for (const [name, value] of Object.entries(init)) Object.defineProperty(event, name, { value });
+    inside.dispatchEvent(event);
+    expect(content.getAttribute("data-state")).toBe("open");
+    expect(event.defaultPrevented).toBe(false);
+    inside.dispatchEvent(new KeyboardEvent("keydown", key));
+    expect(content.getAttribute("data-state")).toBe("closed");
+  });
+
+  describe("when the trigger has a focus listener that", () => {
+    let events: string[];
+
+    beforeEach(() => {
+      events = [];
+      for (const type of ["hp-open", "hp-close"]) {
+        popover.addEventListener(type, () => events.push(type));
+      }
+      popover.open();
+      inside.focus();
+    });
+
+    it("closes it, closes once", () => {
+      trigger.addEventListener("focus", () => popover.close());
+      popover.close();
+      expect(content.getAttribute("data-state")).toBe("closed");
+      expect(events).toEqual(["hp-open", "hp-close"]);
+    });
+
+    it("opens it, stays closed", () => {
+      trigger.addEventListener("focus", () => popover.open());
+      popover.close();
+      expect(content.getAttribute("data-state")).toBe("closed");
+      expect(events).toEqual(["hp-open", "hp-close"]);
+      trigger.click();
+      expect(content.getAttribute("data-state")).toBe("open");
+    });
+
+    it.each([
+      ["close()", () => popover.close()],
+      ["Escape", () => pressEscape()],
+    ])("closes it and opens it again, stays open after %s", (_name, close) => {
+      const again = () => {
+        popover.close();
+        popover.open();
+      };
+      trigger.addEventListener("focus", again, { once: true });
+      close();
+      expect(content.getAttribute("data-state")).toBe("open");
+      expect(events).toEqual(["hp-open", "hp-close", "hp-open"]);
+      pressEscape();
+      expect(content.getAttribute("data-state")).toBe("closed");
+    });
+  });
+
+  describe("on a click outside", () => {
+    const state = () => content.getAttribute("data-state");
+    let closes: number;
+
+    beforeEach(() => {
+      closes = 0;
+      popover.addEventListener("hp-close", () => closes++);
+    });
+
+    it("stays open after the click whose handler opens it", async () => {
+      outside.addEventListener("click", () => popover.open());
+      outside.click();
+      await nextTask();
+      expect(state()).toBe("open");
+      expect(closes).toBe(0);
+    });
+
+    it("stays open after the click whose handler calls open() while it is open", async () => {
+      outside.addEventListener("click", () => popover.open(), { once: true });
+      popover.open();
+      outside.click();
+      await nextTask();
+      expect(state()).toBe("open");
+      expect(closes).toBe(0);
+      outside.click();
+      await nextTask();
+      expect(state()).toBe("closed");
+    });
+
+    it("closes also when a part arrives during the click", async () => {
+      outside.addEventListener("click", () => {
+        const next = document.createElement("hp-popover-content") as HeadlessPopoverContent;
+        content.replaceWith(next);
+        content = next;
+      });
+      popover.open();
+      outside.click();
+      await nextTask();
+      expect(state()).toBe("closed");
+    });
+
+    it("opens and closes with a button outside that toggles it", async () => {
+      outside.addEventListener("click", () => popover.toggle());
+      for (const expected of ["open", "closed", "open"]) {
+        outside.click();
+        await nextTask();
+        expect(state()).toBe(expected);
+      }
+      expect(closes).toBe(1);
+    });
+
+    it("closes also when a handler of the page stops the click", async () => {
+      outside.addEventListener("click", (event) => event.stopPropagation());
+      popover.open();
+      outside.click();
+      await nextTask();
+      expect(state()).toBe("closed");
+    });
+
+    it("closes when it is the trigger of another popover", async () => {
+      const other = document.createElement("hp-popover");
+      const otherTrigger = document.createElement("hp-popover-trigger");
+      const otherContent = document.createElement("hp-popover-content");
+      other.append(otherTrigger, otherContent);
+      document.body.append(other);
+      popover.open();
+      otherTrigger.click();
+      await nextTask();
+      expect(state()).toBe("closed");
+      expect(otherContent.getAttribute("data-state")).toBe("open");
+    });
   });
 
   describe("with a layer around it or inside it", () => {
@@ -567,6 +836,35 @@ describe("hp-popover focus on close", () => {
       nestedTrigger.dispatchEvent(escapeKey());
       expect(state(content)).toBe("closed");
       expect(document.activeElement).toBe(trigger);
+    });
+
+    it("closes what is open inside it before it closes", () => {
+      const nested = document.createElement("hp-popover") as HeadlessPopover;
+      const nestedContent = document.createElement("hp-popover-content");
+      nested.append(document.createElement("hp-popover-trigger"), nestedContent);
+      content.append(nested);
+      popover.open();
+      nested.open();
+      const closed: EventTarget[] = [];
+      popover.addEventListener("hp-close", (event) => closed.push(event.target!));
+      popover.close();
+      expect(closed).toEqual([nested, popover]);
+      popover.open();
+      expect(state(nestedContent)).toBe("closed");
+    });
+
+    it("comes back closed inside one that closed while both were out of the document", () => {
+      const nested = document.createElement("hp-popover") as HeadlessPopover;
+      const nestedContent = document.createElement("hp-popover-content");
+      nested.append(document.createElement("hp-popover-trigger"), nestedContent);
+      content.append(nested);
+      popover.open();
+      nested.open();
+      popover.remove();
+      popover.close();
+      around.append(popover);
+      expect(state(content)).toBe("closed");
+      expect(state(nestedContent)).toBe("closed");
     });
 
     it("leaves open what its hp-close opens on the same Escape", () => {
@@ -688,18 +986,21 @@ describe("hp-popover in a shadow root", () => {
     document.body.replaceChildren();
   });
 
-  it("stays open on a click inside the content", () => {
+  it("stays open on a click inside the content", async () => {
     field.click();
+    await nextTask();
     expect(content.getAttribute("data-state")).toBe("open");
   });
 
-  it("closes on a click outside it in the same shadow root", () => {
+  it("closes on a click outside it in the same shadow root", async () => {
     sibling.click();
+    await nextTask();
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 
-  it("closes on a click in the page", () => {
+  it("closes on a click in the page", async () => {
     inPage.click();
+    await nextTask();
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 });
@@ -719,7 +1020,7 @@ describe("hp-popover with an element in the content that its click handler remov
     document.body.replaceChildren();
   });
 
-  it("stays open on a click on that element", () => {
+  it("stays open on a click on that element", async () => {
     const popover = document.createElement("hp-popover") as HeadlessPopover;
     const content = document.createElement("hp-popover-content") as HeadlessPopoverContent;
     const button = document.createElement("button");
@@ -729,12 +1030,29 @@ describe("hp-popover with an element in the content that its click handler remov
     document.body.replaceChildren(popover);
     popover.open();
     click(button);
+    await nextTask();
     expect(button.isConnected).toBe(false);
     expect(content.getAttribute("data-state")).toBe("open");
   });
 });
 
 describe("hp-popover-trigger disabled", () => {
+  it("neither opens nor closes the popover with a click", async () => {
+    const root = document.createElement("hp-popover") as HeadlessPopover;
+    const trigger = document.createElement("hp-popover-trigger") as HeadlessPopoverTrigger;
+    const content = document.createElement("hp-popover-content");
+    root.append(trigger, content);
+    document.body.replaceChildren(root);
+    trigger.disabled = true;
+    trigger.click();
+    await nextTask();
+    expect(content.getAttribute("data-state")).toBe("closed");
+    root.open();
+    trigger.click();
+    await nextTask();
+    expect(content.getAttribute("data-state")).toBe("open");
+  });
+
   it("leaves the tab sequence while disabled", async () => {
     const root = document.createElement("hp-popover");
     const trigger = document.createElement("hp-popover-trigger") as any;

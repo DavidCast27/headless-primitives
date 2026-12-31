@@ -33,6 +33,7 @@ interface Case {
 }
 
 const escape = (content: Element) => press(content, "Escape");
+const nextTask = () => new Promise((resolve) => setTimeout(resolve));
 const outsideClick = () => document.body.click();
 const outsidePress = () =>
   document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
@@ -166,6 +167,8 @@ describe.each(cases)("disabled trigger of hp-$name", ({ name, keys, open, dismis
       trigger.disabled = true;
       await settle();
       close(content);
+      // `Layer` closes one task after a click outside.
+      await nextTask();
       expect(state()).toBe("closed");
     },
   );
