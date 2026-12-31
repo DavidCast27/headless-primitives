@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "../../popover/src/index.js";
 import "./index.js";
+import type { HeadlessPopover } from "../../popover/src/index.js";
 import type { HeadlessHoverCard } from "./hover-card.js";
 
 const HTML = `
@@ -333,8 +335,8 @@ describe("Escape", () => {
     expect(isOpen()).toBe(true);
   });
 
-  it("does not reach outer layers when it closes the card", () => {
-    const layer = vi.fn();
+  it("reaches the elements around the card only from inside, and already cancelled", () => {
+    const layer = vi.fn((event: Event) => event.defaultPrevented);
     const wrapper = document.createElement("div");
     wrapper.addEventListener("keydown", layer);
     document.body.append(wrapper);
@@ -346,9 +348,11 @@ describe("Escape", () => {
     enter(link);
     vi.advanceTimersByTime(700);
     escape(link);
-    expect(layer).not.toHaveBeenCalled();
-    escape(link);
+    expect(isOpen()).toBe(false);
     expect(layer).toHaveBeenCalledOnce();
+    expect(layer).toHaveLastReturnedWith(true);
+    escape(link);
+    expect(layer).toHaveLastReturnedWith(false);
   });
 
   it("lets an overlay open inside the content close first", () => {
@@ -405,7 +409,7 @@ describe("outside click", () => {
     openByHover();
     pointer("pointerdown", outside);
     pointer(type, outside);
-    outside.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    outside.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     vi.advanceTimersByTime(0);
     expect(isOpen()).toBe(true);
   });
@@ -425,6 +429,32 @@ describe("outside click", () => {
     expect(isOpen()).toBe(false);
     clickOutside();
     expect(isOpen()).toBe(true);
+  });
+});
+
+describe("a press that is not all outside", () => {
+  const click = (target: Element) =>
+    target.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+  it.each([
+    ["from outside to the content", () => outside, () => content],
+    ["from the content to outside", () => content, () => outside],
+  ])("does nothing when it is dragged %s", (_, from, to) => {
+    openByHover();
+    enter(content, link);
+    pointer("pointerdown", from());
+    pointer("pointerup", to(), { x: 5, y: 5 });
+    click(document.body);
+    vi.advanceTimersByTime(0);
+    expect(isOpen()).toBe(true);
+  });
+
+  it("closes with a click that has no press before it", () => {
+    openByHover();
+    outside.click();
+    vi.advanceTimersByTime(0);
+    expect(isOpen()).toBe(false);
+    expect(changes).toEqual([true, false]);
   });
 });
 
@@ -573,6 +603,73 @@ describe("tabindex", () => {
     expect(trigger.getAttribute("tabindex")).toBe(value);
   });
 
+  it.each([
+    ["a hidden button", "<button hidden>x</button>"],
+    ["a button in something inert", "<span inert><button>x</button></span>"],
+    ["a disabled button", "<button disabled>x</button>"],
+    ["a link that only code can focus", '<a href="#x" tabindex="-1">x</a>'],
+    ["an element that only code can focus", '<span tabindex="-1">x</span>'],
+  ])("adds one around %s", async (_, inside) => {
+    render(HTML.replace('<a href="#user">@ada</a>', `@ada ${inside}`));
+    await tick(20);
+    expect(trigger.getAttribute("tabindex")).toBe("0");
+  });
+
+  it("adds none around an item that the arrow keys reach", async () => {
+    render(`<div role="toolbar">${HTML.replace("<a ", '<a tabindex="-1" ')}</div>`);
+    await tick(20);
+    expect(trigger.hasAttribute("tabindex")).toBe(false);
+  });
+
+  it.each(["hidden", "inert"])("follows a control that gets %s", async (name) => {
+    link.toggleAttribute(name, true);
+    await tick(0);
+    expect(trigger.getAttribute("tabindex")).toBe("0");
+    link.toggleAttribute(name, false);
+    await tick(0);
+    expect(trigger.hasAttribute("tabindex")).toBe(false);
+  });
+
+  describe("with styles, which change with nothing to observe", () => {
+    // happy-dom has no layout: `data-none` stands for `display: none`.
+    beforeEach(() => {
+      vi.spyOn(Element.prototype, "checkVisibility").mockImplementation(function (this: Element) {
+        return this.closest("[data-none]") === null;
+      });
+    });
+    const press = (key: string) =>
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+    it("looks at them in the frame after it connects", async () => {
+      link.dataset.none = "";
+      trigger.remove();
+      card.prepend(trigger);
+      expect(trigger.hasAttribute("tabindex")).toBe(false);
+      await tick(20);
+      expect(trigger.getAttribute("tabindex")).toBe("0");
+    });
+
+    it("looks again before Tab moves the focus", async () => {
+      await tick(20);
+      link.dataset.none = "";
+      press("a");
+      expect(trigger.hasAttribute("tabindex")).toBe(false);
+      press("Tab");
+      expect(trigger.getAttribute("tabindex")).toBe("0");
+    });
+
+    it("keeps its tabindex while it has the focus", async () => {
+      link.dataset.none = "";
+      press("Tab");
+      trigger.focus();
+      delete link.dataset.none;
+      press("Tab");
+      expect(trigger.getAttribute("tabindex")).toBe("0");
+      link.focus();
+      expect(trigger.hasAttribute("tabindex")).toBe(false);
+    });
+  });
+
   it("gives up its tabindex when the consumer changes it", async () => {
     render(HTML.replace('<a href="#user">@ada</a>', ""));
     trigger.setAttribute("tabindex", "-1");
@@ -711,11 +808,153 @@ describe("what holds the card open", () => {
   });
 });
 
+describe("focus in a shadow root", () => {
+  /** Focuses a button in the shadow root of a custom element, as the keyboard does. */
+  function focusHostIn(part: HTMLElement) {
+    const host = document.createElement("x-host");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = "<button></button>";
+    part.replaceChildren(host);
+    // The browser says it of the button, and not of the host. happy-dom does not know either.
+    const button = root.querySelector("button")!;
+    vi.spyOn(button, "matches").mockImplementation((s) => s === ":focus-visible");
+    const matches = host.matches.bind(host);
+    vi.spyOn(host, "matches").mockImplementation((s) => s !== ":focus-visible" && matches(s));
+    button.focus();
+    // From outside the shadow root, the event is the one of the host.
+    host.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  }
+
+  it("opens the card", () => {
+    focusHostIn(trigger);
+    vi.advanceTimersByTime(700);
+    expect(isOpen()).toBe(true);
+  });
+
+  it("holds it open", () => {
+    openByHover();
+    focusHostIn(content);
+    leave(link);
+    vi.advanceTimersByTime(2000);
+    expect(isOpen()).toBe(true);
+  });
+});
+
+describe("where the focus goes back", () => {
+  /** Closes the card with the focus in its content. */
+  async function closeFrom(html: string) {
+    render(HTML.replace('<a href="#user">@ada</a>', html));
+    await tick(0);
+    card.open = true;
+    inner.focus();
+    escape(inner);
+    expect(isOpen()).toBe(false);
+  }
+
+  it("is the first control that takes it", async () => {
+    await closeFrom(
+      '<button hidden>x</button><a href="#x" tabindex="-1">y</a><a href="#z" id="ok">z</a>',
+    );
+    expect(document.activeElement?.id).toBe("ok");
+  });
+
+  it("is the trigger when it is the tab stop", async () => {
+    await closeFrom('@ada <a href="#x" tabindex="-1">y</a>');
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("is the next one when the first refuses it", async () => {
+    render(HTML.replace("@ada</a>", '@ada</a><button id="next"></button>'));
+    await tick(0);
+    link.focus = () => {};
+    card.open = true;
+    inner.focus();
+    card.open = false;
+    expect(document.activeElement?.id).toBe("next");
+  });
+
+  it("does not change what a listener of the page chooses", async () => {
+    render(HTML.replace("@ada</a>", '@ada</a><button id="next"></button>'));
+    await tick(0);
+    link.addEventListener("focus", () => outside.focus());
+    card.open = true;
+    inner.focus();
+    card.open = false;
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it("is nowhere new when the pointer opened the card", () => {
+    openByHover();
+    escape();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("gets it before the state changes and the event", () => {
+    const log: string[] = [];
+    link.addEventListener("focus", () => log.push(`focus ${content.dataset.state}`));
+    card.addEventListener("hp-open-change", () => log.push(`event ${content.dataset.state}`));
+    card.open = true;
+    inner.focus();
+    escape(inner);
+    expect(log).toEqual(["focus open", "event closed"]);
+  });
+
+  it.each([
+    ["closes the card", () => (card.open = false), false],
+    [
+      "closes and opens the card",
+      () => {
+        card.open = false;
+        card.open = true;
+      },
+      true,
+    ],
+  ])("follows a listener of the page that %s", (_, act, open) => {
+    link.addEventListener("focus", act, { once: true });
+    card.open = true;
+    inner.focus();
+    escape(inner);
+    expect(card.open).toBe(open);
+    expect(isOpen()).toBe(open);
+    expect(changes).toEqual([]);
+    escape();
+    expect(isOpen()).toBe(false);
+  });
+
+  it("lets a listener of the page open the card again when code closes it", () => {
+    const reopen = () => {
+      card.open = false;
+      card.open = true;
+    };
+    link.addEventListener("focus", reopen, { once: true });
+    card.open = true;
+    inner.focus();
+    card.open = false;
+    expect(card.open).toBe(true);
+    expect(isOpen()).toBe(true);
+  });
+
+  it("emits nothing when a listener opens the card again after its delay", () => {
+    const reopen = () => {
+      card.open = false;
+      card.open = true;
+    };
+    link.addEventListener("focus", reopen, { once: true });
+    openByHover();
+    enter(inner, link);
+    pointerFocus(inner);
+    leave(inner);
+    vi.advanceTimersByTime(300);
+    expect(isOpen()).toBe(true);
+    expect(changes).toEqual([true]);
+  });
+});
+
 describe("guards", () => {
   it("leaves focus nowhere when the trigger cannot take it back", () => {
     render(HTML.replace("<hp-hover-card-trigger>", '<hp-hover-card-trigger tabindex="-1">'));
     openByHover();
-    trigger.focus = () => {};
+    trigger.focus = link.focus = () => {};
     inner.focus();
     card.open = false;
     expect(document.activeElement).not.toBe(inner);
@@ -726,6 +965,30 @@ describe("guards", () => {
     const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, isComposing: true });
     Object.defineProperty(event, "isComposing", { value: true });
     document.body.dispatchEvent(event);
+    expect(isOpen()).toBe(true);
+  });
+
+  it("ignores an Escape that has only the key code of an input method, as in Safari", () => {
+    const press = () => {
+      const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true });
+      Object.defineProperty(event, "keyCode", { value: 229 });
+      document.body.dispatchEvent(event);
+    };
+    enter(link);
+    press();
+    vi.advanceTimersByTime(700);
+    expect(isOpen()).toBe(true);
+    press();
+    expect(isOpen()).toBe(true);
+  });
+
+  it("leaves the Escape to the page when the page makes it inert", () => {
+    openByHover();
+    const wrapper = document.createElement("div");
+    document.body.append(wrapper);
+    wrapper.append(card);
+    wrapper.inert = true;
+    expect(escape().defaultPrevented).toBe(false);
     expect(isOpen()).toBe(true);
   });
 
@@ -869,6 +1132,103 @@ describe("nested hover cards", () => {
   });
 });
 
+describe("with a popover", () => {
+  const POPOVER = `
+    <hp-popover>
+      <hp-popover-trigger><button id="opener">Open</button></hp-popover-trigger>
+      <hp-popover-content><button id="deep">x</button>IN</hp-popover-content>
+    </hp-popover>`;
+  let popover: HeadlessPopover;
+  let events: string[];
+
+  function show(html: string) {
+    render(html);
+    popover = document.querySelector("hp-popover")!;
+    events = [];
+    popover.addEventListener("hp-close", () => events.push("popover"));
+    card.addEventListener("hp-open-change", () => events.push("card"));
+  }
+  const states = () => [
+    card.open,
+    popover.querySelector<HTMLElement>("hp-popover-content")!.dataset.state,
+  ];
+
+  describe("inside", () => {
+    beforeEach(() => {
+      show(
+        HTML.replace('<a href="#profile">Profile</a>', `<a href="#profile">Profile</a>${POPOVER}`),
+      );
+      card.open = true;
+      popover.open();
+    });
+
+    it("closes with the card when code closes it, and only the popover emits", () => {
+      card.open = false;
+      expect(states()).toEqual([false, "closed"]);
+      expect(events).toEqual(["popover"]);
+    });
+
+    it("takes the first Escape", () => {
+      escape();
+      expect(states()).toEqual([true, "closed"]);
+      escape();
+      expect(states()).toEqual([false, "closed"]);
+    });
+
+    it("closes with the same press outside, before the card", () => {
+      clickOutside();
+      expect(states()).toEqual([false, "closed"]);
+      expect(events).toEqual(["popover", "card"]);
+    });
+
+    it("holds the card, which closes with its delay after it", async () => {
+      await tick(2000);
+      expect(states()).toEqual([true, "open"]);
+      popover.close();
+      document.querySelector<HTMLElement>("#opener")!.blur();
+      await tick(299);
+      expect(card.open).toBe(true);
+      await tick(1);
+      expect(card.open).toBe(false);
+    });
+  });
+
+  it("holds the card also in a shadow root of the content", async () => {
+    show(`${HTML}${POPOVER}`);
+    const host = document.createElement("div");
+    content.append(host);
+    host.attachShadow({ mode: "open" }).append(popover);
+    card.open = true;
+    popover.open();
+    enter(link);
+    leave(link);
+    await tick(2000);
+    expect(card.open).toBe(true);
+    popover.close();
+    await tick(300);
+    expect(card.open).toBe(false);
+  });
+
+  it("around it closes the card, which emits", () => {
+    show(POPOVER.replace("IN", HTML));
+    popover.open();
+    card.open = true;
+    popover.close();
+    expect(states()).toEqual([false, "closed"]);
+    expect(events).toEqual(["card", "popover"]);
+  });
+
+  it("beside it, closes with the first Escape when it opened later", () => {
+    show(`${HTML}${POPOVER}`);
+    card.open = true;
+    popover.open();
+    escape();
+    expect(states()).toEqual([true, "closed"]);
+    escape();
+    expect(card.open).toBe(false);
+  });
+});
+
 describe("position", () => {
   const rects = [new DOMRect(300, 100, 80, 20), new DOMRect(20, 124, 60, 20)];
 
@@ -920,6 +1280,13 @@ describe("position", () => {
     trigger.getClientRects = () => moved as unknown as DOMRectList;
     await tick(50);
     expect(at()).toEqual(["300px", "88px"]);
+    expect(isOpen()).toBe(true);
+  });
+
+  it("stays open when the page scrolls or the window is resized", () => {
+    openByHover();
+    document.dispatchEvent(new Event("scroll"));
+    window.dispatchEvent(new Event("resize"));
     expect(isOpen()).toBe(true);
   });
 
@@ -1030,11 +1397,19 @@ describe("overlay open in the content", () => {
     expect(isOpen()).toBe(false);
   });
 
+  it("closes with the press outside that closes a select", async () => {
+    openOverlay(KINDS[1][1]);
+    clickOutside();
+    expect(isOpen()).toBe(false);
+  });
+
   it("stops watching the card once it closes", () => {
+    const observe = vi.spyOn(MutationObserver.prototype, "observe");
     const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
     openByHover();
+    expect(observe).toHaveBeenCalled();
     card.open = false;
-    expect(disconnect).toHaveBeenCalledTimes(1);
+    expect(disconnect).toHaveBeenCalledTimes(observe.mock.calls.length);
   });
 
   it("is not held by a nested hover card", async () => {

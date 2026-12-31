@@ -10,7 +10,11 @@
  */
 import {
   HeadlessElement,
+  Layer,
+  canTakeFocus,
   customElement,
+  hasFocusRing,
+  isComposing,
   positionOverlay,
   startPositionLoop,
   type OverlayAnchor,
@@ -26,24 +30,37 @@ const FOCUSABLE =
   "select:not([disabled]), textarea:not([disabled]), summary, iframe, audio[controls], " +
   "video[controls], [contenteditable]:not([contenteditable='false']), [tabindex]";
 
-/** Contents that overlay the card when open. A nested hover card is one of the first kind. */
-const OVERLAYS = [
-  "[data-hp-overlay-content]",
+/**
+ * Widgets that keep one tab stop and write `tabindex="-1"` on the rest of their items, which the
+ * arrow keys reach.
+ */
+const COMPOSITES =
+  "[role='toolbar'], [role='tablist'], [role='radiogroup'], [role='menubar'], [role='menu'], " +
+  "[role='listbox'], [role='tree'], [role='grid'], [role='treegrid'], hp-toggle-group";
+
+/** Contents that overlay the card when open. A dialog or a drawer is one of the first kind. */
+const OVERLAY = "[data-hp-overlay-content]";
+/** These close by themselves with an Escape or a press outside. */
+const PANELS = [
+  "hp-popover-content",
   "hp-select-content",
   "hp-dropdown-menu-content",
   "hp-combobox-content",
   "hp-context-menu-content",
   "hp-navigation-menu-content",
 ];
-const OPEN_OVERLAYS = OVERLAYS.map((name) => `${name}[data-state='open']`).join(", ");
+const OPEN_OVERLAYS = [OVERLAY, ...PANELS].map((name) => `${name}[data-state='open']`).join(", ");
 
-/** Browsers ring the focus of a keyboard, not the one of a mouse click or a tap. */
-function hasFocusRing(el: Element): boolean {
-  try {
-    return el.matches(":focus-visible");
-  } catch {
-    return true;
-  }
+/**
+ * The elements in `trigger` that the keyboard reaches. Without `styles`, by their markup alone:
+ * asking for styles makes the browser compute them.
+ */
+function controlsOf(trigger: HTMLElement, styles = true): HTMLElement[] {
+  return Array.from(trigger.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => {
+    // Only code can focus the others that are out of the Tab order.
+    const isReached = !(Number(el.getAttribute("tabindex")) < 0) || !!el.closest(COMPOSITES);
+    return isReached && (!styles || canTakeFocus(el, trigger));
+  });
 }
 
 /** Attributes and frameworks may hand over strings, null or undefined. */
@@ -59,11 +76,10 @@ export class HeadlessHoverCard extends HeadlessElement {
   private _closeDelay = CLOSE_DELAY;
   private _align: HoverCardAlign = "start";
 
-  /** How many times `open` was set, by the page or by the user. */
-  private _writes = 0;
+  /** Whether `open` was set, by the page or by the user. */
+  private _isOpenSet = false;
   private _openTimer: number | undefined;
   private _closeTimer: number | undefined;
-  private _outsideTimer: number | undefined;
   /** Whether a move in the DOM interrupted a card that was about to close or hovered. */
   private _resumeClose = false;
   private _pointerInside = false;
@@ -71,41 +87,60 @@ export class HeadlessHoverCard extends HeadlessElement {
   private _point: { x: number; y: number } | null = null;
   /** Line of a wrapped trigger that the card opened next to. */
   private _line = 0;
-  private _returningFocus = false;
   /** What was last focused in a part, to notice that it is gone. */
   private _focused: Element | null = null;
   /** Focused when the window lost the focus: its return is not a new focus. */
   private _awayFrom: EventTarget | null = null;
-  /** Sees overlays of the content close, and the focused element go. */
+  /** Sees overlays of the content that are not layers close, and the focused element go. */
   private _observer: MutationObserver | null = null;
   private _overlayOpen = false;
-  private _pressedOutside = false;
   /** A press that began in the content, such as a text selection, holds the card open. */
   private _pressedInside = false;
   /** Document listeners, held while the card is open or about to open. */
   private _watcher: AbortController | null = null;
   private _positioner: AbortController | null = null;
+  private _layer: Layer = new Layer({
+    root: this,
+    // Open before its content arrives, it still closes with an Escape or a press outside.
+    content: () => this._part("hp-hover-card-content") ?? this,
+    trigger: () => this._part("hp-hover-card-trigger"),
+    focusOut: "ignore",
+    scroll: "ignore",
+    holdsParent: false,
+    // Neither a press nor an Escape closes the card while one of those overlays is open.
+    isInside: (path) => this._isOnParts(path) || this._isHeldByOverlay(),
+    isActive: () =>
+      !this._isHeldByOverlay() &&
+      (this._part("hp-hover-card-content")?.checkVisibility?.() ?? true),
+    returnFocus: () => this._returnFocus(),
+    onLayersInsideClosed: () => this._scheduleClose(),
+    onClose: () => this._change(false),
+  });
 
   @property({ type: Boolean, reflect: true })
   get open(): boolean {
     return this._open;
   }
   set open(value: boolean) {
-    const open = Boolean(value);
-    this._writes++;
+    this._isOpenSet = true;
     // An open card keeps its pending close: setting it open again must not cancel it.
     if (!this._open) this._clearTimers();
-    if (open !== this._open) {
-      this._open = open;
-      if (open) {
-        this._line = this._lineAtPoint();
-      } else {
-        this._point = null;
-        this._pressedInside = false;
-        this._leaveContent();
-      }
+    if (value) {
+      if (!this._open) this._line = this._lineAtPoint();
+      this._open = true;
+    } else if (this._open) {
+      // Closes the layers inside and gives the focus back, so it goes before the state changes: a
+      // closed card would open with that focus. A listener of the page that runs then can close
+      // the card, and open it again.
+      this._layer.close();
+      if (this._layer.isOpen) return;
+      this._open = false;
+      this._point = null;
+      this._pressedInside = this._pointerInside = false;
     }
     this._sync();
+    // Also when it was open: then the press in progress does not close it.
+    if (value) this._layer.open();
   }
 
   /** Opens the card when it is first connected. */
@@ -154,11 +189,12 @@ export class HeadlessHoverCard extends HeadlessElement {
     this.addEventListener("pointerout", this._handlePointerOut, options);
     this.addEventListener("focusin", this._handleFocusIn, options);
     this.addEventListener("focusout", this._handleFocusOut, options);
-    this.addEventListener("keydown", this._handleKeyDown, options);
     this.addEventListener("click", this._handleTriggerClick, options);
 
     this._applyDefaultOpen();
     this._sync();
+    // Moved, or removed and added again, while open: it stays open.
+    this._layer.reconnect();
     if (this._resumeClose) this._scheduleClose(true);
     requestAnimationFrame(() => this._sync());
   }
@@ -172,6 +208,7 @@ export class HeadlessHoverCard extends HeadlessElement {
     this._pointerInside = false;
     this._pressedInside = false;
     this._point = null;
+    this._layer.disconnect();
     this._unwatch();
     this._stopPositioning();
   }
@@ -181,7 +218,7 @@ export class HeadlessHoverCard extends HeadlessElement {
    * upgrade. An `open` set by then wins.
    */
   private _applyDefaultOpen() {
-    if (this._defaultOpen && !this._writes && !this.hasUpdated && this.isConnected) {
+    if (this._defaultOpen && !this._isOpenSet && !this.hasUpdated && this.isConnected) {
       this.open = true;
     }
   }
@@ -246,18 +283,22 @@ export class HeadlessHoverCard extends HeadlessElement {
     return focused.localName === "select" || hasFocusRing(focused);
   }
 
-  /** Whether an overlay of the content is open. A nested hover card only counts for Escape. */
-  private _hasOpenOverlay(nestedCards = false): boolean {
+  /** The overlays that are open in the content. A nested hover card does not count. */
+  private _openOverlays(): Element[] {
     const content = this._part("hp-hover-card-content");
-    return Array.from(content?.querySelectorAll(OPEN_OVERLAYS) ?? []).some(
-      (el) => nestedCards || el.localName !== "hp-hover-card-content",
+    return Array.from(content?.querySelectorAll(OPEN_OVERLAYS) ?? []).filter(
+      (el) => el.localName !== "hp-hover-card-content",
     );
+  }
+
+  /** Whether one of them is a modal or is of the page: a press outside may not close it. */
+  private _isHeldByOverlay(): boolean {
+    return this._openOverlays().some((el) => !PANELS.includes(el.localName));
   }
 
   private _clearTimers() {
     clearTimeout(this._openTimer);
     clearTimeout(this._closeTimer);
-    clearTimeout(this._outsideTimer);
     this._openTimer = this._closeTimer = undefined;
   }
 
@@ -287,7 +328,7 @@ export class HeadlessHoverCard extends HeadlessElement {
       if (moved && this.matches(":hover")) this._pointerInside = true;
       if (this._pressedInside || this._pointerInside || this._holdsFocus()) return;
       // An overlay would be left open in a closed card. Its closing asks again.
-      if (this._hasOpenOverlay()) return;
+      if (this._layer.hasLayersInside || this._openOverlays().length) return;
       this._change(false);
     }, this._closeDelay);
   }
@@ -299,36 +340,41 @@ export class HeadlessHoverCard extends HeadlessElement {
     this._scheduleClose();
   }
 
-  /** Whether the event happened on the trigger or the content. */
-  private _isOverParts(event: Event): boolean {
-    const path = event.composedPath();
+  /** Whether the trigger or the content is on `path`. */
+  private _isOnParts(path: readonly EventTarget[]): boolean {
     return ["hp-hover-card-trigger", "hp-hover-card-content"].some((name) => {
       const part = this._part(name);
       return part !== null && path.includes(part);
     });
   }
 
-  /** A change made by the user: the only kind that emits. */
+  /** A change made by the user, or by what is around the card: the only kind that emits. */
   private _change(open: boolean) {
     if (open === this._open) return;
     this.open = open;
-    this.emit("open-change", { open });
+    // A listener of the page can undo it.
+    if (open === this._open) this.emit("open-change", { open });
   }
 
-  private _leaveContent() {
-    this._pointerInside = false;
-    const focused = this._focusedElement();
-    if (!focused || !this._part("hp-hover-card-content")?.contains(focused)) return;
-
+  /**
+   * To the first element of the trigger that takes the focus, a tab stop if there is one. Only
+   * from the content: a card that the pointer opened leaves the focus where it is.
+   */
+  private _returnFocus() {
+    const content = this._part("hp-hover-card-content");
+    const isInContent = () => !!content?.contains(this._focusedElement());
     const trigger = this._part("hp-hover-card-trigger");
-    const target = trigger?.matches(FOCUSABLE)
-      ? trigger
-      : trigger?.querySelector<HTMLElement>(FOCUSABLE);
-    this._returningFocus = true;
-    target?.focus({ preventScroll: true });
-    this._returningFocus = false;
+    if (trigger) {
+      const others = trigger.querySelectorAll<HTMLElement>(FOCUSABLE);
+      const controls = [...controlsOf(trigger), ...others];
+      const isTabStop = Number(trigger.getAttribute("tabindex") ?? -1) >= 0;
+      for (const target of isTabStop ? [trigger, ...controls] : [...controls, trigger]) {
+        if (!isInContent()) return;
+        target.focus({ preventScroll: true });
+      }
+    }
     // Nothing to return to: aria-hidden content must not keep the focus.
-    if (this._focusedElement() === focused) (focused as HTMLElement).blur();
+    if (isInContent()) (this._focusedElement() as HTMLElement).blur();
   }
 
   private _handlePointerOver = (event: PointerEvent) => {
@@ -360,7 +406,8 @@ export class HeadlessHoverCard extends HeadlessElement {
     if (event.pointerType === "touch") return;
     const released = this._pressedInside && event.buttons === 0;
     if (released) this._pressedInside = false;
-    if ((released || this._pointerInside) && !this._isOverParts(event)) this._leavePointer();
+    if ((released || this._pointerInside) && !this._isOnParts(event.composedPath()))
+      this._leavePointer();
   };
 
   private _handleFocusIn = (event: FocusEvent) => {
@@ -369,7 +416,7 @@ export class HeadlessHoverCard extends HeadlessElement {
     const part = this._partOf(event.target);
     if (!part) return;
     this._focused = event.target as Element;
-    if (comingBack || this._returningFocus) return;
+    if (comingBack) return;
     if (part.localName !== "hp-hover-card-trigger") return;
     if (hasFocusRing(event.target as Element)) this._scheduleOpen();
   };
@@ -394,44 +441,24 @@ export class HeadlessHoverCard extends HeadlessElement {
 
   /** Not every browser sends a focusout for a removed element. */
   private _handleMutations = () => {
-    const overlayOpen = this._hasOpenOverlay();
+    const overlayOpen = this._openOverlays().length > 0;
     const focusGone = this._focused !== null && !this._focused.isConnected;
     if (focusGone) this._focused = null;
     if (focusGone || (this._overlayOpen && !overlayOpen)) this._scheduleClose();
     this._overlayOpen = overlayOpen;
   };
 
-  /** Escape from inside the card: the layers in the content have already handled it. */
-  private _handleKeyDown = (event: KeyboardEvent) => this._escape(event);
-
-  /** Escape from elsewhere, taken before the layers around the focus close. */
-  private _handleOutsideKeyDown = (event: KeyboardEvent) => {
-    if (!event.composedPath().includes(this)) this._escape(event);
+  /** An open card closes through its layer. This one cancels a pending open, and uses no key. */
+  private _handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && !isComposing(event) && !this._open) this._cancelOpen();
   };
-
-  private _escape(event: KeyboardEvent) {
-    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
-    // An overlay opened in the content, a nested hover card included, is on top.
-    if (this._hasOpenOverlay(true)) return;
-
-    if (this._open) {
-      event.preventDefault();
-      event.stopPropagation();
-      this._change(false);
-    } else {
-      this._cancelOpen();
-    }
-  }
 
   private _handlePointerDown = (event: Event) => {
     const content = this._part("hp-hover-card-content");
-    this._pressedOutside = this._open && !event.composedPath().includes(this);
     this._pressedInside = !!content && event.composedPath().includes(content);
   };
 
   private _handleRelease = (event: PointerEvent) => {
-    // No click follows these.
-    if (event.type !== "pointerup") this._pressedOutside = false;
     if (!this._pressedInside) return;
     this._pressedInside = false;
     if (event.pointerType === "touch") return;
@@ -440,19 +467,10 @@ export class HeadlessHoverCard extends HeadlessElement {
     const { clientX: x, clientY: y } = event;
     const inWindow = x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight;
     const over =
-      event.type === "pointerup" ? inWindow && this._isOverParts(event) : this._pointerInside;
+      event.type === "pointerup"
+        ? inWindow && this._isOnParts(event.composedPath())
+        : this._pointerInside;
     if (!over) this._leavePointer();
-  };
-
-  // Taken on capture, so that a handler cannot stop it, and acted on once the handlers of
-  // the page are done: one that sets `open` itself, such as a toggle button, decides.
-  private _handleClick = () => {
-    if (!this._pressedOutside) return;
-    this._pressedOutside = false;
-    const writes = this._writes;
-    this._outsideTimer = window.setTimeout(() => {
-      if (this._writes === writes && !this._hasOpenOverlay()) this._change(false);
-    });
   };
 
   private _watch() {
@@ -460,13 +478,12 @@ export class HeadlessHoverCard extends HeadlessElement {
     this._watcher = new AbortController();
     const { signal } = this._watcher;
     const options = { capture: true, signal };
-    document.addEventListener("keydown", this._handleOutsideKeyDown, options);
+    document.addEventListener("keydown", this._handleKeyDown, options);
     document.addEventListener("pointerover", this._handleDocumentPointerOver, options);
     document.addEventListener("pointerdown", this._handlePointerDown, options);
     document.addEventListener("pointerup", this._handleRelease, options);
     document.addEventListener("pointercancel", this._handleRelease, options);
     document.addEventListener("contextmenu", this._handleRelease, options);
-    document.addEventListener("click", this._handleClick, options);
 
     this._observer = new MutationObserver(this._handleMutations);
     this._observer.observe(this, {
@@ -482,7 +499,6 @@ export class HeadlessHoverCard extends HeadlessElement {
     this._observer?.disconnect();
     this._observer = null;
     this._overlayOpen = false;
-    this._pressedOutside = false;
   }
 
   private _startPositioning() {
@@ -527,6 +543,18 @@ export class HeadlessHoverCard extends HeadlessElement {
   }
 }
 
+/** Attributes that change whether the keyboard reaches an element of the trigger. */
+const OBSERVED_ATTRIBUTES = [
+  "tabindex",
+  "href",
+  "disabled",
+  "contenteditable",
+  "controls",
+  "type",
+  "hidden",
+  "inert",
+];
+
 @customElement("hp-hover-card-trigger")
 export class HeadlessHoverCardTrigger extends HeadlessElement {
   private _observer: MutationObserver | null = null;
@@ -538,7 +566,10 @@ export class HeadlessHoverCardTrigger extends HeadlessElement {
     this.setAttribute("data-hp-component", "hover-card-trigger");
     this.closest<HeadlessHoverCard>("hp-hover-card")?._sync?.();
 
-    this._syncTabindex();
+    // By the markup alone. With many cards, asking for styles here makes the browser compute them
+    // once for each one.
+    this._syncTabindex(false);
+    requestAnimationFrame(() => this._syncTabindex());
     this._observer = new MutationObserver((records) => {
       // Once the author writes the tabindex, it is theirs.
       if (records.some((r) => r.target === this && r.attributeName === "tabindex")) {
@@ -550,8 +581,14 @@ export class HeadlessHoverCardTrigger extends HeadlessElement {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ["tabindex", "href", "disabled", "contenteditable", "controls", "type"],
+      attributeFilter: OBSERVED_ATTRIBUTES,
     });
+    // Styles, or something around the card, can change it with nothing to observe.
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Tab") this._syncTabindex();
+    };
+    document.addEventListener("keydown", handleKeyDown, { capture: true, signal: this.signal });
+    this.addEventListener("focusout", () => this._syncTabindex(), { signal: this.signal });
   }
 
   disconnectedCallback() {
@@ -561,10 +598,12 @@ export class HeadlessHoverCardTrigger extends HeadlessElement {
   }
 
   /** A tab stop for the trigger only when it holds none, so that there are never two. */
-  private _syncTabindex() {
+  private _syncTabindex(styles = true) {
     if (this.hasAttribute("tabindex") && !this._ownsTabindex) return;
-    const needed = !this.querySelector(FOCUSABLE);
+    const needed = !controlsOf(this, styles).length;
     if (needed === this.hasAttribute("tabindex")) return;
+    // Without it, the trigger would lose the focus. It goes when the focus leaves.
+    if (!needed && (this.getRootNode() as Partial<Document>).activeElement === this) return;
     if (needed) this.setAttribute("tabindex", "0");
     else this.removeAttribute("tabindex");
     this._ownsTabindex = needed;
