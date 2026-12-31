@@ -18,6 +18,9 @@ export const knownFailures: Record<string, KnownFailures> = {
     S2: "#272",
     "N1 > navigation-menu opened with hover": NAVIGATION_MENU_INSIDE,
     "N6 > navigation-menu": NAVIGATION_MENU_INSIDE,
+    "X9 with a slot": "the one in the slot keeps the page locked",
+    "X13 opened last": "the popover beside it closes with the same Escape",
+    "X13 opened first": "it takes the Escape of the popover that opened after it",
   },
 
   "dialog without a backdrop": {
@@ -29,12 +32,16 @@ export const knownFailures: Record<string, KnownFailures> = {
     "S1 after a press on the page": "the press takes the focus out, and then it hears no key",
     "N4 > dialog": "the press is on the outer backdrop, and nothing listens there",
     "N4 > drawer": "the press is on the outer backdrop, and nothing listens there",
+    "X9 with a slot": "the one in the slot keeps the page locked",
   },
 
   drawer: {
     S2: "#272",
     "N1 > navigation-menu opened with hover": NAVIGATION_MENU_INSIDE,
     "N6 > navigation-menu": NAVIGATION_MENU_INSIDE,
+    "X9 with a slot": "the one in the slot keeps the page locked",
+    "X13 opened last": "the popover beside it closes with the same Escape",
+    "X13 opened first": "it takes the Escape of the popover that opened after it",
   },
 
   "drawer without a backdrop": {
@@ -57,12 +64,30 @@ export const knownFailures: Record<string, KnownFailures> = {
     "N5 > select": "#278",
     "N5 > combobox": "#278",
     "N5 > navigation-menu": INNER_STAYS_OPEN,
+    X2: "a handler of the page that stops the click hides the press",
+    X3: "it takes a press that only starts or ends outside for one outside",
+    "X6 closes": "the trigger of the popover stops its click, and that hides the press",
+    X13: "two of them close with the same Escape",
+    "X16 under, focus in it": "it closes with the Escape of the native dialog, which stays open",
+    "X16 under, focus on the page":
+      "it closes with the Escape of the native dialog, which stays open",
+    "X17 pointerdown": "the click that opens it also closes it",
+    X18: "the click that opens it also closes it",
   },
 
   select: {
     S4: "#263",
     S10: "#276",
     S11: "#279",
+    X2: "a handler of the page that stops the click hides the press",
+    X3: "it takes a press that only starts or ends outside for one outside",
+    "X6 closes": "the trigger of the popover stops its click, and that hides the press",
+    "X6 opens": "its trigger stops its click, and the popover does not see the press",
+    "X8 cancelled by the page": "it closes with an Escape that something else used",
+    "X13 opened last": "the popover beside it closes with the same Escape",
+    "X13 opened first": "it takes the Escape of the popover that opened after it",
+    "X17 pointerdown": "#279",
+    X18: "#279",
   },
 
   combobox: {
@@ -71,6 +96,15 @@ export const knownFailures: Record<string, KnownFailures> = {
     "S12 Tab": "#275",
     S10: "#276",
     S11: "#279",
+    X2: "a handler of the page that stops the click hides the press",
+    "X3 from outside": "it takes a press that only starts or ends outside for one outside",
+    "X6 closes": "the trigger of the popover stops its click, and that hides the press",
+    "X7 closed": "#291",
+    "X8 cancelled by the page": "it closes with an Escape that something else used",
+    "X13 opened last": "the popover beside it closes with the same Escape",
+    "X13 opened first": "it takes the Escape of the popover that opened after it",
+    "X17 pointerdown": "#279",
+    X18: "#279",
   },
 
   "dropdown-menu": {
@@ -83,6 +117,11 @@ export const knownFailures: Record<string, KnownFailures> = {
     "N6 > combobox": "#300",
     "N5 > select": INNER_STAYS_OPEN,
     "N5 > combobox": INNER_STAYS_OPEN,
+    "X6 opens": "its trigger stops its click, and the popover does not see the press",
+    "X8 cancelled by the page": "it closes with an Escape that something else used",
+    "X13 opened first": "it takes the Escape of the popover that opened after it",
+    "X17 pointerdown": "the focus that the press takes to the button closes it",
+    X18: "the press closes it, and the click finds it closed and opens it",
   },
 
   "context-menu": {
@@ -97,12 +136,20 @@ export const knownFailures: Record<string, KnownFailures> = {
     "N6 > combobox": "#300",
     "N5 > select": INNER_STAYS_OPEN,
     "N5 > combobox": INNER_STAYS_OPEN,
+    "X8 cancelled by the page": "#300",
+    "X13 opened first": "it takes the Escape of the popover that opened after it",
+    "X17 pointerdown": "the focus that the press takes to the button closes it",
+    X18: "the press closes it, and the click finds it closed and opens it",
   },
 
   menubar: {
     S10: "it stays open, and its items still act",
     "S1 opened from code": "it hears Escape only with the focus on it",
     "S9 Escape": "it hears Escape only with the focus on it",
+    "X8 cancelled by the page": "it closes with an Escape that something else used",
+    X12: "it hears Escape only with the focus on it",
+    "X13 opened last": "it hears Escape only with the focus on it",
+    X18: "the press closes it, and the click finds it closed and opens it",
   },
 
   "navigation-menu": {
@@ -142,6 +189,20 @@ export const knownFailures: Record<string, KnownFailures> = {
     "N5 > context-menu": INNER_STAYS_OPEN,
     "N5 > menubar": INNER_STAYS_OPEN,
     "N5 > navigation-menu": INNER_STAYS_OPEN,
+    X1: "it closes with an Escape that something else used",
+    X2: "a handler of the page that stops the click hides the press",
+    "X3 from outside": "it takes a press that only starts or ends outside for one outside",
+    "X6 closes": "the trigger of the popover stops its click, and that hides the press",
+    "X6 opens": "the pointer opens it, and the click closes it and is hidden from the popover",
+    "X6 its other panel": "the pointer opens the other panel, and the click closes it",
+    "X8 cancelled by the page": "#300",
+    "X10 press on its text": "it sees only the host of the shadow root, which is outside",
+    "X10 nested": "it closes with an Escape that something else used",
+    "X13 opened last": "the popover beside it closes with the same Escape",
+    "X13 opened first": "it takes the Escape of the popover that opened after it",
+    X14: "it closes with the Escape of the popover, and the dialog closes with its own",
+    "X17 pointerdown": "the click that opens it also closes it",
+    X18: "the click that opens it also closes it",
   },
 
   "hover-card": {
@@ -152,9 +213,13 @@ export const knownFailures: Record<string, KnownFailures> = {
     "N5 > select": INNER_STAYS_OPEN,
     "N5 > combobox": INNER_STAYS_OPEN,
     "N5 > navigation-menu": INNER_STAYS_OPEN,
+    "X3 from outside": "it takes a press that only starts or ends outside for one outside",
+    "X13 opened first": "it takes the Escape of the popover that opened after it",
   },
 
   tooltip: {
     S9: "#283",
+    X7: "it closes and opens with the focus of the window",
+    "X13 opened first": "it stops the Escape, and the popover does not get it",
   },
 };
