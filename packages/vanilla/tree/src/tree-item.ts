@@ -1,5 +1,6 @@
 import { HeadlessElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
+import type { HeadlessTree } from "./tree.js";
 
 @customElement("hp-tree-item")
 export class HeadlessTreeItem extends HeadlessElement {
@@ -41,7 +42,8 @@ export class HeadlessTreeItem extends HeadlessElement {
   set expanded(v: boolean) {
     this._expanded = v;
     this._sync();
-    if (!v) this._takeTabStop();
+    if (v) this._returnTabStop();
+    else this._takeTabStop();
   }
 
   connectedCallback() {
@@ -105,7 +107,8 @@ export class HeadlessTreeItem extends HeadlessElement {
   };
 
   private _handleKeyDown = (e: KeyboardEvent) => {
-    if (!this._isOwnEvent(e)) return;
+    // A control inside a disabled item keeps its keys
+    if (!this._isOwnEvent(e) || (this.disabled && e.target !== this)) return;
 
     // The focus can be on a disabled item, so the keys that move work there too
     switch (e.key) {
@@ -177,6 +180,18 @@ export class HeadlessTreeItem extends HeadlessElement {
       stop.setAttribute("tabindex", "-1");
       this.setAttribute("tabindex", "0");
     }
+  }
+
+  /** The selected item is the tab stop again when it is visible because this item opened. */
+  private _returnTabStop() {
+    const value = (this._getTree() as HeadlessTree | null)?.selected;
+    if (!value) return;
+    const selected = Array.from(
+      this.querySelectorAll<HeadlessTreeItem>('hp-tree-item[aria-selected="true"]'),
+    ).find((item) => item.value === value);
+    const items = selected ? this._getVisibleItems() : [];
+    if (!items.includes(selected!)) return;
+    for (const item of items) item.setAttribute("tabindex", item === selected ? "0" : "-1");
   }
 
   private _getTree(): Element | null {

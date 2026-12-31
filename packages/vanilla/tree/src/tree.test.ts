@@ -897,6 +897,27 @@ describe("keyboard in nested items", () => {
       expect(stops()).toEqual(["p"]);
     });
 
+    it("goes back to the selected item when it is visible again", () => {
+      mount(
+        `<hp-tree>${item("p", "expanded", item("a", "expanded", item("a1")))}${item("z")}</hp-tree>`,
+      );
+      press("a1", "Enter");
+      byId("a").expanded = false;
+      byId("p").expanded = false;
+
+      byId("p").expanded = true;
+      expect(stops()).toEqual(["p"]);
+      byId("a").expanded = true;
+      expect(stops()).toEqual(["a1"]);
+    });
+
+    it("stays when an item that does not hold the selected one opens", () => {
+      mount(`<hp-tree>${item("p", "", item("a"))}${item("z")}</hp-tree>`);
+      press("z", "Enter");
+      byId("p").expanded = true;
+      expect(stops()).toEqual(["z"]);
+    });
+
     it("stays when another item closes, and in a tree inside the item", () => {
       const inner = `<hp-tree>${item("i")}</hp-tree>`;
       const children = `<hp-tree-item id="holder">${inner}</hp-tree-item>`;
@@ -961,6 +982,26 @@ describe("keyboard in nested items", () => {
       expect(press("open", "ArrowLeft")).toEqual(["p"]);
       expect(events).toEqual([]);
       expect(["p", "open", "closed"].map((id) => byId(id).expanded)).toEqual([true, true, false]);
+    });
+
+    it.each([
+      ["button", "<button id='control'></button>", ["Enter", " "]],
+      ["input", "<input id='control'>", [" ", "ArrowLeft", "ArrowRight", "Home", "End"]],
+      ["checkbox", "<input id='control' type='checkbox'>", [" "]],
+      ["link", "<a id='control' href='#x'></a>", ["Enter"]],
+    ])("leaves its keys to the %s inside a disabled item", (_name, control, keys) => {
+      events = mount(
+        `<hp-tree>${item("x")}<hp-tree-item id="d" disabled>${control}</hp-tree-item>${item("y")}</hp-tree>`,
+      );
+      const focus = vi.mocked(HTMLElement.prototype.focus);
+      focus.mockClear();
+      for (const key of keys) {
+        const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+        document.getElementById("control")!.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+      }
+      expect(focus).not.toHaveBeenCalled();
+      expect(events).toEqual([]);
     });
 
     it("Space does not scroll the page from a disabled item", () => {

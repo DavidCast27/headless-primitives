@@ -4,7 +4,7 @@
 
 The keyboard of `hp-tree` now works in nested items. Before, each key also acted on every item around the focused one: the arrows could not get past the first child of an item, and `Enter` or `Space` on a child selected and closed its parents. `hp-select`, `hp-expand` and `hp-collapse` are now emitted only for the focused item.
 
-When an item closes and hides the selected one, `Tab` now enters the tree at the item that closed. Before, `Tab` could skip the tree.
+When an item closes and hides the selected one, `Tab` now enters the tree at the item that closed, and at the selected one again when it opens. Before, `Tab` could skip the tree.
 
 Disabled items:
 
