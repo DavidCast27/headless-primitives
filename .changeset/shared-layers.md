@@ -20,7 +20,7 @@ layer.close(); // before you hide it
 
 All the open layers of the page share one order, also when two packages bring different versions of `@headless-primitives/utils`:
 
-- One Escape closes only the layer on top, wherever the focus is. With the focus in the layer, the key goes on, cancelled, up to `document`, and the layer closes there: a handler of your page or of a framework can stop it to keep the layer open.
+- One Escape closes only the layer on top, wherever the focus is. With the focus in the layer, the key goes on, cancelled, up to `window`, and the layer closes there. To keep the layer open, an element inside it can cancel the key. A handler above it has to call `stopPropagation()`, because there the key is already cancelled.
 - A press outside closes it after the click handlers of your page. The press that opens a layer does not close it, and neither does a drag that starts or ends inside.
 - A layer that closes also closes the ones inside it, and gives the focus back if it would be lost.
 
