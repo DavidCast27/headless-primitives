@@ -70,6 +70,8 @@ export const knownFailures: Record<string, KnownFailures> = {
     X19: INERT_USES_ESCAPE,
   },
 
+  combobox: {},
+
   "dropdown-menu": {
     S10: "it stays open, and its items still act",
     "N1 > select": "#300",
