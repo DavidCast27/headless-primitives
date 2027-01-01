@@ -73,7 +73,11 @@ export interface LayerOptions {
    * With `null`, the focus does not move.
    */
   returnFocus?: (() => void) | null;
-  /** Whether it can use an Escape now. Defaults to whether the content is rendered. */
+  /**
+   * Whether it can use an Escape now. Defaults to whether the content is rendered. It never uses
+   * one, whatever this says, while its content is inside an element with `inert`, or while it has
+   * such a layer inside. One with `holdsParent: false` does not count.
+   */
   isActive?(): boolean;
   /**
    * Also closes with an Escape that something else uses, so it takes the key before the elements

@@ -250,6 +250,8 @@ Al abrirse, el popover no mueve el foco. Desde el trigger, `Tab` lo lleva al con
 
 `Escape` cierra un solo nivel. Si lo usa un componente abierto dentro del popover, como un `hp-select` o un `hp-dialog`, se cierra ese componente y el popover sigue abierto. Si el popover está dentro de un `hp-dialog`, el primer `Escape` cierra el popover y el siguiente, el diálogo. El `Escape` que cancela un texto en composición, por ejemplo en japonés, tampoco lo cierra.
 
+Si abres un modal propio que no es un `<dialog>`, pon `inert` en el resto de la página. Un popover que queda dentro de un elemento con `inert` no usa el `Escape`: lo recibe tu modal, y el popover sigue abierto. Si solo está inerte otro popover abierto dentro de él, tampoco lo usa: al cerrarse, lo cerraría también. Un clic en el modal sí lo cierra, como cualquier clic fuera. Con `aria-hidden` y sin `inert`, el popover sigue usando el `Escape`.
+
 ### Clic fuera
 
 Un clic cierra el popover si empieza y termina fuera de él y de su trigger. Seleccionar texto del contenido y soltar el botón fuera no lo cierra. Se cierra después de los manejadores de ese clic, así que un test que comprueba el estado tiene que esperar una tarea después de `click()`.

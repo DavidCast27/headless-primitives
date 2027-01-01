@@ -68,6 +68,23 @@ export function hasOldLayerThatTakesUsed(
   );
 }
 
+/**
+ * Whether `inner` is inside one of them that would close with an Escape on `path`, and close it
+ * too. The modals hear the key only with the focus in them, and an alert dialog stays open.
+ */
+export function isInOldLayerThatCloses(
+  inner: LayerRecord,
+  shared: readonly LayerRecord[],
+  path: readonly EventTarget[],
+): boolean {
+  return openOldLayers(inner, shared, path).some(
+    ({ root, content }) =>
+      isWithin(inner.root, content) &&
+      (PANELS.includes(root.localName) ||
+        (["hp-dialog", "hp-drawer"].includes(root.localName) && path.includes(root))),
+  );
+}
+
 export function hasOldModalInside(content: Element | null): boolean {
   return !!content?.querySelector(OPEN_MODAL);
 }

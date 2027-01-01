@@ -1,6 +1,6 @@
-import { deepActiveElement, isWithin } from "./composed-tree.js";
+import { composedPathOf, deepActiveElement, isWithin } from "./composed-tree.js";
 import { isComposing } from "./keyboard.js";
-import { hasOldLayerThatTakesUsed, isOldLayerOnTop } from "./old-layers.js";
+import { hasOldLayerThatTakesUsed, isInOldLayerThatCloses, isOldLayerOnTop } from "./old-layers.js";
 
 /** Why a layer closes. */
 export type LayerCloseReason =
@@ -42,6 +42,7 @@ export interface LayerRecord {
   backdrop(): HTMLElement | null;
   /** Whether this opening has not ended. Also `true` while the element is out of the document. */
   isOpen(): boolean;
+  /** Whether it is on screen. An inert one can be: it takes no Escape, but it still stops a press. */
   isActive(): boolean;
   /** Whether the scroll of now is its own, and closes neither it nor the layers around it. */
   ignoresScroll(): boolean;
@@ -198,20 +199,36 @@ const decidesAtRoot = new WeakMap<Event, LayerRecord>();
 /** On the document and on capture: no other element has seen the key yet. */
 function handleKeyDown(event: KeyboardEvent) {
   if (event.key !== "Escape" || isComposing(event)) return;
-  const { decided } = layerRegistry();
+  const { decided, open } = layerRegistry();
   if (decided.has(event)) return;
 
   const layers = layersFromTop();
-  const top = layers.find((layer) => layer.isActive());
   const path = event.composedPath();
-  if (top && isNativeOnTop(top, path)) {
+  const active = layers.filter((layer) => layer.isActive());
+  // The page made these inert, so the key is not for them. It is not for the ones around them
+  // either: one that closes also closes what it has inside.
+  const inert = active.filter(isInert);
+  const holding = inert.filter((layer) => layer.holdsParent);
+  const isHeld = (layer: LayerRecord) => holding.some((inner) => isInside(inner, layer));
+  const free = active.find((layer) => !inert.includes(layer) && !isHeld(layer));
+  // If no layer uses the key, an old one can close with it, and close the inert one inside.
+  const isForOldLayer = !free || isOldLayerOnTop(free, open, path);
+  const top =
+    (isForOldLayer && holding.find((layer) => isInOldLayerThatCloses(layer, open, path))) || free;
+  const highest = top ?? active.at(0);
+  if (highest && isNativeOnTop(highest, path)) {
     decided.add(event);
     return;
   }
   for (const layer of layers) {
-    if (layer !== top && layer.closesWithOthers) layer.requestClose("escape", event);
+    if (layer === top || !layer.closesWithOthers || isHeld(layer)) continue;
+    layer.requestClose("escape", event);
   }
-  if (!top) return;
+  if (!top) {
+    // Not for the next copy either: an older one can find a layer that this one leaves out.
+    decided.add(event);
+    return;
+  }
   // A widget in it can use the key first. A layer that closes also then does not wait for it.
   if (path.includes(top.root) && !top.closesWithOthers) decidesAtRoot.set(event, top);
   else decideOnEscape(top, event);
@@ -265,6 +282,29 @@ function closeWithEscape(top: LayerRecord, event: KeyboardEvent) {
   if (top.escape === "close") top.requestClose("escape", event);
 }
 
+function matches(target: EventTarget, selector: string): boolean {
+  try {
+    return target instanceof Element && target.matches(selector);
+  } catch {
+    // The browser does not know the selector.
+    return false;
+  }
+}
+
+/**
+ * Whether the page has set `inert` on `layer` or around it, as a modal of its own does with the
+ * rest of the page. It reads the document and not the record, which can come from a version that
+ * does not know about it.
+ */
+function isInert(layer: LayerRecord): boolean {
+  for (const around of composedPathOf(layer.content() ?? layer.root)) {
+    if (around instanceof Element && around.hasAttribute("inert")) return true;
+    // A native modal is not inert because of what is around it.
+    if (matches(around, "dialog:modal")) return false;
+  }
+  return false;
+}
+
 /**
  * Whether the key is for something native that is over `top`. A modal inside `top` is over it: if
  * the layer closed first, the modal would stay open and hidden, and the page inert. Of two modals
@@ -272,14 +312,6 @@ function closeWithEscape(top: LayerRecord, event: KeyboardEvent) {
  * with the focus, and not inside `top`.
  */
 function isNativeOnTop(top: LayerRecord, path: Path): boolean {
-  const matches = (target: EventTarget, selector: string) => {
-    try {
-      return target instanceof Element && target.matches(selector);
-    } catch {
-      // The browser does not know the selector.
-      return false;
-    }
-  };
   const modals = [...document.querySelectorAll("dialog[open]"), ...path].filter((target) =>
     matches(target, "dialog:modal"),
   );
