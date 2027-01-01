@@ -33,6 +33,9 @@ async function open(page: Page, subject: PanelSubject, scene: PanelScene) {
   return panel;
 }
 
+/** Whether it gets shorter when it fits on no side, and so does not cover its anchor. */
+const getsShorter = ({ canScroll, opens }: PanelSubject) => canScroll && opens === "below";
+
 const report = ({ rects }: PanelView) => `where it is: ${rects}`;
 
 // P1: it has no room below.
@@ -53,8 +56,7 @@ for (const subject of panelsOf("P1")) {
 // P2: it has no room below nor above. One that can scroll gets shorter, and does not cover what
 // the user opened it from. There is more room above.
 for (const subject of panelsOf("P2")) {
-  const getsShorter = subject.canScroll && subject.opens === "below";
-  const title = getsShorter
+  const title = getsShorter(subject)
     ? "without room on either side, it gets shorter on the larger one"
     : "without room on either side, it stays in the window";
   test(
@@ -62,7 +64,7 @@ for (const subject of panelsOf("P2")) {
       const panel = await open(page, subject, { place: "left: 300px; top: 290px", rows: 17 });
       const view = await panel.view();
       judge()(view, report(view)).toMatchObject(
-        getsShorter ? { ...IN_PLACE, side: "above" } : IN_VIEW,
+        getsShorter(subject) ? { ...IN_PLACE, side: "above" } : IN_VIEW,
       );
     }),
   );
@@ -71,10 +73,12 @@ for (const subject of panelsOf("P2")) {
 // P3: the anchor is in a container that scrolls, and that cuts what is outside of it. Every item
 // is in view or the user gets to it by scrolling the panel: a scroll of the page closes most.
 const BOX = "left: 100px; top: 150px; width: 600px; height: 300px";
+/** Too many for either side of the anchor in BOX. All of them fit in it only if nothing can scroll. */
+const rowsForBox = ({ canScroll }: PanelSubject) => (canScroll ? 15 : 9);
 for (const subject of panelsOf("P3")) {
-  for (const [way, rows] of [
-    ["with room above", 5],
-    ["without room", 9],
+  for (const [way, rows, isNear] of [
+    ["with room above", 5, true],
+    ["without room", rowsForBox(subject), getsShorter(subject)],
   ] as const) {
     const title = "in a container that scrolls, every item can be seen";
     test(
@@ -82,7 +86,7 @@ for (const subject of panelsOf("P3")) {
         const place = "left: 30px; top: 200px";
         const panel = await open(page, subject, { box: BOX, place, rows });
         const view = await panel.view();
-        judge()(view, report(view)).toMatchObject(IN_VIEW);
+        judge()(view, report(view)).toMatchObject({ ...IN_VIEW, ...(isNear && { isNear }) });
       }),
     );
   }
@@ -185,7 +189,7 @@ for (const subject of panelsOf("P6")) {
 // P7: the arrow keys go through the items. A scroll of anything around the panel would move it,
 // and closes most of them.
 for (const subject of panelsOf("P7")) {
-  const box = { box: BOX, place: "left: 30px; top: 10px", rows: 9 };
+  const box = { box: BOX, place: "left: 30px; top: 10px", rows: rowsForBox(subject) };
   for (const [way, scene] of [
     ["in the page", { place: "left: 300px; top: 10px", rows: 15 }],
     ["in a container", box],
