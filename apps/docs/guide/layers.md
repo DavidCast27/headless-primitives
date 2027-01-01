@@ -84,7 +84,7 @@ En una capa abierta, el método que la abre significa «sigue abierta». Con `hp
 
 Cuando una capa se cierra, **cierra antes las que tiene dentro**, la de encima primero. Da igual qué la cierre: una tecla, una pulsación o una llamada desde código. Cada una emite su evento, y al abrir de nuevo la de fuera, las de dentro están cerradas.
 
-Si el foco estaba dentro de la capa, vuelve a su trigger. En un modal y en `hp-context-menu`, vuelve al elemento que lo tenía cuando se abrieron. Con `Escape`, vuelve también si no estaba en ningún elemento, salvo en `hp-hover-card` y `hp-tooltip`. Nunca se le quita a un elemento de fuera que ya lo tiene.
+Si el foco estaba dentro de la capa, vuelve a su trigger. En un modal y en `hp-context-menu`, vuelve al elemento que lo tenía cuando se abrieron. Con `Escape`, vuelve también si no estaba en ningún elemento, salvo en `hp-hover-card` y `hp-tooltip`. Al presionar una zona vacía de la página, el foco queda en la página; solo `hp-dialog` y `hp-drawer` lo devuelven al cerrarse con el backdrop. Nunca se le quita a un elemento de fuera que ya lo tiene.
 
 No todo puede ir dentro de todo:
 
