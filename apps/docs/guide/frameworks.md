@@ -701,7 +701,7 @@ Estos overlays se abren y cierran con métodos, no con un atributo `open`. Cada 
 | `hp-popover`      | `open()`, `close()`, `toggle()` | `hp-open`, `hp-close` |
 | `hp-drawer`       | `show()`, `hide()`, `toggle()`  | `hp-show`, `hp-hide`  |
 
-`hp-hover-card` es distinto: se controla con la propiedad o el atributo `open` y emite `hp-open-change` solo cuando lo abre o lo cierra el usuario.
+`hp-hover-card` es distinto: se controla con la propiedad o el atributo `open` y emite `hp-open-change` solo cuando lo abre o lo cierra el usuario, o cuando se cierra con el componente que lo contiene.
 
 ```ts
 import type { HeadlessDialog } from "@headless-primitives/dialog";

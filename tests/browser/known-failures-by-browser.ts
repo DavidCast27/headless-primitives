@@ -17,9 +17,6 @@ export const failuresByBrowser: Record<
     menubar: {
       "S6 Shift+Tab": "it ignores Tab with Option, which Safari needs to stop at everything",
     },
-    "hover-card": {
-      S2: "#272",
-    },
     tooltip: {
       S2: "#272",
     },

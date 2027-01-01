@@ -62,16 +62,7 @@ export const knownFailures: Record<string, KnownFailures> = {
 
   "navigation-menu": {},
 
-  "hover-card": {
-    "N5 > dialog": INNER_STAYS_OPEN,
-    "N5 > alert-dialog": INNER_STAYS_OPEN,
-    "N5 > drawer": INNER_STAYS_OPEN,
-    "N5 > popover": INNER_STAYS_OPEN,
-    "X3 from outside": "it takes a press that only starts or ends outside for one outside",
-    "X13 opened first": "it takes the Escape of the popover that opened after it",
-    "X17 only a click": "it closes only with a press that starts with pointerdown",
-    X19: INERT_USES_ESCAPE,
-  },
+  "hover-card": {},
 
   tooltip: {
     S9: "#283",
