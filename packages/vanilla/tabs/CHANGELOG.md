@@ -1,5 +1,22 @@
 # @headless-primitives/tabs
 
+## 1.2.1
+
+### Patch Changes
+
+- 5df7f3d: The UMD bundle now assigns the global `HeadlessPrimitivesTabs`, with a capital `T`, as the bundles of the other packages do. Before, it assigned `HeadlessPrimitivestabs`. If your code reads the classes from the old global, use the new name. The elements, `import` and `require()` do not change.
+- Updated dependencies [a6cddcd]
+- Updated dependencies [4785e82]
+- Updated dependencies [8e6532a]
+- Updated dependencies [c6ee990]
+- Updated dependencies [c1d7db4]
+- Updated dependencies [c333145]
+- Updated dependencies [80acbc1]
+- Updated dependencies [dbdf3c2]
+- Updated dependencies [bca8b28]
+- Updated dependencies [878a820]
+  - @headless-primitives/utils@1.5.0
+
 ## 1.2.0
 
 ### Minor Changes

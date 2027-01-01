@@ -1,6 +1,6 @@
 {
   "name": "@headless-primitives/scroll-area",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Headless scroll area primitive",
   "repository": {
     "type": "git",

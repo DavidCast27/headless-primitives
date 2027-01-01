@@ -1,5 +1,27 @@
 # @headless-primitives/pin-input
 
+## 1.2.1
+
+### Patch Changes
+
+- 974143c: `hp-pin-input` keeps its boxes, its value and its properties when it is moved, or removed and added again. Before, it added a second set of boxes, `value` was empty, and what the user typed had no effect.
+
+  A copy made with `cloneNode(true)` or `innerHTML` has one set of boxes too, and it works. It starts empty: it does not take the characters of the original.
+
+  A `length` that is not a number, such as `"abc"` or `undefined`, is ignored and the boxes stay. Before, it removed all of them.
+
+- Updated dependencies [a6cddcd]
+- Updated dependencies [4785e82]
+- Updated dependencies [8e6532a]
+- Updated dependencies [c6ee990]
+- Updated dependencies [c1d7db4]
+- Updated dependencies [c333145]
+- Updated dependencies [80acbc1]
+- Updated dependencies [dbdf3c2]
+- Updated dependencies [bca8b28]
+- Updated dependencies [878a820]
+  - @headless-primitives/utils@1.5.0
+
 ## 1.2.0
 
 ### Minor Changes

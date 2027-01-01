@@ -1,5 +1,27 @@
 # @headless-primitives/slider
 
+## 1.3.1
+
+### Patch Changes
+
+- 974143c: `hp-slider` keeps one set of parts when it is moved, or removed and added again. Before, each time added another rail, thumb and header, and screen readers found one more slider. It also keeps its value and its other properties: before, it went back to the ones of its attributes.
+
+  A copy made with `cloneNode(true)` or `innerHTML` has one set of parts too, and it works. It starts with the value of its attributes, and its label has an id of its own. Before, the first thumb of a copy did nothing. A copy of a slider in a disabled `hp-fieldset` is not announced as disabled when you put it outside.
+
+  An `aria-labelledby` that you write on the thumb of a slider without `label` is no longer removed when `show-value` changes.
+
+- Updated dependencies [a6cddcd]
+- Updated dependencies [4785e82]
+- Updated dependencies [8e6532a]
+- Updated dependencies [c6ee990]
+- Updated dependencies [c1d7db4]
+- Updated dependencies [c333145]
+- Updated dependencies [80acbc1]
+- Updated dependencies [dbdf3c2]
+- Updated dependencies [bca8b28]
+- Updated dependencies [878a820]
+  - @headless-primitives/utils@1.5.0
+
 ## 1.3.0
 
 ### Minor Changes

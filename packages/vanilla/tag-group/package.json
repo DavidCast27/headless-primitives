@@ -1,6 +1,6 @@
 {
   "name": "@headless-primitives/tag-group",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Headless tag group primitive with keyboard navigation and removable tags",
   "keywords": [
     "a11y",

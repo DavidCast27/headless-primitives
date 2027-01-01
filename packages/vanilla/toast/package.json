@@ -1,6 +1,6 @@
 {
   "name": "@headless-primitives/toast",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Headless toast/alert primitive for accessible notifications",
   "keywords": [
     "a11y",
