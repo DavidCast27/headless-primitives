@@ -251,7 +251,7 @@ Los componentes que abren algo sobre la página avisan cuando se cierran, sea co
   ```
 
 - **Al cerrarse una capa, primero llegan los eventos de las que tiene dentro**, la de encima primero, y después el suyo.
-- **El foco ya volvió a su lugar** cuando llega el evento. Si un listener lo mueve a otro elemento, se queda ahí.
+- **El foco ya volvió a su lugar** cuando llega el evento. Si un listener lo mueve a otro elemento, se queda ahí. `hp-menubar` es la excepción: con `Escape`, `hp-value-change` llega antes de que el foco vuelva al trigger. Además, si un listener mueve el foco, el trigger lo recupera, tanto con `Escape` como al activar un item con `Enter`.
 - **Con un clic fuera, el evento llega después de todos los manejadores de ese clic**, en la siguiente tarea. En `hp-dropdown-menu`, `hp-context-menu` y `hp-menubar` llega antes, al empezar la pulsación.
 - Cerrar desde código también emite el evento, salvo en `hp-menubar` y `hp-hover-card`.
 

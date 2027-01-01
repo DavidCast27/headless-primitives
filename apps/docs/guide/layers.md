@@ -68,7 +68,7 @@ Con un popover abierto y un select abierto dentro:
 datePicker.addEventListener("click", () => popover.open());
 ```
 
-En una capa abierta, el método que la abre significa «sigue abierta». Con `hp-dropdown-menu` y `hp-context-menu` no sirve: ya se cerraron al empezar la pulsación, y `openMenu()` los abre otra vez.
+En una capa abierta, el método que la abre significa «sigue abierta». Con `hp-dropdown-menu`, `hp-context-menu` y `hp-menubar` no sirve: ya se cerraron al empezar la pulsación, y la llamada los abre otra vez.
 
 ## Modales
 
@@ -84,7 +84,7 @@ En una capa abierta, el método que la abre significa «sigue abierta». Con `hp
 
 Cuando una capa se cierra, **cierra antes las que tiene dentro**, la de encima primero. Da igual qué la cierre: una tecla, una pulsación o una llamada desde código. Cada una emite su evento, y al abrir de nuevo la de fuera, las de dentro están cerradas.
 
-El foco vuelve al elemento que abrió la capa si estaba dentro de ella. Con `Escape`, también si no estaba en ningún elemento. Nunca se le quita a un elemento de fuera que ya lo tiene.
+Si el foco estaba dentro de la capa, vuelve a su trigger. En un modal y en `hp-context-menu`, vuelve al elemento que lo tenía cuando se abrieron. Con `Escape`, vuelve también si no estaba en ningún elemento, salvo en `hp-hover-card` y `hp-tooltip`. Nunca se le quita a un elemento de fuera que ya lo tiene.
 
 No todo puede ir dentro de todo:
 
@@ -111,7 +111,7 @@ function openOwnModal() {
 Una capa que está dentro de un elemento con `inert` no usa el `Escape`: lo recibe tu modal, y la capa sigue abierta. Tampoco lo usa la capa que la contiene, porque al cerrarse la cerraría también. Un tooltip sí se oculta, pero no usa la tecla.
 
 - `aria-hidden` no es suficiente: una capa con `aria-hidden` y sin `inert` sigue usando el `Escape`. `hp-dialog`, `hp-alert-dialog` y `hp-drawer` son la excepción: también lo dejan a un elemento que tiene el foco y `aria-modal="true"`.
-- `inert` solo cambia la tecla. Una pulsación en tu modal está fuera de las capas y las cierra igual, salvo que la detenga un `hp-dialog` abierto.
+- `inert` solo cambia la tecla. Una pulsación en tu modal está fuera de las capas y las cierra igual. Si entre ellas hay un `hp-dialog`, `hp-alert-dialog` o `hp-drawer` abierto, la pulsación se queda en él: ni él ni lo que está debajo se cierran.
 
 ## El `Escape` de tu página
 
@@ -131,7 +131,9 @@ Así, cada `Escape` hace una sola cosa. Lo que recibe tu página depende de dón
 | Fuera del componente                         | La capa se cierra al momento. La tecla no llega a los elementos de tu página ni a sus listeners normales de `document` y `window`: solo a los que oyen en captura, ya cancelada o antes de que la capa la use. |
 | Dentro del componente, también en su trigger | La tecla sigue su camino. Por encima del componente llega ya cancelada, y la capa se cierra cuando llega a `window`.                                                                                           |
 
-Con el foco dentro, hay dos formas de dejar la capa abierta:
+`hp-tooltip` es la excepción: con el foco en su trigger, se cierra al momento, como si estuviera fuera. Nada de lo que sigue lo deja abierto.
+
+En los demás, con el foco dentro, hay dos formas de dejar la capa abierta:
 
 - **Desde un elemento del componente**, `preventDefault()`. Sirve para un campo que usa `Escape` para borrar su texto:
 
