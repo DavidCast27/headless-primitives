@@ -1,3 +1,6 @@
+import { deepActiveElement } from "./composed-tree.js";
+import { isComposing } from "./keyboard.js";
+import { Layer, type LayerCloseReason } from "./layer.js";
 import { startPositionLoop } from "./overlay-position.js";
 
 const TYPEAHEAD_RESET_MS = 500;
@@ -61,6 +64,11 @@ function searchableText(element: HTMLElement): string {
 }
 
 export interface MenuControllerOptions {
+  /**
+   * The element of the component, around the trigger and the panel. Its `disabled` attribute closes
+   * an open menu. Defaults to the panel.
+   */
+  root?: HTMLElement;
   /** The panel. The caller gives it `role="menu"`, which also marks where its items end. */
   content: HTMLElement;
   /** Opens this panel. Counts as inside for dismissal and receives focus on restore. */
@@ -89,6 +97,11 @@ export interface MenuControllerOptions {
   itemSelector: string;
   parent?: MenuController;
   /**
+   * With `"close"`, the menu closes when the trigger moves with a scroll, or when the window is
+   * resized. Its submenus close with it. Defaults to `"ignore"`.
+   */
+  scroll?: "close" | "ignore";
+  /**
    * On open, runs before focus moves, so the caller can make the panel visible. On close, runs
    * before focus goes back to the trigger, but after `returnFocus` got it.
    */
@@ -103,17 +116,21 @@ export interface MenuControllerOptions {
 }
 
 /**
- * Drives one menu panel: item focus, keys, typeahead, hover, position and dismissal.
- * Submenus are controllers linked through `parent`.
+ * Drives one menu panel: item focus, keys, typeahead, hover and position. Its `Layer` decides when
+ * something outside of it closes it. Submenus are controllers linked through `parent`.
  */
 export class MenuController {
   private _options: MenuControllerOptions;
+  private _layer: Layer;
   private _children = new Set<MenuController>();
   private _isOpen = false;
   private _highlighted: HTMLElement | null = null;
   private _typeahead = new Typeahead();
   private _lifetime = new AbortController();
   private _openScope: AbortController | null = null;
+  /** On the root. A panel that its layer closes meanwhile waits in `_pendingClose`. */
+  private _isActivating = false;
+  private _pendingClose: { reason: LayerCloseReason; event?: Event } | null = null;
   /** The inline styles that this wrote, and those of the page that they replaced. */
   private _ownStyles = new Map<string, { own: string; page: string }>();
   /** With `keepVisible`, where nothing clips the panel. */
@@ -125,7 +142,20 @@ export class MenuController {
     this._options = options;
     options.parent?._children.add(this);
 
-    const { content } = options;
+    const { content, root = content } = options;
+    this._layer = new Layer({
+      root,
+      content: () => content,
+      trigger: () => this._options.trigger ?? null,
+      pressEvent: "pointerdown",
+      scroll: options.scroll ?? "ignore",
+      // The focus and a press can go from a submenu to the menu around it, and it stays open.
+      isInside: (path) => path.some((target) => this.root._keepsOpen(target)),
+      // This class does it, in the order that `onOpenChange` promises.
+      returnFocus: null,
+      onClose: (reason, event) => this._handleLayerClose(reason, event),
+    });
+
     const { signal } = this._lifetime;
     content.addEventListener("keydown", this._handleKeyDown, { signal });
     content.addEventListener("click", this._handleClickCapture, { capture: true, signal });
@@ -138,6 +168,14 @@ export class MenuController {
 
   get isOpen(): boolean {
     return this._isOpen;
+  }
+
+  /**
+   * Whether the press in progress has closed it, up to the handlers of its click. A method that
+   * toggles the menu does nothing then: the click of a button outside would open it again.
+   */
+  get isClosedByPress(): boolean {
+    return this._layer.isClosedByPress;
   }
 
   /** Top of the chain; `root.close()` closes everything. */
@@ -158,7 +196,7 @@ export class MenuController {
       const scope = new AbortController();
       this._openScope = scope;
       this._isOpen = true;
-      if (!this._options.parent) this._listenForDismissal(scope.signal);
+      this._layer.open();
       this._options.onOpenChange(true);
       // The callback may have closed the panel again.
       if (scope.signal.aborted) return;
@@ -172,11 +210,64 @@ export class MenuController {
 
   /** Closes this panel and its submenus. Leaves focus alone unless `restoreFocus` is set. */
   close({ restoreFocus = false }: { restoreFocus?: boolean } = {}): void {
+    this._closeSubmenus();
+    const scope = this._openScope;
+    if (!this._isOpen) return;
+    // A listener that ran while the item was activated can have moved the focus out: it stays.
+    if (this._pendingClose && this._isFocusElsewhere()) restoreFocus = false;
+    // Closes what other components have open inside. A listener of the page that runs then can
+    // close this menu too, or destroy it.
+    this._layer.close();
+    if (!scope?.signal.aborted) this._finishClose(restoreFocus);
+  }
+
+  private _handleLayerClose(reason: LayerCloseReason, event?: Event): void {
+    if (this.root._isActivating) {
+      this._pendingClose = { reason, event };
+      return;
+    }
+    if (this._lifetime.signal.aborted) {
+      // It was decided before the page removed the panel, which would be open when it comes back.
+      this._options.onOpenChange(false);
+      return;
+    }
+    const restoreFocus = this._isFocusLostBy(reason, event);
+    this._closeSubmenus();
+    if (this._isOpen) this._finishClose(restoreFocus);
+  }
+
+  private _closePending(): void {
+    const pending = this._pendingClose;
+    this._pendingClose = null;
+    this._children.forEach((child) => child._closePending());
+    if (pending) this._handleLayerClose(pending.reason, pending.event);
+  }
+
+  /** Whether the focus would be in a hidden panel, or nowhere after a key. */
+  private _isFocusLostBy(reason: LayerCloseReason, event?: Event): boolean {
+    // The press takes the focus to where it is. A click with no press before it takes it nowhere.
+    if (reason === "outside-press" && event?.type !== "click") return false;
+    const focused = deepActiveElement(this._options.content);
+    if (!focused || focused === document.body) return reason === "escape";
+    // The menu around a submenu that closes with it takes the focus out of both.
+    if (this._options.parent && reason !== "escape") return false;
+    return this._panelsContain(this._activeElement());
+  }
+
+  /** Whether an element outside the panels has the focus. */
+  private _isFocusElsewhere(): boolean {
+    const focused = deepActiveElement(this._options.content);
+    return !!focused && focused !== document.body && !this._panelsContain(this._activeElement());
+  }
+
+  private _closeSubmenus(): void {
     this._cancelHover();
     this._children.forEach((child) => child.close());
-    if (!this._isOpen) return;
+  }
 
+  private _finishClose(restoreFocus: boolean): void {
     this._isOpen = false;
+    this._pendingClose = null;
     this._openScope?.abort();
     this._typeahead.reset();
     this._highlight(null);
@@ -197,8 +288,13 @@ export class MenuController {
     target?.focus({ preventScroll: true });
     if (this._isOpen) return;
     // The target may be missing, removed or disabled. Focus must not stay in a closed panel.
-    const { activeElement } = this._options.content.getRootNode() as Document | ShadowRoot;
-    if (this._panelsContain(activeElement)) (activeElement as HTMLElement).blur();
+    const active = this._activeElement();
+    if (this._panelsContain(active)) (active as HTMLElement).blur();
+  }
+
+  /** Inside a shadow root, `document.activeElement` is only the host. */
+  private _activeElement(): Element | null {
+    return (this._options.content.getRootNode() as Document | ShadowRoot).activeElement;
   }
 
   /** Like `_contains`, without the triggers: they stay visible when the menu closes. */
@@ -214,6 +310,7 @@ export class MenuController {
     this._children.forEach((child) => child.destroy());
     this._options.parent?._children.delete(this);
     this._lifetime.abort();
+    this._layer.disconnect();
     this._openScope?.abort();
     this._cancelHover();
     this._typeahead.reset();
@@ -263,14 +360,29 @@ export class MenuController {
 
   private _activate(item: HTMLElement, source: "pointer" | "enter" | "space"): void {
     const submenu = this._submenuOf(item);
-    if (submenu) submenu.open(source === "pointer" ? "none" : "first");
-    else this._options.onActivate(item, source);
+    if (submenu) {
+      submenu.open(source === "pointer" ? "none" : "first");
+      return;
+    }
+    // A listener of the page can move the focus. The close comes after every one of them.
+    const { root } = this;
+    root._isActivating = true;
+    try {
+      this._options.onActivate(item, source);
+    } finally {
+      root._isActivating = false;
+      root._closePending();
+    }
   }
 
   // Focus and click
 
   private _handleFocusIn = (event: FocusEvent): void => {
-    if (this._isOpen && this._owns(event.target)) this._highlight(this._itemFrom(event.target));
+    if (!this._isOpen || !this._owns(event.target)) return;
+    // The browser scrolls to what gets the focus, and that scroll must not close the menu. With
+    // `keepVisible` it scrolls only the panel.
+    if (!this._options.keepVisible) this._layer.ignoreScroll(() => {});
+    this._highlight(this._itemFrom(event.target));
   };
 
   private _handleFocusOut = (event: FocusEvent): void => {
@@ -306,13 +418,14 @@ export class MenuController {
 
   private _handleKeyDown = (event: KeyboardEvent): void => {
     if (!this._isOpen || !this._owns(event.target)) return;
-    // Safari ends the composition before the keydown, but still reports 229.
-    if (event.isComposing || event.keyCode === 229) {
+    if (isComposing(event)) {
       // The key belongs to the input method: Escape must not close a dialog around the menu.
       event.stopPropagation();
       return;
     }
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    // With Option, `Tab` moves the focus too: in Safari it is the way to reach the buttons.
+    const isOptionTab = event.key === "Tab" && event.altKey;
+    if (event.ctrlKey || event.metaKey || (event.altKey && !isOptionTab)) return;
     const [source] = event.composedPath();
     const isItem = source instanceof Element && source.matches(this._options.itemSelector);
     if (!isItem && isKeyOfControl(event, source)) return;
@@ -357,9 +470,6 @@ export class MenuController {
       case "ArrowLeft":
       case "ArrowRight":
         this._moveHorizontally((key === "ArrowRight") !== this._isRtl(), current);
-        return true;
-      case "Escape":
-        this.close({ restoreFocus: true });
         return true;
     }
 
@@ -484,30 +594,6 @@ export class MenuController {
 
   // Dismissal
 
-  private _listenForDismissal(signal: AbortSignal): void {
-    document.addEventListener(
-      "pointerdown",
-      (event) => {
-        if (!this._isInside(event)) this.close();
-      },
-      { capture: true, signal },
-    );
-    document.addEventListener(
-      "focusout",
-      (event) => {
-        // Without a relatedTarget the window lost focus, not the menu.
-        if (!event.relatedTarget || this._keepsOpen(event.relatedTarget)) return;
-        if (this._isInside(event)) this.close();
-      },
-      { signal },
-    );
-  }
-
-  /** Uses the path because `target` is the host when the menu lives in a shadow root. */
-  private _isInside(event: Event): boolean {
-    return event.composedPath().some((target) => this._keepsOpen(target));
-  }
-
   /** Dismissal only: elements the caller adds hold no focus of the menu. */
   private _keepsOpen(target: EventTarget): boolean {
     if (this._contains(target)) return true;
@@ -525,14 +611,12 @@ export class MenuController {
   }
 
   private _hasFocus(): boolean {
-    // Inside a shadow root, document.activeElement is only the host.
-    const root = this._options.content.getRootNode() as Document | ShadowRoot;
-    return this._contains(root.activeElement);
+    return this._contains(this._activeElement());
   }
 
   /** Whether the user is in a field of this panel or of its submenus. */
   private _hasFocusedField(): boolean {
-    let { activeElement } = this._options.content.getRootNode() as Document | ShadowRoot;
+    let activeElement = this._activeElement();
     if (!this._panelsContain(activeElement)) return false;
     while (activeElement?.shadowRoot?.activeElement) {
       ({ activeElement } = activeElement.shadowRoot);
@@ -668,7 +752,7 @@ function isKeyOfControl(
       // so they lead to the items. With Shift they select text there.
       return !target.matches("input") || target.matches(INPUT_WITH_VERTICAL_ARROWS);
     }
-    return key !== "Escape" && key !== "Tab";
+    return key !== "Tab";
   }
   if (!(target instanceof Element)) return false;
   return (

@@ -1,6 +1,9 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from "vitest";
 import "./index.js";
 import type { HeadlessDropdownMenu } from "./dropdown-menu.js";
+
+// The tests of a press outside send only its start: the next test does not begin in the middle.
+afterEach(() => void window.dispatchEvent(new Event("pointercancel")));
 
 describe("HpDropdownMenu", () => {
   let root: HeadlessDropdownMenu;
@@ -605,12 +608,17 @@ describe("HpDropdownMenu", () => {
         },
       );
 
-      it("keeps Escape to itself, so that only the menu closes, and lets Tab through", () => {
+      it("cancels the Escape that closes it, for the elements around, and lets Tab through", () => {
         trigger.click();
-        expect(press("Escape").defaultPrevented).toBe(true);
+        const used: boolean[] = [];
+        document.body.addEventListener("keydown", (e) => used.push(e.defaultPrevented), {
+          once: true,
+        });
+        press("Escape");
         expect(root.open).toBe(false);
-        expect(seen).toEqual([]);
+        expect(used).toEqual([true]);
 
+        seen.length = 0;
         trigger.click();
         press("Tab");
         expect(seen).toEqual(["Tab"]);
@@ -640,7 +648,9 @@ describe("items added or removed after connection", () => {
 
   // The observer that reports new items runs after the current task. A real click
   // cannot come before it, so the tests wait for it before they click.
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+  // The second timer comes after the ones that the component has set by then, also when the
+  // machine is so busy that all of them are late.
+  const settle = () => new Promise((resolve) => setTimeout(() => setTimeout(resolve), 30));
   const key = (name: string) =>
     document.activeElement!.dispatchEvent(
       new KeyboardEvent("keydown", { key: name, bubbles: true }),
@@ -1506,14 +1516,13 @@ describe("trigger and content that connect after the root", () => {
       expect(menu.open).toBe(true);
     });
 
-    // Not bubbling: Escape on the document closes every open one.
     it("releases a content that moves to another root", () => {
       mountRootFirst();
       mountOther();
       menu.open = true;
       move(content);
       other.open = true;
-      content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       expect(other.open).toBe(false);
       expect(menu.open).toBe(true);
     });
@@ -1971,10 +1980,15 @@ describe("focus and dismissal", () => {
       const targets = [content, item("a"), item("b")];
       for (const target of targets) target.focus = () => {};
       trigger.focus();
+      const start = performance.now();
+      const clock = vi.spyOn(performance, "now").mockReturnValue(start);
+      onTestFinished(() => void clock.mockRestore());
       menu.openMenu();
       expect(document.activeElement).toBe(trigger);
       // Longer than a common delay, whatever the refresh rate of the screen.
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      clock.mockReturnValue(start + 300);
+      await nextFrame();
+      await nextFrame();
       for (const target of targets) delete (target as Partial<HTMLElement>).focus;
       await vi.waitFor(() => expect(document.activeElement).toBe(item("a")));
     });
@@ -2060,17 +2074,109 @@ describe("focus and dismissal", () => {
 
     it("closes when focus moves out of the menu and does not take it back", () => {
       menu.openMenu();
-      item("a").dispatchEvent(
-        new FocusEvent("focusout", { bubbles: true, relatedTarget: outside }),
-      );
+      outside.focus();
       expect(menu.open).toBe(false);
-      expect(document.activeElement).not.toBe(trigger);
+      expect(document.activeElement).toBe(outside);
     });
 
     it("closes on Escape with focus outside the menu", () => {
       mount(ITEMS, "open");
       document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       expect(menu.open).toBe(false);
+    });
+
+    it("focuses the trigger with Escape only if the focus would be lost", () => {
+      mount(ITEMS, "open");
+      press("Escape");
+      expect(document.activeElement, "nothing had it").toBe(trigger);
+      menu.open = true;
+      const field = document.createElement("input");
+      document.body.append(field);
+      field.focus();
+      expect(menu.open, "the focus went out").toBe(false);
+      mount(ITEMS, "open");
+      outside.focus();
+      press("Escape");
+      expect(menu.open).toBe(false);
+      expect(document.activeElement).toBe(outside);
+    });
+
+    it("stays open with an Escape that something inside used", () => {
+      menu.openMenu();
+      item("a").addEventListener("keydown", (event) => event.preventDefault());
+      press("Escape");
+      expect(menu.open).toBe(true);
+    });
+
+    it("closes with Escape on the trigger before it has a content", () => {
+      content.remove();
+      menu.openMenu();
+      trigger.focus();
+      press("Escape");
+      expect(menu.open).toBe(false);
+    });
+
+    it("closes on a click outside that has no press", () => {
+      menu.openMenu();
+      outside.click();
+      expect(menu.open).toBe(false);
+      expect(events.filter((type) => type === "hp-close")).toHaveLength(1);
+    });
+
+    it("focuses the trigger when a click with no press closes it", () => {
+      menu.openMenu();
+      outside.click();
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it.each<[string, () => void]>([
+      ["moves the focus", () => outside.focus()],
+      ["clicks an element outside", () => outside.click()],
+    ])("sends hp-close after hp-select when a listener %s", (_, act) => {
+      menu.openMenu();
+      menu.addEventListener("hp-select", act, { capture: true });
+      menu.addEventListener("hp-select", () => events.push("last listener"));
+      events.length = 0;
+      press("Enter");
+      expect(events).toEqual(["last listener", "hp-select", "hp-close"]);
+    });
+
+    it.each([
+      ["with a press", 1],
+      ["with no press before the click", 0],
+    ])("closes with a button outside that calls toggle(), %s", async (_, detail) => {
+      outside.addEventListener("click", () => menu.toggle());
+      const pressButton = async () => {
+        if (detail) pressOn(outside);
+        outside.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail }));
+        await new Promise((resolve) => setTimeout(resolve));
+        return menu.open;
+      };
+      const states = [await pressButton(), await pressButton(), await pressButton()];
+      expect(states).toEqual([true, false, true]);
+      expect(events.filter((type) => /open|close/.test(type))).toEqual([
+        "hp-open",
+        "hp-close",
+        "hp-open",
+      ]);
+    });
+
+    it("opens with openMenu() in the click of the press that closed it", () => {
+      menu.openMenu();
+      outside.addEventListener("click", () => menu.openMenu());
+      pressOn(outside);
+      expect(menu.open).toBe(false);
+      outside.click();
+      expect(menu.open).toBe(true);
+    });
+
+    it("closes when it is disabled, and reports it once", async () => {
+      menu.openMenu();
+      menu.disabled = true;
+      await nextFrame();
+      expect(menu.open).toBe(false);
+      expect(events.filter((type) => type === "hp-close")).toHaveLength(1);
+      expect(document.activeElement).toBe(trigger);
     });
   });
 
@@ -2081,6 +2187,8 @@ describe("focus and dismissal", () => {
       ["a resize of the window", () => window, "resize"],
     ])("closes on %s and returns focus without scrolling", async (_, target, type) => {
       menu.openMenu();
+      // Until then, a scroll can come from the focus of the item.
+      await nextFrame();
       await nextFrame();
       const focus = vi.spyOn(trigger, "focus");
       target().dispatchEvent(new Event(type));

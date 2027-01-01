@@ -10,15 +10,5 @@ export const failuresByBrowser: Record<
   firefox: {},
 
   // On macOS, where it behaves as Safari.
-  webkit: {
-    "dropdown-menu": {
-      "S6 Shift+Tab": "it ignores Tab with Option, which Safari needs to stop at everything",
-    },
-    menubar: {
-      "S6 Shift+Tab": "it ignores Tab with Option, which Safari needs to stop at everything",
-    },
-    "hover-card": {
-      S2: "#272",
-    },
-  },
+  webkit: {},
 };

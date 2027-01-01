@@ -77,15 +77,15 @@ abstract class MenubarItemBase extends HeadlessElement {
     if (keepOpen) return;
     // Read now, because a handler that replaces the trigger replaces the controller with it.
     const controller = menu?.content?.controller;
-    if (!events.some((event) => event.defaultPrevented)) {
-      controller?.close({ restoreFocus: true });
-      return;
-    }
     // A handler may have moved focus elsewhere or closed the menu. Focus that is nowhere was on
     // the trigger when a handler removed it. In a shadow root, `activeElement` is also null while
     // focus is outside the root, so the document tells whether it is nowhere.
-    const { activeElement } = this.getRootNode() as Document | ShadowRoot;
+    const { activeElement } = (menu ?? this).getRootNode() as Document | ShadowRoot;
     const isNowhere = (document.activeElement ?? document.body) === document.body;
+    if (!events.some((event) => event.defaultPrevented)) {
+      controller?.close({ restoreFocus: isNowhere || !!menu?.contains(activeElement) });
+      return;
+    }
     const isOnTrigger = activeElement === trigger || (!trigger?.isConnected && isNowhere);
     if (controller?.isOpen && isOnTrigger) this.focus({ preventScroll: true });
   }

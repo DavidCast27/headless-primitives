@@ -22,7 +22,7 @@
 - When one click closes several popovers, the last one that opened closes first, also when they are side by side. Before, the first one that opened did.
 - With the focus outside the popover, an Escape that closes it does not reach your page. In an `hp-dialog` with an open popover and the focus elsewhere in the dialog, the first Escape closes the popover and the next one the dialog. Before, one closed both.
 - When a button inside the popover opens an `hp-dialog` that is outside it, the first Escape closes only the dialog.
-- With an `hp-dialog` open inside the popover and the focus on no element, Escape closes both. Before, the dialog stayed open and hidden.
+- With an `hp-dialog`, `hp-alert-dialog` or `hp-drawer` open inside the popover and the focus on no element, update that package too: then Escape is only for the modal. With an older one, it closes both. Before, the modal stayed open and hidden.
 - With an `hp-select`, `hp-combobox` or `hp-navigation-menu` open beside a popover that opened earlier, and the focus in neither, the first Escape closes only the popover. Before, it closed both.
 
 **Where the focus goes**
