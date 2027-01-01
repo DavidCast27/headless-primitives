@@ -357,6 +357,41 @@ describe("values assigned as properties", () => {
     expect(tabs[1].getAttribute("aria-controls")).toBe(panels[1].id);
   });
 
+  // Lit reflects the number as text, and the attribute then assigns that text.
+  it.each([
+    [0, 1],
+    ["0", 1],
+    [0, "1"],
+  ])("selects with %j as the value of a tab and %j as the one of the other", async (a, b) => {
+    const tabs = [a, b].map((value) => create<any>("hp-tab", { value }));
+    const panels = [0, 1].map((value) => create<any>("hp-tab-panel", { value }));
+    const root = create<any>(
+      "hp-tabs",
+      { value: 0 },
+      create("hp-tab-list", {}, ...tabs),
+      ...panels,
+    );
+    const values: unknown[] = [];
+    root.addEventListener("hp-change", (e: CustomEvent) => values.push(e.detail.value));
+    document.body.replaceChildren(root);
+    const expectSelected = async (index: number) => {
+      const expected = [0, 1].map((i) => (i === index ? "selected" : "unselected"));
+      for (const moment of ["at once", "after the reflection"]) {
+        expect([states(tabs), states(panels)], moment).toEqual([expected, expected]);
+        await waitForUpdate(root);
+      }
+      expect(root.value).toBe(String(index));
+    };
+    await expectSelected(0);
+    tabs[1].click();
+    await expectSelected(1);
+    root.value = 0;
+    await expectSelected(0);
+    root.activateByValue(1);
+    await expectSelected(1);
+    expect(values).toEqual(["1", "1"]);
+  });
+
   it("reflects the value but not the empty default", async () => {
     const { tabs } = mount();
     const empty = create<any>("hp-tab");

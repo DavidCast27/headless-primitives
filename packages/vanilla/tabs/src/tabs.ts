@@ -3,10 +3,11 @@ import { property } from "lit/decorators.js";
 
 /**
  * Value of a tab or panel. The property is ahead of the attribute until Lit reflects
- * it, and an element that is not upgraded yet only has the attribute.
+ * it, and an element that is not upgraded yet only has the attribute, or a property that can
+ * be a number.
  */
 function getItemValue(el: HTMLElement): string {
-  return (el as TabTrigger | TabPanel).value ?? el.getAttribute("value") ?? "";
+  return String((el as TabTrigger | TabPanel).value ?? el.getAttribute("value") ?? "");
 }
 
 // The root that each tab and panel connected to: the nearest one, so that nested tabs stay
@@ -95,6 +96,8 @@ function byValue(parts: HTMLElement[]) {
 export class Tabs extends HeadlessElement {
   private _value = "";
 
+  // Stored as text, also in the tabs and the panels: a number would stop matching when Lit
+  // reflects it and the attribute assigns its text.
   // Setter+_sync pattern (ADR 0011): keep ARIA/state sync in sync without relying on
   // Lit's async update cycle (which happy-dom does not run).
   @property({ type: String, reflect: true })
@@ -103,7 +106,7 @@ export class Tabs extends HeadlessElement {
   }
   set value(v: string) {
     const old = this._value;
-    this._value = v ?? "";
+    this._value = String(v ?? "");
     if (this.isConnected) this._sync();
     this.requestUpdate("value", old);
   }
@@ -297,7 +300,7 @@ export class TabTrigger extends HeadlessElement {
     return this._value;
   }
   set value(v: string) {
-    this._value = v ?? "";
+    this._value = String(v ?? "");
     if (this.isConnected) partChanged(this);
   }
 
@@ -376,7 +379,7 @@ export class TabPanel extends HeadlessElement {
     return this._value;
   }
   set value(v: string) {
-    this._value = v ?? "";
+    this._value = String(v ?? "");
     if (this.isConnected) partChanged(this);
   }
 
