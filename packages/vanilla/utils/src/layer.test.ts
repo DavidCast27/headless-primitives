@@ -1688,7 +1688,9 @@ describe("a scroll and a resize", () => {
   it("do nothing while a modal is open inside", () => {
     const panel = new Panel("a").open();
     const modal = new Panel("modal", { modal: true, scroll: "ignore" }, { parent: panel.content });
+    expect(panel.layer.hasModalInside).toBe(false);
     modal.open();
+    expect(panel.layer.hasModalInside).toBe(true);
     scroll(document);
     window.dispatchEvent(new Event("resize"));
     expect(closed).toEqual([]);
@@ -1702,9 +1704,11 @@ describe("a scroll and a resize", () => {
     const modal = add("div", panel.content);
     modal.setAttribute("aria-modal", "true");
     modal.dataset.state = "open";
+    expect(panel.layer.hasModalInside).toBe(true);
     scroll(document);
     expect(closed).toEqual([]);
     modal.dataset.state = "closed";
+    expect(panel.layer.hasModalInside).toBe(false);
     scroll(document);
     expect(closed).toEqual(["a scroll"]);
   });
@@ -2466,6 +2470,21 @@ describe("a callback of the component", () => {
     expect(closed, "it closed itself").toEqual([]);
   });
 
+  it("waits for a click with no need of the document", () => {
+    vi.useFakeTimers();
+    new Panel("a").open();
+    pointer("pointerdown", outside);
+    pointer("pointerup", outside);
+    // A test runner can take the page away before the wait ends.
+    vi.stubGlobal("document", undefined);
+    try {
+      expect(() => vi.runAllTimers()).not.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(layerRegistry().press).toBeNull();
+  });
+
   it.each(["onClose", "returnFocus"] as const)("can throw in %s", async (name) => {
     vi.useFakeTimers();
     const fail = () => {
@@ -2818,6 +2837,75 @@ describe("overlays of packages that do not use Layer", () => {
       await press(outer.backdrop);
       expect(close).not.toHaveBeenCalled();
       expect(closed).toEqual(["new parent", "a outside-press"]);
+    });
+  });
+
+  describe("inside a layer that waits for the ones inside", () => {
+    const modals = ["dialog", "alert-dialog", "drawer"];
+    const panelNames = ["popover", "select", "combobox", "dropdown-menu", "context-menu"];
+    const held = [...modals, ...panelNames, "navigation-menu"];
+    const onLayersInsideClosed = vi.fn();
+    let card: Panel;
+
+    beforeEach(() => {
+      onLayersInsideClosed.mockClear();
+      card = new Panel("card", { onLayersInsideClosed }).open();
+    });
+
+    it.each(held)("count, and tell when they close or go, as an old %s", async (name) => {
+      const { root, content } = overlay(name, card.content);
+      await task();
+      expect(card.layer.hasLayersInside).toBe(true);
+      content.dataset.state = "closed";
+      await task();
+      expect(card.layer.hasLayersInside).toBe(false);
+      expect(onLayersInsideClosed).toHaveBeenCalledTimes(1);
+
+      content.dataset.state = "open";
+      await task();
+      root.remove();
+      await task();
+      expect(onLayersInsideClosed).toHaveBeenCalledTimes(2);
+    });
+
+    it("tell it once, when the last one closes, with a new one inside too", async () => {
+      const { content } = overlay("dialog", card.content);
+      const inner = new Panel("new", {}, { parent: card.content }).open();
+      await task();
+      inner.layer.close();
+      await task();
+      expect(onLayersInsideClosed).not.toHaveBeenCalled();
+      inner.open();
+      content.dataset.state = "closed";
+      await task();
+      expect(onLayersInsideClosed).not.toHaveBeenCalled();
+      inner.layer.close();
+      await task();
+      expect(onLayersInsideClosed).toHaveBeenCalledTimes(1);
+    });
+
+    it("tell nothing once it is closed", async () => {
+      const { content } = overlay("select", card.content);
+      await task();
+      card.layer.close();
+      content.dataset.state = "closed";
+      await task();
+      expect(onLayersInsideClosed).not.toHaveBeenCalled();
+    });
+
+    it.each(["menubar", "hover-card", "tooltip"])("do not count as an old %s", (name) => {
+      overlay(name, card.content);
+      expect(card.layer.hasLayersInside).toBe(false);
+    });
+
+    it.each(modals)("keep the Escape and the presses, as an old %s", async (name) => {
+      const { content } = overlay(name, card.content);
+      expect(escape().defaultPrevented).toBe(false);
+      await press(outside);
+      expect(closed).toEqual([]);
+      content.dataset.state = "closed";
+      await press(outside);
+      expect(closed).toEqual(["card outside-press"]);
     });
   });
 

@@ -9,6 +9,7 @@ export * from "./uid.js";
 export * from "./custom-element.js";
 export * from "./overlay-position.js";
 export * from "./nested-overlays.js";
+export { closeOverlaysIn, dismissOverlayOnTopIn } from "./old-layers.js";
 export * from "./menu-controller.js";
 export * from "./trigger-tabindex.js";
 export * from "./scroll-lock.js";

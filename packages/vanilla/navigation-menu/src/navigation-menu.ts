@@ -23,9 +23,6 @@ const TAB_STOPS = [
   .map((selector) => `${selector}:not([tabindex^="-"])`)
   .join(", ");
 
-/** The open content of an hp-dialog, hp-alert-dialog or hp-drawer. */
-const OPEN_MODAL = '[aria-modal="true"][data-state="open"]';
-
 /** Tells the menu around `part` that it has arrived: it can belong to the open item. */
 function syncMenuOf(part: HTMLElement) {
   // The menu may not be upgraded yet
@@ -494,7 +491,7 @@ export class NavigationMenu extends HeadlessElement {
     this._clearTimers();
     this._closeTimer = window.setTimeout(() => {
       // Something over a modal of the panel takes the pointer too, and the modal would close
-      if (!this.querySelector(OPEN_MODAL)) this.close();
+      if (!this._openItems().some((item) => item["_layer"].hasModalInside)) this.close();
     }, this._closeDelay);
   };
 

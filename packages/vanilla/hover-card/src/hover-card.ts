@@ -38,18 +38,7 @@ const COMPOSITES =
   "[role='toolbar'], [role='tablist'], [role='radiogroup'], [role='menubar'], [role='menu'], " +
   "[role='listbox'], [role='tree'], [role='grid'], [role='treegrid'], hp-toggle-group";
 
-/** Contents that overlay the card when open. A dialog or a drawer is one of the first kind. */
-const OVERLAY = "[data-hp-overlay-content]";
-/** These close by themselves with an Escape or a press outside. */
-const PANELS = [
-  "hp-popover-content",
-  "hp-select-content",
-  "hp-dropdown-menu-content",
-  "hp-combobox-content",
-  "hp-context-menu-content",
-  "hp-navigation-menu-content",
-];
-const OPEN_OVERLAYS = [OVERLAY, ...PANELS].map((name) => `${name}[data-state='open']`).join(", ");
+const OPEN_OVERLAY = '[data-hp-overlay-content][data-state="open"]';
 
 /**
  * The elements in `trigger` that the keyboard reaches. Without `styles`, by their markup alone:
@@ -91,9 +80,9 @@ export class HeadlessHoverCard extends HeadlessElement {
   private _focused: Element | null = null;
   /** Focused when the window lost the focus: its return is not a new focus. */
   private _awayFrom: EventTarget | null = null;
-  /** Sees overlays of the content that are not layers close, and the focused element go. */
+  /** Sees the overlays of the page in the content close, and the focused element go. */
   private _observer: MutationObserver | null = null;
-  private _overlayOpen = false;
+  private _pageOverlayOpen = false;
   /** A press that began in the content, such as a text selection, holds the card open. */
   private _pressedInside = false;
   /** Document listeners, held while the card is open or about to open. */
@@ -108,10 +97,9 @@ export class HeadlessHoverCard extends HeadlessElement {
     scroll: "ignore",
     holdsParent: false,
     // Neither a press nor an Escape closes the card while one of those overlays is open.
-    isInside: (path) => this._isOnParts(path) || this._isHeldByOverlay(),
+    isInside: (path) => this._isOnParts(path) || this._hasPageOverlay(),
     isActive: () =>
-      !this._isHeldByOverlay() &&
-      (this._part("hp-hover-card-content")?.checkVisibility?.() ?? true),
+      !this._hasPageOverlay() && (this._part("hp-hover-card-content")?.checkVisibility?.() ?? true),
     returnFocus: () => this._returnFocus(),
     onLayersInsideClosed: () => this._scheduleClose(),
     onClose: () => this._change(false),
@@ -284,17 +272,11 @@ export class HeadlessHoverCard extends HeadlessElement {
     return focused.localName === "select" || hasFocusRing(focused);
   }
 
-  /** The overlays that are open in the content. A nested hover card does not count. */
-  private _openOverlays(): Element[] {
-    const content = this._part("hp-hover-card-content");
-    return Array.from(content?.querySelectorAll(OPEN_OVERLAYS) ?? []).filter(
-      (el) => el.localName !== "hp-hover-card-content",
-    );
-  }
-
-  /** Whether one of them is a modal or is of the page: a press outside may not close it. */
-  private _isHeldByOverlay(): boolean {
-    return this._openOverlays().some((el) => !PANELS.includes(el.localName));
+  /** Whether an overlay of the page is open in the content: a press outside may not close it. */
+  private _hasPageOverlay(): boolean {
+    const marked = this._part("hp-hover-card-content")?.querySelectorAll(OPEN_OVERLAY) ?? [];
+    // The layer already knows about the ones of the library.
+    return Array.from(marked).some((overlay) => !overlay.localName.startsWith("hp-"));
   }
 
   private _clearTimers() {
@@ -329,7 +311,7 @@ export class HeadlessHoverCard extends HeadlessElement {
       if (moved && this.matches(":hover")) this._pointerInside = true;
       if (this._pressedInside || this._pointerInside || this._holdsFocus()) return;
       // An overlay would be left open in a closed card. Its closing asks again.
-      if (this._layer.hasLayersInside || this._openOverlays().length) return;
+      if (this._layer.hasLayersInside || this._hasPageOverlay()) return;
       this._change(false);
     }, this._closeDelay);
   }
@@ -442,11 +424,11 @@ export class HeadlessHoverCard extends HeadlessElement {
 
   /** Not every browser sends a focusout for a removed element. */
   private _handleMutations = () => {
-    const overlayOpen = this._openOverlays().length > 0;
+    const pageOverlayOpen = this._hasPageOverlay();
     const focusGone = this._focused !== null && !this._focused.isConnected;
     if (focusGone) this._focused = null;
-    if (focusGone || (this._overlayOpen && !overlayOpen)) this._scheduleClose();
-    this._overlayOpen = overlayOpen;
+    if (focusGone || (this._pageOverlayOpen && !pageOverlayOpen)) this._scheduleClose();
+    this._pageOverlayOpen = pageOverlayOpen;
   };
 
   /** An open card closes through its layer. This one cancels a pending open, and uses no key. */
@@ -505,7 +487,7 @@ export class HeadlessHoverCard extends HeadlessElement {
     this._watcher = null;
     this._observer?.disconnect();
     this._observer = null;
-    this._overlayOpen = false;
+    this._pageOverlayOpen = false;
   }
 
   private _startPositioning() {

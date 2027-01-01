@@ -1,4 +1,4 @@
-import { MODALS } from "./overlay-names.js";
+import { openModalContents } from "./old-layers.js";
 import { isRendered } from "./rendered.js";
 
 // What <body> had before the page was locked. Each package bundles its own copy of this
@@ -73,11 +73,7 @@ function dropSlottedHolders(closing: Element, holders: Set<Element>) {
 
 // A modal of a copy of its package that predates the holders is not one of them: only the DOM
 // tells that it is open.
-function isAnyModalShown() {
-  // Not a constant of the module: a bundler would keep it in the packages that do not use it.
-  const openContent = MODALS.map((name) => `${name}-content[data-state="open"]`).join(", ");
-  return Array.from(document.querySelectorAll(openContent)).some(isShown);
-}
+const isAnyModalShown = () => openModalContents().some(isShown);
 
 // `overflow` goes first: writing it resets both longhands, which are then written on their
 // own. A body with only `overflow-y` has no `overflow` value to read or to give back.

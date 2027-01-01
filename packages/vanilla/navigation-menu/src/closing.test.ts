@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Layer } from "@headless-primitives/utils";
 import "./index.js";
 import type { NavigationMenu, NavigationMenuItem } from "./navigation-menu.js";
 
@@ -345,6 +346,46 @@ describe("when the pointer leaves", () => {
     leave("a-content");
     vi.advanceTimersByTime(1000);
     expect(nav.value).toBe("");
+  });
+
+  describe("with a modal open", () => {
+    let modal: Layer;
+
+    function openModalIn(parent: ParentNode) {
+      const root = document.createElement("div");
+      root.innerHTML = `<div aria-modal="true" data-state="open"></div>`;
+      parent.append(root);
+      const content = root.firstElementChild as HTMLElement;
+      modal = new Layer({ root, content: () => content, modal: true, onClose() {} });
+      modal.open();
+    }
+
+    afterEach(() => modal.close());
+
+    it("in a shadow root of the panel, stays open until the modal closes", () => {
+      nav.open("a");
+      const host = document.createElement("div");
+      byId("a-content").append(host);
+      openModalIn(host.attachShadow({ mode: "open" }));
+      leave("a-content");
+      vi.advanceTimersByTime(1000);
+      expect(nav.value).toBe("a");
+      modal.close();
+      leave("a-content");
+      vi.advanceTimersByTime(1000);
+      expect(nav.value).toBe("");
+    });
+
+    it.each([
+      ["the bar", () => nav.querySelector("hp-navigation-menu-list")!],
+      ["the panel of another item", () => byId("b-content")],
+    ])("in %s, closes", (_, parent) => {
+      nav.open("a");
+      openModalIn(parent());
+      leave("a-content");
+      vi.advanceTimersByTime(1000);
+      expect(nav.value).toBe("");
+    });
   });
 });
 

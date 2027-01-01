@@ -63,6 +63,7 @@ export default defineConfig({
         items: [
           { text: "Accesibilidad", link: "/guide/accessibility" },
           { text: "Animaciones", link: "/guide/animation" },
+          { text: "Capas dentro de capas", link: "/guide/layers" },
           { text: "Eventos", link: "/guide/events" },
           { text: "Formularios", link: "/guide/forms" },
           { text: "Integración con Frameworks", link: "/guide/frameworks" },

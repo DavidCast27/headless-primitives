@@ -7,7 +7,7 @@
 
 ## Context
 
-Doce componentes abren algo sobre la página: `dialog`, `alert-dialog`, `drawer`, `popover`, `select`, `combobox`, `dropdown-menu`, `context-menu`, `menubar`, `navigation-menu`, `hover-card` y `tooltip`. Cada uno decide por su cuenta cuándo se cierra: con Escape, con una pulsación fuera, cuando el foco sale o cuando la página se desplaza.
+Doce componentes abren algo sobre la página: `dialog`, `alert-dialog`, `drawer`, `popover`, `select`, `combobox`, `dropdown-menu`, `context-menu`, `menubar`, `navigation-menu`, `hover-card` y `tooltip`. Cada uno decidía por su cuenta cuándo se cierra: con Escape, con una pulsación fuera, cuando el foco sale o cuando la página se desplaza.
 
 Un arreglo llega a una sola de esas copias. "Un Escape cierra dos capas" se reportó varias veces, y ningún componente puede evitarlo solo, porque ninguno sabe qué capa se abrió la última.
 
@@ -40,11 +40,15 @@ El componente conserva lo que es suyo: `data-state` y ARIA, los nombres de sus e
 
 El registro es interno. La API pública es `Layer` con sus tipos.
 
-### Paquetes que todavía no usan `Layer`
+### Versiones anteriores a `Layer`
 
-Una página puede tener un paquete nuevo junto a uno anterior, que no está en el orden. Para ellos se mantiene la consulta por etiqueta al DOM, aislada en `old-layers.ts`: la capa les deja el Escape si tienen el foco, si están abiertos dentro de ella y lo escuchan desde cualquier lugar, o si son un `hover-card` o un `tooltip`. Los que tiene dentro se cierran con ella.
+Los doce componentes usan `Layer`, pero una página puede tener un paquete nuevo junto a una versión anterior de otro, que no está en el orden. Solo para ellas se mantiene la consulta por etiqueta al DOM, aislada en `old-layers.ts`, que se quita en la próxima versión mayor. La llaman `Layer` y el bloqueo del scroll, nunca un componente.
 
-Algunos se cierran también con una tecla cancelada. Si uno de ellos está abierto, en la página o en un shadow root que contiene el foco, la raíz cierra la capa y detiene la tecla en el momento, y un framework que escucha más arriba no la recibe. Son `select`, `combobox`, `navigation-menu`, `dropdown-menu`, `context-menu` y `menubar`, y un `popover` que no contiene el foco.
+La capa les deja el Escape si tienen el foco, si están abiertos dentro de ella y lo escuchan desde cualquier lugar, o si son un `hover-card` o un `tooltip`. Los que tiene dentro se cierran con ella. Una capa con `onLayersInsideClosed`, como `hover-card`, también los espera: un `MutationObserver` avisa a la capa cuando se cierran.
+
+Algunas versiones anteriores se cierran también con una tecla cancelada. Si una de ellas está abierta, en la página o en un shadow root que contiene el foco, la raíz cierra la capa y detiene la tecla en el momento, y un framework que escucha más arriba no la recibe. Son `select`, `combobox`, `navigation-menu`, `dropdown-menu`, `context-menu` y `menubar`, y un `popover` que no contiene el foco.
+
+`closeOverlaysIn()` y `dismissOverlayOnTopIn()` siguen exportadas, como obsoletas, porque las importan las versiones publicadas de `dialog`, `alert-dialog` y `drawer`.
 
 ## Consequences
 
@@ -61,9 +65,9 @@ Algunos se cierran también con una tecla cancelada. Si uno de ellos está abier
 - ❌ Con `click`, la capa se cierra una tarea después. Un test que comprueba el estado justo después de `click()` tiene que esperar.
 - ❌ Cada copia escucha las pulsaciones de la página desde la primera capa que se crea, aunque ninguna esté abierta.
 - ❌ El botón Atrás de Android no cierra una capa: solo llega a los mecanismos nativos.
-- ❌ Conviven dos sistemas hasta que los doce componentes usen `Layer`.
+- ❌ Conviven dos sistemas hasta la próxima versión mayor.
 - ❌ Dentro de un shadow root cerrado, el recorrido de un evento no muestra la capa desde `window`. La copia que oye la pulsación la sigue hasta ese shadow root y decide otra vez con el recorrido completo. Si la página detiene el evento antes, en captura, esa parte falta: una pulsación dentro de la capa cuenta como una de fuera, y si detiene el `pointerdown` en `document`, el clic en el backdrop no cierra el modal. Llamar a `open()` en un modal abierto desde un `pointerdown` en captura tampoco lo mantiene abierto ahí.
-- ❌ Hasta que `navigation-menu` use `Layer`, y con versiones anteriores de `dialog` y `drawer`: una capa inerte abierta dentro de uno de ellos usa el Escape si ese componente se cerraría con la tecla. Si la dejara pasar, se cerrarían los dos.
+- ❌ Con versiones anteriores de `navigation-menu`, `dialog` y `drawer`: una capa inerte abierta dentro de uno de ellos usa el Escape si ese componente se cerraría con la tecla. Si la dejara pasar, se cerrarían los dos.
 - ❌ Con una versión anterior de `dialog`, `alert-dialog` o `drawer` abierta dentro de una capa que no es un modal y el foco en `<body>`, un Escape cierra los dos. Dentro de un modal, el Escape no cierra nada hasta que el foco vuelve al de dentro, y el clic en el backdrop de fuera es para el de dentro, también si está en un `popover` abierto en medio.
 
 ## Alternatives Considered
@@ -82,7 +86,7 @@ Algunos se cierran también con una tecla cancelada. Si uno de ellos está abier
 
 ### 4. Consultar el DOM para saber qué está abierto
 
-❌ Rechazado: es lo que hace `nested-overlays.ts`. Conoce cada componente por su etiqueta, no dice cuál de dos capas contiguas se abrió la última y no ve dentro de un shadow root.
+❌ Rechazado: es lo que hacían los componentes antes de `Layer`, y lo que queda en `old-layers.ts`. Conoce cada componente por su etiqueta, no dice cuál de dos capas contiguas se abrió la última y no ve dentro de un shadow root.
 
 ## Related Decisions
 
