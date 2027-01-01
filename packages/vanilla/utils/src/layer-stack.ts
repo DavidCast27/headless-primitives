@@ -481,8 +481,9 @@ function closeWithPress(layers: readonly LayerRecord[], event: Event) {
 }
 
 /** The press in progress ends without a click. */
-function losePress() {
-  const registry = layerRegistry();
+const losePress = () => losePressOf(layerRegistry());
+
+function losePressOf(registry: LayerRegistry) {
   const { press } = registry;
   registry.press = null;
   if (press) releaseFocus(press);
@@ -535,15 +536,17 @@ function handlePointerDown(event: Event) {
 }
 
 function handleRelease(event: PointerEvent) {
-  const { press } = layerRegistry();
+  const registry = layerRegistry();
+  const { press } = registry;
   if (!press) return;
   const isFirst = claim(event);
   if (isFirst) {
     // Only the main button gives a click.
     if (event.button > 0) return losePress();
     press.endPath = event.composedPath();
+    // It outlives the page in a test that ends before, so it does not look for the document again.
     setTimeout(() => {
-      if (layerRegistry().press === press) losePress();
+      if (registry.press === press) losePressOf(registry);
     }, CLICK_TIMEOUT_MS);
   }
   if (press.endPath && claimPath(event, isFirst)) {

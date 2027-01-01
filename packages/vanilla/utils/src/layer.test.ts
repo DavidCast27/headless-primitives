@@ -2470,6 +2470,21 @@ describe("a callback of the component", () => {
     expect(closed, "it closed itself").toEqual([]);
   });
 
+  it("waits for a click with no need of the document", () => {
+    vi.useFakeTimers();
+    new Panel("a").open();
+    pointer("pointerdown", outside);
+    pointer("pointerup", outside);
+    // A test runner can take the page away before the wait ends.
+    vi.stubGlobal("document", undefined);
+    try {
+      expect(() => vi.runAllTimers()).not.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(layerRegistry().press).toBeNull();
+  });
+
   it.each(["onClose", "returnFocus"] as const)("can throw in %s", async (name) => {
     vi.useFakeTimers();
     const fail = () => {
