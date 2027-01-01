@@ -4,7 +4,7 @@
  */
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { leavePointer, pressPage, pressTab, SETTLE } from "./lib/layer.js";
+import { isWebKit, leavePointer, pressPage, pressTab, SETTLE } from "./lib/layer.js";
 import { loadPage, PACKAGES } from "./lib/page.js";
 
 const STYLES = ["theme.css", "tooltip.css"];
@@ -16,8 +16,8 @@ const TOOLTIP = `
   </hp-tooltip>`;
 
 /** Shows `markup` with the tooltip away from the edges, and notes each `data-state` of it. */
-async function show(page: Page, { styles = false, markup = TOOLTIP } = {}) {
-  await loadPage(page, `<div style="padding: 200px 400px">${markup}</div>`, ["tooltip"]);
+async function show(page: Page, { styles = false, markup = TOOLTIP, packages = ["tooltip"] } = {}) {
+  await loadPage(page, `<div style="padding: 200px 400px">${markup}</div>`, packages);
   for (const file of styles ? STYLES : []) {
     await page.addStyleTag({ path: join(PACKAGES, "styles/src", file) });
   }
@@ -354,7 +354,9 @@ test("a click shows it only by hover, after its delay", async ({ page }) => {
   expect(await states()).toEqual([]);
 });
 
-test("the focus that a dialog gives back shows it only for the keyboard", async ({ page }) => {
+test("the focus that a native dialog gives back shows it only with a focus ring", async ({
+  page,
+}) => {
   const { states } = await show(page, {
     markup: `${SLOW}<dialog id="dialog"><button id="close">Close</button></dialog>`,
   });
@@ -365,18 +367,68 @@ test("the focus that a dialog gives back shows it only for the keyboard", async 
   });
   await page.locator("#button").click();
   await page.locator("#close").click();
-  await expectFocus(page, "#button", { ring: false });
+  const button = page.locator("#button");
+  await expect(button).toBeFocused();
+  // WebKit draws the ring for the focus that a native dialog moves, also after a click. Its bug for
+  // `showModal()` is https://bugs.webkit.org/show_bug.cgi?id=247416, and `close()` does the same.
+  // The tooltip agrees with what the user sees: open with the ring, closed without it.
+  const hasRing = await button.evaluate((button) => button.matches(":focus-visible"));
+  if (!isWebKit(page)) expect(hasRing).toBe(false);
   await page.waitForTimeout(SETTLE);
-  expect(await states()).toEqual([]);
+  expect(await states()).toEqual(hasRing ? ["open"] : []);
 
-  await page.locator("#button").blur();
-  await page.locator("#button").focus();
+  await button.blur();
+  await button.focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#close")).toBeFocused();
+  await expect(page.locator("#content")).toHaveAttribute("data-state", "closed");
   await page.keyboard.press("Enter");
   await expectFocus(page, "#button", { ring: true });
   await expect(page.locator("#content")).toHaveAttribute("data-state", "open");
 });
+
+/** Each one has the tooltip on its trigger, and closes with a click on `#close`. */
+const OPENERS = {
+  dialog: (tooltip: string) => `
+    <hp-dialog>${tooltip}
+      <hp-dialog-content><hp-dialog-close id="close">Close</hp-dialog-close></hp-dialog-content>
+    </hp-dialog>`,
+  popover: (tooltip: string) => `
+    <hp-popover>${tooltip}
+      <hp-popover-content>
+        <button id="close" tabindex="0" onclick="this.closest('hp-popover').close()">Close</button>
+      </hp-popover-content>
+    </hp-popover>`,
+  "dropdown-menu": (tooltip: string) => `
+    <hp-dropdown-menu>${tooltip}
+      <hp-dropdown-menu-content>
+        <hp-dropdown-menu-item id="close">Rename</hp-dropdown-menu-item>
+      </hp-dropdown-menu-content>
+    </hp-dropdown-menu>`,
+};
+
+for (const [name, markup] of Object.entries(OPENERS)) {
+  test(`the focus that hp-${name} gives back shows it only for the keyboard`, async ({ page }) => {
+    const trigger = `<hp-${name}-trigger id="button">Open</hp-${name}-trigger>`;
+    const { states } = await show(page, {
+      markup: markup(SLOW.replace(/<button.*<\/button>/, trigger)),
+      packages: ["tooltip", name],
+    });
+    await page.locator("#button").click();
+    await page.locator("#close").click();
+    await expect(page.locator("#close")).toBeHidden();
+    await expectFocus(page, "#button", { ring: false });
+    await page.waitForTimeout(SETTLE);
+    expect(await states()).toEqual([]);
+
+    await page.keyboard.press("Enter");
+    // Only the popover leaves the focus on its trigger.
+    await page.locator("#close").focus();
+    await page.keyboard.press("Escape");
+    await expectFocus(page, "#button", { ring: true });
+    await expect(page.locator("#content")).toHaveAttribute("data-state", "open");
+  });
+}
 
 test("the keyboard shows it on a control in a shadow root, and a click does not", async ({
   page,

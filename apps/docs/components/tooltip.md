@@ -244,6 +244,7 @@ La tecla que cancela un texto en composición, como en japonés o chino, no ocul
 
 Solo el foco visible (`:focus-visible`) muestra el tooltip. En un botón, el foco que deja un clic no lo muestra: aparece por hover, después de `show-delay`. Tampoco lo muestra el foco que un diálogo devuelve al trigger cuando se cierra con el ratón.
 
+- En Safari, con un `<dialog>` nativo el tooltip sí aparece en ese caso: el navegador da foco visible al trigger aunque el diálogo se cierre con el ratón.
 - En un campo de texto y en un `<select>` nativo, los navegadores dan foco visible también a un clic, así que el tooltip aparece al momento.
 - En un control dentro del shadow root de otro elemento, cuenta el foco de ese control. Si el shadow root es cerrado (`mode: "closed"`), el navegador no dice cómo llegó el foco y el tooltip lo trata como foco del teclado.
 - Cambiar de ventana y volver no muestra ni oculta un tooltip que depende del foco.
