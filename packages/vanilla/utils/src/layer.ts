@@ -13,8 +13,15 @@ import {
   type LayerCloseReason,
   type LayerRecord,
 } from "./layer-stack.js";
-import { closeOverlaysIn } from "./nested-overlays.js";
-import { dismissOldModal, hasOldModalInside, oldModalOnTopIn } from "./old-layers.js";
+import {
+  closeOldLayersIn,
+  dismissOldModal,
+  hasMarkedModalInside,
+  hasOldLayerInside,
+  hasOldModalInside,
+  oldModalOnTopIn,
+  watchOldLayersInside,
+} from "./old-layers.js";
 import { isRendered } from "./rendered.js";
 import { isScrollContainer } from "./scroll-container.js";
 
@@ -126,7 +133,23 @@ export class Layer {
 
   /** Whether a layer is open inside, of the ones with `holdsParent`. */
   get hasLayersInside(): boolean {
-    return this._record !== null && hasHoldingLayersInside(this._record);
+    const record = this._record;
+    if (!record) return false;
+    return (
+      hasHoldingLayersInside(record) || hasOldLayerInside(record.content(), layerRegistry().open)
+    );
+  }
+
+  /**
+   * Whether a modal is open inside: a layer with `modal`, or content of the page with
+   * `aria-modal="true"` and `data-state="open"`.
+   */
+  get hasModalInside(): boolean {
+    const record = this._record;
+    if (!record) return false;
+    return (
+      layersInside(record).some((inner) => inner.modal) || hasMarkedModalInside(record.content())
+    );
   }
 
   /**
@@ -224,12 +247,21 @@ export class Layer {
         if (old) dismissOldModal(old.root);
         else this._closeNow(reason, event);
       },
-      layersInsideClosed: () => runSafely(() => options.onLayersInsideClosed?.()),
+      layersInsideClosed: () => {
+        if (!this.hasLayersInside) runSafely(() => options.onLayersInsideClosed?.());
+      },
     };
     return record;
   }
 
+  /** Whether it waits for an old modal inside, which is not above it in the shared order. */
+  private _isUnderOldModal(): boolean {
+    const { content, onLayersInsideClosed } = this._options;
+    return !!onLayersInsideClosed && hasOldModalInside(content(), layerRegistry().open);
+  }
+
   private _isActive(): boolean {
+    if (this._isUnderOldModal()) return false;
     if (this._options.isActive) return this._options.isActive();
     const content = this._options.content();
     return content !== null && isRendered(content);
@@ -237,6 +269,7 @@ export class Layer {
 
   private _contains(path: readonly EventTarget[]): boolean {
     const options = this._options;
+    if (this._isUnderOldModal()) return true;
     if (options.isInside) return options.isInside(path);
     return [options.content(), options.trigger?.()].some((part) => part && path.includes(part));
   }
@@ -269,6 +302,10 @@ export class Layer {
     });
     disabled.observe(root, { attributeFilter: ["disabled"] });
     signal.addEventListener("abort", () => disabled.disconnect());
+
+    if (this._options.onLayersInsideClosed) {
+      watchOldLayersInside(record, layerRegistry().open, () => record.layersInsideClosed(), signal);
+    }
 
     // A focus that moves inside one shadow root, and every scroll in it, never leave it.
     const shadowRoots = shadowRootsAround(root);
@@ -335,7 +372,7 @@ export class Layer {
         inner.requestClose("parent", event);
       }
     }
-    if (this._record === record) runSafely(() => closeOverlaysIn(record.content()));
+    if (this._record === record) runSafely(() => closeOldLayersIn(record.content()));
     if (this._record === record) this._giveFocusBack(record, reason, event);
     return this._record === record;
   }
@@ -402,7 +439,7 @@ export class Layer {
     const inside = layersInside(record);
     if (reason === "scroll" && [record, ...inside].some((layer) => layer.ignoresScroll())) return;
     // The modal would be hidden with the layer.
-    if (inside.some((inner) => inner.modal) || hasOldModalInside(record.content())) return;
+    if (this.hasModalInside) return;
     this._closeFor(reason, event);
   }
 }
