@@ -165,10 +165,10 @@ Contenedor raíz del árbol.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                                     |
-| -------------------- | --------- | ----------- | --------------------------------------------------------------- |
-| `selected`           | `string`  | `""`        | Valor(es) seleccionado(s). En multi-select, separados por coma. |
-| `multi-select`       | `boolean` | `false`     | Habilita selección múltiple.                                    |
+| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                                                                                                      |
+| -------------------- | --------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `selected`           | `string`  | `""`        | Valor(es) seleccionado(s). En multi-select, separados por coma.                                                                  |
+| `multi-select`       | `boolean` | `false`     | Habilita selección múltiple. `multi-select="false"`, que es lo que escribe Vue con `:multi-select="false"`, cuenta como `false`. |
 
 #### Métodos
 
@@ -195,10 +195,12 @@ Nodo del árbol (hoja o padre expandible).
 
 | Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                          |
 | -------------------- | --------- | ----------- | ---------------------------------------------------- |
-| `value`              | `string`  | `""`        | Identificador único del nodo.                        |
+| `value`              | `string`  | auto (UUID) | Identificador único del nodo.                        |
 | `disabled`           | `boolean` | `false`     | Impide seleccionar, abrir y cerrar el nodo.          |
 | `selected`           | `boolean` | `false`     | Estado de selección.                                 |
 | `expanded`           | `boolean` | `false`     | Estado de expansión (solo si tiene `hp-tree-group`). |
+
+Al borrar `value` con `null`, `undefined`, `""` o quitando el atributo, el nodo vuelve al valor generado que tenía. El valor generado no se escribe en el atributo.
 
 #### Métodos
 

@@ -1093,3 +1093,68 @@ describe("keyboard in nested items", () => {
     expect(press("w1", "ArrowLeft")).toEqual(["w"]);
   });
 });
+
+describe("properties that a framework clears", () => {
+  function mount(attributes: string) {
+    document.body.innerHTML = `
+      <hp-tree>
+        <hp-tree-item ${attributes}>A
+          <hp-tree-group><hp-tree-item value="a1">A1</hp-tree-item></hp-tree-group>
+        </hp-tree-item>
+      </hp-tree>`;
+    return {
+      tree: document.querySelector("hp-tree") as HeadlessTree,
+      item: document.querySelector("hp-tree-item") as HeadlessTreeItem,
+    };
+  }
+
+  it.each([null, undefined, "", 0])("closes the item with expanded = %j", async (empty) => {
+    const { item } = mount("expanded");
+    Object.assign(item, { expanded: empty });
+    expect(item.expanded).toBe(false);
+    expect(item.getAttribute("aria-expanded")).toBe("false");
+    await item.updateComplete;
+    expect(item.hasAttribute("expanded")).toBe(false);
+  });
+
+  it("stores expanded as a boolean", () => {
+    const { item } = mount("");
+    Object.assign(item, { expanded: 3 });
+    expect(item.expanded).toBe(true);
+    expect(item.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it.each([null, undefined, ""])("generates a value again with value = %j", async (empty) => {
+    const { tree, item } = mount("");
+    const generated = item.value;
+    item.value = "x";
+    expect(item.getAttribute("value")).toBe("x");
+    Object.assign(item, { value: empty });
+    expect(item.value).toBe(generated);
+    await item.updateComplete;
+    expect(item.hasAttribute("value")).toBe(false);
+    item.click();
+    expect(tree.selected).toBe(generated);
+  });
+
+  it("keeps a value that is a number as it is", async () => {
+    const { item } = mount("");
+    Object.assign(item, { value: 7 });
+    await item.updateComplete;
+    expect(item.value).toBe(7);
+    expect(item.getAttribute("value")).toBe("7");
+  });
+
+  // Vue writes the text: it finds no property with the name of the attribute.
+  it('reads multi-select="false" as false and removes it', async () => {
+    const { tree } = mount("");
+    for (const before of [false, true]) {
+      tree.multiSelect = before;
+      await tree.updateComplete;
+      tree.setAttribute("multi-select", "false");
+      expect(tree.multiSelect).toBe(false);
+      expect(tree.hasAttribute("aria-multiselectable")).toBe(false);
+      expect(tree.hasAttribute("multi-select")).toBe(false);
+    }
+  });
+});

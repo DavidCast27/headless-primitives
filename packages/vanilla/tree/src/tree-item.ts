@@ -1,4 +1,9 @@
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import {
+  HeadlessElement,
+  customElement,
+  mirrorAttribute,
+  toBoolean,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { HeadlessTree } from "./tree.js";
 
@@ -9,12 +14,16 @@ export class HeadlessTreeItem extends HeadlessElement {
   private _selected = false;
   private _expanded = false;
 
-  @property({ type: String, reflect: true, useDefault: true })
+  // Not reflected by Lit, which would write a generated value too.
+  @property({ type: String })
   get value(): string {
     return this._value;
   }
   set value(v: string) {
-    this._value = v ?? "";
+    const isEmpty = (v ?? "") === "";
+    mirrorAttribute(this, "value", isEmpty ? null : String(v));
+    // Before the first connection, connectedCallback() generates it.
+    this._value = !isEmpty ? v : this.isConnected ? this.hpId : "";
   }
 
   @property({ type: Boolean, reflect: true })
@@ -40,9 +49,9 @@ export class HeadlessTreeItem extends HeadlessElement {
     return this._expanded;
   }
   set expanded(v: boolean) {
-    this._expanded = v;
+    this._expanded = toBoolean(v);
     this._sync();
-    if (v) this._returnTabStop();
+    if (this._expanded) this._returnTabStop();
     else this._takeTabStop();
   }
 
@@ -50,7 +59,6 @@ export class HeadlessTreeItem extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "tree-item");
     if (!this.hasAttribute("role")) this.setAttribute("role", "treeitem");
-    // Written to the private field so that a generated value is not reflected.
     if (!this._value) this._value = this.hpId;
     this.setAttribute("tabindex", "-1");
     this.addEventListener("click", this._handleClick);

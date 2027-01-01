@@ -223,14 +223,5 @@ export const knownFailures: Record<string, Record<string, string>> = {
     'hp-tooltip.hideDelay = "wrong"': "#281",
   },
 
-  tree: {
-    "hp-tree-item.value = null after another value": "no value is generated again",
-    "hp-tree-item.value = undefined after another value": "no value is generated again",
-    'hp-tree-item.value = "" after another value': "no value is generated again",
-    "hp-tree-item.expanded = null": "#281",
-    "hp-tree-item.expanded = undefined": "#281",
-    'hp-tree-item.expanded = ""': "#281",
-    "hp-tree-item.expanded = 1": "#281",
-    'hp-tree.multiSelect with multi-select="false"': "#289",
-  },
+  tree: {},
 };

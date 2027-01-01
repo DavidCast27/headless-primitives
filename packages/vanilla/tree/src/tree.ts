@@ -1,4 +1,4 @@
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import { HeadlessElement, customElement, removeFalse } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import { HeadlessTreeItem, _getVisibleTreeItems } from "./tree-item.js";
 
@@ -44,6 +44,12 @@ export class HeadlessTree extends HeadlessElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener("hp-item-select", this._handleItemSelect as EventListener);
+  }
+
+  // Vue writes the text "false" in an attribute with a dash.
+  attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    if (name === "multi-select" && removeFalse(this, name)) return;
+    super.attributeChangedCallback(name, old, next);
   }
 
   /** Returns the set of selected values (useful in multi-select mode). */
