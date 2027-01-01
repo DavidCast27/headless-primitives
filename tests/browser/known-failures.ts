@@ -3,8 +3,6 @@ type KnownFailures = Record<string, string>;
 
 const INNER_STAYS_OPEN = "it closes, and leaves the inner one open";
 const OUTER_USES_ESCAPE = "one Escape closes both: it does not look at the inner one";
-const NAVIGATION_MENU_INSIDE =
-  "one Escape closes both: the inner one gets the key after the outer one";
 const INERT_USES_ESCAPE = "it takes the Escape of the modal of the page that makes it inert";
 const CLOSES_WITH_INERT = "the inert one closes, so that this one does not close with it";
 
@@ -16,45 +14,17 @@ const CLOSES_WITH_INERT = "the inert one closes, so that this one does not close
  * It is for every browser. `known-failures-by-browser.ts` has what is different in one.
  */
 export const knownFailures: Record<string, KnownFailures> = {
-  dialog: {
-    S2: "#272",
-    "N1 > navigation-menu opened with hover": NAVIGATION_MENU_INSIDE,
-    "N6 > navigation-menu": NAVIGATION_MENU_INSIDE,
-    "X9 with a slot": "the one in the slot keeps the page locked",
-    "X13 opened first": "it takes the Escape of the popover that opened after it",
-    "X21 focus in it": CLOSES_WITH_INERT,
-  },
+  dialog: {},
 
-  "dialog without a backdrop": {
-    "S1 after a press on the page": "#274",
-  },
+  "dialog without a backdrop": {},
 
-  "alert-dialog": {
-    S2: "#272",
-    "S1 after a press on the page": "the press takes the focus out, and then it hears no key",
-    "N4 > dialog": "the press is on the outer backdrop, and nothing listens there",
-    "N4 > drawer": "the press is on the outer backdrop, and nothing listens there",
-    "X9 with a slot": "the one in the slot keeps the page locked",
-    "X21 focus in it": "it uses every Escape, also with the inert one in it",
-  },
+  "alert-dialog": {},
 
-  drawer: {
-    S2: "#272",
-    "N1 > navigation-menu opened with hover": NAVIGATION_MENU_INSIDE,
-    "N6 > navigation-menu": NAVIGATION_MENU_INSIDE,
-    "X9 with a slot": "the one in the slot keeps the page locked",
-    "X13 opened first": "it takes the Escape of the popover that opened after it",
-    X1: "it knows a drawer inside by its tag, and here the second copy has another tag",
-    "X21 focus in it": CLOSES_WITH_INERT,
-  },
+  drawer: {},
 
-  "drawer without a backdrop": {
-    "S1 after a press on the page": "#274",
-  },
+  "drawer without a backdrop": {},
 
-  popover: {
-    "X20 around a dialog": "it closes: the dialog in it is not in the shared order of the layers",
-  },
+  popover: {},
 
   select: {},
 
@@ -120,20 +90,11 @@ export const knownFailures: Record<string, KnownFailures> = {
     "S6 Tab": "it stays open when the focus leaves its panel",
     "S12 Tab": "it stays open when the focus leaves its panel",
     S11: "the click that opens it also closes it",
-    "N1 > dialog": OUTER_USES_ESCAPE,
-    "N1 > alert-dialog": OUTER_USES_ESCAPE,
-    "N1 > drawer": OUTER_USES_ESCAPE,
     "N1 > combobox": "#300",
     "N1 > navigation-menu": OUTER_USES_ESCAPE,
     "N1 > navigation-menu opened with hover": OUTER_USES_ESCAPE,
-    "N2 > dialog": OUTER_USES_ESCAPE,
-    "N2 > alert-dialog": OUTER_USES_ESCAPE,
-    "N2 > drawer": OUTER_USES_ESCAPE,
     "N2 > combobox": "#300",
     "N2 > navigation-menu": OUTER_USES_ESCAPE,
-    "N6 > dialog": OUTER_USES_ESCAPE,
-    "N6 > alert-dialog": OUTER_USES_ESCAPE,
-    "N6 > drawer": OUTER_USES_ESCAPE,
     "N6 > combobox": "#300",
     "N6 > navigation-menu": OUTER_USES_ESCAPE,
     "N5 > dialog": INNER_STAYS_OPEN,
@@ -155,7 +116,6 @@ export const knownFailures: Record<string, KnownFailures> = {
     "X8 cancelled by the page": "#300",
     "X10 press on its text": "it sees only the host of the shadow root, which is outside",
     "X13 opened last": "the popover beside it takes the Escape",
-    X14: "the dialog closes with its Escape",
     "X17 pointerdown": "the click that opens it also closes it",
     X18: "the click that opens it also closes it",
     "X8 focus on the page": "the page gets the Escape that closes it",

@@ -9,6 +9,9 @@ import type {
   HeadlessAlertDialogAction,
 } from "./alert-dialog.js";
 
+/** A press closes a layer in the task after its click. */
+const afterClick = () => new Promise((resolve) => setTimeout(resolve));
+
 describe("HpAlertDialog", () => {
   let root: HeadlessAlertDialog;
   let trigger: HeadlessAlertDialogTrigger;
@@ -56,17 +59,18 @@ describe("HpAlertDialog", () => {
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("NO cierra al hacer click en el backdrop", () => {
+  it("NO cierra al hacer click en el backdrop", async () => {
     trigger.dispatchEvent(new MouseEvent("click"));
     expect(content.getAttribute("data-state")).toBe("open");
     backdrop.dispatchEvent(new MouseEvent("click"));
+    await afterClick();
     expect(content.getAttribute("data-state")).toBe("open");
   });
 
   it("NO cierra al presionar Escape", () => {
     trigger.dispatchEvent(new MouseEvent("click"));
     expect(content.getAttribute("data-state")).toBe("open");
-    content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(content.getAttribute("data-state")).toBe("open");
   });
 
@@ -1206,7 +1210,7 @@ describe("HpAlertDialog focus when a nested one closes", () => {
 });
 
 describe("HpAlertDialog backdrop nunca registra click handler", () => {
-  it("no marca el backdrop con data-hp-backdrop-click-disabled-by-alert (valida que el click handler no está)", () => {
+  it("no marca el backdrop con data-hp-backdrop-click-disabled-by-alert (valida que el click handler no está)", async () => {
     const root = document.createElement("hp-alert-dialog") as HeadlessAlertDialog;
     const trigger = document.createElement("hp-alert-dialog-trigger") as HeadlessAlertDialogTrigger;
     const backdrop = document.createElement(
@@ -1223,6 +1227,7 @@ describe("HpAlertDialog backdrop nunca registra click handler", () => {
     trigger.dispatchEvent(new MouseEvent("click"));
     expect(content.getAttribute("data-state")).toBe("open");
     backdrop.dispatchEvent(new MouseEvent("click"));
+    await afterClick();
     expect(content.getAttribute("data-state")).toBe("open");
 
     root.remove();
