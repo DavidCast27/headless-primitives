@@ -17,7 +17,7 @@ Only the focus of the keyboard shows `hp-tooltip`, the pointer can move onto its
 
 - It no longer closes and opens again and again while the pointer moves over a trigger that the tooltip covers, and a click there gets to the trigger. This needs the `base.css` of this release.
 - Moved, or removed and added again, while it is visible, it comes back closed and the first hover, focus or `show()` shows it. Before, the first one did nothing, and an `hp-close` came later. As before, the move itself emits nothing.
-- Content that arrives or is replaced while the tooltip is visible is visible too.
+- Content that arrives or is replaced while the tooltip is visible is visible too. Content that is replaced under the pointer stays open if the new one is under it too, also in Safari, which reports that only when the pointer moves.
 - Another window that takes the focus and gives it back neither hides nor shows it.
 - The Escape that cancels a text in composition no longer closes it in Safari.
 - Inside an element with `inert`, it closes with Escape and leaves the key to your page: when your page opens a modal of its own and sets `inert` on the rest, the key is for that modal.

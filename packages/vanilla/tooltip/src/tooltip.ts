@@ -126,8 +126,8 @@ export class HeadlessTooltip extends HeadlessElement {
   private _awayFrom: EventTarget | null = null;
   /** The last event of the pointer while it is on the trigger. */
   private _pointer: MouseEvent | null = null;
-  /** Whether the pointer went from the trigger onto the content, which then stays. */
-  private _isPointerOnContent = false;
+  /** The last event of the pointer since it went from the trigger onto the content, which then stays. */
+  private _pointerOnContent: MouseEvent | null = null;
   private _layer: Layer = new Layer({
     root: this,
     // Shown before its content arrives, it still closes with an Escape.
@@ -196,15 +196,18 @@ export class HeadlessTooltip extends HeadlessElement {
   _attachContent(content: HTMLElement, signal: AbortSignal) {
     if (content !== this._content) return;
     content.addEventListener("mouseenter", this._handleContentEnter, { signal });
-    content.addEventListener("mousemove", this._letTriggerGetPointer, { signal });
+    content.addEventListener("mousemove", this._handleContentMove, { signal });
     content.addEventListener("mouseleave", this._handleContentLeave, { signal });
     // The entry animation moves it.
     content.addEventListener("animationend", this._checkStillPointer, { signal });
     content.addEventListener("click", this._handleContentClick, { signal });
+    // Removed under the pointer, it gets no mouseleave.
+    signal.addEventListener("abort", this._handleContentRemoved, { once: true });
     if (!this._isVisible) return;
     this._setVisible(true);
-    // The content that the pointer was on went away with no mouseleave.
-    if (!this._isPointerOnContent) return;
+    // It can take the place of the one that the pointer was on. Safari tells it so only when the
+    // pointer moves.
+    if (!this._pointerOnContent || this._isOverContent(this._pointerOnContent)) return;
     this._forgetPointerOnContent();
     this._scheduleHide();
   }
@@ -254,17 +257,24 @@ export class HeadlessTooltip extends HeadlessElement {
     this._content?.removeAttribute("data-hp-covers-trigger");
     this._scheduleHide();
     // One jump from under the text to another part of it: the browser still saw through it.
-    const under = this._elementUnder(event);
-    if (!this._isVisible || !under || !this._content?.contains(under)) return;
+    if (!this._isVisible || !this._isOverContent(event)) return;
     this._handleContentEnter(event);
-    // The content gets a mouseleave only after a move on it.
-    for (const type of POINTER_MOVES) {
-      window.addEventListener(type, this._checkAfterJump, { capture: true, signal: this.signal });
-    }
+    this._startPointerCheck();
   };
 
+  private _handleContentRemoved = () => {
+    if (this._pointerOnContent) this._startPointerCheck();
+  };
+
+  /** The content gets a mouseleave only after a move on it. Until then, the window tells. */
+  private _startPointerCheck() {
+    for (const type of POINTER_MOVES) {
+      window.addEventListener(type, this._checkPointer, { capture: true, signal: this.signal });
+    }
+  }
+
   /** Runs until the pointer is off both the text and the trigger, or their own events tell. */
-  private _checkAfterJump = (event: MouseEvent) => {
+  private _checkPointer = (event: MouseEvent) => {
     // Out of the window, there is no element for it to go to.
     const isOut = event.type === "mouseout" && !event.relatedTarget;
     const under = isOut ? null : this._elementUnder(event);
@@ -272,21 +282,26 @@ export class HeadlessTooltip extends HeadlessElement {
     if (!isOnEither) this._handleContentLeave(event);
   };
 
-  private _endJumpCheck() {
+  private _endPointerCheck() {
     for (const type of POINTER_MOVES) {
-      window.removeEventListener(type, this._checkAfterJump, true);
+      window.removeEventListener(type, this._checkPointer, true);
     }
   }
 
   private _forgetPointerOnContent() {
-    this._isPointerOnContent = false;
-    this._endJumpCheck();
+    this._pointerOnContent = null;
+    this._endPointerCheck();
   }
 
   /** By its place: the event does not tell what it is on inside a closed shadow root. */
   private _elementUnder({ clientX, clientY }: MouseEvent) {
     const root = this.getRootNode() as Partial<DocumentOrShadowRoot>;
     return root.elementFromPoint?.(clientX, clientY) ?? null;
+  }
+
+  private _isOverContent(event: MouseEvent) {
+    const under = this._elementUnder(event);
+    return !!under && !!this._content?.contains(under);
   }
 
   private _scheduleHide() {
@@ -299,11 +314,16 @@ export class HeadlessTooltip extends HeadlessElement {
    * text, without a pending hide, changes nothing.
    */
   private _handleContentEnter = (event: MouseEvent) => {
-    this._endJumpCheck();
+    this._endPointerCheck();
     this._letTriggerGetPointer(event);
     if (!this._isVisible || !this._hideTimeout) return;
     this._clearTimeouts();
-    this._isPointerOnContent = true;
+    this._pointerOnContent = event;
+  };
+
+  private _handleContentMove = (event: MouseEvent) => {
+    if (this._pointerOnContent) this._pointerOnContent = event;
+    this._letTriggerGetPointer(event);
   };
 
   private _handleContentLeave = (event: MouseEvent) => {
@@ -311,7 +331,7 @@ export class HeadlessTooltip extends HeadlessElement {
     if (!this._triggerEl?.contains(event.relatedTarget as Node | null)) {
       this._content?.removeAttribute("data-hp-covers-trigger");
     }
-    if (!this._isPointerOnContent) return;
+    if (!this._pointerOnContent) return;
     this._forgetPointerOnContent();
     this._scheduleHide();
   };
@@ -392,7 +412,7 @@ export class HeadlessTooltip extends HeadlessElement {
   private _leaveFocus() {
     this._hasFocusShown = false;
     // A press on the text, to select it, also takes the focus from the trigger.
-    if (!this._isPointerOnContent) this._scheduleHide();
+    if (!this._pointerOnContent) this._scheduleHide();
   }
 
   private _isActiveElement(target: EventTarget | null) {
