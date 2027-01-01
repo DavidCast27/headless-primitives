@@ -9,6 +9,9 @@ import type {
   HeadlessDrawerClose,
 } from "./drawer.js";
 
+/** A press closes a layer in the task after its click. */
+const afterClick = () => new Promise((resolve) => setTimeout(resolve));
+
 describe("HpDrawer", () => {
   let drawer: HeadlessDrawer;
   let trigger: HeadlessDrawerTrigger;
@@ -69,16 +72,17 @@ describe("HpDrawer", () => {
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("closes the drawer when backdrop is clicked", () => {
+  it("closes the drawer when backdrop is clicked", async () => {
     trigger.dispatchEvent(new MouseEvent("click"));
     backdrop.dispatchEvent(new MouseEvent("click"));
+    await afterClick();
     expect(content.getAttribute("data-state")).toBe("closed");
     expect(backdrop.getAttribute("data-state")).toBe("closed");
   });
 
   it("closes the drawer when Escape is pressed", () => {
     trigger.dispatchEvent(new MouseEvent("click"));
-    content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 
@@ -92,12 +96,12 @@ describe("HpDrawer", () => {
 
     content.focus();
     expect(document.activeElement).toBe(content);
-    content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(content.getAttribute("data-state")).toBe("closed");
     expect(content.hasAttribute("tabindex")).toBe(false);
   });
 
-  it("emits hp-show and hp-hide on each transition", () => {
+  it("emits hp-show and hp-hide on each transition", async () => {
     let showCount = 0;
     let hideCount = 0;
     drawer.addEventListener("hp-show", () => showCount++);
@@ -107,6 +111,7 @@ describe("HpDrawer", () => {
     expect(showCount).toBe(1);
 
     backdrop.dispatchEvent(new MouseEvent("click"));
+    await afterClick();
     expect(hideCount).toBe(1);
   });
 
@@ -489,17 +494,23 @@ describe.each(["open", "closed"] as const)("HpDrawer scroll lock in %s shadow ro
     expect(bodyStyle()).toBe("overflow: clip;");
   });
 
-  it("unlocks the page when Escape closes the outer drawer with a slotted one still open", () => {
+  it("closes the slotted drawer with the first Escape, and unlocks the page with the next one", () => {
     const [outer, inner] = slotted();
     outer.show();
     inner.show();
-    outer
-      .querySelector("hp-drawer-content")!
-      .dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
-      );
-    expect(outer.querySelector("hp-drawer-content")!.getAttribute("data-state")).toBe("closed");
-    expect(inner.querySelector("hp-drawer-content")!.getAttribute("data-state")).toBe("open");
+    const state = (root: Element) =>
+      root.querySelector("hp-drawer-content")!.getAttribute("data-state");
+    const pressEscape = (root: Element) =>
+      root
+        .querySelector("hp-drawer-content")!
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }),
+        );
+    pressEscape(inner);
+    expect([outer, inner].map(state)).toEqual(["open", "closed"]);
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    pressEscape(outer);
+    expect(state(outer)).toBe("closed");
     expect(bodyStyle()).toBe("overflow: clip;");
   });
 
@@ -685,7 +696,7 @@ describe("HpDrawer removed or moved while open", () => {
   it("closes after it was moved, and leaves no focus trap and no lock", () => {
     drawer().show();
     move(drawer());
-    content().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    content().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(content().getAttribute("data-state")).toBe("closed");
     expect(content().hasAttribute("data-hp-focus-trap")).toBe(false);
     expect(isTabTrapped()).toBe(false);
@@ -785,6 +796,7 @@ describe("HpDrawer moved or cloned", () => {
     expect(isTabTrapped()).toBe(true);
 
     part(drawer(), "backdrop").click();
+    await afterClick();
     expect(isOpen(drawer())).toBe(false);
     expect(isTabTrapped()).toBe(false);
     expect(counts).toEqual({ show: 1, hide: 1 });
@@ -804,12 +816,13 @@ describe("HpDrawer moved or cloned", () => {
     expect(counts).toEqual({ show: 1, hide: 1 });
   });
 
-  it("closes from its backdrop and opens again from its trigger after it was moved while open", () => {
+  it("closes from its backdrop and opens again from its trigger after it was moved while open", async () => {
     const counts = record(drawer());
     part(drawer(), "trigger").click();
     move(drawer());
 
     part(drawer(), "backdrop").click();
+    await afterClick();
     expect(isOpen(drawer())).toBe(false);
     expect(part(drawer(), "backdrop").getAttribute("data-state")).toBe("closed");
     expect(isTabTrapped()).toBe(false);
@@ -831,6 +844,7 @@ describe("HpDrawer moved or cloned", () => {
     expect(part(original, "backdrop").getAttribute("data-state")).toBe("closed");
 
     part(copy, "backdrop").click();
+    await afterClick();
     expect(isOpen(copy)).toBe(false);
 
     part(original, "trigger").click();
@@ -894,6 +908,7 @@ describe("HpDrawer moved or cloned", () => {
     expect(part(copy, "trigger").getAttribute("aria-controls")).toBe(part(copy, "content").id);
 
     part(copy, "backdrop").click();
+    await afterClick();
     expect(isOpen(copy)).toBe(false);
     expect(isOpen(original)).toBe(true);
 
@@ -1055,35 +1070,39 @@ describe("HpDrawer with a drawer nested in its content", () => {
     expect(state("outer-content")).toBe("open");
   });
 
-  it("hides from its own backdrop", () => {
+  it("hides from its own backdrop", async () => {
     drawer("outer").show();
     document.getElementById("outer-backdrop")!.click();
+    await afterClick();
     expect(state("outer-content")).toBe("closed");
     expect(state("outer-backdrop")).toBe("closed");
   });
 
   // The backdrop of a nested overlay is only as big as the content around it, so a click
   // outside both contents lands on the backdrop of the outer drawer.
-  it("closes a dialog open inside it on a click on its backdrop, and stays open", () => {
+  it("closes a dialog open inside it on a click on its backdrop, and stays open", async () => {
     drawer("outer").show();
     const calls = openInOuter("hp-dialog");
     document.getElementById("outer-backdrop")!.click();
+    await afterClick();
     expect(calls).toEqual(["close"]);
     expect(state("outer-content")).toBe("open");
   });
 
-  it("closes nothing on a click on its backdrop while an alert dialog is open inside it", () => {
+  it("closes nothing on a click on its backdrop while an alert dialog is open inside it", async () => {
     drawer("outer").show();
     const calls = openInOuter("hp-alert-dialog");
     document.getElementById("outer-backdrop")!.click();
+    await afterClick();
     expect(calls).toEqual([]);
     expect(state("outer-content")).toBe("open");
   });
 
-  it("hides only the drawer open inside it on a click on its backdrop", () => {
+  it("hides only the drawer open inside it on a click on its backdrop", async () => {
     drawer("outer").show();
     drawer("inner").show();
     document.getElementById("outer-backdrop")!.click();
+    await afterClick();
     expect(state("inner-content")).toBe("closed");
     expect(document.getElementById("inner-content")!.hasAttribute("data-hp-focus-trap")).toBe(
       false,
@@ -1132,6 +1151,16 @@ describe("HpDrawer with a drawer nested in its content", () => {
     requestHide(document.getElementById(target)!);
     expect(state("inner-content")).toBe("closed");
     expect(state("outer-content")).toBe(outer);
+  });
+
+  // An app that brings two copies of the package registers the second one with a tag of its own.
+  it("stays open when a drawer with another tag hides inside it", () => {
+    drawer("outer").show();
+    const copy = document.createElement("copy-drawer");
+    copy.setAttribute("data-hp-component", "drawer");
+    document.getElementById("outer-content")!.appendChild(copy);
+    requestHide(copy);
+    expect(state("outer-content")).toBe("open");
   });
 
   it.each(["inner", "outer"])("hides only the %s drawer from its own close button", (id) => {
@@ -1305,8 +1334,9 @@ describe("HpDrawer hide events", () => {
     expectOneHide();
   });
 
-  it("emits hp-hide once when the backdrop is clicked", () => {
+  it("emits hp-hide once when the backdrop is clicked", async () => {
     document.getElementById("backdrop")!.click();
+    await afterClick();
     expectOneHide();
   });
 
