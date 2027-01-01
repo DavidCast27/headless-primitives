@@ -506,14 +506,17 @@ describe("Stepper Components", () => {
       return { root, list: root.querySelector("hp-stepper-list")! };
     }
 
-    it.each([null, undefined, ""])("restores horizontal when orientation is %j", async (empty) => {
-      const { root, list } = await createVertical();
-      expect(list.getAttribute("aria-orientation")).toBe("vertical");
-      Object.assign(root, { orientation: empty });
-      expect(root.orientation).toBe("horizontal");
-      expect(root.getAttribute("data-orientation")).toBe("horizontal");
-      expect(list.getAttribute("aria-orientation")).toBe("horizontal");
-    });
+    it.each([null, undefined, "", "wrong"])(
+      "restores horizontal when orientation is %j",
+      async (empty) => {
+        const { root, list } = await createVertical();
+        expect(list.getAttribute("aria-orientation")).toBe("vertical");
+        Object.assign(root, { orientation: empty });
+        expect(root.orientation).toBe("horizontal");
+        expect(root.getAttribute("data-orientation")).toBe("horizontal");
+        expect(list.getAttribute("aria-orientation")).toBe("horizontal");
+      },
+    );
 
     it("restores horizontal when the orientation attribute is removed", async () => {
       const { root, list } = await createVertical();
@@ -590,6 +593,243 @@ describe("Stepper Components", () => {
       expect(states(root, "hp-stepper-item", "aria-selected")).toEqual(["false", "false", "true"]);
       expect(states(root, "hp-stepper-panel")).toEqual(["hidden", "hidden", "active"]);
       expect(changes).toEqual([{ value: 2, prev: 0 }]);
+    });
+  });
+
+  // --- value that is not the index of a step ---
+
+  describe("value that is not a step", () => {
+    const states = (root: Stepper, selector: string, attribute = "data-state") =>
+      Array.from(root.querySelectorAll(selector), (el) => el.getAttribute(attribute));
+
+    /** One step is active, its panel is the visible one, and Tab reaches it. */
+    function expectActive(root: Stepper, index: number) {
+      expect(root.value).toBe(index);
+      const items = states(root, "hp-stepper-item");
+      const expected = items.map((_, i) =>
+        i < index ? "completed" : i === index ? "active" : "pending",
+      );
+      expect(items).toEqual(expected);
+      expect(states(root, "hp-stepper-item", "tabindex")).toEqual(
+        items.map((_, i) => (i === index ? "0" : "-1")),
+      );
+      expect(states(root, "hp-stepper-panel").indexOf("active")).toBe(index);
+    }
+
+    function recordChanges(root: Stepper) {
+      const details: unknown[] = [];
+      root.addEventListener("hp-change", (e) => details.push((e as CustomEvent).detail));
+      return details;
+    }
+
+    function addSteps(root: Stepper, count: number) {
+      let list = root.querySelector("hp-stepper-list");
+      if (!list) {
+        list = document.createElement("hp-stepper-list");
+        root.append(list);
+      }
+      while (count--) {
+        list.append(document.createElement("hp-stepper-item"));
+        root.append(document.createElement("hp-stepper-panel"));
+      }
+    }
+
+    function removeStep(root: Stepper, index: number) {
+      root.querySelectorAll("hp-stepper-item")[index].remove();
+      root.querySelectorAll("hp-stepper-panel")[index].remove();
+    }
+
+    const notSteps = [99, 3, -1, 1.5, "99", "3", "-1", "1.5"];
+
+    it.each(notSteps)("keeps the first step when the attribute is %j", async (value) => {
+      const root = createStepper(value as number);
+      await waitForUpdate(root);
+      expectActive(root, 0);
+
+      root.next();
+      expectActive(root, 1);
+      root.prev();
+      expectActive(root, 0);
+    });
+
+    it.each(notSteps)("keeps the active step when %j is assigned", async (value) => {
+      const root = createStepper(1);
+      await waitForUpdate(root);
+      const changes = recordChanges(root);
+
+      Object.assign(root, { value });
+      await waitForUpdate(root);
+
+      expectActive(root, 1);
+      expect(root.hasAttribute("data-state")).toBe(false);
+      expect(changes).toEqual([]);
+    });
+
+    it("does not complete when value is the number of steps", async () => {
+      const root = createStepper(2);
+      await waitForUpdate(root);
+      let completed = 0;
+      root.addEventListener("hp-complete", () => completed++);
+
+      root.value = 3;
+      expectActive(root, 2);
+      expect(completed).toBe(0);
+
+      root.complete();
+      expect(completed).toBe(1);
+      expect(root.getAttribute("data-state")).toBe("completed");
+      expect(states(root, "hp-stepper-item")).toEqual(["completed", "completed", "completed"]);
+    });
+
+    it("keeps every step completed when a value that is not a step follows complete()", async () => {
+      const root = createStepper(2);
+      await waitForUpdate(root);
+      root.complete();
+
+      root.value = 99;
+
+      expect(states(root, "hp-stepper-item")).toEqual(["completed", "completed", "completed"]);
+    });
+
+    describe("assigned before the steps exist", () => {
+      it("is used when the steps are added before it connects", async () => {
+        const root = document.createElement("hp-stepper") as Stepper;
+        root.value = 2;
+        expect(root.value).toBe(2);
+        addSteps(root, 3);
+        document.body.append(root);
+        await waitForUpdate(root);
+        expectActive(root, 2);
+      });
+
+      it("is used when the steps arrive later, and then emits hp-change", async () => {
+        const root = document.createElement("hp-stepper") as Stepper;
+        document.body.append(root);
+        await waitForUpdate(root);
+        const changes = recordChanges(root);
+        root.value = 2;
+        expect(changes).toEqual([]);
+
+        addSteps(root, 3);
+        await waitForUpdate(root);
+
+        expectActive(root, 2);
+        expect(changes).toEqual([{ value: 2, prev: 0 }]);
+      });
+
+      it("waits for its step when the steps arrive one by one", async () => {
+        const root = document.createElement("hp-stepper") as Stepper;
+        addSteps(root, 1);
+        document.body.append(root);
+        await waitForUpdate(root);
+        const changes = recordChanges(root);
+
+        root.value = 2;
+        expectActive(root, 0);
+        addSteps(root, 1);
+        await waitForUpdate(root);
+        expectActive(root, 0);
+        expect(changes).toEqual([]);
+
+        addSteps(root, 1);
+        await waitForUpdate(root);
+        expectActive(root, 2);
+        expect(changes).toEqual([{ value: 2, prev: 0 }]);
+      });
+
+      it("leaves the first step active when it is none of the steps that arrive", async () => {
+        const root = document.createElement("hp-stepper") as Stepper;
+        root.value = 99;
+        document.body.append(root);
+        await waitForUpdate(root);
+        const changes = recordChanges(root);
+
+        addSteps(root, 3);
+        await waitForUpdate(root);
+
+        expectActive(root, 0);
+        expect(changes).toEqual([]);
+      });
+
+      it.each(["a step", "complete()"])("is forgotten after %s", async (after) => {
+        const root = createStepper(0);
+        await waitForUpdate(root);
+        root.value = 3;
+        if (after === "complete()") root.complete();
+        else root.goTo(1);
+        const before = root.value;
+        const changes = recordChanges(root);
+
+        addSteps(root, 2);
+        await waitForUpdate(root);
+
+        expect(root.value).toBe(before);
+        expect(changes).toEqual([]);
+      });
+
+      it("is checked against `steps` when there are no items", () => {
+        const root = document.createElement("hp-stepper") as Stepper;
+        const changes = recordChanges(root);
+        root.value = 2;
+        expect(changes).toEqual([]);
+        root.steps = 3;
+        expect(root.value).toBe(2);
+        expect(changes).toEqual([{ value: 2, prev: 0 }]);
+        root.value = 3;
+        expect(root.value).toBe(2);
+      });
+    });
+
+    describe("when steps are removed", () => {
+      it("moves to the last step if the active one was the last", async () => {
+        const root = createStepper(2);
+        await waitForUpdate(root);
+        const changes = recordChanges(root);
+
+        removeStep(root, 2);
+        await waitForUpdate(root);
+
+        expectActive(root, 1);
+        expect(changes).toEqual([{ value: 1, prev: 2 }]);
+      });
+
+      it("activates the step that takes the place of the active one", async () => {
+        const root = createStepper(1);
+        await waitForUpdate(root);
+        const changes = recordChanges(root);
+
+        removeStep(root, 1);
+        await waitForUpdate(root);
+
+        expectActive(root, 1);
+        expect(changes).toEqual([]);
+      });
+
+      it("keeps the value when all the steps are replaced at once", async () => {
+        const root = createStepper(2);
+        await waitForUpdate(root);
+        const changes = recordChanges(root);
+
+        for (let i = 0; i < 3; i++) removeStep(root, 0);
+        addSteps(root, 3);
+        await waitForUpdate(root);
+
+        expectActive(root, 2);
+        expect(changes).toEqual([]);
+      });
+
+      it.each([
+        [2, 1],
+        [1.5, 0],
+        // No steps: there is nothing to check the value against.
+        [-2, 2],
+      ])("with `steps` = %j and no items, value is %i", (steps, value) => {
+        const root = document.createElement("hp-stepper") as Stepper;
+        root.steps = 3;
+        root.value = 2;
+        root.steps = steps;
+        expect(root.value).toBe(value);
+      });
     });
   });
 

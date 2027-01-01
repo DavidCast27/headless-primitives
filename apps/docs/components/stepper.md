@@ -148,12 +148,23 @@ Contenedor raíz del wizard.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo                           | Por Defecto    | Descripción                                |
-| -------------------- | ------------------------------ | -------------- | ------------------------------------------ |
-| `value`              | `number`                       | `0`            | Índice del paso activo (0-based).          |
-| `steps`              | `number`                       | `0`            | Total de pasos (auto-detectado por hijos). |
-| `orientation`        | `"horizontal"` \| `"vertical"` | `"horizontal"` | Orientación del stepper.                   |
-| `linear`             | `boolean`                      | `false`        | Impide saltar pasos no completados.        |
+| Atributo / Propiedad | Tipo                           | Por Defecto    | Descripción                                                                                      |
+| -------------------- | ------------------------------ | -------------- | ------------------------------------------------------------------------------------------------ |
+| `value`              | `number`                       | `0`            | Índice del paso activo (0-based). Ver [Valores que no son un paso](#valores-que-no-son-un-paso). |
+| `steps`              | `number`                       | `0`            | Total de pasos (auto-detectado por hijos).                                                       |
+| `orientation`        | `"horizontal"` \| `"vertical"` | `"horizontal"` | Orientación del stepper.                                                                         |
+| `linear`             | `boolean`                      | `false`        | Impide saltar pasos no completados.                                                              |
+
+#### Valores que no son un paso
+
+Siempre hay un paso activo. Un `value` que no es el índice de un paso (negativo, con decimales o mayor que el último) se ignora: sigue activo el mismo paso y no se emite `hp-change`.
+
+- **Completar**: un `value` igual a la cantidad de pasos tampoco es un paso. Solo `complete()` y `hp-stepper-finish` completan el wizard.
+- **Pasos que llegan después**: se puede asignar `value` antes de que existan los pasos. El stepper espera a que llegue el paso con ese índice; entonces lo activa y emite `hp-change`. Mientras tanto queda activo el que estaba. Si antes se navega a otro paso, deja de esperar.
+- **Pasos que se quitan**: si `value` queda fuera de rango, se activa el último paso y se emite `hp-change`.
+- **Sin valor**: `null`, `undefined`, un texto vacío o un texto que no es un número vuelven al primer paso.
+
+Si solo usas paneles, sin `hp-stepper-item`, indica la cantidad con `steps`. Sin ella el stepper no puede comprobar `value` y no emite `hp-change`.
 
 #### Métodos
 

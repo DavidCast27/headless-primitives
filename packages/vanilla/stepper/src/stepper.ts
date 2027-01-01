@@ -1,16 +1,6 @@
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import { HeadlessElement, customElement, oneOf, toNumber } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { StepCompleteDetail, StepState } from "./types.js";
-
-/**
- * `value` as a number, or `fallback` when it is not one. React clears a property with null or
- * undefined, and frameworks assign the text of a static attribute. A blank string is not a
- * number: `Number("")` is 0.
- */
-function toNumber(value: unknown, fallback: number): number {
-  const number = typeof value === "string" && value.trim() === "" ? NaN : Number(value ?? NaN);
-  return Number.isFinite(number) ? number : fallback;
-}
 
 // ---------------------------------------------------------------------------
 // hp-stepper — root container
@@ -21,19 +11,21 @@ export class Stepper extends HeadlessElement {
   /** 0-based index of the currently active step */
   private _value = 0;
 
+  /** The last index assigned that no step has yet. It is used if that step arrives. */
+  private _pending: number | null = null;
+  private _checkScheduled = false;
+
   @property({ type: Number })
   get value(): number {
-    return this._value;
+    // Without steps there is nothing to check an index against, so it is taken as it is.
+    return this._pending !== null && this._totalSteps() === 0 ? this._pending : this._value;
   }
   set value(v: number) {
-    const prev = this._value;
     // Without a value the first step is the active one, like the default.
-    const next = toNumber(v, 0);
-    this._value = next;
+    const index = toNumber(v, 0);
+    if (!Number.isInteger(index) || index < 0) return;
+    this._pending = index;
     this._sync();
-    if (prev !== next) {
-      this.emit("change", { value: next, prev });
-    }
   }
 
   /**
@@ -60,7 +52,7 @@ export class Stepper extends HeadlessElement {
     return this._orientation;
   }
   set orientation(v: "horizontal" | "vertical") {
-    this._orientation = v || "horizontal";
+    this._orientation = oneOf(v, ["horizontal", "vertical"], "horizontal");
     this._sync();
   }
 
@@ -127,6 +119,7 @@ export class Stepper extends HeadlessElement {
     if (this._done) return;
     this._done = true;
     const total = this._totalSteps();
+    this._pending = null;
     this._value = total; // beyond last index so all items read as completed
     this._sync();
     this.emit("complete", { steps: total } satisfies StepCompleteDetail);
@@ -136,16 +129,16 @@ export class Stepper extends HeadlessElement {
   next() {
     if (this._done) return;
     const total = this._totalSteps();
-    if (this._value < total - 1) {
-      this.value = this._value + 1;
+    if (this.value < total - 1) {
+      this.value += 1;
     }
   }
 
   /** Move to the previous step if one exists. */
   prev() {
     if (this._done) return;
-    if (this._value > 0) {
-      this.value = this._value - 1;
+    if (this.value > 0) {
+      this.value -= 1;
     }
   }
 
@@ -157,7 +150,7 @@ export class Stepper extends HeadlessElement {
     if (this._done) return;
     const total = this._totalSteps();
     if (index < 0 || index >= total) return;
-    if (this._linear && index > this._value + 1) return;
+    if (this._linear && index > this.value + 1) return;
     this.value = index;
   }
 
@@ -167,17 +160,44 @@ export class Stepper extends HeadlessElement {
 
   private _totalSteps(): number {
     const items = this.querySelectorAll("hp-stepper-item");
-    return items.length > 0 ? items.length : this._steps;
+    return items.length > 0 ? items.length : Math.max(0, Math.floor(this._steps));
+  }
+
+  /** Makes `_value` the index of a step, if there are steps. */
+  private _settleValue() {
+    const total = this._totalSteps();
+    if (total === 0) return;
+    if (this._pending !== null && this._pending < total) {
+      this._value = this._pending;
+      this._pending = null;
+    } else if (!this._done && this._value >= total) {
+      // The active step was removed.
+      this._value = total - 1;
+    }
+  }
+
+  /** Steps call this when they come and go. They do it one by one, so it waits for all of them. */
+  _scheduleCheck() {
+    if (this._checkScheduled) return;
+    this._checkScheduled = true;
+    requestAnimationFrame(() => {
+      this._checkScheduled = false;
+      if (this._done) return;
+      const hasActive = this.querySelector('hp-stepper-item[data-state="active"]') !== null;
+      if (!hasActive || this._pending !== null || this._value >= this._totalSteps()) this._sync();
+    });
   }
 
   _sync() {
+    const prev = this._value;
+    this._settleValue();
     try {
       this.setAttribute("data-orientation", this._orientation);
 
       const list = this.querySelector("hp-stepper-list");
       if (list) list.setAttribute("aria-orientation", this._orientation);
 
-      const current = this._value;
+      const current = this.value;
       const items = Array.from(this.querySelectorAll<HTMLElement>("hp-stepper-item"));
       const panels = Array.from(this.querySelectorAll<HTMLElement>("hp-stepper-panel"));
 
@@ -241,6 +261,9 @@ export class Stepper extends HeadlessElement {
       });
     } catch {
       // Defensive: DOM timing safety
+    }
+    if (prev !== this._value) {
+      this.emit("change", { value: this._value, prev });
     }
   }
 
@@ -343,6 +366,8 @@ export class StepperItem extends HeadlessElement {
   }
 
   private _boundHandleClick = this._handleClick.bind(this);
+  /** Kept because a step that was removed is no longer inside its stepper. */
+  private _root: Stepper | null = null;
 
   connectedCallback() {
     super.connectedCallback();
@@ -357,11 +382,15 @@ export class StepperItem extends HeadlessElement {
     this.addEventListener("click", this._boundHandleClick);
     this._sync();
     requestAnimationFrame(() => this._sync());
+    this._root = this.closest<Stepper>("hp-stepper");
+    this._root?._scheduleCheck();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener("click", this._boundHandleClick);
+    this._root?._scheduleCheck();
+    this._root = null;
   }
 
   private _sync() {
