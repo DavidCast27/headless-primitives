@@ -909,6 +909,55 @@ describe("HpTooltip", () => {
       }
     });
 
+    // Safari tells the new content about the pointer only when the pointer moves.
+    it("keeps it when another content takes its place under a pointer that does not move", () => {
+      const at = (type: string, clientX: number) =>
+        new MouseEvent(type, { clientX, bubbles: true, relatedTarget: document.body });
+      const find = () => tooltip.querySelector<HeadlessTooltipContent>("hp-tooltip-content")!;
+      const replace = () => {
+        find().remove();
+        tooltip.append(document.createElement("hp-tooltip-content"));
+      };
+      const state = () => {
+        vi.advanceTimersByTime(1000);
+        return find().getAttribute("data-state");
+      };
+      const moveOntoText = () => {
+        showWithHover();
+        send(trigger, "mouseleave");
+        find().dispatchEvent(at("mouseenter", 10));
+        find().dispatchEvent(at("mousemove", 60));
+      };
+      let end = 70;
+      document.elementFromPoint = (x) => (x >= 50 && x < end ? find() : document.body);
+      try {
+        moveOntoText();
+        replace();
+        expect(state()).toBe("open");
+        // It can leave with no move on the new one.
+        document.body.dispatchEvent(at("mousemove", 80));
+        expect(state()).toBe("closed");
+
+        // The new one is not under the pointer.
+        content = find();
+        moveOntoText();
+        end = 55;
+        replace();
+        expect(state()).toBe("closed");
+
+        // The pointer left while there was none.
+        content = find();
+        end = 70;
+        moveOntoText();
+        content.remove();
+        document.body.dispatchEvent(at("mousemove", 80));
+        tooltip.append(content);
+        expect(state()).toBe("closed");
+      } finally {
+        delete (document as Partial<Document>).elementFromPoint;
+      }
+    });
+
     it("cancels a click on the text only inside a label, and not on a link of the text", () => {
       const click = (element: Element) =>
         !element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
