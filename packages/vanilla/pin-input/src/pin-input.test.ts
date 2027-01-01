@@ -483,3 +483,105 @@ describe("HpPinInput moved or cloned", () => {
     expect(pin.value).toBe("12");
   });
 });
+
+describe("properties that a framework clears", () => {
+  let pin: HeadlessPinInput;
+  const changes: string[] = [];
+  const slots = () => Array.from(pin.querySelectorAll<HTMLInputElement>("[data-hp-pin-slot]"));
+  const fill = (text: string) =>
+    Array.from(text).forEach((character, index) => {
+      slots()[index].value = character;
+      slots()[index].dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+  beforeEach(() => {
+    pin = document.createElement("hp-pin-input") as HeadlessPinInput;
+    document.body.append(pin);
+    changes.length = 0;
+    for (const name of ["hp-change", "hp-complete"]) {
+      pin.addEventListener(name, () => changes.push(name));
+    }
+  });
+  afterEach(() => pin.remove());
+
+  // Vue clears a number with 0.
+  it.each([null, undefined, "", NaN, Infinity, "wrong", 0, -2])(
+    "has 4 boxes again with length = %j",
+    (empty) => {
+      pin.length = 6;
+      Object.assign(pin, { length: empty });
+      expect(pin.length).toBe(4);
+      expect(slots()).toHaveLength(4);
+    },
+  );
+
+  it("has 4 boxes again when the attribute is removed", () => {
+    pin.setAttribute("length", "6");
+    expect(slots()).toHaveLength(6);
+    pin.removeAttribute("length");
+    expect(pin.length).toBe(4);
+    expect(slots()).toHaveLength(4);
+  });
+
+  it("keeps the boxes that stay, with their characters, and emits nothing", () => {
+    fill("1234");
+    const before = slots();
+    changes.length = 0;
+    pin.length = 6;
+    expect(slots().slice(0, 4)).toEqual(before);
+    expect(pin.value).toBe("1234");
+    expect(pin.getAttribute("data-state")).toBe("incomplete");
+    expect(slots().map((slot) => slot.getAttribute("aria-label"))[5]).toBe("Digit 6");
+
+    pin.length = 3;
+    expect(slots()).toEqual(before.slice(0, 3));
+    expect(pin.value).toBe("123");
+    expect(pin.getAttribute("data-state")).toBe("complete");
+    expect(changes).toEqual([]);
+  });
+
+  it("works with the new boxes, and emits once for a character in an old one", () => {
+    pin.length = 5;
+    fill("12345");
+    expect(pin.value).toBe("12345");
+    expect(changes).toEqual([...Array(5).fill("hp-change"), "hp-complete"]);
+  });
+
+  it("empties the boxes of a copy that gets another length", () => {
+    fill("12");
+    const copy = pin.cloneNode(true) as HeadlessPinInput;
+    copy.length = 5;
+    document.body.append(copy);
+    expect(copy.querySelectorAll("[data-hp-pin-slot]")).toHaveLength(5);
+    expect(copy.value).toBe("");
+    copy.remove();
+  });
+
+  it("uses a length that is assigned before it is connected, and not its attribute", () => {
+    const early = document.createElement("hp-pin-input") as HeadlessPinInput;
+    early.setAttribute("length", "4");
+    early.length = 6;
+    document.body.append(early);
+    expect(early.querySelectorAll("[data-hp-pin-slot]")).toHaveLength(6);
+    early.remove();
+  });
+
+  it.each([null, undefined])("has its placeholder again with placeholder = %j", (empty) => {
+    pin.placeholder = "-";
+    Object.assign(pin, { placeholder: empty });
+    expect(slots()[0].placeholder).toBe("○");
+    expect(pin.hasAttribute("placeholder")).toBe(false);
+  });
+
+  it("tells an empty placeholder from one that Vue clears", () => {
+    pin.placeholder = "";
+    expect(slots()[0].placeholder).toBe("");
+    pin.removeAttribute("placeholder");
+    expect(slots()[0].placeholder).toBe("○");
+  });
+
+  it("accepts a placeholder that is a number", () => {
+    Object.assign(pin, { placeholder: 7 });
+    expect(slots()[0].placeholder).toBe("7");
+  });
+});
