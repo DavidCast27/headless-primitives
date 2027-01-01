@@ -422,8 +422,10 @@ for (const [name, markup] of Object.entries(OPENERS)) {
     expect(await states()).toEqual([]);
 
     await page.keyboard.press("Enter");
-    // Only the popover leaves the focus on its trigger.
-    await page.locator("#close").focus();
+    // Only the popover leaves the focus on its trigger. Firefox draws the ring for the focus that
+    // comes back only if a key moved it here.
+    if (name === "popover") await pressTab(page);
+    await expect(page.locator("#close")).toBeFocused();
     await page.keyboard.press("Escape");
     await expectFocus(page, "#button", { ring: true });
     await expect(page.locator("#content")).toHaveAttribute("data-state", "open");
