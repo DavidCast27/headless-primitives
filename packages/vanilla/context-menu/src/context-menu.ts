@@ -2,7 +2,6 @@ import {
   HeadlessElement,
   MenuController,
   customElement,
-  getScrollParents,
   ownPart,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
@@ -102,12 +101,20 @@ export class HeadlessContextMenu extends HeadlessElement {
   }
 
   private _createController(content: HeadlessContextMenuContent): MenuController {
+    // oxlint-disable-next-line typescript/no-this-alias
+    const root = this;
     return new MenuController({
+      root,
       content,
+      // Read on each use: it may be replaced. A scroll that moves it closes the menu.
+      get trigger() {
+        return root._trigger ?? undefined;
+      },
       anchor: () => new DOMRect(this._cursorX, this._cursorY, 0, 0),
       placement: "inline-end",
       // Otherwise focus on an item scrolls a container of the trigger, and that closes the menu
       keepVisible: true,
+      scroll: "close",
       itemSelector: "hp-context-menu-item",
       returnFocus: () => this._previousFocus,
       onOpenChange: (open) => {
@@ -332,18 +339,10 @@ export class HeadlessContextMenu extends HeadlessElement {
     if (!this._content.hasAttribute("tabindex")) this._content.setAttribute("tabindex", "-1");
   }
 
-  // What closes the menu besides the controller
   private _startOpenScope() {
     this._openScope?.abort();
     this._openScope = new AbortController();
-    const { signal } = this._openScope;
-    // For when focus is not in the menu, for example after a press on the trigger
-    document.addEventListener("keydown", this._onGlobalKeydown, { signal });
-    const scrollParents = this._trigger ? getScrollParents(this._trigger) : [];
-    for (const parent of scrollParents) {
-      parent.addEventListener("scroll", this._onScrollOrResize, { signal, passive: true });
-    }
-    window.addEventListener("resize", this._onScrollOrResize, { signal, passive: true });
+    document.addEventListener("keydown", this._onGlobalKeydown, { signal: this._openScope.signal });
   }
 
   private _endOpenScope() {
@@ -399,23 +398,14 @@ export class HeadlessContextMenu extends HeadlessElement {
     return active as HTMLElement | null;
   }
 
+  // The browser takes focus from an item that is hidden, and nothing reports it
   private _onGlobalKeydown = (e: KeyboardEvent) => {
     if (!this._open) return;
-    if (e.key === "Escape") {
-      e.preventDefault();
-      this.close();
-      return;
-    }
-    // The browser takes focus from an item that is hidden, and nothing reports it
     const edge = EDGE_OF_KEY[e.key];
     if (!edge || e.ctrlKey || e.metaKey || e.altKey || this._hasNestedOpen()) return;
     if (!this._isNowhere(this._activeElement())) return;
     e.preventDefault();
     this.openMenu(edge);
-  };
-
-  private _onScrollOrResize = () => {
-    if (this._open) this.close();
   };
 
   // Public API
@@ -436,6 +426,8 @@ export class HeadlessContextMenu extends HeadlessElement {
   }
 
   toggle() {
+    // A button outside that calls it on `click`: its press has already closed the menu
+    if (this._controller?.isClosedByPress) return;
     this.open = !this.open;
   }
 }

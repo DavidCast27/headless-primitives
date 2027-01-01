@@ -185,18 +185,18 @@ Contenedor raíz del menú contextual.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                             |
-| -------------------- | --------- | ----------- | --------------------------------------- |
-| `open`               | `boolean` | `false`     | Estado abierto/cerrado del menú.        |
-| `disabled`           | `boolean` | `false`     | Deshabilita la interacción con el menú. |
+| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                        |
+| -------------------- | --------- | ----------- | -------------------------------------------------- |
+| `open`               | `boolean` | `false`     | Estado abierto/cerrado del menú.                   |
+| `disabled`           | `boolean` | `false`     | Impide abrir el menú y cierra el que esté abierto. |
 
 #### Métodos
 
-| Método            | Descripción                                                                  |
-| ----------------- | ---------------------------------------------------------------------------- |
-| `openMenu(edge?)` | Abre el menú con el foco en el primer ítem o, con `"last"`, en el último.    |
-| `close()`         | Cierra el menú y devuelve el foco al elemento que lo tenía antes de abrirlo. |
-| `toggle()`        | Alterna entre abierto y cerrado.                                             |
+| Método            | Descripción                                                                     |
+| ----------------- | ------------------------------------------------------------------------------- |
+| `openMenu(edge?)` | Abre el menú con el foco en el primer ítem o, con `"last"`, en el último.       |
+| `close()`         | Cierra el menú y devuelve el foco al elemento que lo tenía antes de abrirlo.    |
+| `toggle()`        | Alterna entre abierto y cerrado. También desde el `click` de un botón de fuera. |
 
 #### Eventos
 
@@ -206,6 +206,16 @@ Contenedor raíz del menú contextual.
 | `hp-highlight` | `{ value, label, item }` | Se emite al destacar una opción: al abrir el menú, al navegar con el teclado, al pasar el puntero por ella o cuando un cambio en las opciones mueve el destacado (como máximo una vez por tarea). |
 | `hp-open`      | —                        | Se emite cuando el menú se abre.                                                                                                                                                                  |
 | `hp-close`     | —                        | Se emite cuando el menú se cierra.                                                                                                                                                                |
+
+#### Abrir y cerrar desde un botón de fuera
+
+El menú se cierra al empezar la pulsación, antes del `click` del botón. Usa `toggle()` en ese `click`: sabe que esa pulsación acaba de cerrar el menú y lo deja cerrado.
+
+```js
+button.addEventListener("click", () => menu.toggle());
+```
+
+`openMenu()` y `open = true` siempre abren, también en ese `click`. Por eso, si tu página guarda su propio estado y asigna `open` (por ejemplo, `menu.open = !isOpen`), el menú se vuelve a abrir: el componente no puede distinguir ese botón de uno que solo abre. Tampoco puede si `toggle()` se llama más tarde, después de un `setTimeout` o de una petición.
 
 ### `hp-context-menu-trigger`
 
@@ -227,7 +237,9 @@ Cuando el panel no puede mostrar el ítem que recibe el foco, el navegador despl
 
 Nada de esto se aplica dentro de un elemento con `clip-path`, escalado, con `zoom`, rotado o inclinado: ahí el panel solo tiene en cuenta la ventana. Un elemento que solo se traslada en 2D no cambia nada.
 
-El menú se cierra al presionar fuera de él (`pointerdown`), cuando el foco pasa a un elemento de fuera, al hacer scroll en la página o en un contenedor del trigger y al cambiar el tamaño de la ventana.
+El menú se cierra al presionar fuera de él (`pointerdown`), cuando el foco pasa a un elemento de fuera, al hacer scroll en la página o en un contenedor del trigger y al cambiar el tamaño de la ventana. Un clic sin pulsación previa, como `element.click()` o el de un lector de pantalla, también lo cierra. Al cerrarse, cierra lo que esté abierto dentro.
+
+`Escape` cierra solo lo último que se abrió. Con el foco en el menú o en el área del trigger, la tecla sigue hasta la página ya cancelada (`event.defaultPrevented`), y el menú se cierra cuando llega a `window`: si la página la detiene antes con `stopPropagation()`, sigue abierto. Con el foco en otro lugar, la página no la recibe. Si un elemento del panel la cancela antes, el menú sigue abierto.
 
 #### Atributos ARIA gestionados automáticamente
 
@@ -283,3 +295,7 @@ Adhiere al [patrón WAI-ARIA APG para Menu](https://www.w3.org/WAI/ARIA/apg/patt
 | `Enter` / `Space`            | Selecciona el ítem destacado y cierra el menú.                                                                                |
 | `Escape`                     | Cierra el menú y devuelve el foco al elemento que lo tenía antes.                                                             |
 | `Tab`                        | Cierra el menú y pasa al elemento siguiente al que tenía el foco.                                                             |
+
+### Campos dentro del menú
+
+No se admite un `hp-select` ni un `hp-combobox` dentro del panel: `role="menu"` solo acepta ítems de menú, y un lector de pantalla puede no anunciar el campo o no dejar llegar a él. Para un panel con campos, usa [`hp-popover`](/components/popover).

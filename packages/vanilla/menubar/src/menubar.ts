@@ -43,14 +43,16 @@ export class HeadlessMenubar extends HeadlessElement {
     this._syncOpen();
   }
 
-  /** Keeps the user from opening menus. Setting `value` still works. */
+  /** Keeps the user from opening menus, and closes the open one. Setting `value` still works. */
   @property({ type: Boolean })
   get disabled(): boolean {
     return this._disabled;
   }
   set disabled(value: boolean) {
+    const closes = Boolean(value) && !this._disabled && this._openMenu?.content?.controller?.isOpen;
     this._disabled = Boolean(value);
     this.refresh();
+    if (closes) this._change("");
   }
 
   connectedCallback() {
@@ -221,12 +223,12 @@ export class HeadlessMenubar extends HeadlessElement {
 
   private _handleKeyDown = (event: KeyboardEvent) => {
     const menu = this._menuOfTrigger(event.target);
-    if (!menu || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!menu || event.ctrlKey || event.metaKey) return;
 
     if (event.key === "Tab") {
-      // The browser moves focus, so the event must stay untouched.
+      // The browser moves focus, so the event must stay untouched. In Safari it does with Option.
       if (this._openMenu) this._change("");
-    } else if (this._runKey(event, menu)) {
+    } else if (!event.altKey && this._runKey(event, menu)) {
       event.preventDefault();
       event.stopPropagation();
     }
@@ -263,10 +265,6 @@ export class HeadlessMenubar extends HeadlessElement {
         // Holding the key that activated an item must not open the menu again.
         if (repeat && (key === "Enter" || key === " ")) return true;
         this._enter(menu, key === "ArrowUp" ? "last" : "first");
-        return true;
-      case "Escape":
-        if (!this._openMenu) return false;
-        this._change("");
         return true;
     }
     return false;

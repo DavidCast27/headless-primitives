@@ -792,13 +792,8 @@ for (const subject of layersOf("X17")) {
     }),
   );
 
-  // A keyboard, assistive technology and code give a click and nothing before it. A layer that
-  // closes when the press starts does not wait for a click.
-  if (
-    closesWithPress(subject) &&
-    leavesPageInReach(subject) &&
-    subject.expects.pressEvent === "click"
-  ) {
+  // A keyboard, assistive technology and code give a click and nothing before it.
+  if (closesWithPress(subject) && leavesPageInReach(subject)) {
     const title = "a click with no press outside closes it";
     test(
       ...cell(subject, "X17", "only a click", title, async ({ page, judge }) => {
@@ -874,20 +869,23 @@ for (const subject of layersOf("X17")) {
 }
 
 // X18: a button of the page that opens and closes it. Each press gives one change. A layer that
-// closes when the press starts cannot do it: the click always finds it closed and opens it.
+// closes when the press starts needs its own method for that: the click always finds it closed.
 for (const subject of layersOf("X18").filter(
-  (layer) => leavesPageInReach(layer) && layer.expects.pressEvent === "click",
+  (layer) =>
+    leavesPageInReach(layer) &&
+    (layer.expects.pressEvent === "click" || layer.toggleFromCode !== undefined),
 )) {
+  const { openFromCode, closeFromCode, toggleFromCode } = subject;
   const toggleOnClick = (layer: LayerOnPage) =>
     layer.content.evaluate(
-      (content, { open, close }) => {
+      (content, codes) => {
         const root = document.querySelector("#layer")!;
-        const [openIt, closeIt] = [open, close].map((code) => new Function(`return ${code}`)());
+        const [whenOpen, whenClosed] = codes.map((code) => new Function(`return ${code}`)());
         document.querySelector("#control")!.addEventListener("click", () => {
-          (content.getAttribute("data-state") === "open" ? closeIt : openIt)(root);
+          (content.getAttribute("data-state") === "open" ? whenOpen : whenClosed)(root);
         });
       },
-      { open: String(subject.openFromCode), close: String(subject.closeFromCode) },
+      [toggleFromCode ?? closeFromCode, toggleFromCode ?? openFromCode].map(String),
     );
   const checkToggle = async (
     { page, judge }: { page: Page; judge: () => typeof expect },
@@ -920,6 +918,15 @@ for (const subject of layersOf("X18").filter(
       ),
     );
   });
+
+  // The keyboard is not here: a menu has the focus in it, so its key cannot be on the button.
+  test(
+    ...cell(subject, "X18", "only a click", title, (args) =>
+      checkToggle(args, () =>
+        args.page.locator("#control").evaluate((control: HTMLElement) => control.click()),
+      ),
+    ),
+  );
 }
 
 /**

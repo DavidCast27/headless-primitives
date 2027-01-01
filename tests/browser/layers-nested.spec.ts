@@ -53,7 +53,7 @@ async function openBoth(page: Page, outer: LayerSubject, inner: LayerSubject, wa
 
   if (way === "opened with hover") {
     await inner.openWithHover!(pair.inner);
-  } else if (isMenu && inner.openWithHover) {
+  } else if (isMenu && inner.openWithHover && inner.opensOnFocus) {
     // Its trigger is an item, and the arrows of the menu take the focus there.
     while (!(await pair.inner.hasFocusOnTrigger())) await outer.focusInside!(pair.outer);
   } else {

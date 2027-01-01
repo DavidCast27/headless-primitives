@@ -1013,6 +1013,108 @@ describe("a press", () => {
     expect(closed).toEqual(["menu outside-press"]);
   });
 
+  describe("that closes a layer when it starts", () => {
+    const menu = () => new Panel("menu", { pressEvent: "pointerdown" }).open();
+
+    it("is known up to the handlers of its click", async () => {
+      const { layer } = menu();
+      const states: Record<string, boolean> = { open: layer.isClosedByPress };
+      for (const type of ["pointerdown", "pointerup", "click"]) {
+        outside.addEventListener(type, () => (states[type] = layer.isClosedByPress));
+      }
+      await press(outside);
+      expect(states).toEqual({ open: false, pointerdown: true, pointerup: true, click: true });
+      expect(layer.isClosedByPress, "it is over").toBe(false);
+      expect(closed).toEqual(["menu outside-press"]);
+    });
+
+    it("is known in a click with no press before it", async () => {
+      const { layer } = menu();
+      const states: boolean[] = [];
+      outside.addEventListener("click", () => states.push(layer.isClosedByPress));
+      click(outside, 0);
+      expect(states).toEqual([true]);
+      await task();
+      expect(layer.isClosedByPress).toBe(false);
+      click(outside, 0);
+      expect(states, "the next one found it closed").toEqual([true, false]);
+    });
+
+    it("is known in the click that a label sends to its control", async () => {
+      const label = add("label", document.body);
+      const control = add("input", document.body);
+      label.htmlFor = control.id = "control";
+      const { layer } = menu();
+      const states: boolean[] = [];
+      control.addEventListener("click", () => states.push(layer.isClosedByPress));
+      pointer("pointerdown", label);
+      pointer("pointerup", label);
+      // The browser sends the second one, and so does happy-dom.
+      click(label);
+      expect(states).toEqual([true]);
+      await task();
+    });
+
+    it("is another one with each press", async () => {
+      const { layer } = menu();
+      pointer("pointerdown", document.body);
+      pointer("pointerdown", outside);
+      expect(layer.isClosedByPress).toBe(false);
+    });
+
+    it("is forgotten when the layer opens again", async () => {
+      const { layer } = menu();
+      pointer("pointerdown", outside);
+      layer.open();
+      expect(layer.isClosedByPress).toBe(false);
+      layer.close();
+      expect(layer.isClosedByPress, "code closed it").toBe(false);
+    });
+
+    it.each<[string, () => void]>([
+      ["the browser cancels it", () => pointer("pointercancel", outside)],
+      ["a context menu opens", () => pointer("contextmenu", outside)],
+      ["the pointer comes back with no button down", () => pointer("pointerover", outside)],
+      // The release can be lost, for example when an alert opens with the press.
+      [
+        "a key is pressed",
+        () => outside.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
+      ],
+    ])("is over when %s", (_when, end) => {
+      const { layer } = menu();
+      pointer("pointerdown", outside);
+      expect(layer.isClosedByPress).toBe(true);
+      end();
+      expect(layer.isClosedByPress).toBe(false);
+    });
+
+    it("goes on in its click after a key such as Shift", () => {
+      const { layer } = menu();
+      pointer("pointerdown", outside);
+      outside.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
+      pointer("pointerup", outside);
+      const states: boolean[] = [];
+      outside.addEventListener("click", () => states.push(layer.isClosedByPress));
+      click(outside);
+      expect(states).toEqual([true]);
+    });
+
+    it("says nothing about a layer that something else closed", async () => {
+      const { layer, field } = menu();
+      field.focus();
+      escape(field);
+      expect(closed).toEqual(["menu escape"]);
+      pointer("pointerdown", outside);
+      expect(layer.isClosedByPress).toBe(false);
+
+      // It waits for the click, so here the page closed it.
+      const panel = new Panel("a").open();
+      pointer("pointerdown", outside);
+      panel.layer.close();
+      expect(panel.layer.isClosedByPress).toBe(false);
+    });
+  });
+
   it("is seen when the page stops its events before the document", async () => {
     new Panel("a").open();
     const stop = (event: Event) => event.stopPropagation();
@@ -1182,6 +1284,23 @@ describe("the focus that leaves", () => {
     panel.field.focus();
     outside.focus();
     expect(closed).toEqual([]);
+  });
+
+  it("does not count when a listener of the page brings it back at once", () => {
+    const panel = new Panel("a");
+    const guard = vi.fn((event: Event) => {
+      if (event.target === outside) panel.field.focus();
+    });
+    document.addEventListener("focusin", guard, true);
+    panel.open();
+    panel.field.focus();
+    outside.focus();
+    document.removeEventListener("focusin", guard, true);
+    expect(guard).toHaveBeenCalledTimes(3);
+    expect(document.activeElement).toBe(panel.field);
+    expect(closed).toEqual([]);
+    outside.focus();
+    expect(closed, "it is still last inside").toEqual(["a focus-out"]);
   });
 
   // A browser does not send this event to the document.
@@ -1679,7 +1798,9 @@ describe("a layer in a closed shadow root", () => {
   it("closes when the focus goes to an element around the shadow root", () => {
     const { field } = new Panel("a", {}, { parent: shadow }).open();
     field.focus();
-    document.body.dispatchEvent(new FocusEvent("focusin", { bubbles: true, composed: true }));
+    document.body.tabIndex = -1;
+    document.body.focus();
+    document.body.removeAttribute("tabindex");
     expect(closed).toEqual(["a focus-out"]);
   });
 });
@@ -2416,6 +2537,22 @@ describe("two copies of the module", () => {
     inner.open();
     await press(outside);
     expect(closed.slice(1)).toEqual(["inner outside-press", "outer outside-press"]);
+  });
+
+  it("know the press that closed a layer, also when another copy has decided on it", async () => {
+    const LayerClass = await anotherCopy();
+    const options: Partial<LayerOptions> = { pressEvent: "pointerdown" };
+    const both = [
+      new Panel("a", options).open(),
+      new Panel("b", options, { LayerClass }).open(),
+    ].map(({ layer }) => layer);
+    const states: boolean[] = [];
+    outside.addEventListener("click", () => {
+      states.push(...both.map((layer) => layer.isClosedByPress));
+    });
+    await press(outside);
+    expect(states).toEqual([true, true]);
+    expect(both.map((layer) => layer.isClosedByPress)).toEqual([false, false]);
   });
 
   it("decide on an event once", async () => {

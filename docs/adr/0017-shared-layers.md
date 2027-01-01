@@ -88,5 +88,5 @@ Algunos se cierran también con una tecla cancelada. Si uno de ellos está abier
 
 - **ADR 0010** (HeadlessElement / Lit migration) — Los componentes delegan en clases simples.
 - **ADR 0013** (Alert Dialog como paquete separado) — `alert-dialog` usa el Escape y no se cierra: es una opción de `Layer`.
-- **ADR 0015** (Motor de menú compartido) — `MenuController` usará una `Layer` por panel.
+- **ADR 0015** (Motor de menú compartido) — `MenuController` usa una `Layer` por panel: un submenú es una capa dentro de otra.
 - **ADR 0016** (Formularios con ElementInternals) — Otra pieza compartida de `utils`.

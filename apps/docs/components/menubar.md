@@ -331,10 +331,10 @@ Las propiedades no se reflejan en atributos HTML: un selector como `[checked]` o
 
 La barra. Decide qué menú está abierto. Dale un nombre accesible con `aria-label` o `aria-labelledby`.
 
-| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                                                                                      |
-| -------------------- | --------- | ----------- | ---------------------------------------------------------------------------------------------------------------- |
-| `value`              | `string`  | `""`        | `value` del menú abierto, o `""` si todos están cerrados. Asignarlo abre o cierra sin mover el foco a los ítems. |
-| `disabled`           | `boolean` | `false`     | Impide abrir menús y deja la barra sin parada de tabulación. Asignar `value` sigue funcionando.                  |
+| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                                                                                                 |
+| -------------------- | --------- | ----------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `value`              | `string`  | `""`        | `value` del menú abierto, o `""` si todos están cerrados. Asignarlo abre o cierra sin mover el foco a los ítems.            |
+| `disabled`           | `boolean` | `false`     | Impide abrir menús, cierra el que esté abierto y deja la barra sin parada de tabulación. Asignar `value` sigue funcionando. |
 
 | Evento            | Detalle             | Descripción                               |
 | ----------------- | ------------------- | ----------------------------------------- |
@@ -435,7 +435,7 @@ El panel de un submenú. No tiene propiedades propias.
 
 ## Eventos
 
-Todos burbujean, así que puedes escucharlos en `hp-menubar`. Solo se emiten por acciones del usuario, no al asignar una propiedad desde código.
+Todos burbujean, así que puedes escucharlos en `hp-menubar`. Solo se emiten por acciones del usuario, no al asignar una propiedad desde código. La excepción es `disabled`: si cierra un menú abierto, se emite `hp-value-change`.
 
 | Evento            | Lo emite         | Detalle                  |
 | ----------------- | ---------------- | ------------------------ |
@@ -488,11 +488,18 @@ Para saber si un menú está abierto, usa `hp-value-change` en `hp-menubar`. Un 
 - Asignar `value` no mueve el foco a los ítems. Si el foco estaba en el menú que se cierra, en su panel o en su trigger, pasa al trigger del menú que se abre.
 - Pasar el puntero por otro trigger cambia de menú solo si ya hay uno abierto. En pantallas táctiles no hay hover.
 - Un submenú se abre 100 ms después de posar el puntero en su sub-trigger y se cierra 300 ms después de abandonarlo, lo que da tiempo a llegar en diagonal.
-- Un clic fuera de los paneles y de los triggers habilitados, o llevar el foco fuera, cierra el menú sin mover el foco.
+- Un clic fuera de los paneles y de los triggers habilitados, o llevar el foco fuera, cierra el menú sin mover el foco. Se cierra al empezar la pulsación. Un clic sin pulsación previa, como `element.click()` o el de un lector de pantalla, también lo cierra, y el foco que estaba en el menú vuelve al trigger.
+- `Escape` cierra un solo panel, el último que se abrió, también si el menú se abrió con `value` y el foco está fuera. Con el foco en el menubar, la tecla sigue hasta la página ya cancelada (`event.defaultPrevented`), y el panel se cierra cuando llega a `window`: si la página la detiene antes con `stopPropagation()`, sigue abierto. Con el foco en otro lugar, la página no la recibe. Si un elemento del panel la cancela antes, el menú sigue abierto.
 - Los triggers e ítems deshabilitados u ocultos se saltan.
 - La búsqueda por tecleo compara con el principio del texto y se reinicia tras 500 ms. Repetir un carácter recorre las coincidencias.
 
 ## Estilos y límites
+
+### Campos dentro de un menú
+
+No se admite un `hp-select` ni un `hp-combobox` dentro de un panel: `role="menu"` solo acepta ítems de menú, y un lector de pantalla puede no anunciar el campo o no dejar llegar a él. Para un panel con campos, usa [`hp-popover`](/components/popover).
+
+### Junto a un toolbar
 
 Coloca el menubar junto a un `hp-toolbar`, no dentro: el toolbar se queda con la única parada de tabulación y con las flechas.
 

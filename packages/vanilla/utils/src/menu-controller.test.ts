@@ -80,6 +80,8 @@ afterEach(() => {
   controllers.forEach((controller) => controller.destroy());
   controllers = [];
   document.body.replaceChildren();
+  // The next test does not start in the middle of a press.
+  window.dispatchEvent(new PointerEvent("pointercancel"));
   vi.useRealTimers();
 });
 
@@ -751,9 +753,10 @@ describe("MenuController", () => {
   });
 
   describe("dismissal", () => {
-    it("closes one panel at a time with Escape and hides the key from the document", () => {
+    it("closes one panel at a time with Escape, and the page sees that the key was used", () => {
       const { root, share, shareTrigger } = createNestedMenus();
-      const onDocumentKey = vi.fn();
+      const used: boolean[] = [];
+      const onDocumentKey = (event: Event) => used.push(event.defaultPrevented);
       document.addEventListener("keydown", onDocumentKey);
       root.controller.open("first");
       share.controller.open("first");
@@ -766,8 +769,222 @@ describe("MenuController", () => {
       press("Escape");
       expect(root.controller.isOpen).toBe(false);
       expect(document.activeElement).toBe(root.trigger);
-      expect(onDocumentKey).not.toHaveBeenCalled();
+      expect(used).toEqual([true, true]);
       document.removeEventListener("keydown", onDocumentKey);
+    });
+
+    it("closes with Escape and focuses the trigger when nothing has the focus", () => {
+      const { controller, trigger } = createMenu(["A"]);
+      controller.open();
+      expect(document.activeElement).toBe(document.body);
+      expect(press("Escape").defaultPrevented).toBe(true);
+      expect(controller.isOpen).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it("closes with Escape and leaves the focus that is in an element outside", () => {
+      const { controller } = createMenu(["A"]);
+      const field = document.createElement("input");
+      document.body.append(field);
+      field.focus();
+      controller.open();
+      press("Escape");
+      expect(controller.isOpen).toBe(false);
+      expect(document.activeElement).toBe(field);
+    });
+
+    it("closes only the submenu with Escape while the focus is on the item that opened it", () => {
+      const { root, share, shareTrigger } = createNestedMenus();
+      root.controller.open("first");
+      pointer("pointermove", shareTrigger);
+      vi.advanceTimersByTime(100);
+      expect(share.controller.isOpen).toBe(true);
+      press("Escape");
+      expect(share.controller.isOpen).toBe(false);
+      expect(root.controller.isOpen).toBe(true);
+      expect(document.activeElement).toBe(shareTrigger);
+    });
+
+    it("leaves the focus on the item under the pointer when Escape closes the submenu", () => {
+      const { root, share, shareTrigger, plain } = createNestedMenus();
+      root.controller.open("first");
+      shareTrigger.focus();
+      share.controller.open();
+      pointer("pointermove", plain);
+      press("Escape");
+      expect(share.controller.isOpen).toBe(false);
+      expect(root.controller.isOpen).toBe(true);
+      expect(document.activeElement).toBe(plain);
+    });
+
+    it("leaves an Escape that something inside has used", () => {
+      const { root, share } = createNestedMenus();
+      root.controller.open("first");
+      share.controller.open("first");
+      share.items[0].addEventListener("keydown", (event) => event.preventDefault());
+      press("Escape");
+      expect(share.controller.isOpen).toBe(true);
+    });
+
+    it("closes when the element around it is disabled, and moves the focus once", async () => {
+      vi.useRealTimers();
+      const wrapper = el({});
+      document.body.append(wrapper);
+      const { root, share } = createNestedMenus({ root: wrapper });
+      wrapper.append(root.trigger, root.content);
+      root.controller.open("first");
+      share.controller.open("first");
+      root.onHighlight.mockClear();
+      wrapper.setAttribute("disabled", "");
+      await Promise.resolve();
+      expect(share.controller.isOpen).toBe(false);
+      expect(root.controller.isOpen).toBe(false);
+      expect(document.activeElement).toBe(root.trigger);
+      expect(root.onHighlight.mock.calls, "not on the item of the submenu").toEqual([]);
+    });
+
+    it("closes the menus of other components that are open inside", () => {
+      const outer = createMenu(["A"]);
+      const inner = createMenu(["B"], { trigger: outer.items[0] });
+      outer.controller.open();
+      inner.controller.open("first");
+      outer.controller.close();
+      expect(inner.controller.isOpen).toBe(false);
+      expect(inner.onOpenChange.mock.calls).toEqual([[true], [false]]);
+    });
+
+    it("focuses the trigger when a click with no press closes it", () => {
+      const { root, share } = createNestedMenus();
+      root.controller.open("first");
+      share.controller.open("first");
+      document.body.click();
+      expect(root.controller.isOpen).toBe(false);
+      expect(share.controller.isOpen).toBe(false);
+      expect(document.activeElement).toBe(root.trigger);
+    });
+
+    it.each(["in the menu", "in a submenu"])(
+      "closes once an item %s has been activated, and not in the middle",
+      (where) => {
+        const field = document.createElement("input");
+        document.body.append(field);
+        const isOpenThen: boolean[] = [];
+        const { root, share } = createNestedMenus();
+        const onActivate = () => {
+          field.focus();
+          isOpenThen.push(root.controller.isOpen);
+        };
+        root.onActivate.mockImplementation(onActivate);
+        share.onActivate.mockImplementation(onActivate);
+        root.controller.open("first");
+        if (where === "in a submenu") share.controller.open("first");
+        press("Enter");
+        expect(isOpenThen).toEqual([true]);
+        expect(root.controller.isOpen, "nobody else closes it").toBe(false);
+        expect(share.controller.isOpen).toBe(false);
+        expect(root.onOpenChange.mock.calls).toEqual([[true], [false]]);
+        expect(document.activeElement).toBe(field);
+
+        root.controller.open("first");
+        expect(root.controller.isOpen).toBe(true);
+      },
+    );
+
+    it("focuses the trigger, if asked, when the focus is lost while an item is activated", () => {
+      const field = document.createElement("input");
+      document.body.append(field);
+      const { controller, trigger, onActivate } = createMenu(["A"]);
+      onActivate.mockImplementation(() => {
+        field.focus();
+        field.remove();
+        controller.close({ restoreFocus: true });
+      });
+      controller.open("first");
+      press("Enter");
+      expect(controller.isOpen).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it("leaves open the menu that the page opens again while an item is activated", () => {
+      const field = document.createElement("input");
+      document.body.append(field);
+      const { controller, onActivate } = createMenu(["A"]);
+      onActivate.mockImplementation(() => {
+        field.focus();
+        controller.close();
+        controller.open("first");
+      });
+      controller.open("first");
+      press("Enter");
+      expect(controller.isOpen).toBe(true);
+      press("Escape");
+      expect(controller.isOpen).toBe(false);
+    });
+
+    it("reports one close when the page closes the menu while it closes what is inside", () => {
+      const outer = createMenu(["A"]);
+      const inner = createMenu(["B"], { trigger: outer.items[0] });
+      outer.controller.open();
+      inner.controller.open();
+      inner.onOpenChange.mockImplementation(() => outer.controller.close());
+      outer.controller.close();
+      expect(outer.onOpenChange.mock.calls).toEqual([[true], [false]]);
+    });
+
+    it.each(["ignore", "close"] as const)(
+      "does with a scroll what the option says: %s",
+      (scroll) => {
+        const { root, share } = createNestedMenus({ scroll });
+        root.controller.open("first");
+        share.controller.open("first");
+        window.dispatchEvent(new Event("scroll"));
+        expect(root.controller.isOpen, "it can come from the focus of the item").toBe(true);
+        vi.advanceTimersByTime(100);
+        window.dispatchEvent(new Event("scroll"));
+        expect(root.controller.isOpen).toBe(scroll === "ignore");
+        expect(share.controller.isOpen).toBe(scroll === "ignore");
+      },
+    );
+
+    it("knows, up to the click, that the press has closed it", () => {
+      const { controller } = createMenu(["A"]);
+      const outside = el({});
+      document.body.append(outside);
+      const states: boolean[] = [];
+      outside.addEventListener("click", () => states.push(controller.isClosedByPress));
+      const click = (detail: number) =>
+        outside.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
+
+      controller.open("first");
+      pointer("pointerdown", outside);
+      expect(controller.isOpen).toBe(false);
+      pointer("pointerup", outside);
+      click(1);
+      vi.runAllTimers();
+      expect(controller.isClosedByPress).toBe(false);
+
+      // One from the keyboard or from code has no press before it.
+      controller.open("first");
+      click(0);
+      expect(controller.isOpen).toBe(false);
+      vi.runAllTimers();
+      click(0);
+      expect(states).toEqual([true, true, false]);
+    });
+
+    it("reports a close that was decided before the page removed the panel", () => {
+      const { controller, content, onOpenChange } = createMenu(["A"]);
+      controller.open("first");
+      document.body.addEventListener(
+        "keydown",
+        () => {
+          content.remove();
+          controller.destroy();
+        },
+        { once: true },
+      );
+      press("Escape");
+      expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
     });
 
     it("closes the chain with Tab and lets the browser continue from the root trigger", () => {
@@ -786,6 +1003,18 @@ describe("MenuController", () => {
       expect(onDocumentKey).toHaveBeenCalledOnce();
       document.removeEventListener("keydown", onDocumentKey);
     });
+
+    // In Safari, Tab stops at the buttons only with Option.
+    it.each([{ altKey: true }, { altKey: true, shiftKey: true }])(
+      "closes with Tab and %o",
+      (init) => {
+        const { controller, trigger } = createMenu(["A"]);
+        controller.open("first");
+        expect(press("Tab", init).defaultPrevented).toBe(false);
+        expect(controller.isOpen).toBe(false);
+        expect(document.activeElement).toBe(trigger);
+      },
+    );
 
     it("closes the chain on an outside press without moving focus", () => {
       const { root, share } = createNestedMenus();

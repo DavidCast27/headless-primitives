@@ -1,7 +1,6 @@
 /** A cell ("S4", or "S1 from code" for one way of the rule) and its issue, or a few words. */
 type KnownFailures = Record<string, string>;
 
-const INNER_STAYS_OPEN = "it closes, and leaves the inner one open";
 const INERT_USES_ESCAPE = "it takes the Escape of the modal of the page that makes it inert";
 
 /**
@@ -28,37 +27,11 @@ export const knownFailures: Record<string, KnownFailures> = {
 
   combobox: {},
 
-  "dropdown-menu": {
-    S10: "it stays open, and its items still act",
-    "X8 cancelled by the page": "it closes with an Escape that something else used",
-    "X13 opened first": "it takes the Escape of the popover that opened after it",
-    "X17 pointerdown": "the focus that the press takes to the button closes it",
-    "X8 focus on the page": "the page gets the Escape that closes it",
-    X19: INERT_USES_ESCAPE,
-  },
+  "dropdown-menu": {},
 
-  "context-menu": {
-    S10: "it stays open, and its items still act",
-    "N5 > dropdown-menu": INNER_STAYS_OPEN,
-    "N5 > context-menu": INNER_STAYS_OPEN,
-    "N5 > select": INNER_STAYS_OPEN,
-    "N5 > combobox": INNER_STAYS_OPEN,
-    "X8 cancelled by the page": "#300",
-    "X13 opened first": "it takes the Escape of the popover that opened after it",
-    "X17 pointerdown": "the focus that the press takes to the button closes it",
-    "X8 focus on the page": "the page gets the Escape that closes it",
-    X19: INERT_USES_ESCAPE,
-  },
+  "context-menu": {},
 
-  menubar: {
-    S10: "it stays open, and its items still act",
-    "S1 opened from code": "it hears Escape only with the focus on it",
-    "S9 Escape": "it hears Escape only with the focus on it",
-    "X8 cancelled by the page": "it closes with an Escape that something else used",
-    X12: "it hears Escape only with the focus on it",
-    "X13 opened last": "it hears Escape only with the focus on it",
-    "X8 focus on the page": "it hears Escape only with the focus on it",
-  },
+  menubar: {},
 
   "navigation-menu": {},
 

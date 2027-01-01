@@ -573,6 +573,17 @@ export function keepOpenInPress(record: LayerRecord) {
   }
 }
 
+/**
+ * Whether a press that is not over closes `record`, or has closed it. It lasts until the handlers
+ * of its click have run. After a key, only the click says that the press goes on: its release can
+ * have been lost.
+ */
+export function isInCurrentPress(record: LayerRecord): boolean {
+  const { press, clicked } = layerRegistry();
+  const presses = press?.holdsFocus ? [press, ...clicked] : [...clicked];
+  return presses.some(({ closes }) => closes.includes(record));
+}
+
 /** Whether `press`, a click on `path`, is the one that a label sends to its control after its own. */
 function isFromLabel([target]: Path, press?: LayerPress): boolean {
   return [...layerRegistry().clicked].some(

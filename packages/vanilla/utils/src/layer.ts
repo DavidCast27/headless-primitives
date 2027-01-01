@@ -4,6 +4,7 @@ import {
   focusedAt,
   handleRootKeyDown,
   hasHoldingLayersInside,
+  isInCurrentPress,
   keepOpenInPress,
   layerRegistry,
   layersInside,
@@ -56,7 +57,7 @@ export interface LayerOptions {
   outsidePress?: "close" | "block" | "ignore";
   /**
    * `"click"`, the default, closes after the handlers of the click, and only if the press starts
-   * and ends outside. `"pointerdown"` closes when it starts.
+   * and ends outside. `"pointerdown"` closes when it starts: see `isClosedByPress`.
    */
   pressEvent?: "click" | "pointerdown";
   /** With `"close"`, the default, it closes when the focus goes from inside to an element outside. */
@@ -101,6 +102,8 @@ export class Layer {
   /** Ends every listener of this opening. Without it, the layer is not in the shared order. */
   private _scope: AbortController | null = null;
   private _isClosing = false;
+  /** The last opening, if a press outside closed it. */
+  private _closedByPress: LayerRecord | null = null;
   private _gaveFocusBack = false;
   /** Whether the focus was last inside. */
   private _hadFocus = false;
@@ -127,6 +130,16 @@ export class Layer {
   }
 
   /**
+   * Whether the press in progress has closed it, up to the handlers of its click. For a method
+   * that toggles, with `pressEvent: "pointerdown"`: a button of the page that calls it on `click`
+   * finds the layer closed by its own press, and opening it again would make it impossible to
+   * close from there.
+   */
+  get isClosedByPress(): boolean {
+    return !this._record && !!this._closedByPress && isInCurrentPress(this._closedByPress);
+  }
+
+  /**
    * Call it when the content is visible. With no content it does nothing. On a layer that is
    * already open, it says that the press in progress must not close it: call it only when
    * something asks to open.
@@ -135,6 +148,7 @@ export class Layer {
     if (this._record) return keepOpenInPress(this._record);
     if (!this._options.content()) return;
     this._record = this._createRecord();
+    this._closedByPress = null;
     this._hadFocus = false;
     this._openedDisabled = null;
     this._enter();
@@ -267,7 +281,8 @@ export class Layer {
         const handle = (event: Event) => {
           const path = event.composedPath();
           // From outside a closed shadow root it can be anything in it. The listener there knows.
-          if (!closedHosts.includes(path[0] as Element)) this._handleFocusIn(record, event, path);
+          if (closedHosts.includes(path[0] as Element)) return;
+          this._handleFocusIn(record, event, path);
         };
         scope.addEventListener("focusin", handle, options);
       }
@@ -306,6 +321,7 @@ export class Layer {
     if (!record || this._isClosing) return;
     if (!this._prepareToClose(record, reason, event)) return;
     this._end();
+    this._closedByPress = reason === "outside-press" ? record : null;
     runSafely(() => this._options.onClose(reason, event));
   }
 
@@ -358,6 +374,13 @@ export class Layer {
     this._hadFocus = this._holdsFocus(record, path);
     if (this._hadFocus) press?.focusLeft.delete(record);
     if (this._hadFocus || !hadFocus) return;
+    // A listener that got the event first can have moved the focus back, as a focus guard does.
+    // The event of that move came before this one.
+    const focused = deepActiveElement(record.root);
+    if (focused && this._holdsFocus(record, composedPathOf(focused))) {
+      this._hadFocus = true;
+      return;
+    }
     // A press outside closes the layer with its click, if it has to.
     if (press?.holdsFocus) press.focusLeft.add(record);
     else this._closeFor("focus-out", event);

@@ -18,6 +18,9 @@ function focusedItem(from: DocumentOrShadowRoot = document) {
 const pressOutside = (target: Element = document.body) =>
   target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, composed: true }));
 
+// The tests of a press outside send only its start: the next test does not begin in the middle.
+afterEach(() => void window.dispatchEvent(new Event("pointercancel")));
+
 describe("HpContextMenu", () => {
   let root: HeadlessContextMenu;
 
@@ -698,7 +701,14 @@ describe("HpContextMenu", () => {
 
       const pressInShadow = (key: string, init: KeyboardEventInit = {}) =>
         shadow.activeElement!.dispatchEvent(
-          new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
+          // As every key of a browser, it leaves the shadow root.
+          new KeyboardEvent("keydown", {
+            key,
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            ...init,
+          }),
         );
 
       beforeEach(() => {
@@ -1088,7 +1098,9 @@ describe("items added or removed after connection", () => {
 
   // The observer that reports new items runs after the current task. A real click
   // cannot come before it, so the tests wait for it before they click.
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+  // The second timer comes after the ones that the component has set by then, also when the
+  // machine is so busy that all of them are late.
+  const settle = () => new Promise((resolve) => setTimeout(() => setTimeout(resolve), 30));
   const key = (name: string) => pressKey(name);
   const activeId = () => focusedItem()?.id ?? null;
   // A browser delivers the records in a microtask, before any other input. happy-dom
@@ -2057,8 +2069,7 @@ describe("trigger and content that connect after the root", () => {
       expect(menu.open).toBe(true);
     });
 
-    // Not bubbling: Escape on the document closes every open one. The first menu is opened again
-    // without a content, because opening the other one closes it.
+    // The first menu is opened again without a content, because opening the other one closes it.
     it("releases a content that moves to another root", () => {
       mountRootFirst();
       mountOther();
@@ -2067,7 +2078,7 @@ describe("trigger and content that connect after the root", () => {
       expect(menu.open).toBe(true);
       other.open = true;
       menu.open = true;
-      content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       expect(other.open).toBe(false);
       expect(menu.open).toBe(true);
     });
@@ -2145,6 +2156,42 @@ describe("dismissal and position", () => {
     expect(events).toEqual(["hp-open", "hp-close"]);
   });
 
+  it("closes when a container between it and its trigger scrolls", () => {
+    const inner = document.createElement("div");
+    inner.style.overflow = "auto";
+    trigger().replaceWith(inner);
+    inner.append(document.createElement("hp-context-menu-trigger"));
+    rightClick(120, 80);
+    events.length = 0;
+    inner.dispatchEvent(new Event("scroll"));
+    expect(menu.open).toBe(false);
+    expect(events).toEqual(["hp-close"]);
+  });
+
+  it.each<[string, (outside: HTMLElement) => void]>([
+    ["moves the focus", (outside) => outside.focus()],
+    ["clicks an element outside", (outside) => outside.click()],
+  ])("sends hp-close after hp-select when a listener %s", (_name, act) => {
+    const button = document.createElement("button");
+    document.body.append(button);
+    menu.addEventListener("hp-select", () => act(button), { capture: true });
+    menu.addEventListener("hp-select", () => events.push("last listener"));
+    pressKey("Enter");
+    expect(events).toEqual(["hp-open", "hp-select", "last listener", "hp-close"]);
+  });
+
+  it("gives focus back when a listener of hp-select focuses a field and removes it", () => {
+    menu.addEventListener("hp-select", () => {
+      const field = document.createElement("textarea");
+      document.body.append(field);
+      field.focus();
+      field.remove();
+    });
+    pressKey("Enter");
+    expect(menu.open).toBe(false);
+    expect(document.activeElement).toBe(input);
+  });
+
   it("stays open when the panel itself scrolls", () => {
     content().dispatchEvent(new Event("scroll"));
     expect(menu.open).toBe(true);
@@ -2157,9 +2204,79 @@ describe("dismissal and position", () => {
     expect(events).toEqual(["hp-open", "hp-close"]);
   });
 
-  it("does not close on a click outside that has no press", () => {
+  it("closes on a click outside that has no press", () => {
+    document.body.click();
+    expect(events).toEqual(["hp-open", "hp-close"]);
+  });
+
+  it("stays open on a click on the trigger that has no press", () => {
+    trigger().click();
+    expect(menu.open).toBe(true);
+  });
+
+  it.each([
+    ["with a press", 1],
+    ["with no press before the click", 0],
+  ])("closes with a button outside that calls toggle(), %s", async (_, detail) => {
+    const button = document.createElement("button");
+    document.body.append(button);
+    button.addEventListener("click", () => menu.toggle());
+    const pressButton = async () => {
+      if (detail) pressOutside(button);
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail }));
+      await new Promise((resolve) => setTimeout(resolve));
+      return menu.open;
+    };
+    expect([await pressButton(), await pressButton(), await pressButton()]).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect(events).toEqual(["hp-open", "hp-close", "hp-open", "hp-close"]);
+  });
+
+  it("opens with openMenu() in the click of the press that closed it", () => {
+    pressOutside();
+    document.body.addEventListener("click", () => menu.openMenu(), { once: true });
     document.body.click();
     expect(menu.open).toBe(true);
+  });
+
+  it("closes when it is disabled, and gives focus back", async () => {
+    menu.disabled = true;
+    await new Promise(requestAnimationFrame);
+    expect(events).toEqual(["hp-open", "hp-close"]);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("stays open with an Escape that something inside used", () => {
+    const item = content().querySelector("hp-context-menu-item")!;
+    item.addEventListener("keydown", (event) => event.preventDefault());
+    pressKey("Escape");
+    expect(menu.open).toBe(true);
+  });
+
+  it("closes with Escape and leaves focus in a field of the trigger", () => {
+    const field = document.createElement("input");
+    trigger().append(field);
+    field.focus();
+    expect(menu.open).toBe(true);
+    pressKey("Escape");
+    expect(menu.open).toBe(false);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("closes a menu that is open inside it, and each one reports it once", () => {
+    const inner = menu.cloneNode(true) as any;
+    inner.removeAttribute("open");
+    content().append(inner);
+    inner.openMenu();
+    expect([menu.open, inner.open]).toEqual([true, true]);
+    const closed: EventTarget[] = [];
+    menu.addEventListener("hp-close", (event: Event) => closed.push(event.target!));
+    menu.close();
+    expect(closed).toEqual([inner, menu]);
+    expect(inner.open).toBe(false);
   });
 
   it("stays open on a press on the trigger", () => {
