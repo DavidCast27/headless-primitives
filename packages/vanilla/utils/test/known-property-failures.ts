@@ -8,16 +8,7 @@
  * conflict.
  */
 export const knownFailures: Record<string, Record<string, string>> = {
-  accordion: {
-    'hp-accordion.singlePanel with single-panel="false"': "#289",
-    "hp-accordion-item.open = null": "#281",
-    "hp-accordion-item.open = undefined": "#281",
-    'hp-accordion-item.open = ""': "#281",
-    "hp-accordion-item.open = 1": "#281",
-    "hp-accordion-item.value = null after another value": "no value is generated again",
-    "hp-accordion-item.value = undefined after another value": "no value is generated again",
-    'hp-accordion-item.value = "" after another value': "no value is generated again",
-  },
+  accordion: {},
 
   avatar: {
     "hp-avatar.delay = null": "any value is stored",

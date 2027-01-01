@@ -1,4 +1,11 @@
-import { HeadlessElement, customElement, syncTriggerTabindex } from "@headless-primitives/utils";
+import {
+  HeadlessElement,
+  customElement,
+  mirrorAttribute,
+  removeFalse,
+  syncTriggerTabindex,
+  toBoolean,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
 // The outer accordion also disables the items of the ones nested in it.
@@ -135,6 +142,12 @@ export class HeadlessAccordion extends HeadlessElement {
     requestAnimationFrame(() => this._updateItems());
   }
 
+  // Vue writes the text "false" in an attribute with a dash.
+  attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    if (name === "single-panel" && removeFalse(this, name)) return;
+    super.attributeChangedCallback(name, old, next);
+  }
+
   private _handleItemOpen = (event: CustomEvent) => {
     if (!this.singlePanel) return;
     if (eventOwners.get(event)?.owner !== this) return;
@@ -206,7 +219,7 @@ export class HeadlessAccordionItem extends HeadlessElement {
     return this._open;
   }
   set open(val: boolean) {
-    this._setOpen(val);
+    this._setOpen(toBoolean(val));
   }
 
   @property({ type: Boolean, reflect: true })
@@ -219,12 +232,16 @@ export class HeadlessAccordionItem extends HeadlessElement {
     if (this.isConnected) this._sync();
   }
 
-  @property({ type: String, reflect: true, useDefault: true })
+  // Not reflected by Lit, which would write a generated value too.
+  @property({ type: String })
   get value(): string {
     return this._value;
   }
   set value(v: string) {
-    this._value = v ?? "";
+    const isEmpty = (v ?? "") === "";
+    mirrorAttribute(this, "value", isEmpty ? null : String(v));
+    // Before the first connection, connectedCallback() generates it.
+    this._value = !isEmpty ? v : this.isConnected ? this.hpId : "";
   }
 
   private _value = "";
@@ -242,7 +259,6 @@ export class HeadlessAccordionItem extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "accordion-item");
     this.setInheritedDisabled(isInDisabledAccordion(this));
-    // Written to the private field so that a generated value is not reflected.
     if (!this._value) this._value = this.hpId;
     this._triggerId = `hp-accordion-trigger-${this.value}`;
     this._contentId = `hp-accordion-content-${this.value}`;
@@ -274,7 +290,7 @@ export class HeadlessAccordionItem extends HeadlessElement {
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
     super.attributeChangedCallback(name, old, next);
-    if (name === "open" && (next !== null) !== Boolean(this._open)) {
+    if (name === "open" && (next !== null) !== this._open) {
       // Written again while the attribute was read, which Lit does not reflect.
       this.requestUpdate("open", !this._open);
     }
@@ -302,7 +318,7 @@ export class HeadlessAccordionItem extends HeadlessElement {
   private _setOpen(val: boolean): HeadlessAccordionItem[] {
     const old = this._open;
     this._open = val;
-    if (Boolean(val) !== Boolean(old)) this._changes++;
+    if (val !== old) this._changes++;
     this.requestUpdate("open", old);
     if (!this.isConnected) return [];
     this._sync();
@@ -320,7 +336,7 @@ export class HeadlessAccordionItem extends HeadlessElement {
   // many times. A listener of an earlier event may have changed it again since: that
   // change has the last word and, like any other from code, it is not announced.
   private _announce(changes: number) {
-    const open = Boolean(this._open);
+    const open = this._open;
     const value = this.value;
     if (this._changes === changes) this.emit("change", { open, value });
     if (this._changes === changes) this.emit(open ? "open" : "close", { value });
