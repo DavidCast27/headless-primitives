@@ -1317,20 +1317,25 @@ describe("position", () => {
 describe("overlay open in the content", () => {
   // Stand-ins: what the card reads from any overlay is data-state="open" on its content.
   const KINDS: [string, () => HTMLElement][] = [
-    [
-      "a dialog or popover",
-      () => {
-        const el = document.createElement("div");
-        el.setAttribute("data-hp-overlay-content", "");
-        return el;
-      },
-    ],
+    ["an overlay of the page", () => withOverlayMark("div")],
+    // The ones of an older copy of their package, which is not in the shared order.
+    ["a dialog", () => withOverlayMark("hp-dialog-content")],
+    ["an alert dialog", () => withOverlayMark("hp-alert-dialog-content")],
+    ["a drawer", () => withOverlayMark("hp-drawer-content")],
+    ["a popover", () => withOverlayMark("hp-popover-content")],
     ["a select", () => document.createElement("hp-select-content")],
     ["a dropdown menu", () => document.createElement("hp-dropdown-menu-content")],
     ["a combobox", () => document.createElement("hp-combobox-content")],
     ["a context menu", () => document.createElement("hp-context-menu-content")],
     ["a navigation menu", () => document.createElement("hp-navigation-menu-content")],
   ];
+
+  function withOverlayMark(tag: string) {
+    const el = document.createElement(tag);
+    el.setAttribute("data-hp-overlay-content", "");
+    if (tag !== "div") el.setAttribute("data-hp-component", tag.replace("hp-", ""));
+    return el;
+  }
 
   function openOverlay(create = KINDS[0][1]) {
     openByHover();
@@ -1352,11 +1357,16 @@ describe("overlay open in the content", () => {
     expect(isOpen()).toBe(true);
   });
 
-  it.each([
-    ["closes", (el: Element) => el.setAttribute("data-state", "closed")],
-    ["is removed", (el: Element) => el.remove()],
-  ])("closes with the normal delay once it %s", async (_, close) => {
-    const overlay = openOverlay();
+  const ENDS: [string, (el: Element) => void][] = [
+    ["closes", (el) => el.setAttribute("data-state", "closed")],
+    ["is removed", (el) => el.remove()],
+  ];
+  it.each(
+    KINDS.flatMap(([kind, create]) =>
+      ENDS.map(([end, close]) => [kind, end, create, close] as const),
+    ),
+  )("closes with the normal delay once %s %s", async (_kind, _end, create, close) => {
+    const overlay = openOverlay(create);
     await leaveCard();
     close(overlay);
     await tick(299);
@@ -1374,8 +1384,9 @@ describe("overlay open in the content", () => {
     expect(isOpen()).toBe(true);
   });
 
-  it("sees an overlay that was open when the card opened", async () => {
-    content.innerHTML = '<div data-hp-overlay-content data-state="open"></div>';
+  it.each(KINDS)("sees that %s was open when the card opened", async (_, create) => {
+    content.replaceChildren(create());
+    content.firstElementChild!.setAttribute("data-state", "open");
     card.open = true;
     await tick(0);
     content.firstElementChild!.remove();
@@ -1403,8 +1414,8 @@ describe("overlay open in the content", () => {
     expect(isOpen()).toBe(true);
   });
 
-  it("is not closed by an outside click, only by open = false", async () => {
-    openOverlay();
+  it.each(KINDS.slice(0, 4))("with %s, only open = false closes it", async (_, create) => {
+    openOverlay(create);
     clickOutside();
     escape();
     expect(isOpen()).toBe(true);
@@ -1412,8 +1423,8 @@ describe("overlay open in the content", () => {
     expect(isOpen()).toBe(false);
   });
 
-  it("closes with the press outside that closes a select", async () => {
-    openOverlay(KINDS[1][1]);
+  it.each(KINDS.slice(4))("closes with the press outside that closes %s", async (_, create) => {
+    openOverlay(create);
     clickOutside();
     expect(isOpen()).toBe(false);
   });
