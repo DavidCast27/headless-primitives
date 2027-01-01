@@ -149,22 +149,20 @@ for (const subject of panelsOf("P6")) {
   );
 
   if (subject.layer.expects.scroll === "close") continue;
-  const flipped = subject.opens === "below" ? "above" : "right";
-  const isOffset = subject.opens === "end" ? {} : { offset: 0 };
+  const isBelow = subject.opens === "below";
 
   test(
     ...cell(subject, "P6", "scroll", title, async ({ page, judge }) => {
       const panel = await showPanel(page, subject, { place: "left: 300px; top: 590px" });
       await page.evaluate(() => window.scrollTo(0, 300));
       await panel.open();
-      // Now there is no room below.
-      await page.evaluate(() => window.scrollTo(0, 60));
+      // To where there is no room below, or for a submenu to where there is more.
+      await page.evaluate((y) => window.scrollTo(0, y), isBelow ? 60 : 500);
       const view = await panel.view();
       judge()(view, report(view)).toMatchObject({
-        unseen: [],
-        isNear: true,
-        side: flipped,
-        ...isOffset,
+        ...IN_PLACE,
+        scrolled: view.scrolled,
+        side: sideOf(subject, { flips: isBelow }),
       });
     }),
   );
@@ -177,10 +175,8 @@ for (const subject of panelsOf("P6")) {
       await page.waitForFunction(() => window.innerWidth === 700 && window.innerHeight === 400);
       const view = await panel.view();
       judge()(view, report(view)).toMatchObject({
-        ...IN_VIEW,
-        isNear: true,
-        side: flipped,
-        ...isOffset,
+        ...IN_PLACE,
+        side: sideOf(subject, { flips: isBelow }),
       });
     }),
   );

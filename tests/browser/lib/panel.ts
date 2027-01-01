@@ -80,7 +80,7 @@ export async function showPanel(page: Page, subject: PanelSubject, scene: PanelS
 export interface PanelView {
   /** The side of the anchor where it is, or "over" if it covers a part of the anchor. */
   side: "below" | "above" | "left" | "right" | "over";
-  /** Whether it is so close to the anchor that it looks like a part of it. */
+  /** Whether it is so close to the anchor, and so level with it, that it looks like a part of it. */
   isNear: boolean;
   /**
    * How far its start edge is from the one of the anchor: the left one, or the right one from right
@@ -173,9 +173,13 @@ export class PanelOnPage extends LayerOnPage {
         const sides =
           opens === "below" ? (["below", "above"] as const) : (["right", "left"] as const);
         const side = sides.find((side) => px(distances[side]) >= 0) ?? "over";
+        const isLevel =
+          opens === "below"
+            ? Math.max(distances.left, distances.right) <= 1.5
+            : Math.max(distances.above, distances.below) <= 1.5;
         const isRtl = getComputedStyle(content).direction === "rtl";
 
-        /** Whether `element` is what the user sees at these heights of it. */
+        /** Whether `element` is what the user sees at all of `points`. */
         const isSeen = (element: Element, points: [number, number][]) =>
           points.every(([x, y]) => element.contains(document.elementFromPoint(x, y)));
         const { left, right, top, bottom } = rect;
@@ -214,7 +218,7 @@ export class PanelOnPage extends LayerOnPage {
           `x ${[left, right].map(Math.round).join("-")} y ${[top, bottom].map(Math.round).join("-")}`;
         return {
           side,
-          isNear: side !== "over" && distances[side] <= maxGap,
+          isNear: side !== "over" && distances[side] <= maxGap && isLevel,
           offset: px(
             opens === "end"
               ? rect.top - anchor.top
