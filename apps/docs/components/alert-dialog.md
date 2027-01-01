@@ -244,7 +244,7 @@ Contenedor del contenido modal con focus trap. El componente aplica el role corr
 
 ### `hp-alert-dialog-backdrop`
 
-Overlay visual. **No registra listener de click**: a diferencia de `hp-dialog`, el alert dialog requiere acción explícita.
+Overlay visual. **Un click no cierra el alert dialog**: a diferencia de `hp-dialog`, requiere una acción explícita. Con un `hp-dialog` o un `hp-drawer` abierto dentro, el click cierra solo ese.
 
 #### Atributos ARIA gestionados automáticamente
 
@@ -289,6 +289,8 @@ Adhiere al [patrón WAI-ARIA APG para Alert Dialog](https://www.w3.org/WAI/ARIA/
 | `Tab`             | Navega entre elementos focusables dentro del dialog (focus trap).      |
 | `Shift + Tab`     | Navega en reversa dentro del focus trap.                               |
 | `Enter` / `Space` | Activa el trigger, cancel, action o cualquier botón focusable interno. |
+
+`Escape` no hace nada más en la página mientras el alert dialog es la capa de encima, esté donde esté el foco. Hay tres excepciones: el `Escape` que cancela un texto en composición, por ejemplo en japonés; el que recibe un modal de tu página abierto encima, si pones `inert` en el resto o si tiene el foco y `aria-modal="true"`; y el que llega mientras algo abierto dentro del alert dialog está inerte.
 
 ### Foco inicial
 

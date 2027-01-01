@@ -1,3 +1,6 @@
+import { MODALS } from "./overlay-names.js";
+import { isRendered } from "./rendered.js";
+
 // What <body> had before the page was locked. Each package bundles its own copy of this
 // module, so hp-dialog, hp-alert-dialog and hp-drawer share no module state: the key comes
 // from the global symbol registry and the value travels on <body>.
@@ -24,21 +27,11 @@ type LockedBody = HTMLElement & { [SCROLL_LOCK]?: ScrollLock };
 // base.css hides what is inside the closed content of an overlay.
 const CLOSED_OVERLAY_CONTENT = '[data-hp-overlay-content][data-state="closed"]';
 
-// Whether the browser renders the element. An overlay is not rendered when the slot it was
-// assigned to is gone: a wrapper took the overlay around that slot out of its shadow root
-// and left the slotted one open. An element with `display: contents` has no box, so
-// checkVisibility() is false for it while what is in it is shown: the element is rendered
-// when it or anything in it has a box. Its content alone is not asked: base.css does not
-// render the content before it has a state. Where there is no checkVisibility() every
-// element is rendered.
-function isRendered(element: Element) {
-  if (!element.checkVisibility) return true;
-  return [element, ...element.querySelectorAll("*")].some((each) => each.checkVisibility?.());
-}
-
 // A holder that is not visible on this page must not keep it locked: one that left the
 // document or was adopted into another one (an iframe), one inside the closed content of
-// another overlay, or one that is not rendered. The way up leaves shadow roots through
+// another overlay, or one that is not rendered: a wrapper took the overlay around the slot
+// that it was assigned to out of its shadow root. Its content alone is not asked: base.css
+// does not render the content before it has a state. The way up leaves shadow roots through
 // their host. It does not go through slots: see dropSlottedHolders().
 function isShown(holder: Element) {
   if (!holder.isConnected || holder.ownerDocument !== document) return false;
@@ -76,6 +69,14 @@ function dropSlottedHolders(closing: Element, holders: Set<Element>) {
       }
     }
   }
+}
+
+// A modal of a copy of its package that predates the holders is not one of them: only the DOM
+// tells that it is open.
+function isAnyModalShown() {
+  // Not a constant of the module: a bundler would keep it in the packages that do not use it.
+  const openContent = MODALS.map((name) => `${name}-content[data-state="open"]`).join(", ");
+  return Array.from(document.querySelectorAll(openContent)).some(isShown);
 }
 
 // `overflow` goes first: writing it resets both longhands, which are then written on their
@@ -126,11 +127,10 @@ export function lockPageScroll(holder?: Element) {
  * lock to release it does nothing.
  *
  * @param holder The overlay that closes or leaves the document. It stops holding the lock,
- * and the page stays locked while another holder is shown. Without a holder, one call
- * releases the lock, however many times it was taken.
- * @param keepLocked True when the caller found another open overlay that may not be a
- * holder, as one from a copy of its package that predates the holders. The holder still
- * stops holding the lock.
+ * and the page stays locked while another holder, or an open modal that is not one, is
+ * shown. Without a holder, one call releases the lock, however many times it was taken.
+ * @param keepLocked True when the caller found another open overlay that this function does
+ * not. The holder still stops holding the lock.
  *
  * @internal
  */
@@ -140,7 +140,7 @@ export function unlockPageScroll(holder?: Element, keepLocked = false) {
     const holders = lockHolders();
     holders.delete(holder);
     dropSlottedHolders(holder, holders);
-    if (keepLocked || Array.from(holders).some(isShown)) return;
+    if (keepLocked || Array.from(holders).some(isShown) || isAnyModalShown()) return;
   }
   if (!body[SCROLL_LOCK]) return;
   const overflow = pageOverflow(body);

@@ -6,8 +6,8 @@
  *
  * Differences vs <hp-dialog>:
  * - role="alertdialog" applied unconditionally on content
- * - ESC key NEVER closes (preventDefault + return)
- * - Backdrop click NEVER closes (no listener registered)
+ * - ESC key NEVER closes: the layer uses it and stays open
+ * - Backdrop click NEVER closes
  * - Initial focus lands on <hp-alert-dialog-cancel> (W3C APG default)
  * - Provides <hp-alert-dialog-cancel> + <hp-alert-dialog-action> with hp-cancel / hp-action events
  *
@@ -16,7 +16,7 @@
 import {
   FocusTrap,
   HeadlessElement,
-  closeOverlaysIn,
+  Layer,
   ownPart,
   customElement,
   lockPageScroll,
@@ -24,20 +24,6 @@ import {
   unlockPageScroll,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-
-const OPEN_OVERLAY_CONTENT =
-  'hp-dialog-content[data-state="open"], hp-alert-dialog-content[data-state="open"], hp-drawer-content[data-state="open"]';
-const CLOSED_OVERLAY_CONTENT =
-  'hp-dialog-content[data-state="closed"], hp-alert-dialog-content[data-state="closed"], hp-drawer-content[data-state="closed"]';
-
-// hp-dialog, hp-alert-dialog and hp-drawer are bundled apart, so they share no state: the
-// DOM tells which ones are open. One inside a closed one is not counted: it is not visible,
-// so it must not keep the page locked.
-function isAnyOverlayOpen() {
-  return Array.from(document.querySelectorAll(OPEN_OVERLAY_CONTENT)).some(
-    (content) => !content.closest(CLOSED_OVERLAY_CONTENT),
-  );
-}
 
 // The whole shape and not just the prefix, which a consumer may use too.
 const GENERATED_ID = /^hp-alert-dialog-(?:content|title|description)-hp-[\da-f-]{36}$/;
@@ -54,12 +40,30 @@ export class HeadlessAlertDialog extends HeadlessElement {
   private _isOpen = false;
   private _focusTrap: FocusTrap | null = null;
   private _previousScrollPosition = 0;
+  /** Out of the page, and until its layer is back. */
+  private _isAway = false;
   private _setupDone = false;
   // The trigger that has the click listener of this alert dialog, and the backdrop
   // that has its state.
   private _boundTrigger: HTMLElement | null = null;
   private _boundBackdrop: HTMLElement | null = null;
   private _registeredCancel: HTMLElement | null = null;
+  private _layer: Layer = new Layer({
+    root: this,
+    // Open before its content arrives, it still uses an Escape.
+    content: () => this._content ?? this,
+    trigger: () => this._trigger,
+    backdrop: () => this._backdrop,
+    modal: true,
+    // It asks for an answer: a key or a press outside is not one.
+    escape: "block",
+    outsidePress: "block",
+    focusOut: "ignore",
+    scroll: "ignore",
+    // The focus trap gives it back.
+    returnFocus: null,
+    onClose: () => this._close(),
+  });
 
   connectedCallback() {
     super.connectedCallback();
@@ -68,8 +72,10 @@ export class HeadlessAlertDialog extends HeadlessElement {
     this.addEventListener("hp-cancel", this._handleCloseRequest);
     this.addEventListener("hp-action", this._handleCloseRequest);
     this._setup();
-    // Inserted again while open (a move): disconnectedCallback released the focus trap
-    // and the scroll lock.
+    // Inserted again while open (a move): it stays open, unless the layer around it closed in
+    // the meantime. disconnectedCallback released the focus trap and the scroll lock.
+    this._layer.reconnect();
+    this._isAway = false;
     if (this._isOpen) {
       lockPageScroll(this);
       this._focusTrap?.activate();
@@ -92,7 +98,6 @@ export class HeadlessAlertDialog extends HeadlessElement {
       // Inserted again while open (a move), the content stays open.
       content.setAttribute("data-state", this._isOpen ? "open" : "closed");
       if (!this._isOpen) content.setAttribute("aria-hidden", "true");
-      content.addEventListener("keydown", this._handleKeyDown);
       this._focusTrap = new FocusTrap(content);
     }
 
@@ -119,7 +124,6 @@ export class HeadlessAlertDialog extends HeadlessElement {
         backdrop.setAttribute("data-hp-backdrop", "");
         // A backdrop copied from an open alert dialog says open: it takes the state of this one.
         backdrop.setAttribute("data-state", this._isOpen ? "open" : "closed");
-        // No click listener on backdrop — alert dialog requires explicit user action.
       }
     }
 
@@ -141,15 +145,16 @@ export class HeadlessAlertDialog extends HeadlessElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._layer.disconnect();
+    this._isAway = true;
     // The focus trap listens on the document and the scroll lock is on the body, so
     // they outlive the element unless they are released here. The element stays open:
     // connectedCallback takes them again when it was only moved.
     if (this._isOpen) {
       this._focusTrap?.deactivate();
-      unlockPageScroll(this, isAnyOverlayOpen());
+      unlockPageScroll(this);
     }
     this._setupDone = false;
-    this._content?.removeEventListener("keydown", this._handleKeyDown);
     // The trigger keeps its listener: _bindParts() knows that it has it, so inserting
     // the alert dialog again adds none.
     this.removeEventListener("hp-close", this._handleCloseRequest);
@@ -180,6 +185,8 @@ export class HeadlessAlertDialog extends HeadlessElement {
   // Also the click listener of the trigger: a disabled one does not open.
   private _open = (event?: Event) => {
     if ((event?.currentTarget as HeadlessAlertDialogTrigger | undefined)?.disabled) return;
+    // Also when it is open: then the press in progress does not close it.
+    this._layer.open();
     if (this._isOpen) return;
     this._setup();
     this._isOpen = true;
@@ -215,15 +222,15 @@ export class HeadlessAlertDialog extends HeadlessElement {
   };
 
   private _close = () => {
-    if (!this._isOpen) return;
+    // Closes what is open inside first. A listener of the page that runs then can close it, and
+    // open it again.
+    this._layer.close();
+    if (!this._isOpen || this._layer.isOpen) return;
     this._isOpen = false;
 
     const content = this._content;
     const backdrop = this._backdrop;
     const trigger = this._trigger;
-
-    // No dialog, alert dialog or drawer stays open inside a closed one.
-    closeOverlaysIn(content);
 
     if (content) {
       content.setAttribute("data-state", "closed");
@@ -235,11 +242,9 @@ export class HeadlessAlertDialog extends HeadlessElement {
       trigger.removeAttribute("aria-controls");
     }
 
-    // The page stays locked while another overlay holds the lock, in a shadow root too.
-    // The DOM is asked as well: an open dialog, alert dialog or drawer of an older copy of
-    // its package is not a holder.
-    unlockPageScroll(this, isAnyOverlayOpen());
-    window.scrollTo(0, this._previousScrollPosition);
+    unlockPageScroll(this);
+    // The page is not locked while this is away, and the user could scroll.
+    if (!this._isAway) window.scrollTo(0, this._previousScrollPosition);
 
     this._focusTrap?.deactivate();
     this.emit("close");
@@ -265,13 +270,6 @@ export class HeadlessAlertDialog extends HeadlessElement {
   close() {
     this._close();
   }
-
-  private _handleKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
-      // Alert dialog never closes on ESC — block default browser dismissal.
-      event.preventDefault();
-    }
-  };
 }
 
 @customElement("hp-alert-dialog-trigger")

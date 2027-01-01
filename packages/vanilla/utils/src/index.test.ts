@@ -867,6 +867,18 @@ describe("Utils", () => {
         expect(focused).toEqual(["i1", "i2"]);
       });
 
+      // A wrapper can remove the outer one with the slot that shows the nested one.
+      it("leaves Tab to the outer trap while its container is not rendered", () => {
+        mount(NESTED);
+        const inner = find("inner");
+        trapFocusIn(inner);
+        leaveFocusOnBody();
+        inner.checkVisibility = () => false;
+        refuseFocus("i1", "i2");
+
+        expect(tab()).toBe("o1");
+      });
+
       it("leaves Tab to the nested trap when its container has the focus", () => {
         mount(NESTED);
         trapFocusIn(find("inner"));

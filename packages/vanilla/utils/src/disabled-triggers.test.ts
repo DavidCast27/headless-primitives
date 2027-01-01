@@ -30,6 +30,8 @@ interface Case {
   open: (root: any) => void;
   /** Ways to close it that do not use its trigger. */
   dismiss: Record<string, (content: Element) => void>;
+  /** Whether it closes when its trigger is disabled. */
+  closesWhenDisabled?: boolean;
 }
 
 const escape = (content: Element) => press(content, "Escape");
@@ -52,14 +54,21 @@ const cases: Case[] = [
   },
   { name: "drawer", keys: buttonKeys, open: (r) => r.show(), dismiss: { escape, backdropClick } },
   { name: "popover", keys: buttonKeys, open: (r) => r.open(), dismiss: { escape, outsideClick } },
-  { name: "select", keys: menuKeys, open: setOpen, dismiss: { escape, outsideClick } },
+  {
+    name: "select",
+    keys: menuKeys,
+    open: setOpen,
+    dismiss: { escape, outsideClick },
+    closesWhenDisabled: true,
+  },
   { name: "dropdown-menu", keys: menuKeys, open: setOpen, dismiss: { escape, outsidePress } },
   { name: "collapsible", keys: buttonKeys, open: setOpen, dismiss: {} },
 ];
 
 afterEach(() => (document.body.innerHTML = ""));
 
-describe.each(cases)("disabled trigger of hp-$name", ({ name, keys, open, dismiss }) => {
+describe.each(cases)("disabled trigger of hp-$name", (component) => {
+  const { name, keys, open, dismiss, closesWhenDisabled = false } = component;
   const tag = `hp-${name}`;
 
   interface Options {
@@ -146,26 +155,29 @@ describe.each(cases)("disabled trigger of hp-$name", ({ name, keys, open, dismis
     expect(state()).toBe("open");
   });
 
-  it("stays open when the trigger is disabled meanwhile", async () => {
+  it(`${closesWhenDisabled ? "closes" : "stays open"} when the trigger is disabled meanwhile`, async () => {
     const { root, trigger, state } = await mount();
     open(root);
     trigger.disabled = true;
     await settle();
-    expect(state()).toBe("open");
+    const expected = closesWhenDisabled ? "closed" : "open";
+    expect(state()).toBe(expected);
     trigger.click();
     for (const key of keys) press(trigger, key);
-    expect(state()).toBe("open");
+    expect(state()).toBe(expected);
   });
 
   it.each(Object.entries(dismiss))(
     "closes with %s when the trigger is disabled meanwhile",
     async (_, close) => {
-      const { trigger, content, state } = await mount();
+      const { root, trigger, content, state } = await mount();
       trigger.focus();
       trigger.click();
       expect(state()).toBe("open");
       trigger.disabled = true;
       await settle();
+      if (closesWhenDisabled) open(root);
+      expect(state()).toBe("open");
       close(content);
       // `Layer` closes one task after a click outside.
       await nextTask();

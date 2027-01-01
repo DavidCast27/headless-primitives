@@ -237,13 +237,15 @@ describe("NavigationMenu click outside", () => {
     nav.remove();
   });
 
-  it("closes when clicking outside", () => {
+  it("closes when clicking outside", async () => {
     nav.open("products");
     expect(nav.value).toBe("products");
 
     const outside = document.createElement("div");
     document.body.appendChild(outside);
     outside.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    // It closes after every handler of the click.
+    await new Promise((resolve) => setTimeout(resolve));
 
     expect(nav.value).toBe("");
     outside.remove();
@@ -314,14 +316,13 @@ describe("NavigationMenu keyboard navigation", () => {
     expect(nav.value).toBe("products");
   });
 
-  it("Tab on trigger closes open content", () => {
+  it("Tab on trigger leaves the panel open and moves on, into it", () => {
     nav.open("products");
-    const items = nav.querySelectorAll("hp-navigation-menu-item");
-    const firstTrigger = items[0].querySelector(
-      "hp-navigation-menu-trigger",
-    ) as NavigationMenuTrigger;
-    firstTrigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
-    expect(nav.value).toBe("");
+    const trigger = nav.querySelector("hp-navigation-menu-trigger") as NavigationMenuTrigger;
+    const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    trigger.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(nav.value).toBe("products");
   });
 
   it("global Escape closes open content", () => {
