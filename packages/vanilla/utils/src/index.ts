@@ -1,8 +1,10 @@
 import { deepActiveElement } from "./composed-tree.js";
+import { isRendered } from "./rendered.js";
 
 export * from "./headless-element.js";
 export * from "./form-associated-element.js";
 export * from "./disabled-fieldset.js";
+export * from "./focusable.js";
 export * from "./uid.js";
 export * from "./custom-element.js";
 export * from "./overlay-position.js";
@@ -12,6 +14,7 @@ export * from "./trigger-tabindex.js";
 export * from "./scroll-lock.js";
 export * from "./property-values.js";
 export * from "./layer.js";
+export * from "./keyboard.js";
 
 /**
  * Handles roving tabindex for a group of elements.
@@ -130,10 +133,13 @@ function isDisabledByProperty(element: Element | null): boolean {
  * The container of the trap on top: the one that was activated last or, when other traps
  * are nested in that one, the innermost of them. A dialog that is closed and opened again
  * while one nested in it stays open is activated after it, and is still under it. A
- * container that left the document with its trap still active does not count.
+ * container that left the document with its trap still active does not count, and neither
+ * does one that is not rendered: the slot that showed it can be gone.
  */
 function topTrapContainer(): HTMLElement | undefined {
-  const connected = activeTrapContainers().filter((container) => container.isConnected);
+  const connected = activeTrapContainers().filter(
+    (container) => container.isConnected && isRendered(container),
+  );
   const nestedIn = (container: HTMLElement) =>
     connected.findLast((other) => other !== container && composedContains(container, other));
   let top = connected.at(-1);

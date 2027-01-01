@@ -1,6 +1,9 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from "vitest";
 import "./index.js";
 import type { HeadlessSelect } from "./select.js";
+
+/** A click outside closes the list one task later, after the handlers of the page. */
+const nextTask = () => new Promise((resolve) => setTimeout(resolve));
 
 describe("HpSelect", () => {
   let root: HeadlessSelect;
@@ -387,6 +390,9 @@ describe("keyboard with focus on the trigger", () => {
     mount(THREE_ITEMS);
     press("ArrowDown");
     trigger.setAttribute("disabled", "");
+    // That closed the list, and code can still open it.
+    expect(state()).toBe("closed");
+    select.open = true;
 
     trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     expect(activeId()).toBe("i1");
@@ -2101,14 +2107,20 @@ describe("trigger and content that connect after the root", () => {
       expect(select.open).toBe(true);
     });
 
-    // Not bubbling: Escape on the document closes every open one.
     it("releases a content that moves to another root", () => {
       mountRootFirst();
       mountOther();
       select.open = true;
+      // The event of a key in the new root would not reach this one, so it counts listeners.
+      const removed = vi.spyOn(content, "removeEventListener");
+      const added = vi.spyOn(content, "addEventListener");
       move(content);
+      const keyListeners = ({ mock }: typeof added | typeof removed) =>
+        mock.calls.filter(([type]) => type === "keydown").length;
+      expect(keyListeners(removed)).toBe(1);
+      expect(keyListeners(added)).toBe(1);
       other.open = true;
-      content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      content.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
       expect(other.open).toBe(false);
       expect(select.open).toBe(true);
     });
@@ -2187,8 +2199,9 @@ describe("hp-select in a shadow root", () => {
     document.body.replaceChildren();
   });
 
-  it("stays open on a click inside the content", () => {
+  it("stays open on a click inside the content", async () => {
     text.click();
+    await nextTask();
     expect(content.getAttribute("data-state")).toBe("open");
   });
 
@@ -2198,13 +2211,15 @@ describe("hp-select in a shadow root", () => {
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 
-  it("closes on a click outside it in the same shadow root", () => {
+  it("closes on a click outside it in the same shadow root", async () => {
     sibling.click();
+    await nextTask();
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 
-  it("closes on a click in the page", () => {
+  it("closes on a click in the page", async () => {
     inPage.click();
+    await nextTask();
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 });
@@ -2246,38 +2261,42 @@ describe("focus after the list closes", () => {
     document.body.replaceChildren();
   });
 
-  it("stays on the control that a click outside pressed", () => {
+  it("stays on the control that a click outside pressed", async () => {
     // The browser moves focus on the press, before the click.
     outside.focus();
     outside.click();
+    await nextTask();
     expect(select.open).toBe(false);
     expect(document.activeElement).toBe(outside);
     expect(focused).toEqual([outside]);
   });
 
-  it("stays on no element when a click outside pressed none", () => {
+  it("stays on no element when a click outside pressed none", async () => {
     trigger.blur();
     document.body.click();
+    await nextTask();
     expect(select.open).toBe(false);
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("goes to the trigger when a click outside leaves it in the list, which is now hidden", () => {
+  it("goes to the trigger when a click outside leaves it in the list, which is now hidden", async () => {
     // What is pressed can cancel the press to keep focus where it is, as a toolbar does.
     inside.focus();
     outside.click();
+    await nextTask();
     expect(select.open).toBe(false);
     expect(document.activeElement).toBe(trigger);
   });
 
-  it("does not scroll to the trigger after a click outside", () => {
+  it("does not scroll to the trigger after a click outside", async () => {
     const focus = vi.spyOn(trigger, "focus");
     inside.focus();
     outside.click();
+    await nextTask();
     expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
   });
 
-  it("goes to the trigger from the hidden list in a shadow root", () => {
+  it("goes to the trigger from the hidden list in a shadow root", async () => {
     select.close();
     const host = document.createElement("div");
     const root = host.attachShadow({ mode: "open" });
@@ -2287,6 +2306,7 @@ describe("focus after the list closes", () => {
     expect(select.open).toBe(true);
     inside.focus();
     outside.click();
+    await nextTask();
     expect(select.open).toBe(false);
     expect(root.activeElement).toBe(trigger);
   });
@@ -2295,11 +2315,208 @@ describe("focus after the list closes", () => {
     ["Escape", pressEscape],
     ["close()", () => select.close()],
     ["choosing an item", () => select.querySelector<HTMLElement>("hp-select-item")!.click()],
-  ])("goes to the trigger after %s", (_name, act) => {
-    outside.focus();
+  ])("goes to the trigger after %s, before hp-close and without a scroll", (_name, act) => {
+    inside.focus();
+    const focus = vi.spyOn(trigger, "focus");
+    let atClose: Element | null = null;
+    select.addEventListener("hp-close", () => (atClose = document.activeElement));
     act();
     expect(select.open).toBe(false);
+    expect(atClose).toBe(trigger);
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+  });
+
+  describe("with the list opened from code and the focus outside", () => {
+    beforeEach(() => {
+      select.close();
+      outside.focus();
+      select.openSelect();
+    });
+
+    it.each([
+      ["close()", () => select.close()],
+      ["choosing an item", () => select.querySelector<HTMLElement>("hp-select-item")!.click()],
+    ])("goes to the trigger after %s", (_name, act) => {
+      act();
+      expect(select.open).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it.each([
+      ["Escape", pressEscape],
+      ["open set to false", () => (select.open = false)],
+    ])("stays where it is after %s", (_name, act) => {
+      act();
+      expect(select.open).toBe(false);
+      expect(document.activeElement).toBe(outside);
+    });
+  });
+
+  it("goes to the trigger after Escape when no element has it", () => {
+    trigger.blur();
+    pressEscape();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it("stays on a button in the trigger", () => {
+    const button = document.createElement("button");
+    trigger.append(button);
+    button.focus();
+    select.close();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("stays on a button that a slot shows in the trigger", () => {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    const button = document.createElement("button");
+    host.append(button);
+    document.body.append(host);
+    trigger.append(document.createElement("slot"));
+    root.append(select);
+    button.focus();
+    select.openSelect();
+    // happy-dom looks for the focus only in the children, and a browser also in the slots.
+    const matches = vi.spyOn(trigger, "matches") as unknown as Mock<(name: string) => boolean>;
+    matches.mockImplementation((name) => name === ":focus-within");
+    expect(select.open).toBe(true);
+    select.close();
+    expect(select.open).toBe(false);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("closes the list when it leaves the select, and stays where it went", () => {
+    let closes = 0;
+    select.addEventListener("hp-close", () => closes++);
+    inside.focus();
+    expect(select.open).toBe(true);
+    outside.focus();
+    expect(select.open).toBe(false);
+    expect(closes).toBe(1);
+    expect(document.activeElement).toBe(outside);
+  });
+
+  describe("when a listener moves it", () => {
+    let field: HTMLInputElement;
+    let events: string[];
+
+    const chooseWithTab = () => {
+      const send = (key: string) => {
+        const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+        trigger.dispatchEvent(event);
+        return event;
+      };
+      send("ArrowDown");
+      return send("Tab");
+    };
+    const note = ({ type }: Event) => events.push(type);
+
+    beforeEach(() => {
+      field = document.createElement("input");
+      document.body.append(field);
+      events = [];
+      document.addEventListener("hp-change", note);
+      document.addEventListener("hp-close", note);
+    });
+
+    afterEach(() => {
+      document.removeEventListener("hp-change", note);
+      document.removeEventListener("hp-close", note);
+    });
+
+    it.each([
+      ["the focus on the trigger", () => {}],
+      [
+        "the list opened from code and the focus outside",
+        () => {
+          select.close();
+          outside.focus();
+          select.openSelect();
+          events = [];
+        },
+      ],
+    ])("stays there after a choice, and hp-change comes before hp-close, with %s", (_, prepare) => {
+      prepare();
+      let atChange: Element | null = null;
+      select.addEventListener("hp-change", () => {
+        atChange = document.activeElement;
+        field.focus();
+      });
+      select.querySelector<HTMLElement>("hp-select-item")!.click();
+      expect(atChange).toBe(trigger);
+      expect(select.open).toBe(false);
+      expect(events).toEqual(["hp-change", "hp-close"]);
+      expect(document.activeElement).toBe(field);
+    });
+
+    it.each(["hp-change", "hp-close"])("in %s, Tab does not take it further", (type) => {
+      select.addEventListener(type, () => field.focus());
+      // The focus trap of a modal hears `Tab` here, and moves the focus also with a cancelled one.
+      const heard: string[] = [];
+      const hear = ({ key }: KeyboardEvent) => heard.push(key);
+      document.addEventListener("keydown", hear);
+      const event = chooseWithTab();
+      document.removeEventListener("keydown", hear);
+      expect(heard).toEqual(["ArrowDown"]);
+      expect(select.value).toBe("a");
+      expect(events).toEqual(["hp-change", "hp-close"]);
+      expect(document.activeElement).toBe(field);
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it.each([
+      ["leaves it on no element", () => trigger.blur()],
+      ["removes the select", () => select.remove()],
+      ["does not move it", () => {}],
+    ])("Tab goes on in the browser when the listener %s", (_, act) => {
+      select.addEventListener("hp-change", act);
+      expect(chooseWithTab().defaultPrevented).toBe(false);
+    });
+  });
+
+  describe("on the click that chooses an item", () => {
+    // happy-dom does not send the click of a label, so the tests look at what stops it.
+    function isClickCancelled(target: Element) {
+      let isCancelled: boolean | undefined;
+      const note = (event: Event) => (isCancelled = event.defaultPrevented);
+      document.body.addEventListener("click", note, { once: true });
+      const click = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true });
+      target.dispatchEvent(click);
+      expect(select.value).toBe("a");
+      return isCancelled;
+    }
+
+    function wrapInLabel() {
+      const label = document.createElement("label");
+      document.body.append(label);
+      label.append(select);
+    }
+
+    it("a label around the select does not click the trigger", () => {
+      wrapInLabel();
+      expect(isClickCancelled(select.querySelector("hp-select-item")!)).toBe(true);
+    });
+
+    it("a control in the item keeps its click", () => {
+      wrapInLabel();
+      const item = select.querySelector("hp-select-item")!;
+      item.insertAdjacentHTML("beforeend", `<a href="#a"><b>Link</b></a>`);
+      expect(isClickCancelled(item.querySelector("b")!)).toBe(false);
+    });
+
+    it("nothing is cancelled without a label", () => {
+      expect(isClickCancelled(select.querySelector("hp-select-item")!)).toBe(false);
+    });
+  });
+
+  it.each([
+    ["close()", () => select.close()],
+    ["select()", () => select.select("a")],
+  ])("does not move when %s is called on a closed list", (_name, act) => {
+    select.close();
+    outside.focus();
+    act();
+    expect(document.activeElement).toBe(outside);
   });
 });
 
@@ -2318,7 +2535,7 @@ describe("hp-select with an element in the content that its click handler remove
     document.body.replaceChildren();
   });
 
-  it("stays open on a click on that element", () => {
+  it("stays open on a click on that element", async () => {
     const select = document.createElement("hp-select") as HeadlessSelect;
     select.innerHTML = `
       <hp-select-trigger><hp-select-value></hp-select-value></hp-select-trigger>
@@ -2332,6 +2549,7 @@ describe("hp-select with an element in the content that its click handler remove
     document.body.replaceChildren(select);
     select.openSelect();
     click(button);
+    await nextTask();
     expect(button.isConnected).toBe(false);
     expect(content.getAttribute("data-state")).toBe("open");
   });
@@ -2374,4 +2592,420 @@ describe("aria-disabled of a trigger", () => {
       expect(trigger.getAttribute("aria-disabled")).toBe("false");
     },
   );
+});
+
+describe("what closes the list", () => {
+  let select: any;
+  let trigger: any;
+  let content: HTMLElement;
+  let outside: HTMLButtonElement;
+  let events: string[];
+
+  const item = (value: string) => select.querySelector(`[value="${value}"]`) as HTMLElement;
+  const press = (target: EventTarget, key: string) => {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    target.dispatchEvent(event);
+    return event;
+  };
+  const record = (target: EventTarget, name = "") => {
+    for (const type of ["hp-open", "hp-close", "hp-change"]) {
+      target.addEventListener(type, (event) => {
+        if (event.target === target) events.push(name + type);
+      });
+    }
+  };
+
+  beforeEach(() => {
+    select = document.createElement("hp-select");
+    select.innerHTML = `
+      <hp-select-trigger><hp-select-value></hp-select-value></hp-select-trigger>
+      <hp-select-content>
+        <hp-select-item value="a">A</hp-select-item>
+        <hp-select-item value="b">B</hp-select-item>
+      </hp-select-content>`;
+    outside = document.createElement("button");
+    document.body.replaceChildren(select, outside);
+    trigger = select.querySelector("hp-select-trigger");
+    content = select.querySelector("hp-select-content");
+    events = [];
+    record(select);
+  });
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  describe("a click on a button outside", () => {
+    it.each([
+      ["openSelect()", () => select.openSelect()],
+      ["open = true", () => (select.open = true)],
+      ["toggle()", () => select.toggle()],
+    ])("that opens it with %s does not close it, and the next one does", async (_name, open) => {
+      outside.addEventListener("click", open, { once: true });
+      outside.click();
+      await nextTask();
+      expect(select.open).toBe(true);
+      expect(events).toEqual(["hp-open"]);
+      outside.click();
+      await nextTask();
+      expect(select.open).toBe(false);
+      expect(events).toEqual(["hp-open", "hp-close"]);
+    });
+
+    it("opens and closes it with toggle()", async () => {
+      outside.addEventListener("click", () => select.toggle());
+      for (const expected of [true, false, true]) {
+        outside.click();
+        await nextTask();
+        expect(select.open).toBe(expected);
+      }
+      expect(events).toEqual(["hp-open", "hp-close", "hp-open"]);
+    });
+
+    it("keeps it open when its handler opens it again", async () => {
+      outside.addEventListener("click", () => select.openSelect());
+      select.open = true;
+      outside.click();
+      await nextTask();
+      expect(select.open).toBe(true);
+      expect(events).toEqual(["hp-open"]);
+    });
+
+    it("does not close it when the button is in the select, beside the trigger", async () => {
+      select.prepend(outside);
+      select.open = true;
+      outside.focus();
+      outside.click();
+      await nextTask();
+      expect(select.open).toBe(true);
+    });
+
+    it("closes it also when a part arrives during the click", async () => {
+      outside.addEventListener("click", () => {
+        content.replaceWith(document.createElement("hp-select-content"));
+      });
+      select.open = true;
+      outside.click();
+      await nextTask();
+      expect(select.open).toBe(false);
+    });
+
+    it("closes it also when a handler stops the click", async () => {
+      outside.addEventListener("click", (event) => event.stopPropagation());
+      select.open = true;
+      outside.click();
+      await nextTask();
+      expect(select.open).toBe(false);
+    });
+  });
+
+  describe("disabled", () => {
+    const settle = () => nextTask().then(nextTask);
+
+    it.each<[string, () => unknown]>([
+      ["the property of the select", () => (select.disabled = true)],
+      ["the attribute of the select", () => select.setAttribute("disabled", "")],
+      ["the property of the trigger", () => (trigger.disabled = true)],
+      ["the attribute of the trigger", () => trigger.setAttribute("disabled", "")],
+    ])("closes it once, with %s", async (_name, disable) => {
+      select.open = true;
+      disable();
+      // Before Lit reflects the property.
+      item("b").click();
+      press(item("b"), "Enter");
+      expect(select.value).toBeNull();
+      await settle();
+      expect(select.open).toBe(false);
+      expect(events).toEqual(["hp-open", "hp-close"]);
+    });
+
+    it.each(["select", "trigger"])(
+      "of the %s and open set together leave it open",
+      async (part) => {
+        (part === "select" ? select : trigger).disabled = true;
+        select.open = true;
+        await settle();
+        expect(select.open).toBe(true);
+        expect(events).toEqual(["hp-open"]);
+        (part === "select" ? select : trigger).disabled = false;
+        await settle();
+        (part === "select" ? select : trigger).disabled = true;
+        await settle();
+        expect(select.open).toBe(false);
+        expect(events).toEqual(["hp-open", "hp-close"]);
+      },
+    );
+
+    it.each([
+      ["select", "before"],
+      ["select", "after"],
+      ["trigger", "before"],
+      ["trigger", "after"],
+    ])("of the %s, set %s open and before it connects, sends no hp-close", async (part, when) => {
+      const root = document.createElement("hp-select") as any;
+      const button = document.createElement("hp-select-trigger") as any;
+      root.append(button, document.createElement("hp-select-content"));
+      if (when === "after") root.open = true;
+      (part === "select" ? root : button).disabled = true;
+      root.open = true;
+      record(root);
+      document.body.append(root);
+      await settle();
+      expect(root.open).toBe(true);
+      expect(events).toEqual([]);
+    });
+
+    it.each(["select", "trigger"])(
+      "of the %s lets code open the list and choose, and a click choose nothing",
+      async (part) => {
+        (part === "select" ? select : trigger).disabled = true;
+        await settle();
+        select.open = true;
+        await settle();
+        // Written again, it is no new `disabled`.
+        (part === "select" ? select : trigger).disabled = true;
+        await settle();
+        expect(select.open).toBe(true);
+        item("b").click();
+        press(item("b"), "Enter");
+        expect(select.value).toBeNull();
+        select.select("b");
+        expect(select.value).toBe("b");
+      },
+    );
+
+    it("does not close a list that is open and disabled from the start", async () => {
+      document.body.innerHTML = `
+        <hp-select open disabled>
+          <hp-select-trigger disabled>T</hp-select-trigger>
+          <hp-select-content></hp-select-content>
+        </hp-select>`;
+      await settle();
+      expect((document.querySelector("hp-select") as any).open).toBe(true);
+    });
+
+    it("does not close it when the trigger is disabled before it connects", async () => {
+      const root = document.createElement("hp-select") as any;
+      const part = document.createElement("hp-select-trigger");
+      root.append(part, document.createElement("hp-select-content"));
+      root.open = true;
+      part.setAttribute("disabled", "");
+      document.body.append(root);
+      await settle();
+      expect(root.open).toBe(true);
+    });
+
+    it("does not close it when the trigger was disabled in another place", async () => {
+      select.open = true;
+      trigger.remove();
+      trigger.disabled = true;
+      await settle();
+      expect(select.open).toBe(true);
+    });
+  });
+
+  it("a Tab that the page has cancelled chooses nothing and closes nothing", () => {
+    trigger.focus();
+    select.open = true;
+    press(trigger, "ArrowDown");
+    trigger.addEventListener("keydown", (event: Event) => event.preventDefault(), {
+      capture: true,
+    });
+    press(trigger, "Tab");
+    expect(select.open).toBe(true);
+    expect(select.value).toBeNull();
+  });
+
+  describe("aria-activedescendant", () => {
+    it.each<[string, () => unknown]>([
+      ["Escape", () => press(trigger, "Escape")],
+      ["Tab", () => press(trigger, "Tab")],
+      ["Enter", () => press(trigger, "Enter")],
+      ["a click on an item", () => item("b").click()],
+      ["a click outside", () => document.body.click()],
+      ["a resize", () => window.dispatchEvent(new Event("resize"))],
+      ["close()", () => select.close()],
+      ["open set to false", () => (select.open = false)],
+      ["disabled", () => (select.disabled = true)],
+    ])("leaves the trigger after %s, and is back on the first item", async (_name, close) => {
+      trigger.focus();
+      select.open = true;
+      press(trigger, "ArrowDown");
+      expect(trigger.getAttribute("aria-activedescendant")).toBe(item("b").id);
+      close();
+      await nextTask();
+      await nextTask();
+      expect(select.open).toBe(false);
+      expect(trigger.hasAttribute("aria-activedescendant")).toBe(false);
+      select.value = null;
+      expect(trigger.hasAttribute("aria-activedescendant")).toBe(false);
+      select.open = true;
+      expect(trigger.getAttribute("aria-activedescendant")).toBe(item("a").id);
+    });
+  });
+
+  describe("Escape", () => {
+    it("is used once, by the list", () => {
+      trigger.focus();
+      select.open = true;
+      expect(press(trigger, "Escape").defaultPrevented).toBe(true);
+      expect(select.open).toBe(false);
+      expect(press(trigger, "Escape").defaultPrevented).toBe(false);
+      expect(events).toEqual(["hp-open", "hp-close"]);
+    });
+
+    it("that an element in the select has used does not close it", () => {
+      trigger.focus();
+      select.open = true;
+      trigger.addEventListener("keydown", (event: Event) => event.preventDefault());
+      press(trigger, "Escape");
+      expect(select.open).toBe(true);
+    });
+
+    it("closes a list that opened before its content arrived", () => {
+      content.remove();
+      select.open = true;
+      press(document.body, "Escape");
+      expect(select.open).toBe(false);
+      select.append(content);
+      expect(content.getAttribute("data-state")).toBe("closed");
+    });
+  });
+
+  describe("a select nested in it", () => {
+    let inner: any;
+    let innerTrigger: HTMLElement;
+
+    beforeEach(() => {
+      inner = document.createElement("hp-select");
+      inner.innerHTML = `
+        <hp-select-trigger><hp-select-value></hp-select-value></hp-select-trigger>
+        <hp-select-content><hp-select-item value="x">X</hp-select-item></hp-select-content>`;
+      content.append(inner);
+      innerTrigger = inner.querySelector("hp-select-trigger");
+      select.open = true;
+      innerTrigger.focus();
+      events = [];
+      record(inner, "inner ");
+    });
+
+    it.each(["Enter", " ", "ArrowDown", "ArrowUp"])(
+      "opens with %j, which does nothing in this one",
+      (key) => {
+        const highlighted = trigger.getAttribute("aria-activedescendant");
+        press(innerTrigger, key);
+        expect(inner.open).toBe(true);
+        expect(select.open).toBe(true);
+        expect(select.value).toBeNull();
+        expect(trigger.getAttribute("aria-activedescendant")).toBe(highlighted);
+      },
+    );
+
+    it("chooses with its own keys", () => {
+      press(innerTrigger, "Enter");
+      press(innerTrigger, "Enter");
+      expect(inner.value).toBe("x");
+      expect(select.value).toBeNull();
+      expect(select.open).toBe(true);
+      expect(events).toEqual(["inner hp-open", "inner hp-change", "inner hp-close"]);
+    });
+
+    it("closes first with Escape, and this one with the next", () => {
+      inner.open = true;
+      press(innerTrigger, "Escape");
+      expect([inner.open, select.open]).toEqual([false, true]);
+      press(innerTrigger, "Escape");
+      expect(select.open).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it("closes with this one, before it", () => {
+      inner.open = true;
+      select.open = false;
+      expect(events).toEqual(["inner hp-open", "inner hp-close", "hp-close"]);
+      select.open = true;
+      expect(inner.open).toBe(false);
+    });
+  });
+
+  describe("while it leaves the document", () => {
+    it("stays open, and closes once it is back", async () => {
+      select.open = true;
+      select.remove();
+      document.body.click();
+      press(document.body, "Escape");
+      await nextTask();
+      expect(events).toEqual(["hp-open"]);
+      document.body.append(select);
+      expect(select.open).toBe(true);
+      press(document.body, "Escape");
+      expect(select.open).toBe(false);
+      expect(events).toEqual(["hp-open", "hp-close"]);
+    });
+
+    it("computes its position once in each frame, and only while it is open and connected", async () => {
+      const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const measure = vi.spyOn(trigger, "getBoundingClientRect");
+      const countInOneFrame = async () => {
+        await nextFrame();
+        await nextFrame();
+        measure.mockClear();
+        await nextFrame();
+        return measure.mock.calls.length;
+      };
+      select.open = true;
+      expect(await countInOneFrame()).toBe(1);
+      select.remove();
+      expect(await countInOneFrame()).toBe(0);
+      document.body.append(select);
+      expect(await countInOneFrame()).toBe(1);
+      select.open = false;
+      expect(await countInOneFrame()).toBe(0);
+      select.addEventListener("hp-highlight", () => (select.open = false), { once: true });
+      select.open = true;
+      expect(await countInOneFrame()).toBe(0);
+      select.remove();
+      select.open = true;
+      expect(await countInOneFrame()).toBe(0);
+    });
+  });
+
+  describe("a listener of the page", () => {
+    it("of hp-open that closes it gets one hp-close", () => {
+      select.addEventListener("hp-open", () => select.close(), { once: true });
+      select.open = true;
+      expect(select.open).toBe(false);
+      expect(content.getAttribute("data-state")).toBe("closed");
+      expect(events).toEqual(["hp-open", "hp-close"]);
+    });
+
+    it("of hp-highlight that closes it leaves it closed, with no event", async () => {
+      select.addEventListener("hp-highlight", () => (select.open = false), { once: true });
+      select.open = true;
+      await nextTask();
+      expect(content.getAttribute("data-state")).toBe("closed");
+      expect(events).toEqual([]);
+    });
+
+    it.each<[string, (field: HTMLElement) => unknown]>([
+      ["Escape", (field) => press(field, "Escape")],
+      ["open set to false", () => (select.open = false)],
+    ])("of the focus that closes and opens it again keeps it open after %s", (_name, close) => {
+      const field = document.createElement("input");
+      content.append(field);
+      select.open = true;
+      field.focus();
+      const again = () => {
+        select.open = false;
+        select.open = true;
+      };
+      trigger.addEventListener("focus", again, { once: true });
+      close(field);
+      expect(select.open).toBe(true);
+      expect(content.getAttribute("data-state")).toBe("open");
+      expect(events).toEqual(["hp-open", "hp-close", "hp-open"]);
+      press(trigger, "Escape");
+      expect(select.open).toBe(false);
+    });
+  });
 });

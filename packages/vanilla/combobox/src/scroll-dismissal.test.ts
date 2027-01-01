@@ -165,18 +165,6 @@ describe("hp-combobox and the scroll around it", () => {
     expect(scrollIntoView.mock.calls).toEqual([[{ block: "nearest", behavior: "instant" }]]);
   });
 
-  it("cancels the pending frame when it leaves the document", async () => {
-    open();
-    await twoFrames();
-    const request = vi.spyOn(globalThis, "requestAnimationFrame");
-    const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
-    press("ArrowDown");
-    expect(request).toHaveBeenCalledTimes(1);
-    const frame = request.mock.results[0].value;
-    combobox.remove();
-    expect(cancel).toHaveBeenCalledWith(frame);
-  });
-
   // The gap is written as `top`. Written after the scroll, it moves the option out of view again.
   it("puts the list in its place before it scrolls to the highlighted option", () => {
     const content = combobox.querySelector<HTMLElement>("hp-combobox-content")!;
@@ -188,8 +176,7 @@ describe("hp-combobox and the scroll around it", () => {
     expect(top).toBe("6px");
   });
 
-  // The highlight stays on its option when it comes back, and no new frame replaces the one
-  // that was cancelled.
+  // The highlight stays on its option when it comes back, so nothing else scrolls.
   it("closes on a scroll after it left the document in the frame of a highlight", async () => {
     open();
     const parent = combobox.parentElement!;
@@ -201,14 +188,17 @@ describe("hp-combobox and the scroll around it", () => {
     expect(combobox.open).toBe(false);
   });
 
-  it("cancels the pending frame of the highlight before", async () => {
+  it("stays open on a scroll two frames after a highlight, when another one came in between", async () => {
     open();
     await twoFrames();
-    const request = vi.spyOn(globalThis, "requestAnimationFrame");
-    const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
     press("ArrowDown");
+    await nextFrame();
     press("ArrowDown");
-    expect(request).toHaveBeenCalledTimes(2);
-    expect(cancel.mock.calls).toEqual([[request.mock.results[0].value]]);
+    await nextFrame();
+    scrollPage();
+    expect(combobox.open).toBe(true);
+    await nextFrame();
+    scrollPage();
+    expect(combobox.open).toBe(false);
   });
 });

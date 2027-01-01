@@ -1,7 +1,7 @@
 import {
   HeadlessElement,
+  Layer,
   customElement,
-  getScrollParents,
   startPositionLoop,
   syncTriggerTabindex,
 } from "@headless-primitives/utils";
@@ -31,6 +31,16 @@ function takesFocus(element: Element): boolean {
   return element.matches(TAKES_FOCUS) && !element.matches(":disabled");
 }
 
+const CONTROLS = "a[href], button, input, select, textarea, label";
+
+/** Whether `event` is on a control inside `item`, also in a shadow root. */
+function isOnControl(event: Event, item: Element): boolean {
+  const path = event.composedPath();
+  return path
+    .slice(0, path.indexOf(item))
+    .some((node) => node instanceof Element && node.matches(CONTROLS));
+}
+
 @customElement("hp-select")
 export class HeadlessSelect extends HeadlessElement {
   private _value: string | null = null;
@@ -43,10 +53,20 @@ export class HeadlessSelect extends HeadlessElement {
   private _items: HeadlessSelectItem[] = [];
   private _activeIndex: number = -1;
   private _highlighted: HeadlessSelectItem | null = null;
-  private _scrollParents: EventTarget[] = [];
-  /** Pending while the scroll to the highlighted item may still be reported. */
-  private _highlightScrollFrame: number | null = null;
-  private _openController: AbortController | null = null;
+  /** Stops the position loop. */
+  private _positioning: AbortController | null = null;
+  private _layer: Layer = new Layer({
+    root: this,
+    // Open before its content arrives, it still closes with an Escape or a scroll.
+    content: () => this._content ?? this,
+    trigger: () => this._trigger,
+    // Also what the page puts beside the trigger and the list, as a button that clears the value.
+    isInside: (path) => path.includes(this),
+    onClose: (reason) => {
+      // A listener of hp-change can move the focus. hp-close comes after every one of them.
+      if (reason !== "focus-out" || !this._isSelecting) this.open = false;
+    },
+  });
   // Never disconnected: an item removed while the select is out of the document
   // must lose its click listener too.
   private _itemObserver = new MutationObserver((records) => this._onMutations(records));
@@ -54,6 +74,7 @@ export class HeadlessSelect extends HeadlessElement {
   private _boundTrigger: HeadlessSelectTrigger | null = null;
   private _boundContent: HeadlessSelectContent | null = null;
   private _listHighlightReported = false;
+  private _isSelecting = false;
   // The value of the option that the arrows, Home or End reached since the list opened:
   // the one that Tab selects. The option that is highlighted when the list opens is not a
   // choice of the user.
@@ -97,10 +118,8 @@ export class HeadlessSelect extends HeadlessElement {
     return this._open;
   }
   set open(v: boolean) {
-    const open = Boolean(v);
-    if (open !== this._open) this._keyChoice = null;
-    this._open = open;
-    this._sync();
+    if (v) this._show();
+    else this._hide();
   }
 
   @property({ type: String, reflect: true })
@@ -119,6 +138,8 @@ export class HeadlessSelect extends HeadlessElement {
     this._ensureHiddenInput();
     this._bind();
     this.addEventListener("mousedown", this._onMouseDown);
+    // Moved, or removed and added again, while open: it stays open.
+    this._layer.reconnect();
     this._sync();
     requestAnimationFrame(() => this._sync());
     this._itemObserver.observe(this, { childList: true, characterData: true, subtree: true });
@@ -126,9 +147,8 @@ export class HeadlessSelect extends HeadlessElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._removeGlobalListeners();
-    if (this._highlightScrollFrame !== null) cancelAnimationFrame(this._highlightScrollFrame);
-    this._highlightScrollFrame = null;
+    this._layer.disconnect();
+    this._positioning?.abort();
   }
 
   private _setupRefs() {
@@ -216,17 +236,30 @@ export class HeadlessSelect extends HeadlessElement {
     this._content.style.top = `${top}px`;
   }
 
+  /** Whether the select or its trigger is disabled. */
+  private _isDisabled(): boolean {
+    // The property of the trigger is ahead of its attribute, which Lit reflects later.
+    return this._disabled || !!this._trigger?.disabled;
+  }
+
+  /** Whether `e` comes from this select and not from one nested in it. */
+  private _isOwn(e: Event): boolean {
+    // The path, because a listener that ran before this one may have detached the target.
+    const root = e
+      .composedPath()
+      .find((node) => node instanceof Element && node.localName === "hp-select");
+    return root === this;
+  }
+
   private _onTriggerClick = (e: Event) => {
-    if (this.disabled || (e.currentTarget as HeadlessSelectTrigger).disabled) return;
+    if (this._isDisabled()) return;
     e.stopPropagation();
     this.toggle();
   };
 
   private _onTriggerKeyDown = (e: KeyboardEvent) => {
-    if (this.disabled || (e.currentTarget as HeadlessSelectTrigger).disabled) {
-      // A select that is disabled while its list is open takes no other key, but the list
-      // must not stay open behind the focus that leaves.
-      if (this.open && e.key === "Tab") this._leaveWithTab(e);
+    if (this._isDisabled()) {
+      this._onListboxKeyDown(e);
       return;
     }
     // Enter or Space held down acts once: the press that opened the list must not
@@ -254,7 +287,13 @@ export class HeadlessSelect extends HeadlessElement {
   };
 
   private _onListboxKeyDown = (e: KeyboardEvent) => {
-    if (!this.open) return;
+    if (!this.open || !this._isOwn(e)) return;
+    if (this._isDisabled()) {
+      // Code can open the list of a disabled select. It takes no other key, but the list must
+      // not stay open behind the focus that leaves.
+      if (e.key === "Tab") this._leaveWithTab(e);
+      return;
+    }
     this._flushItemChanges();
     const activeItem = this._items[this._activeIndex];
     switch (e.key) {
@@ -283,10 +322,6 @@ export class HeadlessSelect extends HeadlessElement {
           this._selectItem(activeItem);
         }
         break;
-      case "Escape":
-        e.preventDefault();
-        this.close();
-        break;
       case "Tab":
         this._leaveWithTab(e, activeItem);
         break;
@@ -304,12 +339,20 @@ export class HeadlessSelect extends HeadlessElement {
   private _leaveWithTab(e: KeyboardEvent, highlighted?: HeadlessSelectItem) {
     // Ctrl+Tab and Meta+Tab are shortcuts of the browser or the system: focus stays here.
     // Alt+Tab is not one of them, on macOS it moves focus as Tab does.
-    if (e.ctrlKey || e.metaKey) return;
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey) return;
     const chosen = highlighted && !highlighted.disabled && highlighted.value === this._keyChoice;
     if (chosen) {
       this._selectItem(highlighted);
     } else {
       this.close();
+    }
+    // A listener of hp-change or hp-close can move the focus to another control. The browser
+    // would go on from there, to the one after it, and so would the focus trap of a modal, which
+    // hears the key on the document and does not look at whether it is cancelled.
+    const isElsewhere = !this._isFocusIn(this._trigger) && !this._isFocusIn(this._content);
+    if (isElsewhere && document.activeElement !== document.body) {
+      e.preventDefault();
+      e.stopPropagation();
     }
   }
 
@@ -335,12 +378,10 @@ export class HeadlessSelect extends HeadlessElement {
 
   private _onItemClick = (e: Event) => {
     const item = e.currentTarget as HeadlessSelectItem;
-    // A click inside a nested hp-select belongs to that select. The path is used
-    // because a listener that ran before this one may have detached the target.
-    const root = e
-      .composedPath()
-      .find((node) => node instanceof Element && node.localName === "hp-select");
-    if (root !== this || item.disabled) return;
+    if (!this._isOwn(e) || item.disabled || this._isDisabled()) return;
+    // A label around the select would click a button in the trigger, and that opens the list
+    // again. The browser does not do it for a click on a control, which needs its click.
+    if (this.closest("label") && !isOnControl(e, item)) e.preventDefault();
     this._selectItem(item);
   };
 
@@ -396,7 +437,6 @@ export class HeadlessSelect extends HeadlessElement {
     // The highlight stays on its item, whatever its new position.
     this._activeIndex = previous ? this._items.indexOf(previous) : -1;
     if (previous && this._activeIndex === -1) {
-      this._trigger?.removeAttribute("aria-activedescendant");
       this._markHighlighted(null);
     }
     if (!this._open) return;
@@ -429,9 +469,13 @@ export class HeadlessSelect extends HeadlessElement {
     }
     this._value = newValue;
     this._syncSelection();
+    // Before hp-change, so that a listener can move it to another field.
+    if (this._open) this._focusTrigger();
+    this._isSelecting = true;
     // With the item: a click listener of the page may have removed it by now.
     this._emitChange(item);
-    this.close();
+    this._isSelecting = false;
+    this.open = false;
   }
 
   private _emitChange(item = this._currentItem()) {
@@ -443,20 +487,13 @@ export class HeadlessSelect extends HeadlessElement {
     this.emit("change", detail);
   }
 
-  // The scroll may reach the page or a container of the trigger, and for the next two frames
-  // a scroll there does not close the list. The browser reports this one in the next frame,
-  // or in the one after it: when the highlight changes between the scroll events and the
-  // callbacks of a frame, as in a listener of `transitionend`, or when the page scrolls back
-  // because the list got shorter. It is instant so that it does not last longer than that,
-  // also where the page sets `scroll-behavior: smooth`.
+  // The scroll may reach the page or a container of the trigger, and it must not close the list.
+  // It is instant so that it is over when `Layer` hears the scroll of the user again, also where
+  // the page sets `scroll-behavior: smooth`.
   private _scrollToHighlighted(item: HeadlessSelectItem) {
-    if (this._highlightScrollFrame !== null) cancelAnimationFrame(this._highlightScrollFrame);
-    this._highlightScrollFrame = requestAnimationFrame(() => {
-      this._highlightScrollFrame = requestAnimationFrame(() => {
-        this._highlightScrollFrame = null;
-      });
+    this._layer.ignoreScroll(() => {
+      item.scrollIntoView({ block: "nearest", behavior: "instant" });
     });
-    item.scrollIntoView({ block: "nearest", behavior: "instant" });
   }
 
   private _emitHighlight() {
@@ -496,24 +533,28 @@ export class HeadlessSelect extends HeadlessElement {
     this._setActiveIndex(this._items.indexOf(target));
   }
 
-  // data-highlighted is on the item that aria-activedescendant names while the list
-  // is open, and on no item while it is closed. Focus is not on the item, so this is
-  // what the page styles.
+  // While the list is open, aria-activedescendant names the item and data-highlighted is on it.
+  // While it is closed, neither is there: the item is not rendered. Focus is not on the item, so
+  // data-highlighted is what the page styles.
   private _markHighlighted(item: HeadlessSelectItem | null) {
     if (item !== this._highlighted) this._highlighted?.removeAttribute("data-highlighted");
-    item?.setAttribute("data-highlighted", "");
+    if (item) {
+      if (!item.id) item.id = `hp-select-item-${item.hpId}`;
+      item.setAttribute("data-highlighted", "");
+      this._trigger?.setAttribute("aria-activedescendant", item.id);
+    } else {
+      this._trigger?.removeAttribute("aria-activedescendant");
+    }
     this._highlighted = item;
   }
 
   private _setActiveIndex(index: number, fromList = false) {
-    if (!this._trigger || !this._content) return;
+    if (!this._open || !this._trigger || !this._content) return;
     if (index < 0 || index >= this._items.length) return;
     this._activeIndex = index;
     const active = this._items[index];
     if (active) {
-      if (!active.id) active.id = `hp-select-item-${active.hpId}`;
-      this._trigger.setAttribute("aria-activedescendant", active.id);
-      this._markHighlighted(this._open ? active : null);
+      this._markHighlighted(active);
       this._scrollToHighlighted(active);
       // A change of the list reports the new highlight at most once per task, which
       // is over when a timer has run: a handler that renders the list again in
@@ -588,7 +629,7 @@ export class HeadlessSelect extends HeadlessElement {
       this._valueDisplay.textContent = label ?? placeholder;
     }
 
-    // highlight and page listeners when open
+    // highlight and position when open
     if (this._open) {
       const selected = this._currentItem();
       const startIndex = selected
@@ -597,68 +638,51 @@ export class HeadlessSelect extends HeadlessElement {
       // Before the highlight, which scrolls to where its item is.
       this._computePosition();
       if (startIndex >= 0) this._setActiveIndex(startIndex);
+      // A listener of hp-highlight can close it.
+      if (!this._open) return;
 
-      this._openController?.abort();
-      this._openController = new AbortController();
-      const sig = this._openController.signal;
-
-      startPositionLoop(() => this._computePosition(), sig);
-
-      document.addEventListener("click", this._onClickOutside, { signal: sig });
-      document.addEventListener("keydown", this._onGlobalKeydown, { signal: sig });
-
-      if (this._trigger) {
-        this._scrollParents = getScrollParents(this._trigger);
-        for (const parent of this._scrollParents) {
-          parent.addEventListener("scroll", this._onScroll, {
-            signal: sig,
-            passive: true,
-          } as AddEventListenerOptions);
-        }
+      this._positioning?.abort();
+      if (this.isConnected) {
+        this._positioning = new AbortController();
+        startPositionLoop(() => this._computePosition(), this._positioning.signal);
       }
-      window.addEventListener("resize", this._dismiss, {
-        signal: sig,
-        passive: true,
-      });
-      if (!this._prevOpen) this.emit("open");
     } else {
-      this._removeGlobalListeners();
-      if (this._prevOpen) this.emit("close");
+      this._positioning?.abort();
     }
+
+    if (this._open === this._prevOpen) return;
+    // Before the event: a listener can open or close it again.
     this._prevOpen = this._open;
+    this.emit(this._open ? "open" : "close");
   }
 
-  private _removeGlobalListeners() {
-    this._openController?.abort();
-    this._openController = null;
-    this._scrollParents = [];
+  private _show() {
+    // Also when it is open: then the press in progress does not close it.
+    this._layer.open();
+    if (!this._open) this._keyChoice = null;
+    this._open = true;
+    this._sync();
   }
 
-  private _onClickOutside = (e: MouseEvent) => {
-    if (!this._open || !this._trigger || !this._content) return;
-    // The path, not `target`: in a shadow root the target seen from the document is the host
-    if (e.composedPath().includes(this)) return;
-    // Not close(): the press has already moved focus to what the user wants to use.
-    this.open = false;
-    // Focus that is still in the list would be lost with it.
+  private _hide() {
+    // Closes the layers inside and gives the focus back, so it goes before the state changes.
+    // A listener of the page that runs then can close the select, and open it again.
+    this._layer.close();
+    if (!this._open || this._layer.isOpen) return;
+    this._open = false;
+    this._sync();
+  }
+
+  private _isFocusIn(part: HTMLElement | null): boolean {
     const { activeElement } = this.getRootNode() as Document | ShadowRoot;
-    if (this._content.contains(activeElement)) this._trigger.focus({ preventScroll: true });
-  };
+    // The selector also finds a control that a slot shows in it.
+    return !!part && (part.contains(activeElement) || part.matches(":focus-within"));
+  }
 
-  private _onGlobalKeydown = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && this._open) {
-      e.preventDefault();
-      this.close();
-    }
-  };
-
-  private _onScroll = () => {
-    if (this._highlightScrollFrame === null) this._dismiss();
-  };
-
-  private _dismiss = () => {
-    if (this._open) this.close();
-  };
+  /** From wherever the focus is, and not only from the list as the other ways to close. */
+  private _focusTrigger() {
+    if (!this._isFocusIn(this._trigger)) this._trigger?.focus({ preventScroll: true });
+  }
 
   // Public API
   openSelect(edge?: "first" | "last") {
@@ -668,9 +692,9 @@ export class HeadlessSelect extends HeadlessElement {
   }
 
   close() {
+    if (!this._open) return;
+    this._focusTrigger();
     this.open = false;
-    // return focus to trigger
-    this._trigger?.focus();
   }
 
   toggle() {
@@ -709,7 +733,19 @@ export class HeadlessSelectTrigger extends HeadlessElement {
   // The root it reported to. A trigger or a content that leaves it is released there.
   private _root: HeadlessSelect | null = null;
 
-  @property({ type: Boolean, reflect: true }) disabled = false;
+  private _disabled = false;
+
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    const isNew = Boolean(v) && !this._disabled;
+    this._disabled = Boolean(v);
+    // `Layer` does the same for the root. Not when it connects disabled in an open select.
+    const root = this.closest<HeadlessSelect>("hp-select");
+    if (isNew && root && root === this._root) root.open = false;
+  }
 
   connectedCallback() {
     super.connectedCallback();

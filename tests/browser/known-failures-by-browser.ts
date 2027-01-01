@@ -11,9 +11,6 @@ export const failuresByBrowser: Record<
 
   // On macOS, where it behaves as Safari.
   webkit: {
-    "hover-card": {
-      S2: "#272",
-    },
     tooltip: {
       S2: "#272",
     },
