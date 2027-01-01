@@ -189,12 +189,7 @@ export const knownFailures: Record<string, Record<string, string>> = {
     "hp-switch.form before it is defined": "#288",
   },
 
-  tabs: {
-    "hp-tabs.value = null after another value": "#281",
-    "hp-tabs.value = undefined after another value": "#281",
-    'hp-tabs.value = "" after another value': "#281",
-    "hp-tabs.value cleared by Vue after another value": "#281",
-  },
+  tabs: {},
 
   toast: {
     "hp-toast.duration = null": "#281",

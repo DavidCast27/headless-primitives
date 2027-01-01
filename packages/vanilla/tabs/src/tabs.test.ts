@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./index.js"; // triggers @customElement decorator registration
-import type { Tabs } from "./tabs.js";
+import type { Tabs, TabTrigger } from "./tabs.js";
 
 async function waitForUpdate(element?: HTMLElement) {
   if (element && "updateComplete" in element) {
@@ -1041,5 +1041,123 @@ describe("references between a tab and its panel", () => {
       document.body.append(outer);
       expect(outer.value).toBe("x");
     });
+  });
+});
+
+describe("with no value", () => {
+  type Assigned = Tabs & Record<string, unknown>;
+
+  function mount(attributes: string, a = "", b = "") {
+    document.body.innerHTML = `
+      <hp-tabs ${attributes}>
+        <hp-tab-list><hp-tab value="a" ${a}>A</hp-tab><hp-tab value="b" ${b}>B</hp-tab></hp-tab-list>
+        <hp-tab-panel value="a">Panel A</hp-tab-panel><hp-tab-panel value="b">Panel B</hp-tab-panel>
+      </hp-tabs>`;
+    const root = document.querySelector("hp-tabs") as Assigned;
+    const changes = vi.fn();
+    root.addEventListener("hp-change", changes);
+    return { root, changes };
+  }
+  const tab = (value: string) => document.querySelector(`hp-tab[value="${value}"]`) as TabTrigger;
+  const values = (selector: string) =>
+    Array.from(document.querySelectorAll(selector)).map((el) => el.getAttribute("value"));
+
+  /** The value, the tab, the tab stop and the panel agree. */
+  function expectSelected(root: Tabs, value: string | null) {
+    const expected = value === null ? [] : [value];
+    expect(root.value).toBe(value ?? "");
+    expect(values('hp-tab[aria-selected="true"]')).toEqual(expected);
+    expect(values('hp-tab[tabindex="0"]')).toEqual(expected);
+    expect(values('hp-tab-panel[data-state="selected"]')).toEqual(expected);
+  }
+
+  beforeEach(() => document.body.replaceChildren());
+  afterEach(() => document.body.replaceChildren());
+
+  it.each<[string, (root: Assigned) => void]>([
+    ["null", (root) => Object.assign(root, { value: null })],
+    ["undefined", (root) => Object.assign(root, { value: undefined })],
+    ["an empty text", (root) => Object.assign(root, { value: "" })],
+    ["the removal of the attribute", (root) => root.removeAttribute("value")],
+    [
+      "what Vue does",
+      (root) => {
+        root.value = "";
+        root.removeAttribute("value");
+      },
+    ],
+  ])("selects the first enabled tab after %s, with no event", async (_, clear) => {
+    for (const disabled of ["", "disabled"]) {
+      const { root, changes } = mount('value="c"', disabled);
+      document
+        .querySelector("hp-tab-list")!
+        .insertAdjacentHTML("beforeend", '<hp-tab value="c">C</hp-tab>');
+      await waitForUpdate(root);
+      expect(root.value).toBe("c");
+      clear(root);
+      expectSelected(root, disabled ? "b" : "a");
+      await waitForUpdate(root);
+      expectSelected(root, disabled ? "b" : "a");
+      expect(changes).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each(["", 'value=""'])(
+    "selects the first enabled tab on connection with <hp-tabs %s>",
+    (at) => {
+      expectSelected(mount(at).root, "a");
+      expectSelected(mount(at, "disabled").root, "b");
+    },
+  );
+
+  it("sees a tab that is disabled by its property", () => {
+    const tabs = ["a", "b"].map((value) =>
+      Object.assign(document.createElement("hp-tab"), { value, disabled: value === "a" }),
+    );
+    const root = document.createElement("hp-tabs") as Tabs;
+    root.append(...tabs);
+    document.body.append(root);
+    expect(root.value).toBe("b");
+  });
+
+  it("selects nothing while every tab is disabled, and then the first one that is not", () => {
+    const { root, changes } = mount("", "disabled", "disabled");
+    expectSelected(root, null);
+    tab("b").disabled = false;
+    expectSelected(root, "b");
+    tab("a").disabled = false;
+    expectSelected(root, "b");
+    expect(changes).not.toHaveBeenCalled();
+  });
+
+  it("selects the first enabled tab of the ones that arrive after the root", async () => {
+    document.body.innerHTML =
+      '<hp-tabs><hp-tab-list></hp-tab-list><hp-tab-panel value="b">B</hp-tab-panel></hp-tabs>';
+    const root = document.querySelector("hp-tabs") as Tabs;
+    await waitForUpdate(root);
+    document.querySelector("hp-tab-list")!.innerHTML =
+      '<hp-tab value="a" disabled>A</hp-tab><hp-tab value="b">B</hp-tab><hp-tab value="c">C</hp-tab>';
+    expectSelected(root, "b");
+    await waitForUpdate(root);
+    expect(root.getAttribute("value")).toBe("b");
+  });
+
+  it("keeps a value that matches no tab, and selects its tab when it arrives", () => {
+    const { root } = mount('value="late"');
+    expect(root.value).toBe("late");
+    expect(values('[aria-selected="true"], [data-state="selected"]')).toEqual([]);
+    document
+      .querySelector("hp-tab-list")!
+      .insertAdjacentHTML("beforeend", '<hp-tab value="late">Late</hp-tab>');
+    expect(values('hp-tab[aria-selected="true"]')).toEqual(["late"]);
+  });
+
+  it("keeps the selected tab when another one before it arrives or is enabled", () => {
+    const { root } = mount("", "disabled");
+    tab("a").disabled = false;
+    document
+      .querySelector("hp-tab-list")!
+      .insertAdjacentHTML("afterbegin", '<hp-tab value="z">Z</hp-tab>');
+    expectSelected(root, "b");
   });
 });

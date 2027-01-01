@@ -35,9 +35,14 @@ function partDisconnected(el: HTMLElement) {
   if (root?.isConnected) root["_sync"]?.();
 }
 
-/** What a root reads from a tab or panel to link it. */
+/** The property is ahead of the attribute here too. */
+function isDisabled(el: HTMLElement): boolean {
+  return Boolean((el as TabTrigger).disabled ?? el.hasAttribute("disabled"));
+}
+
+/** What a root reads from a tab or panel to link it, and to select its first tab. */
 function partState(part: HTMLElement) {
-  return `${getItemValue(part)}\n${part.id}`;
+  return `${getItemValue(part)}\n${part.id}\n${isDisabled(part)}`;
 }
 
 // The id that a root generated for each tab and panel, and the shape of every such id.
@@ -118,14 +123,6 @@ export class Tabs extends HeadlessElement {
     // React to slotted children changes (Light DOM — fires on mutation observers in some browsers)
     this.addEventListener("slotchange", this._boundOnSlotChange);
 
-    // Initial fallback only if author didn't set attribute
-    if (!this._value && !this.hasAttribute("value")) {
-      const firstTab: HTMLElement | undefined = this._own("hp-tab")[0];
-      if (firstTab) {
-        this._value = getItemValue(firstTab);
-      }
-    }
-
     // Synchronous sync + rAF re-sync (VitePress / SSR-friendly per ADR 0011)
     this._sync();
     requestAnimationFrame(() => this._sync());
@@ -148,8 +145,9 @@ export class Tabs extends HeadlessElement {
   }
 
   /**
-   * A tab or panel connected, or got another value or id. Nothing is done for a part that
-   * the last sync already saw as it is now, or for an id that the sync itself is writing.
+   * A tab or panel connected, or got another value, id or `disabled`. Nothing is done for a
+   * part that the last sync already saw as it is now, or for an id that the sync itself is
+   * writing.
    *
    * So a root that connects with its parts syncs once, although each part reports as it
    * connects or is upgraded. Parts that are added to or removed from a connected root one
@@ -165,6 +163,14 @@ export class Tabs extends HeadlessElement {
     try {
       const triggers = this._own("hp-tab");
       const panels = this._own("hp-tab-panel");
+
+      // With no value, never set or cleared, the first enabled tab is selected. One that
+      // matches no tab stays, for a tab that arrives later.
+      const first = this._value ? undefined : triggers.find((trigger) => !isDisabled(trigger));
+      if (first) {
+        this._value = getItemValue(first);
+        this.requestUpdate("value", "");
+      }
 
       for (const trigger of triggers) {
         const isSelected = getItemValue(trigger) === this._value;
@@ -204,7 +210,7 @@ export class Tabs extends HeadlessElement {
   activateByValue(value: string) {
     const oldValue = this._value;
     this.value = value;
-    if (oldValue !== value) {
+    if (oldValue !== this._value) {
       this.emit("change", { value: this._value });
     }
   }
@@ -303,7 +309,10 @@ export class TabTrigger extends HeadlessElement {
   set disabled(v: boolean) {
     const old = this._disabled;
     this._disabled = !!v;
-    if (this.isConnected) this._sync();
+    if (this.isConnected) {
+      this._sync();
+      partChanged(this);
+    }
     this.requestUpdate("disabled", old);
   }
 
