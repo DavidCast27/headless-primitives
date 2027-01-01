@@ -1,5 +1,27 @@
 # @headless-primitives/avatar
 
+## 1.2.2
+
+### Patch Changes
+
+- 974143c: A copy of `hp-avatar` made with `cloneNode(true)` or `innerHTML` has one image. Before, it had two. It starts in the state of its own image: `loading` until the image is ready, or `loaded` if the browser already has it. The image that `hp-avatar-image` creates now has a `data-hp-avatar-img` attribute, which tells it from an `<img>` of yours.
+
+  After `hp-avatar` is moved, or removed and added again, it still follows its image: a new `src`, or an image that was loading, changes `data-state`. Before, it stayed as it was. An avatar whose image has loaded also keeps its fallback hidden when it is moved.
+
+  The fallback is now visible whenever the image fails: `--hp-avatar-fallback-opacity` is `1`. Before, it stayed at `0` if the image failed before `delay` ended, or if another image had loaded first.
+
+- Updated dependencies [a6cddcd]
+- Updated dependencies [4785e82]
+- Updated dependencies [8e6532a]
+- Updated dependencies [c6ee990]
+- Updated dependencies [c1d7db4]
+- Updated dependencies [c333145]
+- Updated dependencies [80acbc1]
+- Updated dependencies [dbdf3c2]
+- Updated dependencies [bca8b28]
+- Updated dependencies [878a820]
+  - @headless-primitives/utils@1.5.0
+
 ## 1.2.1
 
 ### Patch Changes

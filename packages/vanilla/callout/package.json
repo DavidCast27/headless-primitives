@@ -1,6 +1,6 @@
 {
   "name": "@headless-primitives/callout",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Headless callout primitive for inline info, success, warning and error messages",
   "keywords": [
     "a11y",

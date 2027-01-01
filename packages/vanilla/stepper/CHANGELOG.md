@@ -1,5 +1,25 @@
 # @headless-primitives/stepper
 
+## 1.2.1
+
+### Patch Changes
+
+- a9dff97: `hp-stepper` now handles the arrow keys, `Home` and `End` only when the focus is on one of its steps. Before, it took them from anywhere inside it: in a text field of a panel they changed the step and moved the focus out of the field, and from a stepper inside a panel they also moved the outer one.
+
+  The keys on the steps work as before. With the focus anywhere else, such as a panel, a button inside `hp-stepper-prev`, `hp-stepper-next` or `hp-stepper-finish`, or an element of your own around a step, they no longer change the step.
+
+- Updated dependencies [a6cddcd]
+- Updated dependencies [4785e82]
+- Updated dependencies [8e6532a]
+- Updated dependencies [c6ee990]
+- Updated dependencies [c1d7db4]
+- Updated dependencies [c333145]
+- Updated dependencies [80acbc1]
+- Updated dependencies [dbdf3c2]
+- Updated dependencies [bca8b28]
+- Updated dependencies [878a820]
+  - @headless-primitives/utils@1.5.0
+
 ## 1.2.0
 
 ### Minor Changes

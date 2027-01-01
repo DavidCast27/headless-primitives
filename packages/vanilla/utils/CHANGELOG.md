@@ -1,5 +1,101 @@
 # @headless-primitives/utils
 
+## 1.5.0
+
+### Minor Changes
+
+- a6cddcd: `hp-fieldset` now decides which native controls and elements with an ARIA role such as `<div role="checkbox">` are disabled as a native `<fieldset>` does:
+  - A fieldset that starts with `disabled`, for example while its data loads, enables its controls again. Before, they stayed disabled. The same happened after `disabled = true` was assigned twice, or after the fieldset was moved while disabled.
+  - With nested fieldsets, a control that you disabled stays disabled. Before, it could end up enabled, and the form sent it.
+  - A control that is added while the fieldset is disabled is disabled too, and one that is moved out is enabled.
+  - If you change `disabled` or `aria-disabled` on a control while the fieldset is disabled, the change has effect when the fieldset is enabled. Before, it was lost.
+
+  **You may notice a change in the legend.** As in HTML, the controls in the first legend of a disabled `hp-fieldset` now stay enabled, and the form sends them. This is for an `hp-fieldset-legend` or a `<legend>` that is a direct child of the fieldset, and it includes `hp-checkbox`, `hp-switch` and `hp-radio-group`. If you want a control to be disabled with the group, put it outside the legend. `hp-fieldset-legend` now has `aria-disabled="false"`, so that screen readers do not announce those controls as disabled. In `@headless-primitives/styles`, the legend of a disabled fieldset takes mouse clicks. If your own CSS sets `pointer-events: none` on the disabled fieldset, set it back to `auto` on the legend.
+
+  **If your page keeps a control enabled** with its own `MutationObserver`, do not do it inside a disabled `hp-fieldset`: the fieldset disables the control again each time, and the page stops responding.
+
+  **Update the packages together.** With an older version of the others, the text input of a disabled `hp-color-picker` can still end up enabled, and an `hp-checkbox`, `hp-switch` or `hp-radio-group` in an `hp-fieldset-legend` stays disabled and is not sent.
+
+  The controls that a fieldset disables have a `data-hp-fieldset-disabled` attribute until it is enabled. It replaces `data-hp-was-disabled`. Both are internal.
+
+  In `@headless-primitives/color-picker`, the text input of a disabled `hp-color-picker` stays disabled when an `hp-fieldset` around it is enabled.
+
+  `@headless-primitives/utils` has a new function, `isInDisabledFieldset(element)`, which tells whether a disabled `hp-fieldset` around the element disables it, with the rule of the first legend. It also finds a subclass of `HeadlessFieldset` under another tag, so `hp-checkbox`, `hp-switch` and `hp-radio-group` now follow one. The selectors that it uses are exported as `FIELDSET_SELECTOR` and `FIELDSET_LEGEND_SELECTOR`.
+
+- 4785e82: `MenuController` now closes through `Layer`, so its menus share one order with all the open layers of the page. Each panel is a layer, and a submenu is a layer inside the one of its menu.
+
+  **What you may have to change, if you use `MenuController`**
+  - The Escape that closes a panel now goes on, cancelled, and the panel closes when the key reaches `window`. Before, the panel stopped the key. A handler of yours above the menu that closes something with Escape has to look at `event.defaultPrevented`. One that calls `stopPropagation()` keeps the panel open.
+  - When something in `onActivate` moves the focus out of the menu, the menu closes after `onActivate` returns. Before, it closed in the middle.
+  - A click with no press before it, such as `element.click()` or the click of a screen reader, closes the menu if it is outside.
+
+  **New**
+  - Option `root`: the element of your component. The menu closes when it gets the attribute `disabled`.
+  - Option `scroll`: with `"close"`, the menu closes when its trigger moves with a scroll, and when the window is resized. The default is `"ignore"`, as before.
+  - `isClosedByPress` is `true` while the press that closed the menu has not finished. Read it in a method that toggles the menu, and do nothing if it is `true`: otherwise a button outside that calls it opens the menu again.
+
+  **Fixed**
+  - One Escape closes only the panel that opened last, wherever the focus is. An Escape that an element inside has cancelled closes nothing.
+  - A menu that closes also closes the layers of other components that are open inside it.
+  - `Tab` with Alt (Option in Safari, where it reaches every control) closes the menu, as `Tab` does.
+
+- c1d7db4: New class `Layer`, for a component that opens something over the page. It decides when that closes: with Escape, a press outside, the focus leaving, a scroll or a resize. The component gives it its elements and an `onClose(reason)`, where it writes its state and emits its event.
+
+  ```ts
+  import { Layer } from "@headless-primitives/utils";
+
+  const layer = new Layer({
+    root: this,
+    content: () => this.querySelector("my-panel-content"),
+    trigger: () => this.querySelector("my-panel-trigger"),
+    onClose: (reason) => this.hide(reason),
+  });
+
+  layer.open(); // when the content is visible
+  layer.close(); // before you hide it
+  ```
+
+  All the open layers of the page share one order, also when two packages bring different versions of `@headless-primitives/utils`:
+  - One Escape closes only the layer on top, wherever the focus is. With the focus in the layer, the key goes on, cancelled, up to `window`, and the layer closes there. To keep the layer open, an element inside it can cancel the key. A handler above it has to call `stopPropagation()`, because there the key is already cancelled.
+  - A layer whose content is inside an element with `inert` leaves the Escape to your page, and so does a layer that has one of those open inside. When your page opens a modal of its own and sets `inert` on the rest, the key is for that modal. A layer with `modal: true` leaves it also without `inert`, while the focus is in another element with `aria-modal="true"`.
+  - A press outside closes it after the click handlers of your page. The press that opens a layer does not close it, and neither does a drag that starts or ends inside.
+  - It works the same in a closed shadow root: a press inside the layer does not close it, and a field in it can use the Escape first.
+  - A layer that closes also closes the ones inside it, and gives the focus back if it would be lost.
+
+  With `pressEvent: "pointerdown"`, as in a menu, a press outside closes the layer when it starts. `layer.isClosedByPress` is then `true` until the click of that press is over. Read it in a method that toggles, and do nothing if it is `true`: otherwise a button of the page that calls the method opens the layer again with every click.
+
+  Call `layer.disconnect()` and `layer.reconnect()` from `disconnectedCallback` and `connectedCallback`: an open layer that is moved stays open.
+
+  `FocusTrap` no longer takes the Tab key while its container is not rendered.
+
+  This class changes nothing in your page by itself. A component of the library that closes through it says so in its own changelog.
+
+- 80acbc1: Two new functions about the focus:
+  - `canTakeFocus(element, within?)`: whether nothing stops the element from taking the focus, such as `disabled`, a disabled `<fieldset>`, `inert` or styles that do not render it, as with `hidden`. With `within`, what is around that element does not count.
+  - `hasFocusRing(element)`: whether the browser shows a focus ring for the element, as it does for the keyboard and not for a mouse click on a button. It also looks inside shadow roots.
+
+- dbdf3c2: New function `isComposing(event)`: whether an input method uses the key of a `keydown`, for example the Enter that confirms a text in Japanese. It also knows the last key of a composition in Safari, which has `isComposing: false`.
+- bca8b28: `Layer` has `hasModalInside`: whether a modal is open inside the layer. It is `true` for a layer with `modal: true`, and for an element of your page with `aria-modal="true"` and `data-state="open"`. Read it before you close a layer because the pointer left it: what opens over a modal takes the pointer too.
+
+  `closeOverlaysIn()` and `dismissOverlayOnTopIn()` are deprecated, and the next major version removes them. Nothing changes in them until then, because the published versions of `hp-dialog`, `hp-alert-dialog` and `hp-drawer` import them. In a component of your own, use `Layer`: it closes what it has inside, and decides which layer a press closes.
+
+### Patch Changes
+
+- 8e6532a: In `base.css`, the opening animation of `hp-popover-content` leaves nothing applied when it ends. Before, a `transform` stayed on the open popover, so the backdrop of an `hp-dialog`, `hp-alert-dialog` or `hp-drawer` inside it was only as big as the popover. The page around it could be clicked, and that click closed the popover with the modal still open. Now the backdrop covers the window, and the modal is centred in the window and not in the popover.
+
+  **Check your CSS if it sets `transform` or `opacity` on `hp-popover-content`.** The animation used to override both for as long as the popover was open, except with `prefers-reduced-motion: reduce`. Now they apply:
+  - A popover moves if it has a `transform` of yours. Remove it if you do not want that.
+  - **A popover can become invisible.** If a rule of yours that wins over `base.css` sets `opacity: 0` in every state, the open popover was visible before and now it is not. Set `opacity: 1` for `[data-state="open"]`, or remove the rule.
+  - If you redefine `@keyframes hp-overlay-in` or `hp-overlay-in-up`, or set only `animation-name`, and rely on the last frame to place the open popover, it loses that position. Put it in the style of the panel.
+
+  `hp-hover-card-content` already applied its own `transform` and `opacity`, but jumped to them when its animation ended. Now it does not.
+
+  If you use `@headless-primitives/styles`, update it too: its older version puts the `transform` back.
+
+- c6ee990: Add `toBoolean()`, `toNumber()` and `oneOf()`, which turn any value that a framework assigns to a property into one that the component can store. They are internal: the components share them, and they can change in any version.
+- c333145: `base.css`: where an open `hp-tooltip-content` covers its trigger, the pointer goes through it, so that a click gets to the trigger.
+- 878a820: Installing the package no longer installs `uuid`. The published files already contain the code that they use from it, so nothing loaded the installed copy. The ids do not change, and they still work on pages without HTTPS.
+
 ## 1.4.0
 
 ### Minor Changes

@@ -1,5 +1,42 @@
 # @headless-primitives/styles
 
+## 1.2.4
+
+### Patch Changes
+
+- a6cddcd: `hp-fieldset` now decides which native controls and elements with an ARIA role such as `<div role="checkbox">` are disabled as a native `<fieldset>` does:
+  - A fieldset that starts with `disabled`, for example while its data loads, enables its controls again. Before, they stayed disabled. The same happened after `disabled = true` was assigned twice, or after the fieldset was moved while disabled.
+  - With nested fieldsets, a control that you disabled stays disabled. Before, it could end up enabled, and the form sent it.
+  - A control that is added while the fieldset is disabled is disabled too, and one that is moved out is enabled.
+  - If you change `disabled` or `aria-disabled` on a control while the fieldset is disabled, the change has effect when the fieldset is enabled. Before, it was lost.
+
+  **You may notice a change in the legend.** As in HTML, the controls in the first legend of a disabled `hp-fieldset` now stay enabled, and the form sends them. This is for an `hp-fieldset-legend` or a `<legend>` that is a direct child of the fieldset, and it includes `hp-checkbox`, `hp-switch` and `hp-radio-group`. If you want a control to be disabled with the group, put it outside the legend. `hp-fieldset-legend` now has `aria-disabled="false"`, so that screen readers do not announce those controls as disabled. In `@headless-primitives/styles`, the legend of a disabled fieldset takes mouse clicks. If your own CSS sets `pointer-events: none` on the disabled fieldset, set it back to `auto` on the legend.
+
+  **If your page keeps a control enabled** with its own `MutationObserver`, do not do it inside a disabled `hp-fieldset`: the fieldset disables the control again each time, and the page stops responding.
+
+  **Update the packages together.** With an older version of the others, the text input of a disabled `hp-color-picker` can still end up enabled, and an `hp-checkbox`, `hp-switch` or `hp-radio-group` in an `hp-fieldset-legend` stays disabled and is not sent.
+
+  The controls that a fieldset disables have a `data-hp-fieldset-disabled` attribute until it is enabled. It replaces `data-hp-was-disabled`. Both are internal.
+
+  In `@headless-primitives/color-picker`, the text input of a disabled `hp-color-picker` stays disabled when an `hp-fieldset` around it is enabled.
+
+  `@headless-primitives/utils` has a new function, `isInDisabledFieldset(element)`, which tells whether a disabled `hp-fieldset` around the element disables it, with the rule of the first legend. It also finds a subclass of `HeadlessFieldset` under another tag, so `hp-checkbox`, `hp-switch` and `hp-radio-group` now follow one. The selectors that it uses are exported as `FIELDSET_SELECTOR` and `FIELDSET_LEGEND_SELECTOR`.
+
+- 8e6532a: The opening animations of the popover, the accordion, the collapsible and the tabs leave nothing applied when they end. The backdrop of an `hp-dialog`, `hp-alert-dialog` or `hp-drawer` inside one of them now covers the page:
+  - Inside a popover, the backdrop was only as big as the popover, because a `transform` stayed on it.
+  - Inside an accordion, a collapsible or a tab panel, an element of the page with a `z-index` was above the backdrop and could be clicked, because an `opacity` stayed on the panel.
+
+  **You may notice a change in what is above what.** That `opacity` also made each open accordion, collapsible and tab panel a stacking context, and now it is not one:
+  - A list that opens in an accordion panel, such as an `hp-select`, is above the next open panel. Before, it was under it.
+  - A child with a `z-index` is above a sticky header of the page that has a lower one. Before, it was under it.
+  - A `::before` or another child with `z-index: -1` goes behind the background of the panel, or of what is around it, and can stop being visible. In the accordion this happens with the background that this package gives it.
+
+  To get the old behaviour of the last two, set `isolation: isolate` on the panel. The modals and lists inside it are then limited again.
+
+  **An `opacity` or a `transform` of your own CSS on one of these open panels now applies.** Before, the animation overrode the `opacity`, and in the popover also the `transform`. A panel that your CSS leaves with `opacity: 0` was visible when open and now it is not.
+
+  Update `@headless-primitives/utils` too.
+
 ## 1.2.3
 
 ### Patch Changes
