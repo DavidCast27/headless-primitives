@@ -4,7 +4,7 @@
  */
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { leavePointer, pressPage, SETTLE } from "./lib/layer.js";
+import { leavePointer, pressPage, pressTab, SETTLE } from "./lib/layer.js";
 import { loadPage, PACKAGES } from "./lib/page.js";
 
 const STYLES = ["theme.css", "tooltip.css"];
@@ -48,6 +48,12 @@ async function finishMoving(page: Page) {
   await page
     .locator("#content")
     .evaluate((content) => Promise.all(content.getAnimations().map((one) => one.finished)));
+}
+
+/** Moves the focus of the page, which nothing has yet, to the button. */
+async function tabToButton(page: Page) {
+  await pressTab(page);
+  await expect(page.locator("#button")).toBeFocused();
 }
 
 for (const styles of [false, true]) {
@@ -193,6 +199,10 @@ test("a content that is replaced under the pointer closes when the pointer is no
     await page.mouse.move(x, y, { steps: 20 });
     await replaceContent(page, text);
     // The same text is under the pointer again. A shorter one is not.
+    const isUnderPointer = await page
+      .locator("#content")
+      .evaluate((content, [x, y]) => content.contains(document.elementFromPoint(x, y)), [x, y]);
+    expect(isUnderPointer, "the new content is under the pointer").toBe(text !== "Saved");
     if (text !== "Saved") {
       await page.waitForTimeout(SETTLE);
       await expect(page.locator("#content")).toHaveAttribute("data-state", "open");
@@ -303,9 +313,9 @@ test("only its own delay hides it when the focus leaves or the page is pressed",
     markup: `${TOOLTIP.replace("show-delay", `hide-delay="60000" show-delay`)}
       <button id="next">Next</button>`,
   });
-  await page.keyboard.press("Tab");
+  await tabToButton(page);
   await finishMoving(page);
-  await page.keyboard.press("Tab");
+  await pressTab(page);
   await expect(page.locator("#next")).toBeFocused();
   await pressPage(page);
   await page.waitForTimeout(SETTLE);
@@ -316,7 +326,7 @@ test("a pointer that only crosses the text of one that the keyboard shows does n
   page,
 }) => {
   const { states } = await show(page, { styles: true });
-  await page.keyboard.press("Tab");
+  await tabToButton(page);
   await finishMoving(page);
   const { x, y } = await textBesideButton(page);
   await page.mouse.move(x, y);
@@ -325,13 +335,21 @@ test("a pointer that only crosses the text of one that the keyboard shows does n
   expect(await states()).toEqual(["open"]);
 });
 
-// Only the focus of the keyboard shows it.
+// Only the focus of the keyboard shows it. A click gives the focus to a button in Safari only if
+// the button has a `tabindex`.
 
-const SLOW = TOOLTIP.replace(`"100"`, `"60000"`);
+const SLOW = TOOLTIP.replace(`"100"`, `"60000"`).replace("<button", `<button tabindex="0"`);
+
+/** Checks what has the focus, and whether the browser takes it for a focus of the keyboard. */
+async function expectFocus(page: Page, selector: string, { ring }: { ring: boolean }) {
+  await expect(page.locator(selector)).toBeFocused();
+  await expect(page.locator(`${selector}:focus-visible`)).toHaveCount(ring ? 1 : 0);
+}
 
 test("a click shows it only by hover, after its delay", async ({ page }) => {
   const { states } = await show(page, { markup: SLOW });
   await page.locator("#button").click();
+  await expectFocus(page, "#button", { ring: false });
   await page.waitForTimeout(SETTLE);
   expect(await states()).toEqual([]);
 });
@@ -347,15 +365,16 @@ test("the focus that a dialog gives back shows it only for the keyboard", async 
   });
   await page.locator("#button").click();
   await page.locator("#close").click();
-  await expect(page.locator("#button")).toBeFocused();
+  await expectFocus(page, "#button", { ring: false });
   await page.waitForTimeout(SETTLE);
   expect(await states()).toEqual([]);
 
   await page.locator("#button").blur();
   await page.locator("#button").focus();
   await page.keyboard.press("Enter");
+  await expect(page.locator("#close")).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.locator("#button")).toBeFocused();
+  await expectFocus(page, "#button", { ring: true });
   await expect(page.locator("#content")).toHaveAttribute("data-state", "open");
 });
 
@@ -363,7 +382,8 @@ test("the keyboard shows it on a control in a shadow root, and a click does not"
   page,
 }) => {
   const { states } = await show(page, {
-    markup: SLOW.replace(/<button.*<\/button>/, `<x-button id="button"></x-button>`),
+    markup: `<button id="before" tabindex="0">Before</button>
+      ${SLOW.replace(/<button.*<\/button>/, `<x-button id="button"></x-button>`)}`,
   });
   await page.evaluate(() => {
     customElements.define(
@@ -371,7 +391,7 @@ test("the keyboard shows it on a control in a shadow root, and a click does not"
       class extends HTMLElement {
         constructor() {
           super();
-          this.attachShadow({ mode: "open" }).innerHTML = "<button>Save</button>";
+          this.attachShadow({ mode: "open" }).innerHTML = `<button tabindex="0">Save</button>`;
         }
       },
     );
@@ -379,12 +399,14 @@ test("the keyboard shows it on a control in a shadow root, and a click does not"
     document.querySelector("hp-tooltip-trigger")!.setAttribute("tabindex", "-1");
   });
   await page.locator("#button button").click();
+  await expectFocus(page, "#button button", { ring: false });
   await page.waitForTimeout(SETTLE);
   expect(await states()).toEqual([]);
 
   await page.locator("#button button").blur();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Shift+Tab");
+  await page.locator("#before").focus();
+  await pressTab(page);
+  await expectFocus(page, "#button button", { ring: true });
   await expect(page.locator("#content")).toHaveAttribute("data-state", "open");
 });
 
