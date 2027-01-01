@@ -8,9 +8,12 @@ import { CheckedState } from "./types.js";
 
 @customElement("hp-checkbox")
 export class HeadlessCheckbox extends FormAssociatedElement {
-  // Use manual getter/setter — @property with boolean default causes type issues with "mixed"
   private _checked: CheckedState = false;
   private _defaultChecked: CheckedState | null = null;
+
+  // Lit has to know it, to apply a value that was set before the element is defined. The
+  // attribute is read and written here, because none of the types of Lit has "mixed".
+  @property({ attribute: false })
   get checked(): CheckedState {
     return this._checked;
   }
@@ -78,8 +81,8 @@ export class HeadlessCheckbox extends FormAssociatedElement {
     if (this.isConnected) this._sync();
   }
 
-  // `checked` is not a Lit property. Keep the list from Lit: reading it also sets up
-  // the attribute-to-property mapping.
+  // Lit does not observe the attribute of `checked`. Keep the list from Lit: reading it also
+  // sets up the attribute-to-property mapping.
   static get observedAttributes() {
     return [...super.observedAttributes, "checked"];
   }
