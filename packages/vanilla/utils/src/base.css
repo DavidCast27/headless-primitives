@@ -1012,6 +1012,11 @@ hp-select-item:focus-visible {
     visibility 0s;
 }
 
+/* The pointer is where the content covers the trigger: the click is for the trigger */
+[data-hp-tooltip-content][data-state="open"][data-hp-covers-trigger] {
+  pointer-events: none;
+}
+
 /* Select structure */
 hp-select {
   position: relative;

@@ -10,9 +10,5 @@ export const failuresByBrowser: Record<
   firefox: {},
 
   // On macOS, where it behaves as Safari.
-  webkit: {
-    tooltip: {
-      S2: "#272",
-    },
-  },
+  webkit: {},
 };

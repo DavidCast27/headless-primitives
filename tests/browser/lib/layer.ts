@@ -16,8 +16,7 @@ export const EMPTY: [number, number] = [1200, 650];
  * Leaves every part, and the page around it, in reach of the pointer in a window of 1280 x 720. A
  * tooltip has no place of its own here and can cover its trigger, so the pointer goes through it:
  * WebKit tells the trigger that the pointer left, and that it is back, also if it does not move.
- * This hides a fault of the library in every browser. With the optional styles, an open tooltip
- * covers its trigger and takes the pointer, so it closes and opens while the pointer moves there.
+ * `tooltip.spec.ts` checks what the pointer does without this rule.
  */
 const CSS = `
   * { box-sizing: border-box; }
