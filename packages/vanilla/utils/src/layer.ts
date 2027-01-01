@@ -16,7 +16,6 @@ import {
 import {
   closeOldLayersIn,
   dismissOldModal,
-  hasMarkedModalInside,
   hasOldLayerInside,
   hasOldModalInside,
   oldModalOnTopIn,
@@ -26,6 +25,9 @@ import { isRendered } from "./rendered.js";
 import { isScrollContainer } from "./scroll-container.js";
 
 export type { LayerCloseReason } from "./layer-stack.js";
+
+/** The open content of a modal that is not a layer: one of the page, or of an older package. */
+const OPEN_MODAL = '[aria-modal="true"][data-state="open"]';
 
 export interface LayerOptions {
   /** The element of the component. The `disabled` attribute on it closes an open layer. */
@@ -148,7 +150,8 @@ export class Layer {
     const record = this._record;
     if (!record) return false;
     return (
-      layersInside(record).some((inner) => inner.modal) || hasMarkedModalInside(record.content())
+      layersInside(record).some((inner) => inner.modal) ||
+      !!record.content()?.querySelector(OPEN_MODAL)
     );
   }
 

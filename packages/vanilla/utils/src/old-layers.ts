@@ -1,7 +1,9 @@
 import { isWithin } from "./composed-tree.js";
 import type { LayerRecord } from "./layer-stack.js";
 
-// TO REMOVE IN THE NEXT MAJOR VERSION, with everything that imports it.
+// TO REMOVE IN THE NEXT MAJOR VERSION: this file, its exports in `index.ts`, and the calls to it in
+// `layer.ts`, `layer-stack.ts` and `scroll-lock.ts`, which stay. Nothing else imports it, and
+// nothing here is for a page that has only current packages.
 //
 // A page can have a new package next to an older one, whose version does not use `Layer`. What the
 // old one opens is not in the shared order: only the DOM tells that it is open, by its tag, and
@@ -179,13 +181,6 @@ export function watchOldLayersInside(
   });
   signal.addEventListener("abort", () => observer.disconnect());
 }
-
-/**
- * Whether the content of an open modal is inside `content`, by the attributes that the old ones
- * write. A modal of the page with the same two attributes counts too.
- */
-export const hasMarkedModalInside = (content: Element | null) =>
-  !!content?.querySelector('[aria-modal="true"][data-state="open"]');
 
 type Overlay = HTMLElement & { open?: unknown; close?: () => void; hide?: () => void };
 
