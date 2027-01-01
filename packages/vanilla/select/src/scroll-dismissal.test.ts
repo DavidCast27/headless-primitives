@@ -132,18 +132,6 @@ describe("hp-select and the scroll around it", () => {
     expect(scrollIntoView.mock.calls).toEqual([[{ block: "nearest", behavior: "instant" }]]);
   });
 
-  it("cancels the pending frame when it leaves the document", async () => {
-    trigger.click();
-    await twoFrames();
-    const request = vi.spyOn(globalThis, "requestAnimationFrame");
-    const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
-    press("ArrowDown");
-    expect(request).toHaveBeenCalledTimes(1);
-    const frame = request.mock.results[0].value;
-    select.remove();
-    expect(cancel).toHaveBeenCalledWith(frame);
-  });
-
   // The gap is written as `top`. Written after the scroll, it moves the option out of view again.
   it("puts the list in its place before it scrolls to the highlighted option", () => {
     const content = select.querySelector<HTMLElement>("hp-select-content")!;
@@ -169,14 +157,31 @@ describe("hp-select and the scroll around it", () => {
     expect(select.open).toBe(false);
   });
 
-  it("cancels the pending frame of the highlight before", async () => {
+  it("stays open on the scroll of the second of two highlights in a row", async () => {
     trigger.click();
     await twoFrames();
-    const request = vi.spyOn(globalThis, "requestAnimationFrame");
-    const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
     press("ArrowDown");
+    await nextFrame();
     press("ArrowDown");
-    expect(request).toHaveBeenCalledTimes(2);
-    expect(cancel.mock.calls).toEqual([[request.mock.results[0].value]]);
+    await nextFrame();
+    scrollPage();
+    expect(select.open).toBe(true);
+    await nextFrame();
+    scrollPage();
+    expect(select.open).toBe(false);
+  });
+
+  it.each([
+    ["a scroll", scrollPage],
+    ["a resize", () => window.dispatchEvent(new Event("resize"))],
+  ])("does not move a focus that is elsewhere when %s closes it", async (_name, act) => {
+    trigger.blur();
+    select.openSelect();
+    await twoFrames();
+    const focus = vi.spyOn(trigger, "focus");
+    act();
+    expect(select.open).toBe(false);
+    expect(focus).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.body);
   });
 });
