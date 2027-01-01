@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { deepActiveElement } from "./composed-tree.js";
+import { composedPathOf, deepActiveElement } from "./composed-tree.js";
 import { Layer, type LayerCloseReason, type LayerOptions } from "./layer.js";
-import { layerRegistry, type LayerRecord } from "./layer-stack.js";
+import { layerRegistry, type LayerPress, type LayerRecord } from "./layer-stack.js";
 
 type LayerClass = typeof Layer;
 
@@ -282,6 +282,17 @@ describe("the Escape key", () => {
     panel.content.checkVisibility = () => false;
     expect(escape().defaultPrevented).toBe(false);
     expect(closed).toEqual([]);
+  });
+
+  // With `display: contents`, for a page that gives the box to an element inside.
+  it("is for a layer whose content has no box and shows what is in it", async () => {
+    const panel = new Panel("a", { modal: true }).open();
+    panel.content.style.display = "contents";
+    panel.content.checkVisibility = () => false;
+    expect(escape().defaultPrevented).toBe(true);
+    panel.open();
+    await press(panel.backdrop);
+    expect(closed).toEqual(["a escape", "a outside-press"]);
   });
 
   describe("with a layer that is inert", () => {
@@ -1602,6 +1613,239 @@ describe("a layer in a closed shadow root", () => {
   });
 });
 
+describe("a key or a press in a closed shadow root", () => {
+  let host: HTMLElement;
+  let shadow: ParentNode;
+
+  beforeEach(() => {
+    host = add("div", document.body);
+    shadow = host.attachShadow({ mode: "closed" }) as unknown as ParentNode;
+    // happy-dom shows everything to every listener. In a browser, only what is in a closed root,
+    // or in one inside it, sees what the root has.
+    const { composedPath } = Event.prototype;
+    vi.spyOn(Event.prototype, "composedPath").mockImplementation(function (this: Event) {
+      const path = composedPath.call(this);
+      const { currentTarget } = this;
+      if (!currentTarget) return path;
+      const around = currentTarget instanceof Node ? composedPathOf(currentTarget) : [];
+      const isHidden = (root: EventTarget) =>
+        root instanceof ShadowRoot && root.mode === "closed" && !around.includes(root);
+      return path.slice(path.findLastIndex(isHidden) + 1);
+    });
+    const active = Object.getOwnPropertyDescriptor(Document.prototype, "activeElement")!;
+    vi.spyOn(Document.prototype, "activeElement", "get").mockImplementation(
+      function (this: Document) {
+        let element = active.get!.call(this) as Element | null;
+        for (let root = element?.getRootNode(); root instanceof ShadowRoot; ) {
+          element = root.host;
+          root = element.getRootNode();
+        }
+        return element;
+      },
+    );
+  });
+
+  const closedRootIn = (parent: ParentNode) =>
+    add("div", parent).attachShadow({ mode: "closed" }) as unknown as ParentNode;
+
+  /**
+   * What a copy that hears only the window does with a press, when it gets it first: it decides
+   * with a path that ends at the host, and `closes` is what it finds.
+   */
+  async function pressWithOldCopy(target: EventTarget, closes: LayerRecord[], isAlone = false) {
+    const registry = layerRegistry();
+    const seen = () => [host, document.body, document.documentElement, document, window];
+    const press = { endPath: null, holdsFocus: true, focusLeft: new Set(), closes } as LayerPress;
+    const send = (type: string, detail: number) => {
+      const init = { bubbles: true, composed: true, detail };
+      const event =
+        type === "click" ? new MouseEvent(type, init) : new PointerEvent(type, { ...init });
+      registry.decided.add(event);
+      target.dispatchEvent(event);
+    };
+    if (!isAlone) {
+      registry.press = press;
+      send("pointerdown", 0);
+      press.endPath = seen();
+      send("pointerup", 0);
+      registry.press = null;
+    }
+    const endPath = (press.endPath ??= seen());
+    registry.clicked.add(press);
+    setTimeout(() => {
+      registry.clicked.delete(press);
+      for (const layer of press.closes) {
+        if (layer.modal || !layer.contains(endPath)) layer.requestClose("outside-press");
+      }
+    });
+    send("click", isAlone ? 0 : 1);
+    await task();
+  }
+
+  it("closes a modal with a press on its backdrop, and not on its content", async () => {
+    for (const parent of [shadow, closedRootIn(shadow)]) {
+      closed = [];
+      const { content, field, backdrop, layer } = new Panel("a", { modal: true }, { parent });
+      content.dataset.state = "open";
+      layer.open();
+      await press(field);
+      await press(field, backdrop);
+      await press(backdrop, field);
+      expect(closed).toEqual([]);
+      await press(backdrop);
+      expect(closed).toEqual(["a outside-press"]);
+      layer.open();
+      click(backdrop, 0);
+      await task();
+      expect(closed).toEqual(["a outside-press", "a outside-press"]);
+    }
+  });
+
+  it("keeps a modal that uses the press open", async () => {
+    const { layer, backdrop } = new Panel(
+      "a",
+      { modal: true, outsidePress: "block" },
+      { parent: shadow },
+    ).open();
+    await press(backdrop);
+    expect(layer.isOpen).toBe(true);
+  });
+
+  it.each(["click", "pointerdown"] as const)(
+    "knows what is inside a layer that closes with %s",
+    async (pressEvent) => {
+      const outer = new Panel("outer", { pressEvent }).open();
+      const { field, trigger } = new Panel("a", { pressEvent }, { parent: shadow }).open();
+      const beside = add("button", shadow);
+      await press(field);
+      await press(trigger);
+      // The host is outside of the first one, wherever the press is in it.
+      expect(closed).toEqual(["outer outside-press"]);
+      outer.open();
+      await press(beside);
+      expect(closed.slice(1).toSorted()).toEqual(["a outside-press", "outer outside-press"]);
+    },
+  );
+
+  it("decides once, also with another copy", async () => {
+    const LayerClass = await anotherCopy();
+    for (const [first, second] of [
+      [Layer, LayerClass],
+      [LayerClass, Layer],
+    ]) {
+      closed = [];
+      const outer = new Panel("outer", { modal: true }, { parent: shadow, LayerClass: first });
+      outer.open();
+      const parent = outer.content;
+      const inner = new Panel("inner", { modal: true }, { parent, LayerClass: second }).open();
+      for (const pressEvent of ["click", "pointerdown"] as const) {
+        const menu = new Panel("menu", { pressEvent }, { parent: inner.content }).open();
+        await press(inner.field);
+        expect(closed).toEqual(["menu outside-press"]);
+        menu.root.remove();
+        closed = [];
+      }
+      await press(outer.backdrop);
+      expect(closed).toEqual(["inner outside-press"]);
+      await press(outer.backdrop);
+      expect(closed).toEqual(["inner outside-press", "outer outside-press"]);
+    }
+  });
+
+  it.each([false, true])(
+    "corrects a copy that hears only the window (click alone: %s)",
+    async (isAlone) => {
+      const modal = new Panel("modal", { modal: true }, { parent: shadow }).open();
+      await pressWithOldCopy(modal.field, [], isAlone);
+      expect(closed).toEqual([]);
+      const popover = new Panel("popover", {}, { parent: modal.content }).open();
+      const record = layerRegistry().open.at(-1)!;
+      await pressWithOldCopy(popover.field, [record], isAlone);
+      expect(closed).toEqual([]);
+      popover.layer.close();
+      await pressWithOldCopy(modal.backdrop, [], isAlone);
+      expect(closed).toEqual(["modal outside-press"]);
+    },
+  );
+
+  it("knows the click that a label in it sends to its control", async () => {
+    const label = add("label", shadow);
+    const control = add("input", shadow);
+    Object.defineProperty(label, "control", { value: control });
+    label.addEventListener("click", (event) => event.preventDefault());
+    new Panel("a", {}, { parent: shadow }).open();
+    const later = new Panel("later", {}, { parent: shadow });
+    label.addEventListener("click", () => later.open());
+    click(label, 0);
+    click(control, 0);
+    await task();
+    expect(closed).toEqual(["a outside-press"]);
+  });
+
+  // As with an open root, where the press is read before the page can stop it.
+  it("still closes with a press that does not get to the root", async () => {
+    const { field } = new Panel("a", {}, { parent: shadow }).open();
+    const menu = new Panel("menu", { pressEvent: "pointerdown" }).open();
+    const stop = (event: Event) => event.stopPropagation();
+    document.addEventListener("pointerdown", stop, true);
+    await press(add("button", shadow));
+    document.removeEventListener("pointerdown", stop, true);
+    expect(closed.toSorted()).toEqual(["a outside-press", "menu outside-press"]);
+    expect(menu.layer.isOpen).toBe(false);
+    field.remove();
+  });
+
+  it("stays open if the page opens it again before the press gets to the root", async () => {
+    const { layer } = new Panel("a", {}, { parent: shadow }).open();
+    const reopen = () => layer.open();
+    document.addEventListener("pointerdown", reopen, true);
+    await press(add("button", shadow));
+    document.removeEventListener("pointerdown", reopen, true);
+    expect(closed).toEqual([]);
+  });
+
+  it("leaves no listener on the root", async () => {
+    const { field } = new Panel("a", {}, { parent: shadow }).open();
+    const root = shadow as unknown as ShadowRoot;
+    const [added, removed] = [
+      vi.spyOn(root, "addEventListener"),
+      vi.spyOn(root, "removeEventListener"),
+    ];
+    await press(field);
+    expect(added).toHaveBeenCalled();
+    const types = (calls: unknown[][]) =>
+      new Set(calls.map(([type, listener]) => `${type} ${String(listener)}`));
+    expect(types(removed.mock.calls)).toEqual(types(added.mock.calls));
+  });
+
+  it("lets a field use the Escape first", () => {
+    for (const parent of [shadow, closedRootIn(shadow)]) {
+      closed = [];
+      const { field } = new Panel("a", { modal: true }, { parent }).open();
+      const use = (event: Event) => event.preventDefault();
+      field.addEventListener("keydown", use);
+      field.focus();
+      escape(field);
+      expect(closed).toEqual([]);
+      field.removeEventListener("keydown", use);
+      expect(escape(field).defaultPrevented).toBe(true);
+      expect(closed).toEqual(["a escape"]);
+    }
+  });
+
+  it("closes with an Escape from outside the layer", () => {
+    const panel = new Panel("a", { modal: true }, { parent: shadow }).open();
+    const beside = add("button", shadow);
+    beside.focus();
+    escape(beside);
+    expect(closed).toEqual(["a escape"]);
+    panel.open();
+    panel.field.focus();
+    escape(document.body);
+    expect(closed).toEqual(["a escape", "a escape"]);
+  });
+});
+
 describe("an element that moves or leaves", () => {
   it("stays open and in its place when it is moved", async () => {
     const [a, b] = [new Panel("a").open(), new Panel("b").open()];
@@ -2126,6 +2370,33 @@ describe("two copies of the module", () => {
     expect(first.layer.isOpen, "the press started before it").toBe(true);
   });
 
+  // An older copy reads only the window. Outside of closed shadow roots, what it decides is right.
+  it.each(["pointerdown", "click"])("leave a %s that an older one has decided", async (type) => {
+    const registry = layerRegistry();
+    const popover = new Panel("popover");
+    // Also with a closed shadow root in another place of the page.
+    const shadow = add("div", document.body).attachShadow({ mode: "closed" });
+    new Panel("far", { focusOut: "ignore" }, { parent: shadow as unknown as ParentNode }).open();
+    const onClose = () => popover.open();
+    new Panel("menu", { pressEvent: "pointerdown", onClose }).open();
+    const event = new MouseEvent(type, { bubbles: true, composed: true });
+    registry.decided.add(event);
+    const [far, menu] = registry.open;
+    const endPath = [outside, document.body, document.documentElement, document, window];
+    const press: LayerPress = {
+      endPath: type === "click" ? endPath : null,
+      holdsFocus: true,
+      focusLeft: new Set(),
+      closes: [menu, far],
+    };
+    if (type === "click") registry.clicked.add(press);
+    else registry.press = press;
+    menu.requestClose("outside-press", event);
+    outside.dispatchEvent(event);
+    expect(press.closes).toEqual([menu, far]);
+    registry.clicked.delete(press);
+  });
+
   it("know the backdrop of each other", async () => {
     const LayerClass = await anotherCopy();
     const outer = new Panel("outer", { modal: true }, { LayerClass }).open();
@@ -2182,6 +2453,50 @@ describe("two copies of the module", () => {
   });
 });
 
+describe("a modal of the page that is not inside or around the layer", () => {
+  function pageModal(mark = "aria-modal") {
+    const modal = add("div", document.body);
+    modal.setAttribute(mark, "true");
+    return { modal, button: add("button", modal) };
+  }
+
+  it.each(["close", "block"] as const)("keeps its Escape from a modal, with %s", (use) => {
+    new Panel("a", { modal: true, escape: use }).open();
+    const { modal, button } = pageModal();
+    // With `new FocusTrap()` of its own.
+    const trapped = pageModal("data-hp-focus-trap");
+    expect(escape(button).defaultPrevented).toBe(false);
+    expect(escape(trapped.button).defaultPrevented).toBe(false);
+    expect(closed).toEqual([]);
+    // The key of any other place is for the layer.
+    expect(escape().defaultPrevented).toBe(true);
+    expect(closed).toEqual(use === "close" ? ["a escape"] : []);
+    modal.remove();
+    trapped.modal.remove();
+  });
+
+  it("does not keep it when the layer is inside", () => {
+    const { modal, button } = pageModal();
+    new Panel("a", { modal: true }, { parent: modal }).open();
+    expect(escape(button).defaultPrevented).toBe(true);
+    expect(closed).toEqual(["a escape"]);
+  });
+
+  it("does not keep it when it is another layer", () => {
+    const below = new Panel("below", { modal: true }).open();
+    below.content.setAttribute("aria-modal", "true");
+    new Panel("top", { modal: true }).open();
+    escape(below.field);
+    expect(closed).toEqual(["top escape"]);
+  });
+
+  it("does not keep it from a layer that is not a modal", () => {
+    new Panel("a").open();
+    escape(pageModal().button);
+    expect(closed).toEqual(["a escape"]);
+  });
+});
+
 describe("overlays of packages that do not use Layer", () => {
   function overlay(name: string, parent: ParentNode) {
     const root = document.createElement(`hp-${name}`);
@@ -2212,6 +2527,90 @@ describe("overlays of packages that do not use Layer", () => {
     expect(closed).toEqual([]);
     escape();
     expect(closed).toEqual(["a escape"]);
+  });
+
+  describe("that are modals inside a modal", () => {
+    const names = ["dialog", "alert-dialog", "drawer"];
+
+    /** The old one, with the method that closes it. */
+    function oldModal(name: string, parent: ParentNode) {
+      const modal = overlay(name, parent);
+      const close = vi.fn(() => (modal.content.dataset.state = "closed"));
+      Object.assign(modal.root, { [name === "drawer" ? "hide" : "close"]: close });
+      return { ...modal, close };
+    }
+
+    it.each(names)("get the press on its backdrop, as an old %s", async (name) => {
+      const outer = new Panel("a", { modal: true }).open();
+      const { content, close } = oldModal(name, outer.content);
+      await press(outer.backdrop);
+      expect(close).toHaveBeenCalledTimes(name === "alert-dialog" ? 0 : 1);
+      expect(closed).toEqual([]);
+
+      content.dataset.state = "closed";
+      await press(outer.backdrop);
+      expect(closed).toEqual(["a outside-press"]);
+    });
+
+    // It closes each layer that it finds, and does not look for an old modal.
+    it.each(names)("get it also from an older copy of Layer, as an old %s", (name) => {
+      new Panel("a", { modal: true }).open();
+      const [record] = layerRegistry().open;
+      const { content, close } = oldModal(name, panels[0].content);
+      record.requestClose("outside-press");
+      expect(close).toHaveBeenCalledTimes(name === "alert-dialog" ? 0 : 1);
+      expect(closed).toEqual([]);
+      content.dataset.state = "closed";
+      record.requestClose("outside-press");
+      expect(closed).toEqual(["a outside-press"]);
+    });
+
+    it("get it from the one on top to the one below", async () => {
+      const outer = new Panel("a", { modal: true }).open();
+      const middle = oldModal("dialog", outer.content);
+      const inner = oldModal("drawer", middle.content);
+      await press(outer.backdrop);
+      expect([inner.close, middle.close].map(({ mock }) => mock.calls.length)).toEqual([1, 0]);
+      await press(outer.backdrop);
+      expect([inner.close, middle.close].map(({ mock }) => mock.calls.length)).toEqual([1, 1]);
+      expect(closed).toEqual([]);
+    });
+
+    it.each(names)("get it also from inside a popover, as an old %s", async (name) => {
+      const outer = new Panel("a", { modal: true }).open();
+      const popover = new Panel("popover", {}, { parent: outer.content }).open();
+      const { content, close } = oldModal(name, popover.content);
+      new Panel("beside", {}, { parent: outer.content }).open();
+      await press(outer.backdrop);
+      expect(close).toHaveBeenCalledTimes(name === "alert-dialog" ? 0 : 1);
+      expect(closed).toEqual(["beside outside-press"]);
+
+      content.dataset.state = "closed";
+      await press(outer.backdrop);
+      expect(closed.slice(1)).toEqual(["popover outside-press", "a outside-press"]);
+    });
+
+    it.each(names)("keep the Escape without the focus, as an old %s", (name) => {
+      const outer = new Panel("a", { modal: true }).open();
+      const { content } = oldModal(name, outer.content);
+      expect(escape().defaultPrevented).toBe(false);
+      expect(closed).toEqual([]);
+      content.dataset.state = "closed";
+      escape();
+      expect(closed).toEqual(["a escape"]);
+    });
+
+    it("do not get either when their package uses Layer", async () => {
+      const outer = new Panel("a", { modal: true }).open();
+      const { root, content, close } = oldModal("dialog", outer.content);
+      // Not on screen, so it is not the one on top.
+      const onClose = () => void (content.dataset.state = "closed");
+      const isActive = () => false;
+      new Panel("new", { root, content: () => content, modal: true, isActive, onClose }).open();
+      await press(outer.backdrop);
+      expect(close).not.toHaveBeenCalled();
+      expect(closed).toEqual(["new parent", "a outside-press"]);
+    });
   });
 
   // It leaves the key to the page, but these would close with it, and it with them.

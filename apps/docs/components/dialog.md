@@ -156,7 +156,7 @@ bun add @headless-primitives/dialog
 - ♿️ Focus trap automático, `role="dialog"` y `aria-modal`.
 - 🎨 Sin estilos visuales (Headless) — posicionamiento y backdrop via `base.css`.
 - 🔒 Scroll lock del body mientras el dialog está abierto.
-- 🖱️ Click en backdrop cierra el dialog.
+- 🖱️ Click en backdrop cierra el dialog. Sin backdrop, un click en la página no lo cierra.
 
 ## Anatomía
 
@@ -260,6 +260,25 @@ Adhiere al [patrón WAI-ARIA APG para Dialog (Modal)](https://www.w3.org/WAI/ARI
 | `Tab`             | Navega entre elementos focusables dentro del dialog (focus trap). |
 | `Shift + Tab`     | Navega en reversa dentro del focus trap.                          |
 | `Enter` / `Space` | Activa el trigger para abrir, o el botón de cierre para cerrar.   |
+
+`Escape` cierra un solo nivel, esté donde esté el foco: también si un clic en la página lo dejó en ningún elemento. Si lo usa un componente abierto dentro del dialog, como un `hp-select` u otro modal, se cierra ese componente y el dialog sigue abierto. El `Escape` que cancela un texto en composición, por ejemplo en japonés, tampoco lo cierra.
+
+Si abres un modal propio encima que no es un `<dialog>`, pon `inert` en el resto de la página: el dialog no usa el `Escape` y lo recibe tu modal. Sin `inert`, lo recibe solo mientras tiene el foco y lleva `aria-modal="true"`.
+
+Un elemento del contenido puede quedarse con la tecla si llama a `preventDefault()` o a `stopPropagation()`. El dialog se cierra cuando el evento llega a `window`, así que un manejador que detiene la tecla antes, en el contenido o en `document`, lo deja abierto.
+
+### Clic en el backdrop
+
+Un clic en el backdrop cierra el dialog si empieza y termina en él. Seleccionar texto del contenido y soltar el botón en el backdrop no lo cierra. Sin backdrop, un clic en la página no lo cierra. Con otro modal abierto dentro, el clic es solo para el de encima.
+
+Se cierra una tarea después del clic, cuando ya han terminado sus manejadores, y `stopPropagation()` no lo evita. El foco vuelve entonces al elemento que lo tenía antes de abrir: para llevarlo a otro sitio, hazlo en `hp-close`. Un test que comprueba el estado tiene que esperar:
+
+```js
+backdrop.click();
+await new Promise((resolve) => setTimeout(resolve));
+```
+
+Al cerrarse, el dialog cierra antes lo que esté abierto dentro, y cada componente emite su evento.
 
 ## Ejemplos
 

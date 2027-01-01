@@ -1,6 +1,6 @@
 import { isWithin } from "./composed-tree.js";
 import type { LayerRecord } from "./layer-stack.js";
-import { FOCUSED, HINTS, PANELS } from "./overlay-names.js";
+import { FOCUSED, HINTS, MODALS, PANELS } from "./overlay-names.js";
 
 // The overlays of packages that do not use `Layer`: an old version, or one that has not moved
 // to it yet. They are not in the shared order, so the DOM tells which ones are open.
@@ -36,7 +36,8 @@ function openOldLayers(
 
 /**
  * Whether an Escape on `path` is for one of them and not for `top`: one that has the focus, one
- * inside `top` that does not need it, or a hover card or a tooltip, which take any key.
+ * inside `top` that does not need it, or a hover card or a tooltip, which take any key. An old
+ * modal inside another modal is over it also without the focus: it hears no key then, and stays.
  */
 export function isOldLayerOnTop(
   top: LayerRecord,
@@ -48,7 +49,8 @@ export function isOldLayerOnTop(
       !isWithin(top.root, content) &&
       (path.includes(root) ||
         HINTS.includes(root.localName) ||
-        (!FOCUSED.includes(root.localName) && isWithin(content, top.content()))),
+        ((!FOCUSED.includes(root.localName) || (top.modal && MODALS.includes(root.localName))) &&
+          isWithin(content, top.content()))),
   );
 }
 
@@ -83,6 +85,23 @@ export function isInOldLayerThatCloses(
       (PANELS.includes(root.localName) ||
         (["hp-dialog", "hp-drawer"].includes(root.localName) && path.includes(root))),
   );
+}
+
+/**
+ * The old modal that is on top inside `outer`, at any depth. A press on the backdrop of `outer` is
+ * for it: its own backdrop may only be as big as the content of `outer`.
+ */
+export function oldModalOnTopIn(outer: LayerRecord, shared: readonly LayerRecord[]) {
+  return openOldLayers(outer, shared, []).findLast(
+    ({ root, content }) => MODALS.includes(root.localName) && isWithin(content, outer.content()),
+  );
+}
+
+/** What a press on its backdrop does. An old alert dialog stays open. */
+export function dismissOldModal(root: Element) {
+  const modal = root as Element & { close?: () => void; hide?: () => void };
+  if (modal.localName === "hp-drawer") modal.hide?.();
+  else if (modal.localName === "hp-dialog") modal.close?.();
 }
 
 export function hasOldModalInside(content: Element | null): boolean {

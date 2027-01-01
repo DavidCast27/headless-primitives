@@ -8,6 +8,9 @@ import type {
   HeadlessDialogClose,
 } from "./dialog.js";
 
+/** A press closes a layer in the task after its click. */
+const afterClick = () => new Promise((resolve) => setTimeout(resolve));
+
 describe("HpDialog", () => {
   let dialog: HeadlessDialog;
   let trigger: HeadlessDialogTrigger;
@@ -49,16 +52,17 @@ describe("HpDialog", () => {
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("cierra el dialog al hacer click en el backdrop", () => {
+  it("cierra el dialog al hacer click en el backdrop", async () => {
     trigger.dispatchEvent(new MouseEvent("click"));
     backdrop.dispatchEvent(new MouseEvent("click"));
+    await afterClick();
     expect(content.getAttribute("data-state")).toBe("closed");
     expect(backdrop.getAttribute("data-state")).toBe("closed");
   });
 
   it("cierra el dialog al presionar Escape", () => {
     trigger.dispatchEvent(new MouseEvent("click"));
-    content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(content.getAttribute("data-state")).toBe("closed");
   });
 
@@ -72,12 +76,12 @@ describe("HpDialog", () => {
 
     content.focus();
     expect(document.activeElement).toBe(content);
-    content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    content.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(content.getAttribute("data-state")).toBe("closed");
     expect(content.hasAttribute("tabindex")).toBe(false);
   });
 
-  it("emite hp-open y hp-close en cada transición", () => {
+  it("emite hp-open y hp-close en cada transición", async () => {
     let openCount = 0;
     let closeCount = 0;
     dialog.addEventListener("hp-open", () => openCount++);
@@ -87,6 +91,7 @@ describe("HpDialog", () => {
     expect(openCount).toBe(1);
 
     backdrop.dispatchEvent(new MouseEvent("click"));
+    await afterClick();
     expect(closeCount).toBe(1);
   });
 
@@ -336,8 +341,9 @@ describe("HpDialog close events", () => {
     expectOneClose();
   });
 
-  it("emits hp-close once when the backdrop is clicked", () => {
+  it("emits hp-close once when the backdrop is clicked", async () => {
     document.getElementById("backdrop")!.click();
+    await afterClick();
     expectOneClose();
   });
 
@@ -546,7 +552,11 @@ describe("HpDialog close requests", () => {
     expect(state("outer-content")).toBe("open");
   });
 
+  // With it open, an Escape or a press is for it.
+  const closeInner = () => (document.getElementById("inner") as HeadlessDialog).close();
+
   it("stays open when a nested select uses Escape to close", () => {
+    closeInner();
     // An open hp-select cancels the Escape that closes it.
     const select = document.getElementById("select")!;
     select.addEventListener("keydown", (event) => event.preventDefault());
@@ -561,6 +571,7 @@ describe("HpDialog close requests", () => {
   });
 
   it("closes on an Escape that no nested component used", () => {
+    closeInner();
     document.getElementById("select")!.dispatchEvent(escapeKey());
     expect(state("outer-content")).toBe("closed");
   });
@@ -580,31 +591,36 @@ describe("HpDialog close requests", () => {
     return calls;
   }
 
-  it("closes only the nested dialog on a click on its backdrop while that one is open", () => {
+  it("closes only the nested dialog on a click on its backdrop while that one is open", async () => {
     outerBackdrop().click();
+    await afterClick();
     expect(state("inner-content")).toBe("closed");
     expect(state("outer-content")).toBe("open");
   });
 
-  it("closes on a click on its backdrop once the nested dialog is closed", () => {
+  it("closes on a click on its backdrop once the nested dialog is closed", async () => {
     outerBackdrop().click();
+    await afterClick();
     outerBackdrop().click();
+    await afterClick();
     expect(state("outer-content")).toBe("closed");
   });
 
-  it("hides a drawer open inside it on a click on its backdrop, and stays open", () => {
+  it("hides a drawer open inside it on a click on its backdrop, and stays open", async () => {
+    closeInner();
     const calls = openInOuter("hp-drawer", "hide");
     outerBackdrop().click();
+    await afterClick();
     expect(calls).toEqual(["hide"]);
-    expect(state("inner-content")).toBe("open");
     expect(state("outer-content")).toBe("open");
   });
 
-  it("closes nothing on a click on its backdrop while an alert dialog is open inside it", () => {
+  it("closes nothing on a click on its backdrop while an alert dialog is open inside it", async () => {
+    closeInner();
     const calls = openInOuter("hp-alert-dialog", "close");
     outerBackdrop().click();
+    await afterClick();
     expect(calls).toEqual([]);
-    expect(state("inner-content")).toBe("open");
     expect(state("outer-content")).toBe("open");
   });
 
@@ -855,7 +871,7 @@ describe.each(["open", "closed"] as const)("HpDialog scroll lock in %s shadow ro
     inner
       .querySelector("hp-dialog-content")!
       .dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }),
       );
     expect(outer.querySelector("hp-dialog-content")!.getAttribute("data-state")).toBe("open");
     expect(inner.querySelector("hp-dialog-content")!.getAttribute("data-state")).toBe("closed");
@@ -942,17 +958,23 @@ describe.each(["open", "closed"] as const)("HpDialog scroll lock in %s shadow ro
     expect(bodyStyle()).toBe("overflow: clip;");
   });
 
-  it("unlocks the page when Escape closes the outer dialog with a slotted one still open", () => {
+  it("closes the slotted dialog with the first Escape, and unlocks the page with the next one", () => {
     const [outer, inner] = slotted();
     outer.open();
     inner.open();
-    outer
-      .querySelector("hp-dialog-content")!
-      .dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
-      );
-    expect(outer.querySelector("hp-dialog-content")!.getAttribute("data-state")).toBe("closed");
-    expect(inner.querySelector("hp-dialog-content")!.getAttribute("data-state")).toBe("open");
+    const state = (root: Element) =>
+      root.querySelector("hp-dialog-content")!.getAttribute("data-state");
+    const pressEscape = (root: Element) =>
+      root
+        .querySelector("hp-dialog-content")!
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }),
+        );
+    pressEscape(inner);
+    expect([outer, inner].map(state)).toEqual(["open", "closed"]);
+    expect(bodyStyle()).toBe("overflow: hidden;");
+    pressEscape(outer);
+    expect(state(outer)).toBe("closed");
     expect(bodyStyle()).toBe("overflow: clip;");
   });
 
@@ -1117,7 +1139,7 @@ describe("HpDialog removed or moved while open", () => {
   it("closes after it was moved, and leaves no focus trap and no lock", () => {
     dialog().open();
     move(dialog());
-    content().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    content().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(content().getAttribute("data-state")).toBe("closed");
     expect(content().hasAttribute("data-hp-focus-trap")).toBe(false);
     expect(isTabTrapped()).toBe(false);
@@ -1217,6 +1239,7 @@ describe("HpDialog moved or cloned", () => {
     expect(isTabTrapped()).toBe(true);
 
     part(dialog(), "backdrop").click();
+    await afterClick();
     expect(isOpen(dialog())).toBe(false);
     expect(isTabTrapped()).toBe(false);
     expect(counts).toEqual({ open: 1, close: 1 });
@@ -1236,12 +1259,13 @@ describe("HpDialog moved or cloned", () => {
     expect(counts).toEqual({ open: 1, close: 1 });
   });
 
-  it("closes from its backdrop and opens again from its trigger after it was moved while open", () => {
+  it("closes from its backdrop and opens again from its trigger after it was moved while open", async () => {
     const counts = record(dialog());
     part(dialog(), "trigger").click();
     move(dialog());
 
     part(dialog(), "backdrop").click();
+    await afterClick();
     expect(isOpen(dialog())).toBe(false);
     expect(part(dialog(), "backdrop").getAttribute("data-state")).toBe("closed");
     expect(isTabTrapped()).toBe(false);
@@ -1263,6 +1287,7 @@ describe("HpDialog moved or cloned", () => {
     expect(part(original, "backdrop").getAttribute("data-state")).toBe("closed");
 
     part(copy, "backdrop").click();
+    await afterClick();
     expect(isOpen(copy)).toBe(false);
 
     part(original, "trigger").click();
@@ -1325,6 +1350,7 @@ describe("HpDialog moved or cloned", () => {
     expect(part(copy, "trigger").getAttribute("aria-controls")).toBe(part(copy, "content").id);
 
     part(copy, "backdrop").click();
+    await afterClick();
     expect(isOpen(copy)).toBe(false);
     expect(isOpen(original)).toBe(true);
 
@@ -1487,17 +1513,19 @@ describe("HpDialog parts with a dialog nested in its content", () => {
     expect(state("outer-content")).toBe("open");
   });
 
-  it("closes from its own backdrop", () => {
+  it("closes from its own backdrop", async () => {
     dialog("outer").open();
     document.getElementById("outer-backdrop")!.click();
+    await afterClick();
     expect(state("outer-content")).toBe("closed");
     expect(state("outer-backdrop")).toBe("closed");
   });
 
-  it("closes only the nested dialog from the backdrop of the nested dialog", () => {
+  it("closes only the nested dialog from the backdrop of the nested dialog", async () => {
     dialog("outer").open();
     dialog("inner").open();
     document.getElementById("inner-backdrop")!.click();
+    await afterClick();
     expect(state("inner-content")).toBe("closed");
     expect(state("outer-content")).toBe("open");
   });

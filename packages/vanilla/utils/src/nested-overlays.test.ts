@@ -59,6 +59,9 @@ async function mountNested(outer: string, inner: string) {
   }
 }
 
+/** A press closes a layer in the task after its click. */
+const afterClick = () => new Promise((resolve) => setTimeout(resolve));
+
 afterEach(() => {
   cleanups.splice(0).forEach((cleanup) => cleanup());
   document.body.innerHTML = "";
@@ -91,23 +94,24 @@ describe("ownPart", () => {
 // The backdrop of a nested overlay is only as big as the content around it, so a click
 // outside both contents lands on the backdrop of the outer one.
 describe("a click on the backdrop of an overlay with another one open inside", () => {
-  const dismissable = combinations.filter(
-    ({ outer, inner }) => outer !== "alert-dialog" && inner !== "alert-dialog",
-  );
+  const dismissable = combinations.filter(({ inner }) => inner !== "alert-dialog");
 
   it.each(dismissable)("closes only the $inner in a $outer", async ({ outer, inner }) => {
     await mountNested(outer, inner);
     const events = closeEvents();
 
     byId("outer-backdrop").click();
+    await afterClick();
     expect(state("inner-content")).toBe("closed");
     expect(state("outer-content")).toBe("open");
     expect(events).toEqual([closeEventOf(inner, "inner")]);
     expect(document.activeElement?.id).toBe("inner-trigger");
 
     byId("outer-backdrop").click();
-    expect(state("outer-content")).toBe("closed");
-    expect(events).toEqual([closeEventOf(inner, "inner"), closeEventOf(outer, "outer")]);
+    await afterClick();
+    const closes = outer !== "alert-dialog";
+    expect(state("outer-content")).toBe(closes ? "closed" : "open");
+    expect(events.slice(1)).toEqual(closes ? [closeEventOf(outer, "outer")] : []);
   });
 
   it.each(["dialog", "drawer"])(
@@ -117,6 +121,7 @@ describe("a click on the backdrop of an overlay with another one open inside", (
       const events = closeEvents();
 
       byId("outer-backdrop").click();
+      await afterClick();
       expect(state("inner-content")).toBe("open");
       expect(state("outer-content")).toBe("open");
       expect(events).toEqual([]);
@@ -130,6 +135,7 @@ describe("a click on the backdrop of an overlay with another one open inside", (
     ["outer", "middle", "inner"].forEach(open);
 
     byId("outer-backdrop").click();
+    await afterClick();
     expect(["outer", "middle", "inner"].map((id) => state(`${id}-content`))).toEqual([
       "open",
       "open",
@@ -184,7 +190,7 @@ const closeButton: Record<string, string> = {
 };
 
 describe.each(combinations)("a $inner that closes in a $outer", ({ outer, inner }) => {
-  const ways: [string, () => void][] = [
+  const ways: [string, () => unknown][] = [
     ["its method", () => close("inner")],
     [
       "its close button",
@@ -196,12 +202,15 @@ describe.each(combinations)("a $inner that closes in a $outer", ({ outer, inner 
     ],
   ];
   if (inner !== "alert-dialog") {
-    ways.push(["Escape", pressEscape], ["its backdrop", () => byId("inner-backdrop").click()]);
+    ways.push(
+      ["Escape", pressEscape],
+      ["its backdrop", () => (byId("inner-backdrop").click(), afterClick())],
+    );
   }
 
   it.each(ways)("leaves the outer one open and the page locked, by %s", async (_, closeInner) => {
     await mountNested(outer, inner);
-    closeInner();
+    await closeInner();
     expect(state("inner-content")).toBe("closed");
     expect(state("outer-content")).toBe("open");
     expect(isPageLocked()).toBe(true);
@@ -484,6 +493,7 @@ describe("floating panels in nested overlays", () => {
     open("outer");
     open("panel");
     byId("outer-backdrop").click();
+    await afterClick();
     expect(state("panel-content")).toBe("closed");
     expect(state("outer-content")).toBe("closed");
   });
@@ -502,6 +512,7 @@ describe.each(["dialog", "drawer"])(
       await mount(nested("outer", nested("inner")));
       open("outer");
       byId("outer-backdrop").click();
+      await afterClick();
       expect(state("outer-content")).toBe("closed");
       expect(state("outer-backdrop")).toBe("closed");
     });
