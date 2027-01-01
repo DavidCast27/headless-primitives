@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "epic/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "epic/**"]
   # También permitir ejecución manual para debugging
   workflow_dispatch:
 
