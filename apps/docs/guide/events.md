@@ -237,13 +237,35 @@ document.querySelector("hp-toggle").addEventListener("hp-change", (e) => {
 });
 ```
 
+### Eventos de las capas
+
+Los componentes que abren algo sobre la página avisan cuando se cierran, sea con una tecla, con una pulsación fuera o porque se cerró el componente que los contiene. [Capas dentro de capas](/guide/layers) explica qué cierra cada una.
+
+- **El evento de una capa burbujea por las que la contienen.** Un `hp-close` que llega a un diálogo puede ser de un select que está dentro. Comprueba `event.target`:
+
+  ```js
+  dialog.addEventListener("hp-close", (e) => {
+    if (e.target !== dialog) return;
+    console.log("dialog cerrado");
+  });
+  ```
+
+- **Al cerrarse una capa, primero llegan los eventos de las que tiene dentro**, la de encima primero, y después el suyo.
+- **El foco ya volvió a su lugar** cuando llega el evento. Si un listener lo mueve a otro elemento, se queda ahí.
+- **Con un clic fuera, el evento llega después de todos los manejadores de ese clic**, en la siguiente tarea. En `hp-dropdown-menu`, `hp-context-menu` y `hp-menubar` llega antes, al empezar la pulsación.
+- Cerrar desde código también emite el evento, salvo en `hp-menubar` y `hp-hover-card`.
+
 ### `hp-dialog`
 
 ```js
 const dialog = document.querySelector("hp-dialog");
 
-dialog.addEventListener("hp-open", () => console.log("dialog abierto"));
-dialog.addEventListener("hp-close", () => console.log("dialog cerrado"));
+dialog.addEventListener("hp-open", (e) => {
+  if (e.target === dialog) console.log("dialog abierto");
+});
+dialog.addEventListener("hp-close", (e) => {
+  if (e.target === dialog) console.log("dialog cerrado");
+});
 ```
 
 ### `hp-alert-dialog`
@@ -602,6 +624,8 @@ document.querySelector("hp-checkbox").addEventListener(
   { capture: true },
 );
 ```
+
+Detener el `click` no evita que una pulsación fuera cierre una capa, ni `preventDefault()` en `hp-close`. [Capas dentro de capas](/guide/layers) dice cómo dejarla abierta.
 
 ---
 
