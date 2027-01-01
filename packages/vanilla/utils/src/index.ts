@@ -13,6 +13,7 @@ export * from "./trigger-tabindex.js";
 export * from "./scroll-lock.js";
 export * from "./property-values.js";
 export * from "./layer.js";
+export * from "./keyboard.js";
 
 /**
  * Handles roving tabindex for a group of elements.
