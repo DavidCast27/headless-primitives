@@ -6,6 +6,7 @@ import {
   isWebKit,
   layerMarkup,
   LayerOnPage,
+  leavePointer,
   loadStage,
   pressPage,
   pressTab,
@@ -535,6 +536,49 @@ for (const subject of layersOf("S12")) {
       }),
     );
   }
+}
+
+// S13: with the focus on the trigger, Tab goes to its first element. A modal and a list take the
+// focus by themselves.
+for (const subject of layersOf("S13")) {
+  if (!subject.expects.contains || subject.expects.tabOut === "trap") continue;
+  test(
+    ...cell(subject, "S13", "", "Tab goes from its trigger into it", async ({ page, judge }) => {
+      const layer = await show(page, subject);
+      await layer.open();
+      await layer.trigger.focus();
+      await pressTab(page);
+      const check = judge();
+      await check(layer.part("first")).toBeFocused();
+      check(await layer.settledState()).toBe("open");
+    }),
+  );
+}
+
+// S14: the pointer leaves it and comes back at once, before it closes by itself.
+for (const subject of layersOf("S14")) {
+  const { openWithHover, expects } = subject;
+  if (!openWithHover || !expects.contains) continue;
+  test(
+    ...cell(subject, "S14", "", "a pointer that comes back keeps it", async ({ page, judge }) => {
+      const layer = await show(page, subject);
+      // The default is so short that a slow machine can come back too late.
+      const closeDelay = 1500;
+      await layer.root.evaluate(
+        (root, delay) => root.setAttribute("close-delay", String(delay)),
+        closeDelay,
+      );
+      await openWithHover(layer);
+      await layer.expectOpen();
+      // On an element inside: the pointer leaves two elements, and each one can count.
+      await layer.part("first").hover();
+      const box = (await layer.part("first").boundingBox())!;
+      await leavePointer(page);
+      await page.mouse.move(box.x + 5, box.y + 5);
+      await page.waitForTimeout(closeDelay);
+      judge()(await layer.settledState()).toBe("open");
+    }),
+  );
 }
 
 checkLists();
