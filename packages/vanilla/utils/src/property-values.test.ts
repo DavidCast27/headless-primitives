@@ -1,5 +1,5 @@
-import { describe, expect, expectTypeOf, it } from "vitest";
-import { oneOf, toBoolean, toNumber } from "./index.js";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import { mirrorAttribute, oneOf, removeFalse, toBoolean, toNumber } from "./index.js";
 
 describe("toBoolean", () => {
   it.each([null, undefined, "", 0, NaN, false])("reads %j as false", (value) => {
@@ -55,5 +55,40 @@ describe("oneOf", () => {
     expectTypeOf(oneOf("", sides, "left")).toEqualTypeOf<"left" | "right">();
     expectTypeOf(oneOf("", ["rgb", "hex"], null)).toEqualTypeOf<"rgb" | "hex" | null>();
     expect(oneOf("", ["rgb", "hex"], null)).toBeNull();
+  });
+});
+
+describe("mirrorAttribute", () => {
+  it("writes and removes the attribute, and does nothing when it is already so", () => {
+    const element = document.createElement("div");
+    const write = vi.spyOn(element, "setAttribute");
+    const remove = vi.spyOn(element, "removeAttribute");
+
+    mirrorAttribute(element, "value", null);
+    expect(remove).not.toHaveBeenCalled();
+    mirrorAttribute(element, "value", "");
+    expect(element.getAttribute("value")).toBe("");
+    mirrorAttribute(element, "value", "a");
+    mirrorAttribute(element, "value", "a");
+    expect(element.getAttribute("value")).toBe("a");
+    expect(write).toHaveBeenCalledTimes(2);
+    mirrorAttribute(element, "value", null);
+    expect(element.hasAttribute("value")).toBe(false);
+  });
+});
+
+describe("removeFalse", () => {
+  it.each(["", "true", "False", null])("leaves the attribute with %j", (text) => {
+    const element = document.createElement("div");
+    mirrorAttribute(element, "multi-select", text);
+    expect(removeFalse(element, "multi-select")).toBe(false);
+    expect(element.getAttribute("multi-select")).toBe(text);
+  });
+
+  it('removes the attribute with "false"', () => {
+    const element = document.createElement("div");
+    element.setAttribute("multi-select", "false");
+    expect(removeFalse(element, "multi-select")).toBe(true);
+    expect(element.hasAttribute("multi-select")).toBe(false);
   });
 });
