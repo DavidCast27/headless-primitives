@@ -1,6 +1,18 @@
-import { composedPathOf, deepActiveElement, isWithin } from "./composed-tree.js";
+import {
+  activeElementThrough,
+  composedPathOf,
+  deepActiveElement,
+  isWithin,
+  shadowRootsAround,
+} from "./composed-tree.js";
 import { isComposing } from "./keyboard.js";
-import { hasOldLayerThatTakesUsed, isInOldLayerThatCloses, isOldLayerOnTop } from "./old-layers.js";
+import {
+  dismissOldModal,
+  hasOldLayerThatTakesUsed,
+  isInOldLayerThatCloses,
+  isOldLayerOnTop,
+  oldModalOnTopIn,
+} from "./old-layers.js";
 
 /** Why a layer closes. */
 export type LayerCloseReason =
@@ -79,6 +91,11 @@ export interface LayerRegistry {
   readonly open: LayerRecord[];
   /** Events that a copy has already decided on. */
   readonly decided: WeakSet<Event>;
+  /**
+   * The ones of a press that a copy follows into closed shadow roots. An older copy does not, and
+   * it can be the one that has decided.
+   */
+  followed?: WeakSet<Event>;
   /** The one of a pointer that has started, until its click. */
   press: LayerPress | null;
   /** The ones whose click has been sent. They close their layers in the next task. */
@@ -191,6 +208,52 @@ function tellWhenEmpty(layers: LayerRecord[]) {
   layers.forEach((layer) => maybeEmpty.add(layer));
 }
 
+// Closed shadow roots
+
+/** The ones around the open layers. */
+function closedRoots(): ShadowRoot[] {
+  const around = layerRegistry().open.flatMap((layer) => shadowRootsAround(layer.root));
+  return [...new Set(around)].filter(({ mode }) => mode === "closed");
+}
+
+/** `path`, with what `roots` hide around `target`, which is where it starts. */
+function pathThrough(roots: readonly ShadowRoot[], target: EventTarget, path: Path): Path {
+  return roots.length ? [...new Set([...composedPathOf(target as Node, roots), ...path])] : path;
+}
+
+/** Everything around the target of a key. In a closed root, that is what has the focus. */
+function pathOfKey(event: KeyboardEvent): Path {
+  const path = event.composedPath();
+  const roots = closedRoots();
+  const isHost = roots.some(({ host }) => host === path[0]);
+  return pathThrough(roots, (isHost && activeElementThrough(roots)) || path[0], path);
+}
+
+/**
+ * Calls `use` with everything around the target of `event`. A closed root shows its elements only
+ * to its own listeners: if the target is in one, `use` runs again when the event gets there. The
+ * page can stop the event before that.
+ */
+function followPath(
+  event: Event,
+  use: (path: Path, isWhole: boolean) => void,
+  roots = closedRoots(),
+) {
+  const path = event.composedPath();
+  const root = roots.find(({ host }) => host === path[0]);
+  if (root) {
+    const stopWaiting = () => root.removeEventListener(event.type, handle, true);
+    const handle = (heard: Event) => {
+      if (heard !== event) return;
+      stopWaiting();
+      followPath(event, use, roots);
+    };
+    root.addEventListener(event.type, handle, true);
+    setTimeout(stopWaiting);
+  }
+  use(pathThrough(roots, path[0], path), !root);
+}
+
 // Escape
 
 /** The layer whose root decides on an Escape when the key gets there. */
@@ -203,7 +266,7 @@ function handleKeyDown(event: KeyboardEvent) {
   if (decided.has(event)) return;
 
   const layers = layersFromTop();
-  const path = event.composedPath();
+  const path = pathOfKey(event);
   const active = layers.filter((layer) => layer.isActive());
   // The page made these inert, so the key is not for them. It is not for the ones around them
   // either: one that closes also closes what it has inside.
@@ -216,7 +279,7 @@ function handleKeyDown(event: KeyboardEvent) {
   const top =
     (isForOldLayer && holding.find((layer) => isInOldLayerThatCloses(layer, open, path))) || free;
   const highest = top ?? active.at(0);
-  if (highest && isNativeOnTop(highest, path)) {
+  if (highest && (isNativeOnTop(highest, path) || isPageModalOnTop(highest, open, path))) {
     decided.add(event);
     return;
   }
@@ -231,7 +294,7 @@ function handleKeyDown(event: KeyboardEvent) {
   }
   // A widget in it can use the key first. A layer that closes also then does not wait for it.
   if (path.includes(top.root) && !top.closesWithOthers) decidesAtRoot.set(event, top);
-  else decideOnEscape(top, event);
+  else decideOnEscape(top, event, path);
 }
 
 /**
@@ -266,10 +329,10 @@ function closeAtWindow(record: LayerRecord, event: KeyboardEvent) {
   setTimeout(stopWaiting);
 }
 
-function decideOnEscape(top: LayerRecord, event: KeyboardEvent) {
+function decideOnEscape(top: LayerRecord, event: KeyboardEvent, path: Path) {
   const { decided, open } = layerRegistry();
   decided.add(event);
-  if (event.defaultPrevented || isOldLayerOnTop(top, open, event.composedPath())) {
+  if (event.defaultPrevented || isOldLayerOnTop(top, open, path)) {
     if (top.closesWithOthers) top.requestClose("escape", event);
     return;
   }
@@ -329,6 +392,23 @@ function isNativeOnTop(top: LayerRecord, path: Path): boolean {
   );
 }
 
+/**
+ * Whether the key comes from a modal of the page, or a focus trap, beside `top`, which is a modal
+ * too. The trap of `top` leaves the focus there, so the key is not for `top` either. The page may
+ * not set `inert`.
+ */
+function isPageModalOnTop(top: LayerRecord, open: readonly LayerRecord[], path: Path): boolean {
+  if (!top.modal || path.includes(top.root)) return false;
+  const holder = path.find((target) =>
+    matches(target, '[data-hp-focus-trap], [aria-modal="true"]'),
+  );
+  return (
+    holder !== undefined &&
+    !isWithin(top.root, holder as Element) &&
+    !open.some((layer) => layer.content() === holder)
+  );
+}
+
 // Presses
 
 let hearsPresses = false;
@@ -352,11 +432,20 @@ export function listenForPresses() {
 }
 
 /** Whether this copy is the first one that gets `event`. */
-function claim(event: Event): boolean {
-  const { decided } = layerRegistry();
-  if (decided.has(event)) return false;
-  decided.add(event);
+function claim(event: Event, claimed = layerRegistry().decided): boolean {
+  if (claimed.has(event)) return false;
+  claimed.add(event);
   return true;
+}
+
+/**
+ * Whether this copy is the one that follows `event`. If another one has decided, only into a closed
+ * root: anywhere else it is right, and it can have opened a layer that this press must not close.
+ */
+function claimPath(event: Event, isFirst: boolean): boolean {
+  const path = event.composedPath();
+  if (!isFirst && !closedRoots().some(({ host }) => path.includes(host))) return false;
+  return claim(event, (layerRegistry().followed ??= new WeakSet()));
 }
 
 /** Which of `layers` a press on `path` closes. They come with the one on top first. */
@@ -381,7 +470,14 @@ function closedByPress(path: Path, layers: readonly LayerRecord[]): LayerRecord[
 }
 
 function closeWithPress(layers: readonly LayerRecord[], event: Event) {
-  for (const layer of layers) layer.requestClose("outside-press", event);
+  // A press that closes a modal is on a backdrop. An old modal inside takes it, and what is around
+  // that one stays open.
+  const modal = layers.find((layer) => layer.modal);
+  const old = modal && oldModalOnTopIn(modal, layerRegistry().open);
+  for (const layer of layers) {
+    if (!old || !isWithin(old.content, layer.content())) layer.requestClose("outside-press", event);
+  }
+  if (old) dismissOldModal(old.root);
 }
 
 /** The press in progress ends without a click. */
@@ -398,33 +494,61 @@ function releaseFocus(press: LayerPress) {
   press.focusLeft.clear();
 }
 
-function startPress(event: Event): LayerPress {
-  const press: LayerPress = {
-    endPath: null,
-    holdsFocus: true,
-    focusLeft: new Set(),
-    closes: closedByPress(event.composedPath(), layersFromTop()),
+const createPress = (): LayerPress => ({
+  endPath: null,
+  holdsFocus: true,
+  focusLeft: new Set(),
+  closes: [],
+});
+
+/** Decides what `press` closes, with each path of the event that starts it. */
+function decideAtStart(press: LayerPress, event: Event) {
+  const layers = layersFromTop();
+  let found = press.closes;
+  const closeNow = () =>
+    closeWithPress(
+      press.closes.filter((layer) => layer.pressEvent === "pointerdown"),
+      event,
+    );
+  return (path: Path, isWhole: boolean) => {
+    // The page can say between two paths that one stays open.
+    const kept = found.filter((layer) => !press.closes.includes(layer));
+    found = closedByPress(path, layers);
+    press.closes = found.filter((layer) => !kept.includes(layer));
+    if (isWhole) closeNow();
+    else setTimeout(closeNow);
   };
-  closeWithPress(
-    press.closes.filter((layer) => layer.pressEvent === "pointerdown"),
-    event,
-  );
-  return press;
+}
+
+/** Adds `path` to what `press` touched when it ended. In place: an older copy may hold the array. */
+function addToEnd(press: LayerPress, path: Path) {
+  const endPath = press.endPath as EventTarget[];
+  endPath.splice(0, endPath.length, ...new Set([...path, ...endPath]));
 }
 
 function handlePointerDown(event: Event) {
-  if (claim(event)) layerRegistry().press = startPress(event);
+  const registry = layerRegistry();
+  const isFirst = claim(event);
+  const press = isFirst ? createPress() : registry.press;
+  if (press && claimPath(event, isFirst)) followPath(event, decideAtStart(press, event));
+  if (isFirst) registry.press = press;
 }
 
 function handleRelease(event: PointerEvent) {
   const { press } = layerRegistry();
-  if (!press || !claim(event)) return;
-  // Only the main button gives a click.
-  if (event.button > 0) return losePress();
-  press.endPath = event.composedPath();
-  setTimeout(() => {
-    if (layerRegistry().press === press) losePress();
-  }, CLICK_TIMEOUT_MS);
+  if (!press) return;
+  const isFirst = claim(event);
+  if (isFirst) {
+    // Only the main button gives a click.
+    if (event.button > 0) return losePress();
+    press.endPath = event.composedPath();
+    setTimeout(() => {
+      if (layerRegistry().press === press) losePress();
+    }, CLICK_TIMEOUT_MS);
+  }
+  if (press.endPath && claimPath(event, isFirst)) {
+    followPath(event, (path) => addToEnd(press, path));
+  }
 }
 
 /**
@@ -449,11 +573,14 @@ export function keepOpenInPress(record: LayerRecord) {
   }
 }
 
-/** Whether `event` is the click that a label sends to its control after its own. */
-function isFromLabel(event: Event): boolean {
-  const [target] = event.composedPath();
-  return [...layerRegistry().clicked].some(({ endPath }) =>
-    endPath?.some((element) => element instanceof HTMLLabelElement && element.control === target),
+/** Whether `press`, a click on `path`, is the one that a label sends to its control after its own. */
+function isFromLabel([target]: Path, press?: LayerPress): boolean {
+  return [...layerRegistry().clicked].some(
+    (other) =>
+      other !== press &&
+      other.endPath?.some(
+        (element) => element instanceof HTMLLabelElement && element.control === target,
+      ),
   );
 }
 
@@ -469,14 +596,32 @@ function handleClick(event: MouseEvent) {
     event,
     new Map([...ownLayers].map((layer) => [layer, deepActiveElement(layer.root)])),
   );
-  if (!claim(event)) return;
-  const registry = layerRegistry();
   // A keyboard, assistive technology and code send a click with nothing before it: each one is a
   // press of its own, also in the middle of the one of a pointer.
   const isAlone = event.detail === 0;
-  if (isAlone && isFromLabel(event)) return;
-  const press = isAlone ? startPress(event) : registry.press;
-  if (!press) return;
+  const isFirst = claim(event);
+  const press = isFirst ? endPress(event, isAlone) : pressEndedBy(event);
+  if (!claimPath(event, isFirst) || !press) return;
+  const decide = isAlone ? decideAtStart(press, event) : null;
+  followPath(event, (path, isWhole) => {
+    addToEnd(press, path);
+    if (isAlone && isFromLabel(path, press)) press.closes = [];
+    else decide?.(path, isWhole);
+  });
+}
+
+/** The press that another copy has ended with `event`, if it has not left the click out. */
+function pressEndedBy(event: Event): LayerPress | null {
+  const last = [...layerRegistry().clicked].at(-1);
+  return last?.endPath?.includes(event.composedPath()[0]) ? last : null;
+}
+
+/** The press that `event`, a click, ends. It closes its layers in the next task. */
+function endPress(event: Event, isAlone: boolean): LayerPress | null {
+  const registry = layerRegistry();
+  if (isAlone && isFromLabel(event.composedPath())) return null;
+  const press = isAlone ? createPress() : registry.press;
+  if (!press) return null;
   if (!isAlone) registry.press = null;
 
   const endPath = (press.endPath ??= event.composedPath());
@@ -486,4 +631,5 @@ function handleClick(event: MouseEvent) {
     registry.clicked.delete(press);
     closeWithPress(closedByPress(endPath, press.closes), event);
   });
+  return press;
 }

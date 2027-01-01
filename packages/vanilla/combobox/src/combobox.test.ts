@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./index.js";
 import type { HeadlessCombobox } from "./combobox.js";
 
+// A click outside closes the list one task later, after every handler of it.
+const task = () => new Promise((resolve) => setTimeout(resolve));
+
 describe("HpCombobox", () => {
   let root: HeadlessCombobox;
 
@@ -135,13 +138,15 @@ describe("HpCombobox", () => {
       inPage.remove();
     });
 
-    it("stays open on a click inside the content", () => {
+    it("stays open on a click inside the content", async () => {
       text.click();
+      await task();
       expect(content.getAttribute("data-state")).toBe("open");
     });
 
-    it("stays open on a click on the input", () => {
+    it("stays open on a click on the input", async () => {
       input.click();
+      await task();
       expect(content.getAttribute("data-state")).toBe("open");
     });
 
@@ -151,18 +156,20 @@ describe("HpCombobox", () => {
       expect(content.getAttribute("data-state")).toBe("closed");
     });
 
-    it("closes on a click outside it in the same shadow root", () => {
+    it("closes on a click outside it in the same shadow root", async () => {
       sibling.click();
+      await task();
       expect(content.getAttribute("data-state")).toBe("closed");
     });
 
-    it("closes on a click in the page", () => {
+    it("closes on a click in the page", async () => {
       inPage.click();
+      await task();
       expect(content.getAttribute("data-state")).toBe("closed");
     });
   });
 
-  it("stays open on a click on an element in the content that its click handler removes", () => {
+  it("stays open on a click on an element in the content that its click handler removes", async () => {
     // A browser fixes the path of an event when it is dispatched. happy-dom builds
     // it when it is asked for, which is too late once a listener detached the target.
     function click(target: HTMLElement) {
@@ -178,6 +185,7 @@ describe("HpCombobox", () => {
     content.prepend(button);
     root.openCombobox();
     click(button);
+    await task();
     expect(button.isConnected).toBe(false);
     expect(content.getAttribute("data-state")).toBe("open");
   });
@@ -296,11 +304,12 @@ describe("data-highlighted", () => {
     ["a click outside", () => document.body.click()],
     ["close()", () => combobox.close()],
     ["open set to false", () => (combobox.open = false)],
-  ])("is removed when the list closes with %s", (_how, close) => {
+  ])("is removed when the list closes with %s", async (_how, close) => {
     open();
     key("ArrowDown");
     expectHighlight("banana");
     close();
+    await task();
     expect(combobox.open).toBe(false);
     expect(highlighted()).toEqual([]);
   });
