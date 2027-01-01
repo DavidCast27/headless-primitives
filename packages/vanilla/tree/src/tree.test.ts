@@ -1145,6 +1145,30 @@ describe("properties that a framework clears", () => {
     expect(item.getAttribute("value")).toBe("7");
   });
 
+  it.each<[string, unknown, unknown]>([
+    ["numbers", 7, 7],
+    ["a number in the item", "7", 7],
+    ["a number in the tree", 7, "7"],
+  ])("selects the item with %s", async (_, selected, value) => {
+    for (const moment of ["before", "after"]) {
+      const { tree, item } = mount("expanded");
+      const child = item.querySelector("hp-tree-item") as HeadlessTreeItem;
+      tree.remove();
+      Object.assign(child, { value });
+      if (moment === "before") Object.assign(tree, { selected });
+      document.body.append(tree);
+      if (moment === "after") Object.assign(tree, { selected });
+      await new Promise(requestAnimationFrame);
+      expect(child.selected, moment).toBe(true);
+      expect(child.getAttribute("tabindex"), moment).toBe("0");
+      // The tab stop comes back to the selected item when its parent opens.
+      item.expanded = false;
+      expect(child.getAttribute("tabindex"), moment).toBe("-1");
+      item.expanded = true;
+      expect(child.getAttribute("tabindex"), moment).toBe("0");
+    }
+  });
+
   // Vue writes the text: it finds no property with the name of the attribute.
   it('reads multi-select="false" as false and removes it', async () => {
     const { tree } = mount("");

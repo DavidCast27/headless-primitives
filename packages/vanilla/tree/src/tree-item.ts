@@ -197,7 +197,7 @@ export class HeadlessTreeItem extends HeadlessElement {
     if (!tree?.selected || tree.multiSelect) return;
     const items = this._getVisibleItems();
     const selected = items.find(
-      (item) => item.selected && item.value === tree.selected && this.contains(item),
+      (item) => item.selected && _hasValue(item, tree.selected) && this.contains(item),
     );
     if (!selected) return;
     for (const item of items) item.setAttribute("tabindex", item === selected ? "0" : "-1");
@@ -272,6 +272,15 @@ export class HeadlessTreeItem extends HeadlessElement {
     this.setAttribute("aria-posinset", String(posinset));
     this.setAttribute("aria-setsize", String(setsize));
   }
+}
+
+/**
+ * Whether the item has that value. One of the two can be a number, and the other its text.
+ *
+ * @internal
+ */
+export function _hasValue(item: HeadlessTreeItem, value: string): boolean {
+  return String(item.value) === String(value);
 }
 
 /**
