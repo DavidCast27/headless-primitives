@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../popover/src/index.js";
+import { Layer } from "@headless-primitives/utils";
 import "./index.js";
 import type { HeadlessPopover } from "../../popover/src/index.js";
 import type { HeadlessHoverCard } from "./hover-card.js";
@@ -1318,6 +1319,7 @@ describe("overlay open in the content", () => {
   // Stand-ins: what the card reads from any overlay is data-state="open" on its content.
   const KINDS: [string, () => HTMLElement][] = [
     ["an overlay of the page", () => withOverlayMark("div")],
+    ["a component of the page", () => withOverlayMark("date-picker-content")],
     // The ones of an older copy of their package, which is not in the shared order.
     ["a dialog", () => withOverlayMark("hp-dialog-content")],
     ["an alert dialog", () => withOverlayMark("hp-alert-dialog-content")],
@@ -1343,6 +1345,19 @@ describe("overlay open in the content", () => {
     content.append(overlay);
     overlay.setAttribute("data-state", "open");
     return overlay;
+  }
+
+  /** A modal of a current package, in the shared order. */
+  function openModalLayer() {
+    const root = document.createElement("hp-dialog");
+    const modalContent = withOverlayMark("hp-dialog-content");
+    modalContent.setAttribute("data-state", "open");
+    root.append(modalContent);
+    content.append(root);
+    const onClose = () => modalContent.setAttribute("data-state", "closed");
+    const modal = new Layer({ root, content: () => modalContent, modal: true, onClose });
+    modal.open();
+    return modal;
   }
 
   async function leaveCard() {
@@ -1414,7 +1429,7 @@ describe("overlay open in the content", () => {
     expect(isOpen()).toBe(true);
   });
 
-  it.each(KINDS.slice(0, 4))("with %s, only open = false closes it", async (_, create) => {
+  it.each(KINDS.slice(0, 5))("with %s, only open = false closes it", async (_, create) => {
     openOverlay(create);
     clickOutside();
     escape();
@@ -1423,10 +1438,33 @@ describe("overlay open in the content", () => {
     expect(isOpen()).toBe(false);
   });
 
-  it.each(KINDS.slice(4))("closes with the press outside that closes %s", async (_, create) => {
+  it.each(KINDS.slice(5))("closes with the press outside that closes %s", async (_, create) => {
     openOverlay(create);
     clickOutside();
     expect(isOpen()).toBe(false);
+  });
+
+  it.each([
+    ["an Escape", () => void escape()],
+    ["a press outside", () => clickOutside()],
+  ])("closes with %s when the modal open inside is not on screen", (_, close) => {
+    openByHover();
+    const modal = openModalLayer();
+    content.querySelector("hp-dialog-content")!.checkVisibility = () => false;
+    close();
+    expect(isOpen()).toBe(false);
+    modal.close();
+  });
+
+  it.each([
+    ["an Escape", () => void escape()],
+    ["a press outside", () => clickOutside()],
+  ])("stays open with %s when that modal is on screen", (_, close) => {
+    openByHover();
+    const modal = openModalLayer();
+    close();
+    expect(isOpen()).toBe(true);
+    modal.close();
   });
 
   it("stops watching the card once it closes", () => {

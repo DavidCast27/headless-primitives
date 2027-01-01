@@ -38,9 +38,7 @@ const COMPOSITES =
   "[role='toolbar'], [role='tablist'], [role='radiogroup'], [role='menubar'], [role='menu'], " +
   "[role='listbox'], [role='tree'], [role='grid'], [role='treegrid'], hp-toggle-group";
 
-/** An open overlay of the page. The ones of the library have a mark of their own, and a `Layer`. */
-const OPEN_PAGE_OVERLAY =
-  '[data-hp-overlay-content][data-state="open"]:not([data-hp-component$="-content"])';
+const OPEN_OVERLAY = '[data-hp-overlay-content][data-state="open"]';
 
 /**
  * The elements in `trigger` that the keyboard reaches. Without `styles`, by their markup alone:
@@ -276,7 +274,9 @@ export class HeadlessHoverCard extends HeadlessElement {
 
   /** Whether an overlay of the page is open in the content: a press outside may not close it. */
   private _hasPageOverlay(): boolean {
-    return !!this._part("hp-hover-card-content")?.querySelector(OPEN_PAGE_OVERLAY);
+    const marked = this._part("hp-hover-card-content")?.querySelectorAll(OPEN_OVERLAY) ?? [];
+    // The layer already knows about the ones of the library.
+    return Array.from(marked).some((overlay) => !overlay.localName.startsWith("hp-"));
   }
 
   private _clearTimers() {
