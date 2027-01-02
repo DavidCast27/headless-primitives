@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/combobox.css";
+import "@demo-styles/combobox.css";
 
 export const comboboxDemo: ComponentDemo = {
   title: "Combobox primitive",

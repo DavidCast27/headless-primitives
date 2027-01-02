@@ -7,12 +7,7 @@ export const failuresByBrowser: Record<
   "firefox" | "webkit",
   Record<string, Record<string, string | null>>
 > = {
-  firefox: {
-    "dropdown-menu": {
-      // `focus()` scrolls there only to an item that is out of view, and leaves one that is cut.
-      "P7 in the page": "the keyboard leaves an item half in view",
-    },
-  },
+  firefox: {},
 
   // On macOS, where it behaves as Safari.
   webkit: {},

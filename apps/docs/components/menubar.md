@@ -294,7 +294,7 @@ La hoja reserva el espacio de las marcas en los paneles con ítems marcables. Es
 - ⌨️ Teclado completo según el patrón Menubar, con búsqueda por tecleo y soporte de derecha a izquierda.
 - 🗂️ Submenús anidados que se abren con teclado, clic o hover.
 - ☑️ Ítems de tipo checkbox y grupos de opciones excluyentes.
-- 📐 Paneles posicionados automáticamente, que cambian de lado cuando no caben en la ventana.
+- 📐 Paneles posicionados automáticamente, que cambian de lado o se desplazan para quedar dentro de la ventana y del contenedor.
 - 🎨 Sin estilos visuales (Headless).
 
 ## Anatomía
@@ -507,7 +507,13 @@ Coloca el menubar junto a un `hp-toolbar`, no dentro: el toolbar se queda con la
 
 `base.css` no lo define a propósito. Si lo añades a un panel, sus submenús anidados quedan recortados.
 
-Lo mismo ocurre si un contenedor recorta. La hoja opcional de diálogo pone `overflow-y: auto` en `hp-dialog-content`, así que los menús abiertos dentro de `hp-dialog` se recortan.
+Por eso un panel nunca se acorta. Si no cabe ni debajo ni encima de su trigger, se desplaza y puede cubrirlo: se cierra con `Escape`, con `Tab` o con un clic fuera. Si es más alto que la parte visible, se queda junto a su trigger, y para ver el resto hay que desplazar la página o el contenedor.
+
+Durante el primer medio segundo, un clic donde está el trigger cubierto no elige ningún item, así que un doble clic no activa nada. Después elige el item que hay encima.
+
+Si un menú no tiene submenús, puedes dar a su panel `overflow-y: auto`. Entonces se acorta al lado con más espacio, tiene scroll y no cubre el trigger.
+
+Un contenedor que recorta limita el espacio de los paneles. La hoja opcional de diálogo pone `overflow-y: auto` en `hp-dialog-content`, así que los menús abiertos dentro de `hp-dialog` se quedan dentro de la caja, y cubren el trigger si no caben a su lado.
 
 Si el contenido del diálogo **siempre cabe en la ventana**, puedes quitar el recorte:
 
@@ -569,7 +575,7 @@ La hoja opcional ya anima la entrada de los paneles.
 
 ### Posición
 
-El componente escribe `left` y `top` en el estilo en línea de cada panel. No los definas en tu CSS. Para separar un submenú de su panel, usa `margin`.
+El componente escribe `left` y `top` en el estilo en línea de cada panel y, si hacen falta, `right` y `margin-right`, que recuperan tu valor al cerrarse. No definas `left` ni `top` en tu CSS. Para separar un submenú de su panel, usa `margin-inline`: cuenta el margen del lado que queda junto al trigger.
 
 ### Atributos gestionados automáticamente
 
@@ -577,6 +583,9 @@ El componente escribe `left` y `top` en el estilo en línea de cada panel. No lo
 | ------------------ | --------------------------------------------- | ------------------------------------ |
 | `data-state`       | triggers, sub-triggers y paneles              | `"open"` \| `"closed"`               |
 | `data-state`       | ítems checkbox y radio                        | `"checked"` \| `"unchecked"`         |
+| `data-side`        | `hp-menubar-content`                          | `"bottom"` \| `"top"`                |
+| `data-side`        | `hp-menubar-sub-content`                      | `"inline-end"` \| `"inline-start"`   |
+| `data-align`       | paneles                                       | `"start"` \| `"end"`                 |
 | `data-highlighted` | ítems y sub-triggers                          | Presente en el que tiene el foco.    |
 | `role`             | `hp-menubar`                                  | `menubar`                            |
 | `role`             | triggers, ítems y sub-triggers                | `menuitem`                           |
