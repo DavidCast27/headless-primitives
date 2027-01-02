@@ -80,23 +80,6 @@ export const partsFailures: Record<string, Record<string, string>> = {
     "M6 before the trigger": "it takes the trigger and the content of the one inside",
   },
 
-  collapsible: {
-    "M1 one by one": "a late panel is open until the first use",
-    "M1 together": "a late panel is open until the first use",
-    "M2 content": "a new panel is open until the first use",
-    "M2 trigger": "a new trigger has no state until the first use",
-    "M4 at rest": "a copy repeats the ids, and its parts refer to those of the original",
-    "M4 in use": "a copy repeats the ids, and its parts refer to those of the original",
-  },
-
-  accordion: {
-    "M1 one by one": "a late panel is open until the first use of its trigger",
-    "M2 content": "a new panel is open until the first use",
-    "M2 trigger": "a new trigger has no state until the first use",
-    "M4 at rest": "a copy repeats the ids, and its parts refer to those of the original",
-    "M4 in use": "a copy repeats the ids, and its parts refer to those of the original",
-  },
-
   field: {
     "M1 one by one": "a late description and error do not describe the control",
     "M1 together": "a late description and error do not describe the control",

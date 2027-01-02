@@ -1,4 +1,13 @@
-import { HeadlessElement, customElement, syncTriggerTabindex } from "@headless-primitives/utils";
+import {
+  HeadlessElement,
+  Parts,
+  customElement,
+  ensureId,
+  ownPart,
+  ownParts,
+  reportPart,
+  syncTriggerTabindex,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
 // The collapsible that takes each hp-trigger-click and the target it was found from.
@@ -17,6 +26,22 @@ function findAround(node: Node, selector: string): Element | null {
   return null;
 }
 
+/**
+ * Gives `part` the id that its root generates, and takes it from `last`, which had it before. The
+ * id of the author stays. One that came with a copy or from another root does not.
+ */
+function passId(id: string, last: HTMLElement | null, part: HTMLElement | null) {
+  if (last !== part && last?.id === id) last.removeAttribute("id");
+  const old = part?.id;
+  // ensureId() replaces only an id that was generated for another element.
+  if (part && old !== id && (!old || ensureId(part) !== old)) part.id = id;
+  return part;
+}
+
+// A class that extends one of ours can have another tag name.
+const TRIGGER = 'hp-collapsible-trigger, [data-hp-component="collapsible-trigger"]';
+const CONTENT = 'hp-collapsible-content, [data-hp-component="collapsible-content"]';
+
 @customElement("hp-collapsible")
 export class HeadlessCollapsible extends HeadlessElement {
   @property({ type: Boolean, reflect: true })
@@ -26,7 +51,7 @@ export class HeadlessCollapsible extends HeadlessElement {
   set open(val: boolean) {
     if (this._open === val) return;
     this._open = val;
-    if (this.isConnected) this._syncState(val, this._disabled);
+    if (this.isConnected) this._sync();
   }
 
   @property({ type: Boolean, reflect: true })
@@ -36,25 +61,28 @@ export class HeadlessCollapsible extends HeadlessElement {
   set disabled(val: boolean) {
     if (this._disabled === val) return;
     this._disabled = val;
-    if (this.isConnected) this._syncState(this._open, val);
+    if (this.isConnected) this._sync();
   }
 
   private _open = false;
   private _disabled = false;
 
-  private _triggerId = "";
-  private _contentId = "";
-  // The trigger that got the generated id.
-  private _idTrigger?: HTMLElement;
+  private _parts = new Parts({
+    root: this,
+    names: [TRIGGER, CONTENT],
+    onChange: () => this._sync(),
+  });
+  // The ones of the last sync.
+  private _labelTrigger: HTMLElement | null = null;
+  private _labelId?: string;
+  private _content: HTMLElement | null = null;
 
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "collapsible");
-    this._triggerId = `hp-collapsible-trigger-${this.hpId}`;
-    this._contentId = `hp-collapsible-content-${this.hpId}`;
     this.addEventListener("hp-trigger-click", this._resolveClickOwner, true);
     this.addEventListener("hp-trigger-click", this._handleTriggerClick as EventListener);
-    this.addEventListener("slotchange", () => this._sync());
+    this._parts.connect();
     this._sync();
     requestAnimationFrame(() => this._sync());
   }
@@ -63,16 +91,7 @@ export class HeadlessCollapsible extends HeadlessElement {
     super.disconnectedCallback();
     this.removeEventListener("hp-trigger-click", this._resolveClickOwner, true);
     this.removeEventListener("hp-trigger-click", this._handleTriggerClick as EventListener);
-  }
-
-  attributeChangedCallback(name: string, old: string | null, next: string | null) {
-    super.attributeChangedCallback(name, old, next);
-    if (old === next) return;
-    if ((name === "open" || name === "disabled") && this.isConnected) {
-      const open = name === "open" ? next !== null : this._open;
-      const disabled = name === "disabled" ? next !== null : this._disabled;
-      this._syncState(open, disabled);
-    }
+    this._parts.disconnect();
   }
 
   // hp-trigger-click bubbles, so it also arrives from the triggers of what is nested in the
@@ -116,55 +135,35 @@ export class HeadlessCollapsible extends HeadlessElement {
   };
 
   private _sync() {
-    this._syncState(this.hasAttribute("open"), this.hasAttribute("disabled"));
-  }
+    const triggers = ownParts<HeadlessCollapsibleTrigger>(this, TRIGGER);
+    const content = ownPart(this, CONTENT);
+    const label = triggers[0] ?? null;
+    const triggerId = `hp-collapsible-trigger-${this.hpId}`;
+    const contentId = `hp-collapsible-content-${this.hpId}`;
 
-  // The parts in a collapsible nested in this one belong to that one, wherever they come in
-  // document order.
-  private _own(selector: string) {
-    return Array.from(this.querySelectorAll<HTMLElement>(selector)).filter(
-      (part) => part.closest("hp-collapsible") === this,
-    );
-  }
-
-  private _syncState(open: boolean, disabled: boolean) {
-    // Try both tag name and data attribute for happy-dom compatibility
-    let triggers = this._own("hp-collapsible-trigger");
-    if (!triggers.length) triggers = this._own('[data-hp-component="collapsible-trigger"]');
-    let content: HTMLElement | undefined = this._own("hp-collapsible-content")[0];
-    if (!content) content = this._own('[data-hp-component="collapsible-content"]')[0];
-
-    // The first trigger labels the content. The generated id goes to that one only: it is
-    // taken back from the trigger that had it, which may belong to another collapsible by now.
-    const labelTrigger: HTMLElement | undefined = triggers[0];
-    if (labelTrigger && !labelTrigger.id) {
-      const last = this._idTrigger;
-      if (last !== labelTrigger && last?.id === this._triggerId) last.removeAttribute("id");
-      labelTrigger.id = this._triggerId;
-      this._idTrigger = labelTrigger;
-    }
-
-    // The content keeps an id of the author, and every trigger names the one it has.
-    if (content && !content.id) content.id = this._contentId;
-    const contentId = content?.id ?? this._contentId;
+    // The first trigger labels the content, and only that one gets the generated id.
+    this._labelTrigger = passId(triggerId, this._labelTrigger, label);
+    this._content = passId(contentId, this._content, content);
 
     for (const trigger of triggers) {
-      trigger.setAttribute("aria-expanded", String(open));
-      trigger.setAttribute("aria-controls", contentId);
-    }
-
-    // Added to the own `disabled` of each trigger, which stays as the consumer set it.
-    // Every trigger inherited it when it connected; the ones of a nested collapsible are not ours.
-    for (const own of this.querySelectorAll<HeadlessCollapsibleTrigger>("hp-collapsible-trigger")) {
-      if (own.closest("hp-collapsible") === this) own.setInheritedDisabled?.(disabled);
+      // A copy of the first one.
+      if (trigger !== label && trigger.id === triggerId) trigger.removeAttribute("id");
+      trigger.setAttribute("aria-expanded", String(this._open));
+      trigger.setAttribute("aria-controls", content?.id ?? contentId);
+      // Added to the own `disabled` of each trigger, which stays as the consumer set it.
+      trigger.setInheritedDisabled?.(this._disabled);
     }
 
     if (content) {
       if (!content.hasAttribute("role")) content.setAttribute("role", "region");
-      if (labelTrigger?.id) content.setAttribute("aria-labelledby", labelTrigger.id);
+      if (label) content.setAttribute("aria-labelledby", label.id);
+      else if (content.getAttribute("aria-labelledby") === this._labelId) {
+        content.removeAttribute("aria-labelledby");
+      }
       content.setAttribute("data-hp-panel", "");
-      content.setAttribute("data-state", open ? "open" : "closed");
+      content.setAttribute("data-state", this._open ? "open" : "closed");
     }
+    this._labelId = label?.id;
   }
 }
 
@@ -203,12 +202,14 @@ export class HeadlessCollapsibleTrigger extends HeadlessElement {
     if (!this.disabled && !this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
     this.addEventListener("click", this._handleClick);
     this.addEventListener("keydown", this._handleKeyDown);
+    reportPart(this);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener("click", this._handleClick);
     this.removeEventListener("keydown", this._handleKeyDown);
+    reportPart(this);
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -249,5 +250,11 @@ export class HeadlessCollapsibleContent extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "collapsible-content");
     if (!this.hasAttribute("role")) this.setAttribute("role", "region");
+    reportPart(this);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    reportPart(this);
   }
 }

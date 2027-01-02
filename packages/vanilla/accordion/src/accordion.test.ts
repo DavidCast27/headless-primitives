@@ -322,12 +322,14 @@ describe("Accordion", () => {
       expect([first.id, second.id]).toEqual([generated, ""]);
 
       get("inner").prepend(first);
+      const ofInner = `hp-accordion-trigger-${get("inner").value}`;
+      expect([first.id, second.id]).toEqual([ofInner, generated]);
       get("outer").open = true;
-      expect([first.id, second.id]).toEqual(["", generated]);
+      expect([first.id, second.id]).toEqual([ofInner, generated]);
       expect(content("outer").getAttribute("aria-labelledby")).toBe(generated);
 
       get("inner").open = true;
-      expect(first.id).toBe(`hp-accordion-trigger-${get("inner").value}`);
+      expect(first.id).toBe(ofInner);
       expect(content("inner").getAttribute("aria-labelledby")).toBe(first.id);
       expect(get("inner-trigger").getAttribute("aria-expanded")).toBe("true");
     });
@@ -510,7 +512,7 @@ describe("Accordion", () => {
       expectOwnParts("outer", false);
       expectOwnParts("inner", false);
 
-      // Later than the frame after connection, they are synced with the next change of state.
+      // Later than the frame after connection.
       content("outer").insertAdjacentHTML(
         "afterbegin",
         accordion(item("late", parts("late"), "open")),
