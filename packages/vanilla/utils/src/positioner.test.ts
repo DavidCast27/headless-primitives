@@ -1,0 +1,725 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Positioner, type PositionAnchor, type PositionOptions } from "./index.js";
+
+/** The window is 1000x700, and its scrollbar takes 15px more. */
+const WINDOW = { width: 1000, height: 700 };
+
+interface Box {
+  width: number;
+  height: number;
+}
+
+interface PanelLayout extends Box {
+  /** `visible` is a panel that cannot scroll. */
+  overflow?: "auto" | "visible";
+  parent?: HTMLElement;
+  /** Defaults to the parent. */
+  offsetParent?: null;
+  /** Where `left: 0; top: 0` puts it, in viewport coordinates. */
+  origin?: { x: number; y: number };
+  /** The scale of an ancestor. */
+  scale?: number;
+  /** The `max-height` of the style sheet. */
+  cssMaxHeight?: number;
+}
+
+const computed = new Map<Element, Record<string, string>>();
+let controller: AbortController;
+
+function el(css = "", parent: Element = document.body): HTMLElement {
+  const element = document.createElement("div");
+  element.style.cssText = css;
+  parent.append(element);
+  return element;
+}
+
+/** happy-dom has no layout: this derives every size and rect from the styles, as a browser does. */
+function panelWith(layout: PanelLayout): HTMLElement {
+  const { overflow = "auto", parent = document.body, origin = { x: 0, y: 0 } } = layout;
+  const panel = el(`position: absolute; overflow-x: ${overflow}; overflow-y: ${overflow}`, parent);
+  const px = (name: string) => parseFloat(panel.style.getPropertyValue(name));
+  const width = () => Math.min(layout.width, px("max-width") || Infinity);
+  // An inline value wins over the one of the style sheet.
+  const height = () => Math.min(layout.height, px("max-height") || layout.cssMaxHeight || Infinity);
+  let scrollTop = 0;
+  Object.defineProperties(panel, {
+    offsetParent: { value: "offsetParent" in layout ? null : parent },
+    offsetWidth: { get: width },
+    offsetHeight: { get: height },
+    clientHeight: { get: height },
+    scrollHeight: { get: () => Math.max(layout.height, height()) },
+    scrollTop: {
+      get: () => (scrollTop = Math.max(0, Math.min(scrollTop, layout.height - height()))),
+      set: (value: number) => (scrollTop = value),
+    },
+  });
+  panel.scrollTo = ((options: ScrollToOptions) => {
+    panel.scrollTop = options.top!;
+  }) as typeof panel.scrollTo;
+  panel.getBoundingClientRect = () => {
+    const { scale = 1 } = layout;
+    return new DOMRect(
+      origin.x + scale * (px("left") || 0),
+      origin.y + scale * (px("top") || 0),
+      width() * scale,
+      height() * scale,
+    );
+  };
+  return panel;
+}
+
+/** A scroll container with its padding box at (100, 50) of 400x300, inside a border of 1px. */
+function scrollBox(): HTMLElement {
+  const box = el("position: relative; overflow-x: auto; overflow-y: auto");
+  box.getBoundingClientRect = () => new DOMRect(99, 49, 402, 302);
+  Object.defineProperties(box, {
+    clientLeft: { value: 1 },
+    clientTop: { value: 1 },
+    clientWidth: { value: 400 },
+    clientHeight: { value: 300 },
+  });
+  return box;
+}
+
+const inBox = () => ({ parent: scrollBox(), origin: { x: 100, y: 50 } });
+
+const at = (left: number, top: number, width = 80, height = 20): PositionAnchor => ({
+  getBoundingClientRect: () => new DOMRect(left, top, width, height),
+});
+
+/** Starts to place `panel`. */
+function place(
+  panel: HTMLElement,
+  anchor: PositionAnchor | (() => PositionAnchor | null),
+  options: Partial<PositionOptions> = {},
+): Positioner {
+  const positioner = new Positioner({
+    panel: () => panel,
+    anchor: typeof anchor === "function" ? anchor : () => anchor,
+    ...options,
+  });
+  positioner.start(controller.signal);
+  return positioner;
+}
+
+/** Where the panel is in the viewport, and what its attributes say. */
+function placeOf(panel: HTMLElement) {
+  const { left, top } = panel.getBoundingClientRect();
+  return [left, top, panel.getAttribute("data-side"), panel.getAttribute("data-align")];
+}
+
+const nextFrame = () => vi.advanceTimersToNextFrame();
+const settle = async () => {
+  for (let i = 0; i < 6; i++) await Promise.resolve();
+};
+
+const size = { width: 200, height: 100 };
+const beside: Partial<PositionOptions> = { side: () => "inline-end" };
+
+describe("Positioner", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    controller = new AbortController();
+    vi.stubGlobal("innerWidth", WINDOW.width + 15);
+    vi.stubGlobal("innerHeight", WINDOW.height + 15);
+    const root = document.documentElement;
+    vi.spyOn(root, "clientWidth", "get").mockReturnValue(WINDOW.width);
+    vi.spyOn(root, "clientHeight", "get").mockReturnValue(WINDOW.height);
+    const getStyle = window.getComputedStyle.bind(window);
+    vi.stubGlobal("getComputedStyle", (element: Element) => {
+      const style = getStyle(element);
+      const own = computed.get(element);
+      if (!own) return style;
+      return new Proxy(style, {
+        get: (_, key) => own[key as string] ?? Reflect.get(style, key, style),
+      });
+    });
+  });
+
+  afterEach(() => {
+    controller.abort();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    computed.clear();
+    document.body.replaceChildren();
+  });
+
+  describe("with room", () => {
+    it("places the panel below the anchor, from its start edge", () => {
+      const panel = panelWith(size);
+      place(panel, at(300, 200));
+      expect(placeOf(panel)).toEqual([300, 220, "bottom", "start"]);
+    });
+
+    it("leaves the gap", () => {
+      const panel = panelWith(size);
+      place(panel, at(300, 200), { gap: 8 });
+      expect(placeOf(panel)).toEqual([300, 228, "bottom", "start"]);
+    });
+
+    it("places it above, or from the end edge", () => {
+      const panel = panelWith(size);
+      place(panel, at(300, 200), { side: () => "top", align: () => "end", gap: 8 });
+      expect(placeOf(panel)).toEqual([180, 92, "top", "end"]);
+    });
+
+    it("places it at the side", () => {
+      const panel = panelWith(size);
+      place(panel, at(300, 200), beside);
+      expect(placeOf(panel)).toEqual([380, 200, "inline-end", "start"]);
+    });
+
+    it("places it at the side, from the bottom edge", () => {
+      const panel = panelWith(size);
+      place(panel, at(300, 200), { ...beside, align: () => "end" });
+      expect(placeOf(panel)).toEqual([380, 120, "inline-end", "end"]);
+    });
+
+    it("places it at a point", () => {
+      const panel = panelWith(size);
+      place(panel, at(300, 200, 0, 0), beside);
+      expect(placeOf(panel)).toEqual([300, 200, "inline-end", "start"]);
+    });
+  });
+
+  describe("from right to left", () => {
+    const rtl = (layout: PanelLayout) => {
+      const panel = panelWith(layout);
+      panel.style.direction = "rtl";
+      return panel;
+    };
+
+    it("starts at the right edge, and ends at the left one", () => {
+      const panel = rtl(size);
+      let align: "start" | "end" = "start";
+      const positioner = place(panel, at(300, 200), { align: () => align });
+      expect(placeOf(panel)).toEqual([180, 220, "bottom", "start"]);
+      align = "end";
+      positioner.update();
+      expect(placeOf(panel)).toEqual([300, 220, "bottom", "end"]);
+    });
+
+    it("has the inline end at the left", () => {
+      const panel = rtl(size);
+      place(panel, at(300, 200), beside);
+      expect(placeOf(panel)).toEqual([100, 200, "inline-end", "start"]);
+    });
+
+    it("flips to the right", () => {
+      const panel = rtl(size);
+      place(panel, at(100, 200), beside);
+      expect(placeOf(panel)).toEqual([180, 200, "inline-start", "start"]);
+    });
+  });
+
+  describe("without room", () => {
+    it.each([
+      // It needs 108px: its height and the gap.
+      ["bottom", "exactly fits below", 572],
+      ["top", "is 1px short below", 573],
+    ] as const)("is at the %s when it %s", (side, _, top) => {
+      const panel = panelWith(size);
+      place(panel, at(300, top), { gap: 8 });
+      const expected = side === "top" ? top - 108 : top + 28;
+      expect(placeOf(panel)).toEqual([300, expected, side, "start"]);
+    });
+
+    it("goes below when it asks for the top", () => {
+      const panel = panelWith(size);
+      place(panel, at(300, 50), { side: () => "top" });
+      expect(placeOf(panel)).toEqual([300, 70, "bottom", "start"]);
+    });
+
+    it("goes to the other side, and says so", () => {
+      const panel = panelWith(size);
+      place(panel, at(900, 200), beside);
+      expect(placeOf(panel)).toEqual([700, 200, "inline-start", "start"]);
+    });
+
+    it("goes to the other edge, and says so", () => {
+      const panel = panelWith(size);
+      place(panel, at(900, 200));
+      expect(placeOf(panel)).toEqual([780, 220, "bottom", "end"]);
+      const atSide = panelWith(size);
+      place(atSide, at(300, 650), beside);
+      expect(placeOf(atSide)).toEqual([380, 570, "inline-end", "end"]);
+    });
+
+    it("puts another corner at a point", () => {
+      const panel = panelWith(size);
+      place(panel, at(950, 650, 0, 0), beside);
+      expect(placeOf(panel)).toEqual([750, 550, "inline-start", "end"]);
+    });
+
+    it("moves into the window when no edge fits, and leaves the gap", () => {
+      const panel = panelWith({ width: 800, height: 100 });
+      place(panel, at(500, 200), { gap: 8 });
+      expect(placeOf(panel)).toEqual([192, 228, "bottom", "start"]);
+    });
+
+    it("leaves no more gap than there is", () => {
+      const panel = panelWith({ width: 994, height: 100 });
+      place(panel, at(500, 200), { gap: 8 });
+      expect(placeOf(panel)[0]).toBe(3);
+    });
+  });
+
+  describe("without room on either side", () => {
+    const tall = { width: 200, height: 900 };
+
+    it("limits the height to the larger side, and does not cover the anchor", () => {
+      const panel = panelWith(tall);
+      place(panel, at(300, 200), { gap: 8 });
+      expect(panel.style.maxHeight).toBe("472px");
+      expect(placeOf(panel)).toEqual([300, 228, "bottom", "start"]);
+
+      const above = panelWith(tall);
+      place(above, at(300, 500), { gap: 8 });
+      expect(above.style.maxHeight).toBe("492px");
+      expect(placeOf(above)).toEqual([300, 0, "top", "start"]);
+    });
+
+    it("does not limit one that cannot scroll, which only stays in the window", () => {
+      const panel = panelWith({ width: 200, height: 600, overflow: "visible" });
+      place(panel, at(300, 300), { gap: 8 });
+      expect(panel.style.maxHeight).toBe("");
+      expect(panel.style.maxWidth).toBe("");
+      expect(placeOf(panel)).toEqual([300, 100, "bottom", "start"]);
+    });
+
+    it("moves one at a point away from it, and limits it to the window", () => {
+      const panel = panelWith(tall);
+      place(panel, at(300, 200, 0, 0), beside);
+      expect(panel.style.maxHeight).toBe("700px");
+      expect(placeOf(panel)).toEqual([300, 0, "inline-end", "start"]);
+    });
+
+    it("limits the width to the window", () => {
+      const panel = panelWith({ width: 1200, height: 100 });
+      place(panel, at(300, 200), { gap: 8 });
+      expect(panel.style.maxWidth).toBe("1000px");
+      expect(placeOf(panel).slice(0, 2)).toEqual([0, 228]);
+    });
+
+    it("covers an anchor that leaves no room at all", () => {
+      const panel = panelWith(tall);
+      place(panel, at(300, -10, 80, 800));
+      expect(panel.style.maxHeight).toBe("700px");
+      expect(placeOf(panel)[1]).toBe(0);
+    });
+
+    it("leaves the padding and the border out of the limit of a content-box panel", () => {
+      const panel = panelWith(tall);
+      // The rest of the 900px is padding and border.
+      computed.set(panel, { height: "880px" });
+      place(panel, at(300, 200));
+      expect(panel.style.maxHeight).toBe("460px");
+    });
+
+    it("writes no negative limit, which would be ignored", () => {
+      const panel = panelWith(tall);
+      computed.set(panel, { height: "300px" });
+      place(panel, at(300, 200));
+      expect(panel.style.maxHeight).toBe("0px");
+    });
+
+    describe("while something changes", () => {
+      it("follows the room", () => {
+        const panel = panelWith(tall);
+        let top = 200;
+        place(panel, () => at(300, top));
+        expect(panel.style.maxHeight).toBe("480px");
+        top = 100;
+        nextFrame();
+        expect(panel.style.maxHeight).toBe("580px");
+        top = 250;
+        nextFrame();
+        expect(panel.style.maxHeight).toBe("430px");
+      });
+
+      it("has no limit once it fits", () => {
+        const layout = { ...tall };
+        const panel = panelWith(layout);
+        place(panel, at(300, 200));
+        layout.height = 300;
+        nextFrame();
+        expect(panel.style.maxHeight).toBe("");
+        expect(placeOf(panel)).toEqual([300, 220, "bottom", "start"]);
+      });
+
+      it("does not go over the limit of the style sheet", () => {
+        const panel = panelWith({ ...tall, cssMaxHeight: 320 });
+        let top = 320;
+        place(panel, () => at(300, top, 80, 100));
+        // 280px below and 320px above.
+        expect(panel.style.maxHeight).toBe("");
+        expect(placeOf(panel)).toEqual([300, 0, "top", "start"]);
+        top = 300;
+        nextFrame();
+        expect(panel.style.maxHeight).toBe("300px");
+        top = 100;
+        nextFrame();
+        expect(panel.style.maxHeight).toBe("");
+        expect(panel.offsetHeight).toBe(320);
+      });
+
+      it("keeps what the user scrolled to", () => {
+        const panel = panelWith(tall);
+        let top = 200;
+        place(panel, () => at(300, top));
+        panel.scrollTop = 400;
+        top = 210;
+        nextFrame();
+        expect(panel.scrollTop).toBe(400);
+      });
+
+      it("writes the limit once while nothing changes", () => {
+        const panel = panelWith(tall);
+        place(panel, at(300, 200));
+        // A transition of `max-height` would start again each time.
+        const set = vi.spyOn(panel.style, "setProperty");
+        nextFrame();
+        nextFrame();
+        expect(set.mock.calls.filter(([name]) => name === "max-height")).toEqual([]);
+      });
+    });
+  });
+
+  describe("in a container that scrolls", () => {
+    it("stays in the part of it that is seen", () => {
+      const panel = panelWith({ ...size, ...inBox() });
+      place(panel, at(200, 300));
+      expect(placeOf(panel)).toEqual([200, 200, "top", "start"]);
+      const atEdge = panelWith({ ...size, ...inBox() });
+      place(atEdge, at(400, 100));
+      expect(placeOf(atEdge)).toEqual([280, 120, "bottom", "end"]);
+    });
+
+    it("limits the height to the larger side of the container", () => {
+      const panel = panelWith({ width: 200, height: 800, ...inBox() });
+      place(panel, at(200, 150));
+      expect(panel.style.maxHeight).toBe("180px");
+      expect(placeOf(panel)).toEqual([200, 170, "bottom", "start"]);
+    });
+
+    it("writes no limit when no part of the container is seen", () => {
+      const layout = inBox();
+      layout.parent.getBoundingClientRect = () => new DOMRect(99, 2000, 402, 302);
+      const panel = panelWith({ width: 200, height: 800, ...layout });
+      place(panel, at(200, 150));
+      expect(panel.style.maxHeight).toBe("");
+    });
+
+    it("looks at the window only when an ancestor does more than move it", () => {
+      const layout = inBox();
+      computed.set(layout.parent, { clipPath: "inset(0px)" });
+      const panel = panelWith({ ...size, ...layout });
+      place(panel, at(200, 300));
+      expect(placeOf(panel)).toEqual([200, 320, "bottom", "start"]);
+    });
+
+    it("does not count it for a fixed panel, which it does not clip", () => {
+      const panel = panelWith({ ...size, parent: scrollBox(), offsetParent: null });
+      panel.style.position = "fixed";
+      place(panel, at(200, 300));
+      expect(placeOf(panel)).toEqual([200, 320, "bottom", "start"]);
+    });
+  });
+
+  describe("while it is open", () => {
+    it("follows the anchor", () => {
+      const panel = panelWith(size);
+      let anchor = at(300, 200);
+      place(panel, () => anchor);
+      anchor = at(310, 240);
+      nextFrame();
+      expect(placeOf(panel)).toEqual([310, 260, "bottom", "start"]);
+    });
+
+    it("keeps its side while it fits there, and chooses again the next time", () => {
+      const layout = { ...size };
+      const panel = panelWith(layout);
+      const positioner = place(panel, at(300, 620));
+      expect(placeOf(panel)).toEqual([300, 520, "top", "start"]);
+      // It gets shorter, as a list while the user types, and would fit below too.
+      layout.height = 40;
+      nextFrame();
+      expect(placeOf(panel)).toEqual([300, 580, "top", "start"]);
+
+      controller.abort();
+      controller = new AbortController();
+      positioner.start(controller.signal);
+      expect(placeOf(panel)).toEqual([300, 640, "bottom", "start"]);
+    });
+
+    it("leaves its side when it does not fit there any more", () => {
+      const panel = panelWith(size);
+      let top = 620;
+      place(panel, () => at(300, top));
+      top = 50;
+      nextFrame();
+      expect(placeOf(panel)).toEqual([300, 70, "bottom", "start"]);
+    });
+
+    it("takes another side and edge when they are asked for", () => {
+      const panel = panelWith(size);
+      let side: "bottom" | "top" = "bottom";
+      let align: "start" | "end" = "start";
+      place(panel, at(300, 200), { side: () => side, align: () => align });
+      side = "top";
+      align = "end";
+      nextFrame();
+      expect(placeOf(panel)).toEqual([180, 100, "top", "end"]);
+    });
+
+    it("places another panel, and gives the first one its styles back", async () => {
+      const [first, second] = [panelWith(size), panelWith(size)];
+      let panel: HTMLElement | null = first;
+      place(first, at(300, 200), { panel: () => panel });
+      expect(first.style.marginRight).toBe("-99999px");
+      panel = second;
+      nextFrame();
+      await settle();
+      expect(first.style.marginRight).toBe("");
+      expect(placeOf(second)).toEqual([300, 220, "bottom", "start"]);
+      panel = null;
+      expect(nextFrame).not.toThrow();
+    });
+
+    it("leaves it where it is without an anchor, or with one that is not rendered", () => {
+      const panel = panelWith(size);
+      let anchor: PositionAnchor | null = at(300, 200);
+      place(panel, () => anchor);
+      anchor = { ...at(0, 0, 0, 0), getClientRects: () => [] };
+      nextFrame();
+      anchor = null;
+      nextFrame();
+      expect(placeOf(panel)).toEqual([300, 220, "bottom", "start"]);
+    });
+  });
+
+  describe("coordinates", () => {
+    it("corrects a containing block that is not the window", () => {
+      const panel = panelWith({ ...size, origin: { x: 240, y: 140 } });
+      place(panel, at(300, 200));
+      expect([panel.style.left, panel.style.top]).toEqual(["60px", "80px"]);
+      expect(placeOf(panel)).toEqual([300, 220, "bottom", "start"]);
+    });
+
+    it("corrects the scale of an ancestor, also in the limits", () => {
+      const origin = { x: 240, y: 140 };
+      const panel = panelWith({ width: 200, height: 1600, origin, scale: 0.5 });
+      place(panel, at(300, 200));
+      expect(panel.style.maxHeight).toBe("960px");
+      expect(placeOf(panel)).toEqual([300, 220, "bottom", "start"]);
+    });
+
+    it("does not write a difference that comes from rounding", () => {
+      const panel = panelWith(size);
+      let left = 300;
+      place(panel, () => at(left, 200));
+      left = 300.05;
+      nextFrame();
+      expect(panel.style.left).toBe("300px");
+    });
+  });
+
+  describe("the inline styles of the page", () => {
+    const tall = { width: 200, height: 900 };
+    const NAMES = ["max-height", "max-width", "margin-right", "right"];
+    const stylesOf = ({ style }: HTMLElement) => NAMES.map((name) => style.getPropertyValue(name));
+    const end = () => {
+      controller.abort();
+      return settle();
+    };
+
+    it("come back when it ends", async () => {
+      const panel = panelWith(tall);
+      panel.style.maxHeight = "800px";
+      panel.style.margin = "3px";
+      const before = stylesOf(panel);
+      place(panel, at(300, 200));
+      expect(stylesOf(panel)).toEqual(["480px", "", "-99999px", "auto"]);
+      await end();
+      expect(stylesOf(panel)).toEqual(before);
+    });
+
+    it("come back with their priority", async () => {
+      const panel = panelWith(tall);
+      panel.style.setProperty("max-height", "800px", "important");
+      place(panel, at(300, 200));
+      expect(panel.style.maxHeight).toBe("480px");
+      await end();
+      expect(panel.style.getPropertyValue("max-height")).toBe("800px");
+      expect(panel.style.getPropertyPriority("max-height")).toBe("important");
+    });
+
+    it("stay when the page wrote them while it was open", async () => {
+      const panel = panelWith(tall);
+      place(panel, at(300, 200));
+      panel.style.maxHeight = "90px";
+      await end();
+      expect(panel.style.maxHeight).toBe("90px");
+    });
+
+    it("do not win while it is open", async () => {
+      const panel = panelWith(tall);
+      place(panel, at(300, 200));
+      panel.style.maxHeight = "600px";
+      nextFrame();
+      expect(panel.style.maxHeight).toBe("480px");
+      await end();
+      expect(panel.style.maxHeight).toBe("600px");
+    });
+
+    it("come back once it has faded out", async () => {
+      const panel = panelWith(tall);
+      place(panel, at(300, 200));
+      let finish!: () => void;
+      const finished = new Promise<void>((resolve) => (finish = resolve));
+      // What closes the panel starts the transition after the signal ends.
+      controller.abort();
+      panel.getAnimations = () => [{ finished } as unknown as Animation];
+      await settle();
+      expect(panel.style.maxHeight).toBe("480px");
+      finish();
+      await settle();
+      expect(stylesOf(panel)).toEqual(["", "", "", ""]);
+    });
+
+    it("come back after the last of two that placed the same panel", async () => {
+      const panel = panelWith(tall);
+      place(panel, at(300, 200));
+      controller.abort();
+      controller = new AbortController();
+      place(panel, at(300, 200));
+      await settle();
+      expect(panel.style.maxHeight).toBe("480px");
+      await end();
+      expect(stylesOf(panel)).toEqual(["", "", "", ""]);
+    });
+  });
+
+  describe("the end", () => {
+    it("asks for no more frames", () => {
+      const panel = panelWith(size);
+      place(panel, at(300, 200));
+      nextFrame();
+      expect(vi.getTimerCount()).toBe(1);
+      controller.abort();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("asks for no more frames when the anchor is what ends it", () => {
+      const panel = panelWith(size);
+      let frames = 0;
+      place(panel, () => {
+        if (frames++ === 1) controller.abort();
+        return at(300, 200);
+      });
+      nextFrame();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(frames).toBe(2);
+    });
+
+    it("places nothing before the start, after the end or with an ended signal", () => {
+      const panel = panelWith(size);
+      const positioner = new Positioner({ panel: () => panel, anchor: () => at(300, 200) });
+      positioner.update();
+      positioner.start(AbortSignal.abort());
+      expect(vi.getTimerCount()).toBe(0);
+      expect(panel.style.left).toBe("");
+      positioner.start(controller.signal);
+      controller.abort();
+      panel.style.left = "7px";
+      positioner.update();
+      expect(panel.style.left).toBe("7px");
+    });
+
+    it("of an earlier start does not end a later one", () => {
+      const panel = panelWith(size);
+      let left = 300;
+      const positioner = place(panel, () => at(left, 200));
+      const earlier = controller;
+      controller = new AbortController();
+      positioner.start(controller.signal);
+      expect(vi.getTimerCount()).toBe(1);
+      earlier.abort();
+      left = 320;
+      nextFrame();
+      expect(placeOf(panel)[0]).toBe(320);
+    });
+  });
+
+  describe("scrollTo()", () => {
+    /** Items of 50px in a panel for 480px, from 220 to 700. */
+    function openList(count = 20, layout: Partial<PanelLayout> = {}) {
+      const panel = panelWith({ width: 200, height: count * 50, ...layout });
+      const items = Array.from({ length: count }, (_, i) => {
+        const item = el("", panel);
+        item.getBoundingClientRect = () => {
+          const { left, top, width } = panel.getBoundingClientRect();
+          return new DOMRect(left, top + i * 50 - panel.scrollTop, width, 50);
+        };
+        return item;
+      });
+      return { panel, items, positioner: place(panel, at(300, 200)) };
+    }
+
+    it("scrolls the panel as far as it needs", () => {
+      const { panel, items, positioner } = openList();
+      expect(positioner.scrollTo(items[2])).toBe(true);
+      expect(panel.scrollTop).toBe(0);
+      expect(positioner.scrollTo(items[19])).toBe(true);
+      expect(panel.scrollTop).toBe(520);
+      expect(positioner.scrollTo(items[0])).toBe(true);
+      expect(panel.scrollTop).toBe(0);
+    });
+
+    it("does not wait for a smooth scroll", () => {
+      const { panel, items, positioner } = openList();
+      const scrollTo = vi.spyOn(panel, "scrollTo");
+      positioner.scrollTo(items[19]);
+      expect(scrollTo).toHaveBeenCalledWith({ top: 520, behavior: "instant" });
+    });
+
+    it("leaves room for the scroll-padding, which a sticky label can cover", () => {
+      const { panel, items, positioner } = openList();
+      computed.set(panel, { scrollPaddingTop: "30px", scrollPaddingBottom: "10px" });
+      positioner.scrollTo(items[19]);
+      expect(panel.scrollTop).toBe(520);
+      positioner.scrollTo(items[5]);
+      expect(panel.scrollTop).toBe(220);
+      positioner.scrollTo(items[15]);
+      expect(panel.scrollTop).toBe(330);
+    });
+
+    it.each([
+      ["a scroll-padding in percent", () => ({ scrollPaddingTop: "10%" }), {}],
+      ["a scaled ancestor", () => ({}), { scale: "0.5" }],
+    ])("does nothing with %s, and says so", (_, ofPanel, ofParent) => {
+      const layout = inBox();
+      computed.set(layout.parent, ofParent as Record<string, string>);
+      const { panel, items, positioner } = openList(20, layout);
+      computed.set(panel, ofPanel() as Record<string, string>);
+      expect(positioner.scrollTo(items[19])).toBe(false);
+      expect(panel.scrollTop).toBe(0);
+    });
+
+    it("says when the panel is not where it was placed", () => {
+      const { panel, items, positioner } = openList();
+      panel.style.top = "100px";
+      expect(positioner.scrollTo(items[0])).toBe(true);
+      panel.style.top = "260px";
+      expect(positioner.scrollTo(items[0])).toBe(false);
+    });
+
+    it("does nothing after the end", () => {
+      const { panel, items, positioner } = openList();
+      controller.abort();
+      expect(positioner.scrollTo(items[19])).toBe(false);
+      expect(panel.scrollTop).toBe(0);
+    });
+  });
+});
