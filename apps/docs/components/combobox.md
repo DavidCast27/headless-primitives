@@ -206,7 +206,7 @@ El envío usa `ElementInternals`, disponible desde Chrome 77, Firefox 98 y Safar
 
 El `<input>` muestra el texto de la opción que tiene el `value`, también al cargar la página. Si esa opción se añade después, por ejemplo al recibir los datos de un servidor, el texto aparece con ella, salvo que el usuario ya haya escrito. El `value` se envía aunque su opción no exista todavía.
 
-Ese texto no filtra la lista, ni tampoco el que vuelve con `form.reset()` o con el historial: al abrirla están todas las opciones, hasta que el usuario escribe o elige una.
+Ese texto no filtra la lista, ni tampoco el que vuelve con `form.reset()` o con el historial, o el de un `value` que cambias desde código: al abrirla están todas las opciones, hasta que el usuario escribe o elige una.
 
 Si el `<input>` no tiene `autocomplete`, el componente le pone `autocomplete="off"`, para que el navegador no muestre sus sugerencias encima de la lista.
 

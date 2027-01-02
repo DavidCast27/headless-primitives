@@ -229,8 +229,9 @@ const combobox: PartsSubject = {
     </hp-combobox>`,
   // Its list cuts off what does not fit, and then the list of the one inside is out of reach.
   css: `hp-combobox-content { overflow: visible; max-height: none; }`,
+  // They end with no text, and start with the one of the value.
   steps: [
-    { act: click("field"), shows: isOpen },
+    { act: write("", "field"), shows: isOpen },
     { act: click("banana"), shows: isClosed },
     { act: write("app", "field"), shows: isOpen },
     { act: click("apple"), shows: isClosed },

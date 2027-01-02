@@ -254,19 +254,21 @@ describe("the text of the input for a value that the page sets", () => {
     expect(hiddenIn(combobox)).toBe(0);
   });
 
-  it("leaves the filter of the user when the value has no option", async () => {
+  it("does not filter it when code changes the value", async () => {
     const { combobox, input } = await mount();
-    for (const value of [null, "unknown"]) {
-      type(input, "ban");
-      combobox.value = value;
-      expect([input.value, hiddenIn(combobox)]).toEqual(["ban", 1]);
-    }
+    combobox.value = "b";
+    expect([input.value, hiddenIn(combobox)]).toEqual(["Banana", 0]);
   });
 
-  it("filters the list when its option is there already, as it did", async () => {
-    const { combobox } = await mount();
+  // A framework writes the value again after hp-change.
+  it("leaves the filter of the user when the value is the same, or goes away", async () => {
+    const { combobox, input } = await mount();
+    combobox.select("b");
     combobox.value = "b";
-    expect(hiddenIn(combobox)).toBe(1);
+    expect([input.value, hiddenIn(combobox)]).toEqual(["Banana", 1]);
+    type(input, "app");
+    combobox.value = null;
+    expect([input.value, hiddenIn(combobox)]).toEqual(["app", 1]);
   });
 
   it("is the one of an input that arrives after it", async () => {

@@ -9,6 +9,7 @@ A `value` that is there before its option now shows the text of the option as so
 What changes for a page that already uses it:
 
 - A combobox that already has a `name` is now sent with its form. Before, the attribute did nothing. A `name` on the text input still sends the text, in its own entry.
+- A `value` that code sets no longer filters the list by its text. The list opens with every option until the user types or chooses one.
 - `form.reset()` brings back the value that the combobox had when it was added to the page, and the text of that option, with no event, also without a `name`. Before, it kept the value and emptied the text.
 - Inside a disabled `<fieldset>` or `hp-fieldset` it has `aria-disabled="true"`, and a list that is open closes.
 - In Chromium, mouse clicks inside a disabled combobox do not reach the page, as with any disabled form control.
