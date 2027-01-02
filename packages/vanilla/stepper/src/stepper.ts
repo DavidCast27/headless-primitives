@@ -11,20 +11,26 @@ export class Stepper extends HeadlessElement {
   /** 0-based index of the currently active step */
   private _value = 0;
 
+  /** The index that `hp-change` reported last. */
+  private _reported = 0;
   /** The last index assigned that no step has yet. It is used if that step arrives. */
   private _pending: number | null = null;
+  /** True while there are no items, and then until the step that has to be active arrives. */
+  private _filling = true;
+  private _itemCount = 0;
   private _checkScheduled = false;
 
   @property({ type: Number })
   get value(): number {
-    // Without steps there is nothing to check an index against, so it is taken as it is.
-    return this._pending !== null && this._totalSteps() === 0 ? this._pending : this._value;
+    return this._value;
   }
   set value(v: number) {
     // Without a value the first step is the active one, like the default.
     const index = toNumber(v, 0);
     if (!Number.isInteger(index) || index < 0) return;
     this._pending = index;
+    // Without steps there is nothing to check an index against, so it is taken as it is.
+    if (this._totalSteps() === 0) this._value = index;
     this._sync();
   }
 
@@ -120,7 +126,7 @@ export class Stepper extends HeadlessElement {
     this._done = true;
     const total = this._totalSteps();
     this._pending = null;
-    this._value = total; // beyond last index so all items read as completed
+    this._value = this._reported = total; // beyond last index so all items read as completed
     this._sync();
     this.emit("complete", { steps: total } satisfies StepCompleteDetail);
   }
@@ -129,16 +135,16 @@ export class Stepper extends HeadlessElement {
   next() {
     if (this._done) return;
     const total = this._totalSteps();
-    if (this.value < total - 1) {
-      this.value += 1;
+    if (this._value < total - 1) {
+      this.value = this._value + 1;
     }
   }
 
   /** Move to the previous step if one exists. */
   prev() {
     if (this._done) return;
-    if (this.value > 0) {
-      this.value -= 1;
+    if (this._value > 0) {
+      this.value = this._value - 1;
     }
   }
 
@@ -150,7 +156,7 @@ export class Stepper extends HeadlessElement {
     if (this._done) return;
     const total = this._totalSteps();
     if (index < 0 || index >= total) return;
-    if (this._linear && index > this.value + 1) return;
+    if (this._linear && index > this._value + 1) return;
     this.value = index;
   }
 
@@ -163,41 +169,57 @@ export class Stepper extends HeadlessElement {
     return items.length > 0 ? items.length : Math.max(0, Math.floor(this._steps));
   }
 
-  /** Makes `_value` the index of a step, if there are steps. */
-  private _settleValue() {
+  /** Makes `_value` the index of a step, if there are steps. Returns whether to report it. */
+  private _settleValue(): boolean {
     const total = this._totalSteps();
-    if (total === 0) return;
+    if (total === 0) return false;
+    const hasItems = this.querySelector("hp-stepper-item") !== null;
     if (this._pending !== null && this._pending < total) {
       this._value = this._pending;
       this._pending = null;
-    } else if (!this._done && this._value >= total) {
-      // The active step was removed.
+    } else if (this._done) {
+      return false;
+    } else if (this._reported < total) {
+      this._value = this._reported;
+    } else {
       this._value = total - 1;
+      // The active step was removed, unless the steps are still arriving.
+      return !this._filling || !hasItems;
     }
+    if (hasItems) this._filling = false;
+    return true;
   }
 
-  /** Steps call this when they come and go. They do it one by one, so it waits for all of them. */
-  _scheduleCheck() {
+  /** Steps call this when they come (1) and go (-1). */
+  _countItem(change: 1 | -1) {
+    this._itemCount += change;
+    if (this._itemCount === 0) this._filling = true;
     if (this._checkScheduled) return;
     this._checkScheduled = true;
+    // They call one by one, so this waits for all of them.
     requestAnimationFrame(() => {
       this._checkScheduled = false;
       if (this._done) return;
-      const hasActive = this.querySelector('hp-stepper-item[data-state="active"]') !== null;
-      if (!hasActive || this._pending !== null || this._value >= this._totalSteps()) this._sync();
+      const items = Array.from(this.querySelectorAll("hp-stepper-item"));
+      const hasActive = items.some((item) => item.getAttribute("data-state") === "active");
+      const hasMoved = items.some((item, i) => {
+        const index = item.getAttribute("data-index");
+        return index !== null && index !== String(i);
+      });
+      const isWaiting = this._pending !== null || this._value !== this._reported;
+      if (!hasActive || hasMoved || isWaiting) this._sync();
     });
   }
 
   _sync() {
-    const prev = this._value;
-    this._settleValue();
+    const canReport = this._settleValue();
     try {
       this.setAttribute("data-orientation", this._orientation);
 
       const list = this.querySelector("hp-stepper-list");
       if (list) list.setAttribute("aria-orientation", this._orientation);
 
-      const current = this.value;
+      const current = this._value;
       const items = Array.from(this.querySelectorAll<HTMLElement>("hp-stepper-item"));
       const panels = Array.from(this.querySelectorAll<HTMLElement>("hp-stepper-panel"));
 
@@ -262,7 +284,9 @@ export class Stepper extends HeadlessElement {
     } catch {
       // Defensive: DOM timing safety
     }
-    if (prev !== this._value) {
+    if (canReport && this._value !== this._reported) {
+      const prev = this._reported;
+      this._reported = this._value;
       this.emit("change", { value: this._value, prev });
     }
   }
@@ -383,13 +407,13 @@ export class StepperItem extends HeadlessElement {
     this._sync();
     requestAnimationFrame(() => this._sync());
     this._root = this.closest<Stepper>("hp-stepper");
-    this._root?._scheduleCheck();
+    this._root?._countItem(1);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener("click", this._boundHandleClick);
-    this._root?._scheduleCheck();
+    this._root?._countItem(-1);
     this._root = null;
   }
 

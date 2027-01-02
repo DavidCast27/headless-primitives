@@ -780,7 +780,130 @@ describe("Stepper Components", () => {
       });
     });
 
+    describe("of steps that arrive over several frames", () => {
+      /** Adds three steps, one per frame. Until the last one, the value waits without an event. */
+      async function addOneByOne(root: Stepper) {
+        const changes = recordChanges(root);
+        for (const active of [0, undefined, 2]) {
+          addSteps(root, 1);
+          await waitForUpdate(root);
+          if (active !== undefined) expectActive(root, active);
+          expect(root.querySelectorAll('[data-state="active"]')).toHaveLength(2);
+        }
+        expect(changes).toEqual([]);
+      }
+
+      it("waits if it was only checked against `steps` before it connected", async () => {
+        const root = document.createElement("hp-stepper") as Stepper;
+        root.setAttribute("steps", "3");
+        root.setAttribute("value", "2");
+        document.body.append(root);
+        await addOneByOne(root);
+
+        root.append(document.createElement("hp-stepper-finish"));
+        await waitForUpdate(root);
+        expectActive(root, 2);
+      });
+
+      it("waits if it connects with only some of the steps", async () => {
+        const root = document.createElement("hp-stepper") as Stepper;
+        root.steps = 3;
+        root.value = 2;
+        const changes = recordChanges(root);
+        addSteps(root, 1);
+        document.body.append(root);
+        await waitForUpdate(root);
+        expectActive(root, 0);
+
+        addSteps(root, 2);
+        await waitForUpdate(root);
+
+        expectActive(root, 2);
+        expect(changes).toEqual([]);
+      });
+
+      it("waits if it was only checked against `steps` while connected", async () => {
+        const root = document.createElement("hp-stepper") as Stepper;
+        document.body.append(root);
+        await waitForUpdate(root);
+        root.steps = 3;
+        root.value = 2;
+        await waitForUpdate(root);
+        expect(root.value).toBe(2);
+        await addOneByOne(root);
+      });
+
+      it.each(["frame", "task"])("waits if the steps before were cleared in a %s", async (when) => {
+        const root = createStepper(2);
+        await waitForUpdate(root);
+        root.replaceChildren();
+        if (when === "frame") {
+          await waitForUpdate(root);
+          expect(root.value).toBe(2);
+        }
+        await addOneByOne(root);
+      });
+
+      it("keeps the active step if an ignored value came before the clear", async () => {
+        const root = createStepper(2);
+        await waitForUpdate(root);
+        root.value = 99;
+        root.replaceChildren();
+        await waitForUpdate(root);
+        expect(root.value).toBe(2);
+        await addOneByOne(root);
+      });
+
+      it("stops waiting when a step is chosen", async () => {
+        const root = createStepper(2);
+        await waitForUpdate(root);
+        const changes = recordChanges(root);
+        root.replaceChildren();
+        addSteps(root, 1);
+        await waitForUpdate(root);
+
+        root.goTo(0);
+        addSteps(root, 2);
+        await waitForUpdate(root);
+
+        expectActive(root, 0);
+        expect(changes).toEqual([{ value: 0, prev: 2 }]);
+      });
+    });
+
+    it("does not bring an ignored value back when `steps` is cleared", () => {
+      const root = document.createElement("hp-stepper") as Stepper;
+      root.steps = 3;
+      root.value = 7;
+      Object.assign(root, { steps: null });
+      expect(root.value).toBe(0);
+    });
+
     describe("when steps are removed", () => {
+      it("keeps the active step where `value` says when one before it is removed", async () => {
+        const root = createStepper(1);
+        await waitForUpdate(root);
+        const changes = recordChanges(root);
+
+        removeStep(root, 0);
+        await waitForUpdate(root);
+
+        expectActive(root, 1);
+        expect(root.querySelector("hp-stepper-next")!.hasAttribute("disabled")).toBe(true);
+        expect(changes).toEqual([]);
+      });
+
+      it("keeps the active step where `value` says when the steps are reordered", async () => {
+        const root = createStepper(0);
+        await waitForUpdate(root);
+        const list = root.querySelector("hp-stepper-list")!;
+
+        list.append(list.firstElementChild!);
+        await waitForUpdate(root);
+
+        expectActive(root, 0);
+      });
+
       it("moves to the last step if the active one was the last", async () => {
         const root = createStepper(2);
         await waitForUpdate(root);
