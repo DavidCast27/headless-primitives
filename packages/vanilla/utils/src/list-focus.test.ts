@@ -611,7 +611,7 @@ describe("when the focused item leaves", () => {
       await nextTask();
       return [during, focused()];
     }
-    const press = (type: string) => new MouseEvent(type, { bubbles: true, composed: true });
+    const press = () => new MouseEvent("mousedown", { bubbles: true, composed: true });
     const withField = `<i id="a"><u id="text"></u><input id="field"></i><i id="b"></i>`;
 
     beforeEach(() => {
@@ -619,8 +619,8 @@ describe("when the focused item leaves", () => {
       $("#field").focus();
     });
 
-    it.each(["pointerdown", "mousedown"])("leaves it out after a %s outside", async (type) => {
-      expect(await leave(press(type), document.body)).toEqual(["body", "body"]);
+    it("leaves it out after a press outside", async () => {
+      expect(await leave(press(), document.body)).toEqual(["body", "body"]);
     });
 
     it("leaves it to what Tab goes to", async () => {
@@ -639,7 +639,7 @@ describe("when the focused item leaves", () => {
       expect(await leave(enter, $("#field"))).toEqual(["a", "a"]);
       setup({}, withField);
       $("#field").focus();
-      expect(await leave(press("pointerdown"), $("#text"))).toEqual(["a", "a"]);
+      expect(await leave(press(), $("#text"))).toEqual(["a", "a"]);
     });
   });
 
@@ -647,7 +647,7 @@ describe("when the focused item leaves", () => {
     setup();
     $("#b").focus();
     $("#b").addEventListener("blur", () => $("#b").remove());
-    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     $("#b").blur();
     await settle();
     expect(focused()).toBe("body");
@@ -674,12 +674,28 @@ describe("when the focused item leaves", () => {
     await nextFrame();
     // happy-dom sends it before the focus moves, and not every browser does for a removal.
     $("#b").addEventListener("focusout", (event) => event.stopPropagation());
-    $("#after").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    $("#after").dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     await nextTask();
     $("#b").remove();
     await settle();
     expect(focused()).toBe("c");
   });
+
+  // A button that removes the current item, and does not take the focus from the list.
+  it.each(["pointerdown", "mousedown"])(
+    "goes to the next one when a button removes it on %s and cancels the press",
+    async (type) => {
+      setup();
+      $("#b").focus();
+      $("#after").addEventListener("mousedown", (event) => event.preventDefault());
+      $("#after").addEventListener(type, () => $("#b").remove());
+      for (const each of ["pointerdown", "mousedown"]) {
+        $("#after").dispatchEvent(new MouseEvent(each, { bubbles: true, cancelable: true }));
+        await settle();
+      }
+      expect(focused()).toBe("c");
+    },
+  );
 
   describe("with a list inside an item", () => {
     const INNER = `<u id="p" tabindex="-1"></u><u id="q" tabindex="-1"></u><u id="r" tabindex="-1"></u>`;

@@ -117,11 +117,10 @@ export class ListFocus {
     // What changes around the list, or in a stylesheet, is not observed: look again right before
     // the browser moves the focus.
     document.addEventListener("keydown", this._handleTab, { capture: true, signal });
-    // The last one to run, to know whether the page has cancelled the key.
+    // The last ones to run, to know whether the page has cancelled the event.
     window.addEventListener("keydown", this._handleTabEnd, { signal });
-    // A tap sends the second one much later, right before the focus moves.
-    document.addEventListener("pointerdown", this._handlePress, { capture: true, signal });
-    document.addEventListener("mousedown", this._handlePress, { capture: true, signal });
+    // Not `pointerdown`: the focus moves with this one, which a tap sends when it ends.
+    window.addEventListener("mousedown", this._handlePress, { signal });
     this._observer ??= new MutationObserver((records) => {
       this._recover(records);
       this._syncSoon();
@@ -282,8 +281,10 @@ export class ListFocus {
     if (event.key === "Tab" && !event.defaultPrevented) this._letGo();
   };
 
-  private _handlePress = (event: Event) => {
-    if (this._place && !event.composedPath().includes(this._place.item)) this._letGo();
+  private _handlePress = (event: MouseEvent) => {
+    // A button that cancels it leaves the focus where it is.
+    if (!this._place || event.defaultPrevented) return;
+    if (!event.composedPath().includes(this._place.item)) this._letGo();
   };
 
   /**
