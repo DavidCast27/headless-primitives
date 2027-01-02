@@ -3,6 +3,7 @@ import "../../checkbox/src/index.js";
 import "../../color-picker/src/index.js";
 import "../../combobox/src/index.js";
 import "../../fieldset/src/index.js";
+import "../../label/src/index.js";
 import "../../pin-input/src/index.js";
 import "../../radio-group/src/index.js";
 import "../../select/src/index.js";
@@ -264,6 +265,27 @@ describe("the texts of an hp-field", () => {
     get("#label").remove();
     expect(nameOf(input)).toBe("Title");
     expect(detailsOf(input)).toBe("Hint");
+  });
+
+  it("does not say twice the hp-label that is in its label", async () => {
+    await mount(field(`<input id="a">`, { label: `<hp-label for="a">Plan</hp-label>` }));
+    expectControl(get("#a"));
+    // The label writes it again when its `for` changes.
+    get("#a").setAttribute("aria-labelledby", get("hp-label").id);
+    await settle();
+    expectControl(get("#a"));
+  });
+
+  it("works with no label, and keeps the name that the page gives", async () => {
+    const control = `<input id="a" aria-labelledby="title">`;
+    document.body.innerHTML = `<p id="title">Title</p><hp-field>
+      <hp-field-control>${control}</hp-field-control><hp-field-error>Empty</hp-field-error></hp-field>`;
+    expect(() =>
+      (get("hp-field") as HTMLElement & { notifyControl(): void }).notifyControl(),
+    ).not.toThrow();
+    await settle();
+    expect(nameOf(get("#a"))).toBe("Title");
+    expect(detailsOf(get("#a"))).toBe("Empty");
   });
 
   it("gives the id to the first error only", async () => {

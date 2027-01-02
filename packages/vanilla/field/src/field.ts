@@ -16,18 +16,31 @@ const isGenerated = (id: string) => GENERATED_ID.test(id);
 /** The `for` that a field wrote in a label. Any other one is the author's. */
 const writtenFor = new WeakMap<Element, string>();
 
-/** The ids that a field wrote in the attributes of a control. */
+/** The ids that a field writes in the attributes of a control. */
 interface Links {
   names: string[];
   details: string[];
 }
 
-/** Puts `ids` first, and keeps the ones of the author and of the component that has the control. */
-function writeIds(control: Element, attribute: string, ids: string[], before?: string[]) {
+/**
+ * Puts `ids` first, and keeps the ones of the author and of the component that has the control.
+ *
+ * @param before What it wrote the last time.
+ * @param repeated What `ids` already say.
+ */
+function writeIds(
+  control: Element,
+  attribute: string,
+  ids: string[],
+  before?: string[],
+  repeated: string[] = [],
+) {
   const current = control.getAttribute(attribute) ?? "";
   // The first time there can be some of another field: it is a copy, or it comes from there.
   const isOld = (id: string) => (before ? before.includes(id) : isGenerated(id));
-  const others = current.split(/\s+/).filter((id) => id && !ids.includes(id) && !isOld(id));
+  const others = current
+    .split(/\s+/)
+    .filter((id) => id && !ids.includes(id) && !isOld(id) && !repeated.includes(id));
   const next = [...ids, ...others].join(" ");
   if (next === current) return;
   if (next) control.setAttribute(attribute, next);
@@ -102,7 +115,10 @@ export class HeadlessField extends HeadlessElement {
   private _link(control: HTMLElement, links: Links) {
     const before = this._links.get(control);
     giveRole(control);
-    writeIds(control, "aria-labelledby", links.names, before?.names);
+    // An hp-label in the label of the field also names the control.
+    const [label] = ownParts(this, "hp-field-label");
+    const repeated = Array.from(label?.querySelectorAll("[id]") ?? [], ({ id }) => id);
+    writeIds(control, "aria-labelledby", links.names, before?.names, repeated);
     writeIds(control, "aria-describedby", links.details, before?.details);
     this._links.set(control, links);
   }
