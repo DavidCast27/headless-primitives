@@ -1,5 +1,6 @@
 import { expect, test, type Page, type PlaywrightWorkerOptions } from "@playwright/test";
 import { failuresByBrowser } from "../known-failures-by-browser.js";
+import { partsFailures } from "../known-failures-parts.js";
 import { knownFailures } from "../known-failures.js";
 import type { LayerSubject } from "../subjects/layers.js";
 
@@ -25,6 +26,7 @@ interface CellArgs {
 /** What fails today on the component `name` in this browser. */
 const failuresOf = (browser: BrowserName, name: string): Record<string, string | null> => ({
   ...knownFailures[name],
+  ...partsFailures[name],
   ...(browser !== "chromium" && failuresByBrowser[browser][name]),
 });
 
@@ -88,7 +90,11 @@ export function ruleGroup<Subject extends CellSubject>(letter: string, subjects:
         );
 
       test(`the lists of rules ${letter} name only what exists`, () => {
-        const failures = [knownFailures, ...Object.values(failuresByBrowser)].flatMap((lists) =>
+        const failures = [
+          knownFailures,
+          partsFailures,
+          ...Object.values(failuresByBrowser),
+        ].flatMap((lists) =>
           Object.entries(lists).map(([name, list]) => [`${name}: `, list] as [string, object]),
         );
         const skips = subjects.map(({ skip }) => ["", skip] as [string, object]);
