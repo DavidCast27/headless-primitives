@@ -2,7 +2,7 @@
 export interface PositionAnchor {
   /** In viewport coordinates. For a panel at the pointer, a rectangle without size. */
   getBoundingClientRect(): DOMRect;
-  /** Empty while the anchor is not rendered: the panel stays where it is. */
+  /** Empty while it is not rendered: the panel stays where it is. */
   getClientRects?(): ArrayLike<DOMRect>;
 }
 
@@ -88,18 +88,20 @@ export class Positioner {
   /** Places the panel now, and not in the next frame. Does nothing if it is not started. */
   update(): void {
     if (!this._signal) return;
-    const { side, align, gap = 0 } = this._options;
+    const { gap = 0 } = this._options;
     const panel = this._options.panel();
     const anchor = this._options.anchor();
     if (!this._signal) return;
     if (panel !== this._panel) this._changePanel(panel);
-    if (!panel || !anchor || anchor.getClientRects?.().length === 0) return;
+    if (!panel || !anchor || [panel, anchor].some((it) => it.getClientRects?.().length === 0)) {
+      return;
+    }
 
     const area = clipArea(windowArea(), panel);
     this._visibleArea = area;
     const around = anchor.getBoundingClientRect();
-    const askedSide = side?.() ?? "bottom";
-    const askedAlign = align?.() ?? "start";
+    const askedSide = this._options.side?.() ?? "bottom";
+    const askedAlign = this._options.align?.() ?? "start";
     const isBeside = askedSide === "inline-end";
 
     const style = getComputedStyle(panel);
@@ -155,8 +157,12 @@ export class Positioner {
       max: area.bottom,
     };
     const [main, cross] = isBeside ? [x, y] : [y, x];
-    const widthOf = () => panel.offsetWidth * scale.x;
-    const heightOf = () => panel.offsetHeight * scale.y;
+    // On the screen, and without its entry animation. `offsetWidth` is an integer.
+    const { scaleX, scaleY } = ownTransform(panel, style);
+    const widthOf = () =>
+      scaleX ? panel.getBoundingClientRect().width / scaleX : panel.offsetWidth * scale.x;
+    const heightOf = () =>
+      scaleY ? panel.getBoundingClientRect().height / scaleY : panel.offsetHeight * scale.y;
     const mainSize = isBeside ? widthOf : heightOf;
     const crossSize = isBeside ? heightOf : widthOf;
 
@@ -380,8 +386,9 @@ function placesNextTo(start: number, end: number, marginStart: number, marginEnd
   };
 }
 
+/** Less than a pixel out of it comes from rounding. */
 function fits(start: number, size: number, { min, max }: Range): boolean {
-  return start >= min && start + size <= max;
+  return start > min - 0.5 && start + size < max + 0.5;
 }
 
 /** The nearest start where it is inside, and that far from the ends if there is so much room. */
