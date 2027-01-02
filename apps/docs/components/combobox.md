@@ -305,7 +305,7 @@ Puedes añadir o reemplazar el `<input>` después: el componente usa el nuevo y 
 
 Pulsar cualquier parte de `hp-combobox-input`, como su relleno o un icono, equivale a pulsar el `<input>`: le da el foco y abre la lista. Funciona con cualquier CSS, con ratón, pantalla táctil o lápiz. Si el `<input>` ya tiene el foco, lo conserva, con el cursor donde estaba.
 
-Los controles que pongas dentro, como un botón para limpiar, un enlace, otro `<input>`, el `<label>` de otro control o un elemento con `tabindex`, reciben su propia pulsación. Para que otro elemento no dé el foco al `<input>`, cancela su `mousedown` con `preventDefault()`. Con el combobox deshabilitado, pulsar el campo no hace nada.
+Los controles que pongas dentro, como un botón para limpiar, un enlace, otro `<input>`, el `<label>` de otro control o un elemento con `tabindex` o con `role="button"`, también un `hp-button` deshabilitado, reciben su propia pulsación. Para que otro elemento no dé el foco al `<input>`, cancela su `mousedown` con `preventDefault()`. Con el combobox deshabilitado, pulsar el campo no hace nada.
 
 #### Atributos ARIA gestionados automáticamente (en el `<input>` interno)
 

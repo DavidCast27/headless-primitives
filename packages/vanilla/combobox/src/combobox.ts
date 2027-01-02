@@ -17,7 +17,7 @@ const GAP = 6;
 const HIGHLIGHT_KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
 const CONTROLS = "a[href], button, input, select, textarea, label";
 /** What takes its own press inside the field: also what the page makes focusable. */
-const PRESSABLE = `${CONTROLS}, summary, [tabindex], [contenteditable]`;
+const PRESSABLE = `${CONTROLS}, summary, [tabindex], [contenteditable], [role="button"]`;
 
 /** The inputs in which the user writes text. The browser says "text" for a type that is not valid. */
 const TEXT_TYPES = ["text", "search", "email", "tel", "url"];
