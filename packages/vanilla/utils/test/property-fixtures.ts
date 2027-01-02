@@ -76,6 +76,7 @@ export const fixtures = [
       <hp-navigation-menu-item value="c"><hp-navigation-menu-link>C</hp-navigation-menu-link></hp-navigation-menu-item>
     </hp-navigation-menu-list>
   </hp-navigation-menu>`,
+  `<hp-pin-input name="n"></hp-pin-input>`,
   `<hp-popover><hp-popover-trigger>Open</hp-popover-trigger><hp-popover-content>Text</hp-popover-content></hp-popover>`,
   `<hp-radio-group name="n" value="b"><hp-radio value="a">A</hp-radio><hp-radio value="b">B</hp-radio></hp-radio-group>`,
   `<hp-resizable>
@@ -217,6 +218,7 @@ export const declarations: Record<string, Declaration> = {
   "hp-navigation-menu.closeDelay": delay,
   "hp-navigation-menu.delay": delay,
   "hp-navigation-menu.value": text("b"),
+  "hp-pin-input.form": form,
   // An empty one shows nothing in the boxes.
   "hp-pin-input.placeholder": { value: "-", real: [""], clearsWithAttribute: true },
   "hp-pin-input.type": oneOf("alphanumeric"),

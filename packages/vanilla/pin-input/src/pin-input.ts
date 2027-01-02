@@ -1,5 +1,5 @@
 import {
-  HeadlessElement,
+  FormAssociatedElement,
   customElement,
   mirrorAttribute,
   toNumber,
@@ -9,6 +9,8 @@ import type { PinInputType } from "./types.js";
 
 const DEFAULT_LENGTH = 4;
 const DEFAULT_PLACEHOLDER = "○";
+/** Marks a box whose `form` attribute is ours, and not the author's. Also works in a copy. */
+const FORM_MARKER = "data-hp-auto-form";
 
 /** Vue clears a number with 0, and no boxes is not a length: below 1 it is the default. */
 function toLength(value: unknown): number {
@@ -17,12 +19,19 @@ function toLength(value: unknown): number {
 }
 
 @customElement("hp-pin-input")
-export class HeadlessPinInput extends HeadlessElement {
+export class HeadlessPinInput extends FormAssociatedElement {
   private _length = DEFAULT_LENGTH;
   private _type: PinInputType = "numeric";
   private _placeholder = DEFAULT_PLACEHOLDER;
-  private _disabled = false;
   private _slots: HTMLInputElement[] = [];
+
+  constructor() {
+    super();
+    // It is read-only: one that the page assigned before the definition would hide it.
+    Reflect.deleteProperty(this, "value");
+    this.addEventListener("mouseup", this._onMouseup);
+    this.addEventListener("click", this._onClick);
+  }
 
   // The attribute takes the number that its text starts with: "6px" is 6.
   @property({ converter: (text) => Number.parseInt(text ?? "", 10) })
@@ -60,15 +69,6 @@ export class HeadlessPinInput extends HeadlessElement {
     if (this.isConnected) this._sync();
   }
 
-  @property({ type: Boolean, reflect: true })
-  get disabled(): boolean {
-    return this._disabled;
-  }
-  set disabled(v: boolean) {
-    this._disabled = v;
-    if (this.isConnected) this._sync();
-  }
-
   /** Combined value of all filled slots */
   get value(): string {
     return this._slots.map((s) => s.value).join("");
@@ -76,12 +76,11 @@ export class HeadlessPinInput extends HeadlessElement {
 
   /** Clear all slots and reset focus to the first one */
   clear() {
-    for (const slot of this._slots) {
-      slot.value = "";
-    }
-    this._sync();
-    this.emit("change", { value: "" });
-    this._slots[0]?.focus();
+    this._write("");
+    this._report(() => {
+      this.emit("change", { value: "" });
+      this._slots[0]?.focus();
+    });
   }
 
   connectedCallback() {
@@ -93,6 +92,31 @@ export class HeadlessPinInput extends HeadlessElement {
     this._connectSlots();
     this._sync();
     requestAnimationFrame(() => this._sync());
+  }
+
+  override formDisabledCallback() {
+    if (this.isConnected) this._sync();
+  }
+
+  formAssociatedCallback() {
+    if (this.isConnected) this._sync();
+  }
+
+  // As with a native control, neither of these reports a change.
+  formResetCallback() {
+    this._write("");
+  }
+
+  formStateRestoreCallback(state: string | null) {
+    this._write(state ?? "");
+  }
+
+  /** Writes each character in its box. A space, or no character, leaves the box empty. */
+  private _write(text: string) {
+    for (const [index, slot] of this._slots.entries()) {
+      slot.value = this._filterValue(text.charAt(index));
+    }
+    this._sync();
   }
 
   /** The generated inputs in this element, also the ones that a clone brought. */
@@ -147,6 +171,53 @@ export class HeadlessPinInput extends HeadlessElement {
     slot.addEventListener("focus", this._onFocus, { signal: this.signal });
   }
 
+  // A full box takes a character only while its text is selected, and a press on selected text
+  // puts the caret there when the button goes up.
+  private _onMouseup = (e: MouseEvent) => {
+    if (e.button === 0 && this._focusedBox(e)) e.preventDefault();
+  };
+
+  private _onClick = (e: MouseEvent) => {
+    if (this.isDisabled) return;
+    // Any other press has already put the caret.
+    this._focusedBox(e)?.select();
+    // The browser and hp-label send the click on a label to the component itself.
+    if (e.target !== this) return;
+    // A press between the boxes is not one on a label, unless the label is around them.
+    if (this._isOnBackground(e) && !this.closest("label")) return;
+    // An hp-label around the boxes also sends the click on one of them.
+    if (this.contains(this._root.activeElement)) return;
+    this._slots[0]?.focus();
+  };
+
+  /** The box of the event, if it has the focus. */
+  private _focusedBox(e: Event): HTMLInputElement | undefined {
+    return this._slots.find((slot) => slot === e.target && slot === this._root.activeElement);
+  }
+
+  /** Whether the user pressed the component itself. The click of a label has the point of the label. */
+  private _isOnBackground({ isTrusted, clientX, clientY }: MouseEvent): boolean {
+    return isTrusted && this.contains(this._root.elementFromPoint(clientX, clientY));
+  }
+
+  private get _root(): Document | ShadowRoot {
+    return this.getRootNode() as Document | ShadowRoot;
+  }
+
+  /**
+   * Runs what tells the page about a change. Its listeners find the new state, and can write in
+   * the boxes.
+   */
+  private _report(tell: () => void) {
+    this._sync();
+    tell();
+    this._sync();
+  }
+
+  private _reportComplete(value: string) {
+    if (this._isComplete()) this._report(() => this.emit("complete", { value }));
+  }
+
   private _onFocus = (e: Event) => {
     const input = e.target as HTMLInputElement;
     input.select();
@@ -164,26 +235,31 @@ export class HeadlessPinInput extends HeadlessElement {
       input.value = filtered;
     }
 
+    // A whole code, as an SMS or a password manager writes it. Two characters can be the old one
+    // and the one that replaces it.
+    if (filtered.length > 2 && !(e as InputEvent).isComposing) {
+      this._writeFrom(idx, filtered);
+      return;
+    }
+
     // Keep only the last character entered (handles paste-via-input on mobile)
     if (input.value.length > 1) {
       input.value = input.value.slice(-1);
     }
 
     const currentValue = this.value;
-    this.emit("change", { value: currentValue });
-
-    if (input.value.length === 1 && idx < this._slots.length - 1) {
-      this._slots[idx + 1].focus();
-    }
-
-    this._sync();
-
-    if (this._isComplete()) {
-      this.emit("complete", { value: currentValue });
-    }
+    this._report(() => {
+      this.emit("change", { value: currentValue });
+      if (input.value.length === 1 && idx < this._slots.length - 1) {
+        this._slots[idx + 1].focus();
+      }
+    });
+    this._reportComplete(currentValue);
   };
 
   private _onKeydown = (e: KeyboardEvent) => {
+    // A disabled box keeps the focus, and gets keys, until the browser renders it.
+    if (this.isDisabled) return;
     const input = e.target as HTMLInputElement;
     const idx = this._slotIndex(input);
     if (idx === -1) return;
@@ -191,14 +267,14 @@ export class HeadlessPinInput extends HeadlessElement {
     if (e.key === "Backspace") {
       if (input.value.length > 0) {
         input.value = "";
-        this.emit("change", { value: this.value });
-        this._sync();
+        this._report(() => this.emit("change", { value: this.value }));
       } else if (idx > 0) {
         const prev = this._slots[idx - 1];
         prev.value = "";
-        prev.focus();
-        this.emit("change", { value: this.value });
-        this._sync();
+        this._report(() => {
+          prev.focus();
+          this.emit("change", { value: this.value });
+        });
       }
       e.preventDefault();
       return;
@@ -229,13 +305,18 @@ export class HeadlessPinInput extends HeadlessElement {
   };
 
   private _onPaste = (e: ClipboardEvent) => {
+    if (this.isDisabled) return;
     e.preventDefault();
     const input = e.target as HTMLInputElement;
     const idx = this._slotIndex(input);
     if (idx === -1) return;
 
     const raw = e.clipboardData?.getData("text") ?? "";
-    const filtered = this._filterValue(raw);
+    this._writeFrom(idx, this._filterValue(raw));
+  };
+
+  /** Writes what the user gives at once in this box and the next ones, and reports it. */
+  private _writeFrom(idx: number, filtered: string) {
     const chars = filtered.slice(0, this._length - idx).split("");
 
     for (let i = 0; i < chars.length; i++) {
@@ -244,22 +325,16 @@ export class HeadlessPinInput extends HeadlessElement {
       }
     }
 
-    // Move focus to next empty slot or last filled
-    const nextEmpty = this._slots.findIndex((s, i) => i >= idx && s.value === "");
-    if (nextEmpty !== -1) {
-      this._slots[nextEmpty].focus();
-    } else {
-      this._slots[this._slots.length - 1].focus();
-    }
-
-    const currentValue = this.value;
-    this.emit("change", { value: currentValue });
-    this._sync();
-
-    if (this._isComplete()) {
-      this.emit("complete", { value: currentValue });
-    }
-  };
+    let currentValue = "";
+    this._report(() => {
+      // Move focus to next empty slot or last filled
+      const nextEmpty = this._slots.find((s, i) => i >= idx && s.value === "");
+      (nextEmpty ?? this._slots.at(-1)!).focus();
+      currentValue = this.value;
+      this.emit("change", { value: currentValue });
+    });
+    this._reportComplete(currentValue);
+  }
 
   private _slotIndex(input: HTMLInputElement): number {
     return this._slots.indexOf(input);
@@ -277,21 +352,33 @@ export class HeadlessPinInput extends HeadlessElement {
   }
 
   private _sync() {
-    // Sync inputmode and placeholder on all slots
+    const { isDisabled } = this;
     for (const slot of this._slots) {
       slot.inputMode = this._type === "numeric" ? "numeric" : "text";
       slot.placeholder = this._placeholder.charAt(0);
-      slot.disabled = this._disabled;
+      slot.disabled = isDisabled;
+      this._syncForm(slot);
     }
 
-    this.setAttribute("aria-disabled", String(this._disabled));
+    this.setAttribute("aria-disabled", String(isDisabled));
     this.setAttribute("data-state", this._isComplete() ? "complete" : "incomplete");
     this.setAttribute("data-type", this._type);
+    this.setFormValue(isDisabled ? null : this.value, this._stateToRestore);
+  }
 
-    if (this._disabled) {
-      this.setAttribute("aria-disabled", "true");
-    } else {
-      this.setAttribute("aria-disabled", "false");
-    }
+  /** Enter in a box submits the form of the box, and its reset empties it. */
+  private _syncForm(slot: HTMLInputElement) {
+    if (slot.hasAttribute("form") && !slot.hasAttribute(FORM_MARKER)) return;
+    const form = this.getAttribute("form");
+    mirrorAttribute(slot, "form", form);
+    slot.toggleAttribute(FORM_MARKER, form !== null);
+  }
+
+  /** What _write() takes, or `null` if the browser would not save a native input like the boxes. */
+  private get _stateToRestore(): string | null {
+    const isPrivate = this._slots.some(
+      (slot) => slot.type === "password" || slot.autocomplete === "off",
+    );
+    return isPrivate ? null : this._slots.map((slot) => slot.value || " ").join("");
   }
 }
