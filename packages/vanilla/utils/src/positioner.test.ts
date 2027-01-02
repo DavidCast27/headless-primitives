@@ -645,6 +645,16 @@ describe("Positioner", () => {
       });
       place(panel, at(110, 140));
       expect(placeOf(panel)).toEqual([110, 90, "top", "start"]);
+      // Its border is scaled too: what is seen of it starts at 50.
+      const tall = panelWith({
+        width: 200,
+        height: 2000,
+        parent: scrollBox(0.5),
+        origin: { x: 100, y: 50 },
+        scale: 0.5,
+      });
+      place(tall, at(110, 100, 0, 0), beside);
+      expect(placeOf(tall)).toEqual([110, 50, "inline-end", "start"]);
     });
 
     it("does not count the overflow of the body, which is the one of the window", () => {
@@ -785,6 +795,12 @@ describe("Positioner", () => {
       expect(placeOf(panel)).toEqual([300, 220, "bottom", "start"]);
     });
 
+    it("does not limit the width of a panel that cannot scroll", () => {
+      const panel = panelWith({ width: 3000, height: 100, overflow: "visible" });
+      place(panel, at(300, 200));
+      expect(panel.style.maxWidth).toBe("");
+    });
+
     it("limits the width in the pixels of the panel", () => {
       const panel = panelWith({ width: 3000, height: 100, scale: 0.5 });
       place(panel, at(300, 200));
@@ -814,6 +830,16 @@ describe("Positioner", () => {
       const panel = panelWith({ width: 333.6, height: 100 });
       place(panel, at(1000 - 333.6, 200, 333.6));
       expect(placeOf(panel).slice(2)).toEqual(["bottom", "start"]);
+      // The layout can also put the end of the panel a little out of the window.
+      const isOut = panelWith({ width: 333.6, height: 100 });
+      place(isOut, at(1000.3 - 333.6, 200, 100));
+      expect(placeOf(isOut).slice(2)).toEqual(["bottom", "start"]);
+    });
+
+    it("lines up the end of a panel whose width is not an integer", () => {
+      const panel = panelWith({ width: 100.4, height: 100 });
+      place(panel, at(300, 200, 200), { align: () => "end" });
+      expect(parseFloat(panel.style.left)).toBeCloseTo(500 - 100.4, 5);
     });
 
     it("does not write a difference that comes from rounding", () => {
