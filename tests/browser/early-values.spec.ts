@@ -79,6 +79,11 @@ const CONTROLS = [
     `<hp-radio-group name="n" value="a"><hp-radio value="a">A</hp-radio></hp-radio-group>`,
     "n=a",
   ],
+  [
+    "select",
+    `<hp-select name="n" value="a"><hp-select-trigger></hp-select-trigger></hp-select>`,
+    "n=a",
+  ],
 ] as const;
 
 for (const [name, markup, data] of CONTROLS) {
