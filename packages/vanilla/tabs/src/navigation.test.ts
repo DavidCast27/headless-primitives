@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "./index.js";
 import type { TabTrigger, Tabs } from "./tabs.js";
 
@@ -198,6 +198,20 @@ describe("the keys", () => {
     expect(changes).toEqual(["c"]);
   });
 
+  // From the first tab nobody sees it: a cleared value selects the first tab again
+  it("do not clear the value at a tab with no value", async () => {
+    const root = await mount(
+      `value="c"`,
+      markup("a") + `<hp-tab id="none">None</hp-tab>` + markup("c"),
+    );
+    tabOf("c").focus();
+    press("ArrowLeft");
+    expect(focused()).toBe("none");
+    expect(root.value).toBe("c");
+    expect(selected()).toEqual(["c"]);
+    expect(changes).toEqual([]);
+  });
+
   it.each(["Enter", " "])("%j selects the focused tab", async (key) => {
     const root = await mount(`value="a"`);
     tabOf("a").focus();
@@ -239,6 +253,18 @@ describe("the keys", () => {
     tabOf("name").focus();
     for (const key of ["ArrowRight", "Home", "End", " ", "Enter"]) expect(press(key)).toBe(true);
     expect(focused()).toBe("name");
+    expect(changes).toEqual([]);
+  });
+
+  it.each([
+    ["a button", `<button id="other">+</button>`],
+    ["a text field", `<input id="other" />`],
+  ])("of %s that is in the list and not in a tab are its own", async (_, other) => {
+    await mount(`value="b"`, ABC + other);
+    tabOf("other").focus();
+    for (const key of ["ArrowRight", "ArrowLeft", "Home", "End"]) expect(press(key)).toBe(true);
+    expect(focused()).toBe("other");
+    expect(selected()).toEqual(["b"]);
     expect(changes).toEqual([]);
   });
 });
@@ -284,4 +310,16 @@ describe("when the focused tab leaves", () => {
     expect(selected()).toEqual(["b"]);
     expect(stops()).toEqual(["b"]);
   });
+});
+
+it("a list that left the page does not follow its tabs any more", async () => {
+  const root = await mount(`value="a"`);
+  const tab = tabOf("b");
+  root.remove();
+  await settle();
+  const frame = vi.spyOn(window, "requestAnimationFrame");
+  tab.setAttribute("data-change", "");
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(frame).not.toHaveBeenCalled();
+  frame.mockRestore();
 });
