@@ -397,7 +397,8 @@ test.describe("menubar, a click where a panel has just covered the trigger", () 
         </hp-menubar-menu>
       </hp-menubar>`;
     await loadPage(page, markup, ["menubar"]);
-    await page.clock.pauseAt(1000);
+    // Far from the start: the clock goes on while the page loads.
+    await page.clock.pauseAt(3_600_000);
     await page.evaluate(() => {
       document.addEventListener("hp-select", (event) => {
         document.body.dataset.selected = (event as CustomEvent<{ value: string }>).detail.value;
