@@ -369,7 +369,7 @@ palette.addEventListener("hp-select", (event) => {
 
 ### En un formulario
 
-Con `name`, el picker mantiene un input oculto que se envía con el formulario.
+Con `name`, el picker envía su color con el formulario. [Formularios](#formularios) explica qué se envía y cómo responde a `reset`, a un fieldset y a un `<label>`.
 
 <div class="hp-demo-card">
   <form id="demo-color-form" class="demo-color-form">
@@ -405,14 +405,6 @@ document.querySelector("#theme-form").addEventListener("submit", (event) => {
 });
 ```
 
-:::
-
-::: info `form.reset()` no cambia el color
-El picker conserva el color actual y el campo de texto lo sigue mostrando. Solo se descarta el texto pendiente de aplicar. Para volver al color inicial, asigna `value` en el evento `reset`.
-:::
-
-::: warning `<fieldset disabled>` no basta
-Un `<fieldset disabled>` nativo no impide la interacción con el puntero. Usa `disabled` en el picker.
 :::
 
 ## Instalación
@@ -489,6 +481,43 @@ import "@headless-primitives/styles/color-picker.css";
 
 Todas las piezas son opcionales y pueden ir a cualquier profundidad dentro del picker.
 
+## Formularios
+
+Con `name`, el picker participa en su formulario como un `<input type="color">`: se envía su `name` con su `value`, en el formato de `format`. Hay un [ejemplo completo](#en-un-formulario) en la demostración.
+
+La entrada sigue los cambios de `name`, `value`, `format` y `disabled`, también los que hace el código. Sin `value` se envía `#000000`. No se envía nada cuando el picker:
+
+- no tiene `name`;
+- está deshabilitado, por su propio `disabled` o por un `<fieldset disabled>` o un `hp-fieldset` deshabilitado que lo contiene.
+
+Solo participa `hp-color-picker`. Las demás piezas no envían nada, aunque les pongas `name` o estén fuera de un picker. Si pones tu propio `<input>` dentro de `hp-color-input`, es un campo más de la página: con `name`, también envía su texto.
+
+El envío usa `ElementInternals`, disponible desde Chrome 77, Firefox 98 y Safari 16.4. En un navegador sin esa API, el picker funciona, pero no envía nada. La [guía de formularios](/guide/forms) explica cómo añadir un polyfill.
+
+Las versiones anteriores creaban un `<input type="hidden" data-hp-color-picker-input>` dentro del picker. Ya no existe: para leer el color usa `picker.value` o `new FormData(form).get(name)`, y para saber cuándo cambia, los eventos `hp-input` y `hp-change`.
+
+### Etiquetas
+
+Un clic en un `<label>` nativo, con `for` o alrededor del picker, lleva el foco al primer control que se puede enfocar y no cambia el color. `hp-label` con `for` hace lo mismo.
+
+Un `<label>` que rodea el picker le pertenece a él, no a sus controles: **el campo de texto no recibe su nombre accesible**. Usa `label` en cada pieza, o un `<label>` con el `id` de tu propio `<input>`, como en el [ejemplo](#en-un-formulario).
+
+### Restablecer el formulario
+
+`form.reset()` devuelve el picker al color que tenía cuando se añadió al documento por primera vez, con todas sus piezas, y descarta el texto pendiente de aplicar. Al volver atrás en el historial, el navegador restaura el último color. Ninguno de los dos casos emite eventos: si guardas el color en tu aplicación, actualízalo en el evento `reset` del formulario. React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
+
+Cambiar después el atributo `value` no cambia el color inicial. Un color que asignes en el evento `reset` se pierde, porque el navegador restablece el picker después.
+
+### Picker deshabilitado
+
+Dentro de un fieldset deshabilitado, todas las piezas quedan deshabilitadas igual que con `disabled`: no responden al mouse, al teclado ni al campo de texto, y salen del orden de `Tab`. La propiedad `disabled` del picker no cambia.
+
+Para el navegador, es un control de formulario deshabilitado: coincide con `:disabled` y, en Chromium, los eventos `click`, `dblclick`, `mousedown` y `mouseup` del mouse que ocurren dentro no llegan al picker ni al resto de la página.
+
+### Hidratación
+
+Un picker sin piezas que creen elementos se hidrata en React 19 sin errores. El área, el slider y el campo de texto sin `<input>` propio crean los suyos al cargarse, y no están en el HTML del servidor: si los componentes se cargan antes de la hidratación, React vuelve a crear el árbol en el cliente. Para evitarlo, cárgalos después, por ejemplo con `import()` en un `useEffect`.
+
 ## API Reference
 
 ### Valores de color
@@ -526,12 +555,13 @@ Raíz opcional. Guarda el color y sincroniza las piezas que contiene.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo                      | Por Defecto | Descripción                                                     |
-| -------------------- | ------------------------- | ----------- | --------------------------------------------------------------- |
-| `value`              | `string`                  | `"#000000"` | Color actual, en el formato de `format`.                        |
-| `format`             | `"hex" \| "rgb" \| "hsl"` | `"hex"`     | Formato de `value` y de los eventos.                            |
-| `name`               | `string`                  | `""`        | Nombre del campo en el formulario. Sin nombre no se envía.      |
-| `disabled`           | `boolean`                 | `false`     | Deshabilita todas las piezas y excluye el campo del formulario. |
+| Atributo / Propiedad | Tipo                      | Por Defecto | Descripción                                                                                         |
+| -------------------- | ------------------------- | ----------- | --------------------------------------------------------------------------------------------------- |
+| `value`              | `string`                  | `"#000000"` | Color actual, en el formato de `format`, y lo que se envía con el formulario.                       |
+| `format`             | `"hex" \| "rgb" \| "hsl"` | `"hex"`     | Formato de `value` y de los eventos.                                                                |
+| `name`               | `string`                  | `""`        | Nombre con el que se envía el color. Sin `name`, no se envía nada. Ver [Formularios](#formularios). |
+| `disabled`           | `boolean`                 | `false`     | Deshabilita todas las piezas. No se envía nada.                                                     |
+| `form`               | `HTMLFormElement \| null` | `null`      | Formulario del picker. El atributo `form="id"` elige uno que no lo contiene.                        |
 
 #### Propiedades de solo lectura
 
@@ -644,18 +674,17 @@ El componente las actualiza en cada elemento. Úsalas para pintar superficies, n
 
 #### Atributos `data-*`
 
-| Atributo                                                    | Elementos                                    | Descripción                                                       |
-| ----------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------- |
-| `data-hp-component`                                         | Todos                                        | Nombre de la pieza, por ejemplo `color-area`.                     |
-| `data-disabled`                                             | Todos                                        | Deshabilitado, por sí mismo o por el picker.                      |
-| `data-dragging`                                             | `hp-color-area`, `hp-color-slider`           | Hay un arrastre en curso.                                         |
-| `data-channel`                                              | `hp-color-slider`                            | Canal actual.                                                     |
-| `data-state="on \| off"`                                    | `hp-color-swatch`                            | Solo con `selectable` dentro de un picker: si es el color actual. |
-| `data-hp-color-area-thumb`                                  | Thumb del área                               | Parte creada por el componente.                                   |
-| `data-hp-color-slider-track` / `data-hp-color-slider-thumb` | Pista y thumb del slider                     | Partes creadas por el componente.                                 |
-| `data-hp-color-input`                                       | `<input>` de `hp-color-input`                | Campo en uso, propio o creado.                                    |
-| `data-hp-color-range`                                       | `<input type="range">` del área y del slider | Input nativo que recibe el foco.                                  |
-| `data-hp-color-picker-input`                                | `<input type="hidden">` de `hp-color-picker` | Campo del formulario, solo con `name`.                            |
+| Atributo                                                    | Elementos                                    | Descripción                                                              |
+| ----------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------ |
+| `data-hp-component`                                         | Todos                                        | Nombre de la pieza, por ejemplo `color-area`.                            |
+| `data-disabled`                                             | Todos                                        | Deshabilitado, por sí mismo, por el picker o por el fieldset del picker. |
+| `data-dragging`                                             | `hp-color-area`, `hp-color-slider`           | Hay un arrastre en curso.                                                |
+| `data-channel`                                              | `hp-color-slider`                            | Canal actual.                                                            |
+| `data-state="on \| off"`                                    | `hp-color-swatch`                            | Solo con `selectable` dentro de un picker: si es el color actual.        |
+| `data-hp-color-area-thumb`                                  | Thumb del área                               | Parte creada por el componente.                                          |
+| `data-hp-color-slider-track` / `data-hp-color-slider-thumb` | Pista y thumb del slider                     | Partes creadas por el componente.                                        |
+| `data-hp-color-input`                                       | `<input>` de `hp-color-input`                | Campo en uso, propio o creado.                                           |
+| `data-hp-color-range`                                       | `<input type="range">` del área y del slider | Input nativo que recibe el foco.                                         |
 
 #### Tokens de los estilos opcionales
 
