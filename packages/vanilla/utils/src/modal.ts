@@ -218,8 +218,6 @@ export class Modal {
     // A focus handler of the page can close it, or open it again.
     if (!takesFocus || this._trap !== trap) return;
     initialFocus?.()?.focus();
-    // Nothing inside took it. Left behind, the keys would go to what is there.
-    if (focused === deepActiveElement(root)) content.focus({ preventScroll: true });
   }
 
   /** What gets the focus when it closes. The page can have replaced the trigger that had it. */

@@ -248,7 +248,7 @@ export class FocusTrap {
    * Focuses the first of `elements` that takes focus. Hidden, inert and disabled elements
    * do not take it, and only the browser knows which ones those are.
    */
-  private _focusFirstOf(elements: HTMLElement[]): boolean {
+  private _focusFirstOf(elements: HTMLElement[], options?: FocusOptions): boolean {
     // A focus event inside the container says that the focus moved, even when a handler
     // of the page then sends it somewhere else or the focused element keeps it.
     let tookFocus = false;
@@ -261,7 +261,7 @@ export class FocusTrap {
     this._isMovingFocus = true;
     try {
       for (const element of elements) {
-        element.focus();
+        element.focus(options);
         // A focus or blur handler of the page can deactivate the trap, which gives the
         // focus back. The move ends there.
         if (!this._active) return true;
@@ -277,12 +277,13 @@ export class FocusTrap {
 
   /**
    * Moves focus to the first tab stop. A container without one still needs the focus to
-   * get the keyboard, so it then goes to the first element out of the Tab order.
+   * get the keyboard, so it then goes to the first element out of the Tab order, and to the
+   * container itself when nothing in it takes the focus.
    */
   private _focusFirstElement() {
-    if (!this._focusFirstOf(this._focusableElements)) {
-      this._focusFirstOf(this._untabbableElements);
-    }
+    if (this._focusFirstOf(this._focusableElements)) return;
+    if (this._focusFirstOf(this._untabbableElements)) return;
+    this._focusFirstOf([this._container], { preventScroll: true });
   }
 
   /**

@@ -218,6 +218,21 @@ describe.each(kinds)("hp-$kind", ({ kind, openEvent, closeEvent }) => {
       await expectUnder(both);
     });
 
+    it("goes below all of them when its panel is replaced", async () => {
+      const { over } = await mountUnder(panel("old"));
+      const last = await mount(panel("last"));
+      open(last);
+      byId("old").replaceWith(panel());
+      await microtask();
+      expect(document.activeElement?.id).toBe("last-button");
+      close(last);
+      byId("trigger").focus();
+      expect(byId("over").contains(document.activeElement)).toBe(true);
+      close(over);
+      byId("trigger").focus();
+      expect(document.activeElement?.id).toBe("panel-button");
+    });
+
     it("takes the focus when it is the one on top, and its panel arrives late", async () => {
       const below = await mount(panel("below", `<button id="opener"></button><a id="next"></a>`));
       open(below);
@@ -471,7 +486,20 @@ describe.each(kinds)("hp-$kind", ({ kind, openEvent, closeEvent }) => {
     expect(document.activeElement).toBe(content);
     close(root);
     expect(document.activeElement).toBe(trigger);
+    expect(content.hasAttribute("tabindex")).toBe(false);
   });
+
+  it.each(["alone", "over another"])(
+    "brings a focus that leaves it back when it is %s and has only text",
+    async (place) => {
+      document.body.innerHTML = `<button id="page"></button>`;
+      if (place === "over another") open(await mount(panel("below")));
+      const root = await mount(panel("panel", "Saving"));
+      open(root);
+      byId("page").focus();
+      expect(document.activeElement?.id).toBe("panel");
+    },
+  );
 
   it("locks the page when it arrives, if it was opened before", async () => {
     const root = document.createElement(`hp-${kind}`) as Modal;
