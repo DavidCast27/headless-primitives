@@ -159,6 +159,15 @@ describe("hp-color-picker", () => {
       expect(picker.value).toBe("#00ff00");
     });
 
+    it("emits no hp-change after a listener of hp-input removes it", () => {
+      const picker = mountPicker('value="#ff0000"');
+      const events = record(picker);
+      picker.addEventListener("hp-input", () => picker.remove());
+      picker.colorState.applyUserChange({ h: 120 });
+      picker.colorState.commitUserChange();
+      expect(events.map((event) => event.type)).toEqual(["hp-input"]);
+    });
+
     it("does not let an ineffective change start a gesture", () => {
       const picker = mountPicker('value="#ff0000"');
       const events = record(picker);

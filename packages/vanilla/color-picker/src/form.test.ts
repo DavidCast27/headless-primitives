@@ -370,6 +370,8 @@ describe("a click that a label sends to hp-color-picker", () => {
     picker.click();
     expect(document.activeElement).toBe(text);
     text.blur();
+    // Not a part, so the picker does not disable it: the trigger of a popover, for example.
+    picker.prepend(document.createElement("button"));
     picker.disabled = true;
     picker.click();
     expect(document.activeElement).toBe(document.body);
