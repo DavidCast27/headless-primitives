@@ -90,17 +90,7 @@ export const knownFailures: Record<string, KnownFailures> = {
 
   stepper: {},
 
-  tree: {
-    K2: "the keys do not get past it",
-    "K3 inside, right to left": "left and right are reversed, as in #286",
-    K5: "it cancels them",
-    "K6 without the ends": "the keys do not leave the item",
-    "K8 at the start": "Tab cannot enter it if its first or its selected item is hidden",
-    "K9 removed": "the focus goes to <body>",
-    "K9 the last one": "the focus goes to <body>",
-    "K9 hidden": "the focus goes to <body>",
-    "K11 a field": "it takes the keys of a field in an item",
-  },
+  tree: {},
 
   "radio-group": {},
 
