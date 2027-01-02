@@ -1,4 +1,4 @@
-import { HeadlessElement, customElement, reportPart } from "@headless-primitives/utils";
+import { HeadlessElement, customElement } from "@headless-primitives/utils";
 
 @customElement("hp-tree-group")
 export class HeadlessTreeGroup extends HeadlessElement {
@@ -6,6 +6,5 @@ export class HeadlessTreeGroup extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "tree-group");
     if (!this.hasAttribute("role")) this.setAttribute("role", "group");
-    reportPart(this);
   }
 }

@@ -1430,6 +1430,186 @@ describe("items that change after the tree connects", () => {
     expect(tree.getSelectedValues().size).toBe(0);
   });
 
+  describe("when the application writes `selected` on the items", () => {
+    /** As a framework does on each render: every item gets its value. */
+    const render = (...ids: string[]) => {
+      for (const item of document.querySelectorAll<HeadlessTreeItem>("hp-tree-item")) {
+        item.selected = ids.includes(item.id);
+      }
+    };
+    const abc = () => [create("a"), create("b"), create("c")];
+
+    it("keeps its selection when other items come and go", async () => {
+      const { tree, events } = await mount(abc());
+      byId("b").click();
+      render("a");
+      for (const id of ["d", "e"]) {
+        tree.append(create(id));
+        await microtask();
+        expect(selected()).toEqual(["a"]);
+      }
+      byId("d").remove();
+      await microtask();
+      expect(selected()).toEqual(["a"]);
+      expect(events).toEqual(["hp-select"]);
+    });
+
+    it("selects nothing again when it cleared the item that the user chose", async () => {
+      const { tree } = await mount(abc());
+      byId("b").click();
+      render();
+      tree.append(create("d"));
+      await microtask();
+      expect(selected()).toEqual([]);
+    });
+
+    it.each(["the same", "a new"])("forgets the choice when %s item comes back", async (which) => {
+      const { tree } = await mount(abc());
+      const b = byId("b");
+      b.click();
+      render("a");
+      b.remove();
+      await microtask();
+      tree.append(which === "the same" ? b : create("b"));
+      await microtask();
+      expect(selected()).toEqual(["a"]);
+    });
+
+    it("forgets the choice when it selects another item while the chosen one is out", async () => {
+      const { tree } = await mount(abc());
+      byId("b").click();
+      byId("b").remove();
+      await microtask();
+      render("a");
+      tree.append(create("b"));
+      await microtask();
+      expect(selected()).toEqual(["a"]);
+    });
+
+    it("keeps its selection with multi-select, and forgets what it cleared", async () => {
+      const { tree } = await mount(abc(), { "multi-select": "" });
+      byId("b").click();
+      byId("c").click();
+      render();
+      tree.append(create("d"));
+      await microtask();
+      expect(selected()).toEqual([]);
+
+      byId("c").replaceWith(create("c"));
+      await microtask();
+      expect(selected()).toEqual([]);
+    });
+
+    it("remembers a new choice, also of the value that it had cleared", async () => {
+      const { tree } = await mount(abc());
+      byId("b").click();
+      render("a");
+      tree.append(create("d"));
+      await microtask();
+
+      byId("b").click();
+      byId("b").replaceWith(create("b"));
+      await microtask();
+      expect(selected()).toEqual(["b"]);
+      render("a");
+      tree.append(create("e"));
+      await microtask();
+
+      tree.selected = "c";
+      byId("c").replaceWith(create("c"));
+      await microtask();
+      expect(selected()).toEqual(["c"]);
+    });
+
+    it("does not choose another item with the same value when the chosen one leaves", async () => {
+      const items = abc();
+      items[2].value = "a";
+      await mount(items);
+      items[2].click();
+      items[2].remove();
+      await microtask();
+      expect(selected()).toEqual([]);
+    });
+
+    it("with multi-select, keeps one of two items with the same value cleared", async () => {
+      const items = abc();
+      items[2].value = "a";
+      const { tree } = await mount(items, { "multi-select": "" });
+      items[0].click();
+      expect(selected()).toEqual(["a", "c"]);
+      render("a");
+      tree.append(create("d"));
+      await microtask();
+      expect(selected()).toEqual(["a"]);
+    });
+
+    // As Angular does: the items are in the page before their bindings.
+    it("selects an item that gets its value after it connects", async () => {
+      const tree = document.createElement("hp-tree") as HeadlessTree;
+      const item = document.createElement("hp-tree-item") as HeadlessTreeItem;
+      tree.selected = "b";
+      tree.append(create("a"), item);
+      document.body.replaceChildren(tree);
+      item.value = item.id = "b";
+      await frame();
+      expect([selected(), stops()]).toEqual([["b"], ["b"]]);
+    });
+  });
+
+  it("with multi-select, `selected` gives the tab stop only when no item has it", async () => {
+    const { tree } = await mount([create("a"), create("b")], { "multi-select": "" });
+    byId("b").click();
+    expect(tree.selected).toBe("b");
+    tree.append(create("c"));
+    await microtask();
+    expect(stops()).toEqual(["a"]);
+
+    await mount([create("a"), create("b")], { "multi-select": "", selected: "b" });
+    expect(stops()).toEqual(["b"]);
+  });
+
+  it("is ready without a frame when an item connects after the tree", async () => {
+    await mount([create("a"), create("b")]);
+    // A browser connects the tree first and then the items in it. happy-dom does the opposite.
+    byId("a").connectedCallback();
+    expect(stops()).toEqual([]);
+    await microtask();
+    expect(stops()).toEqual(["a"]);
+  });
+
+  it("leaves an item alone until it is upgraded", async () => {
+    const { tree } = await mount([create("a")]);
+    const late = create("late");
+    Object.setPrototypeOf(late, HTMLElement.prototype);
+    const names = late.getAttributeNames();
+    const query = vi.spyOn(tree, "querySelectorAll");
+    query.mockImplementation(((selector: string) =>
+      selector === "hp-tree-item" ? [byId("a"), late] : []) as never);
+    Object.defineProperty(late, "parentElement", { value: tree });
+    tree.selected = "late";
+    expect(late.getAttributeNames()).toEqual(names);
+  });
+
+  it("has one tab stop when the one that has it goes where the keys do not reach", async () => {
+    const { tree } = await mount([create("a"), create("b")], { selected: "b" });
+    const wrapper = document.createElement("div");
+    byId("b").replaceWith(wrapper);
+    wrapper.append(create("b"));
+    byId("b").setAttribute("tabindex", "0");
+    tree.append(create("c"));
+    await microtask();
+    expect(stops()).toEqual(["a"]);
+  });
+
+  it("does nothing while it is out of the page", async () => {
+    const { tree } = await mount([create("a")]);
+    tree.remove();
+    const item = create("b");
+    tree.append(item);
+    await microtask();
+    expect(item.hasAttribute("aria-posinset")).toBe(false);
+  });
+
   it("waits for a frame while the page is parsed, where each item is a change", async () => {
     const { tree } = await mount();
     const readyState = vi.spyOn(document, "readyState", "get").mockReturnValue("loading");

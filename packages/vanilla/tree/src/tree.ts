@@ -22,6 +22,7 @@ export class HeadlessTree extends HeadlessElement {
     // Clearing an empty selection must not clear an item selected in the markup.
     if (next === this._selected) return;
     this._selected = next;
+    this._undone.clear();
     // renderRoot exists from the first connection, after the initial attributes.
     if (this.renderRoot && !this._multiSelect) this._selectByValue(this._selected);
   }
@@ -37,11 +38,16 @@ export class HeadlessTree extends HeadlessElement {
 
   /** Tracks selected values when multiSelect is enabled */
   private _selectedValues = new Set<string>();
+  /** The items of the last sync, with the value that each one had. */
+  private _synced = new Map<HeadlessTreeItem, string>();
+  /** The values that the application has cleared in the items since the last choice. */
+  private _undone = new Set<string>();
 
   private _parts = new Parts({
     root: this,
     names: [],
-    // They report too. Observed, a thousand that arrive one by one are one change.
+    // Observed, a thousand items that arrive one by one are one change. They report too, because
+    // they write their own `tabindex`, and may be upgraded after the tree.
     observed: ["hp-tree-item", "hp-tree-group"],
     onChange: () => {
       // While the browser parses the page, each item is a change of its own: one sync for all the
@@ -83,6 +89,7 @@ export class HeadlessTree extends HeadlessElement {
     const { value, item } = e.detail as { value: string; item: HeadlessTreeItem };
     // A tree inside an item keeps its own selection, and its events bubble up to here
     if (e.composedPath().find((node) => node instanceof HeadlessTree) !== this) return;
+    this._undone.clear();
 
     if (this.multiSelect) {
       if (this._selectedValues.has(value)) {
@@ -138,9 +145,11 @@ export class HeadlessTree extends HeadlessElement {
 
   /** The tab stop is the first of `candidates` that is visible. Without one, the first item. */
   private _updateTabindex(...candidates: (HeadlessTreeItem | null | undefined)[]) {
-    const items = _getVisibleTreeItems(this).filter((item) => item instanceof HeadlessTreeItem);
-    const stop = candidates.find((item) => item && items.includes(item)) ?? items[0];
-    for (const item of items) item.setAttribute("tabindex", item === stop ? "0" : "-1");
+    const visible = _getVisibleTreeItems(this).filter((item) => item instanceof HeadlessTreeItem);
+    const stop = candidates.find((item) => item && visible.includes(item)) ?? visible[0];
+    for (const item of this._getItems()) {
+      item.setAttribute("tabindex", item === stop ? "0" : "-1");
+    }
   }
 
   // Set aria-multiselectable when in multi-select mode
@@ -162,23 +171,42 @@ export class HeadlessTree extends HeadlessElement {
     const items = this._getItems();
     this._syncPlaces(items);
 
-    // Two items can have the same value: the one that the user chose stays.
+    this._findUndone();
+    const isNew = (item: HeadlessTreeItem) => this._synced.get(item) !== String(item.value);
+    const isUndone = (item: HeadlessTreeItem) => this._undone.has(String(item.value));
     const matches =
       this._selected === "" ? [] : items.filter((item) => _hasValue(item, this._selected));
-    const selected = matches.find((item) => item.selected) ?? matches[0];
     const current = items.find((item) => item.getAttribute("tabindex") === "0");
 
     if (this._multiSelect) {
-      // One that comes back, or that a framework made again, is selected as it was.
-      for (const item of items) if (this._selectedValues.has(item.value)) item.selected = true;
-      this._updateTabindex(current, selected);
-      return;
+      for (const item of items) {
+        if (!isNew(item) || isUndone(item)) continue;
+        if (this._selectedValues.has(item.value)) item.selected = true;
+      }
+      this._updateTabindex(current, matches[0]);
+    } else {
+      // Two items can have the same value: the one that the user chose stays.
+      const remembered = matches.filter((item) => !isUndone(item));
+      const selected = remembered.find((item) => item.selected) ?? remembered.find(isNew);
+      if (selected) {
+        for (const item of items) item.selected = item === selected;
+        this._selectedValues = new Set([selected.value]);
+      }
+      this._updateTabindex(selected, current);
     }
-    if (selected) {
-      for (const item of items) item.selected = item === selected;
-      this._selectedValues = new Set([selected.value]);
-    }
-    this._updateTabindex(selected, current);
+    this._synced = new Map(items.map((item) => [item, String(item.value)]));
+  }
+
+  /**
+   * The tree selects an item that arrives with a value that it remembers. Not if the application has
+   * cleared that value in the items or, without `multi-select`, has selected another one.
+   */
+  private _findUndone() {
+    const known = [...this._synced].filter(([item, value]) => String(item.value) === value);
+    const selected = new Set(known.filter(([item]) => item.selected).map(([, value]) => value));
+    for (const [, value] of known) if (!selected.has(value)) this._undone.add(value);
+    const own = String(this._selected);
+    if (!this._multiSelect && selected.size > 0 && !selected.has(own)) this._undone.add(own);
   }
 
   /** Tells each item its place among its siblings, which it does not see come and go. */
