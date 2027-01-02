@@ -1308,6 +1308,17 @@ describe("items added or removed after connection", () => {
       expect(selections.map((detail) => detail.value)).toEqual(["t"]);
     });
 
+    it("does not scroll the page to the new item when the panel shows it", async () => {
+      await mount(TWO_ITEMS);
+      menu.open = true;
+      const item = createItem("p");
+      const focus = vi.spyOn(item, "focus");
+      content.replaceChildren(item);
+      await settle();
+      expect(activeId()).toBe(item.id);
+      expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    });
+
     it("reports the new item when the list is rendered again with the same values", async () => {
       await mount(TWO_ITEMS);
       menu.open = true;

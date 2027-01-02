@@ -960,9 +960,9 @@ describe("MenuController", () => {
       });
 
       it("stays open when the page moves the focus", () => {
-        const { controller, items } = createMenu(["A"], { scroll: "close" });
-        controller.open("none");
-        items[0].focus();
+        const { controller, items } = createMenu(["A", "B"], { scroll: "close" });
+        controller.open("first");
+        items[1].focus();
         window.dispatchEvent(new Event("scroll"));
         expect(controller.isOpen).toBe(true);
       });
@@ -1964,6 +1964,13 @@ describe("MenuController", () => {
       vi.advanceTimersToNextFrame();
       expect(content.style.maxHeight).toBe("300px");
       expect(placeOf(content)).toEqual([200, 50]);
+    });
+
+    it("places it again before it moves the focus, as its items can have changed", () => {
+      const { controller, content, items } = openAt(200, 300, { width: 150, height: 40 });
+      layOut(content, { width: 150, height: 800 });
+      controller.focusItem(items[0]);
+      expect(content.style.maxHeight).toBe("300px");
     });
 
     it("counts the container around a positioned ancestor, and the one around that", () => {

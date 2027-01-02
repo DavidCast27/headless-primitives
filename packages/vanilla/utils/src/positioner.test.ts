@@ -487,6 +487,15 @@ describe("Positioner", () => {
       const submenu = panelWith({ width: 200, height: 701, overflow: "visible" });
       place(submenu, at(900, 500), beside);
       expect(placeOf(submenu)).toEqual([700, 500, "inline-start", "start"]);
+      const wide = panelWith({ width: 700, height: 701, overflow: "visible" });
+      place(wide, at(400, 500), beside);
+      expect(placeOf(wide)).toEqual([300, 500, "inline-end", "start"]);
+    });
+
+    it("shows the start of one at a point that is taller than the window", () => {
+      const panel = panelWith({ width: 200, height: 701, overflow: "visible" });
+      place(panel, at(300, 500, 0, 0), beside);
+      expect(placeOf(panel).slice(0, 2)).toEqual([300, 0]);
     });
 
     it("keeps one of the height of the window in it", () => {
