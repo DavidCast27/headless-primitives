@@ -450,6 +450,56 @@ describe("a click that a label sends to hp-combobox", () => {
   });
 });
 
+describe("the name that a label gives to the input", () => {
+  const nameOf = (input: Element) =>
+    (input.getAttribute("aria-labelledby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent)
+      .join(" ");
+
+  /** happy-dom has no `internals.labels`: the label is the one around the combobox. */
+  async function mountLabelled(input = "<input />") {
+    const html = markup().replace("<input />", input);
+    document.body.innerHTML = `<div><label>Fruit</label>${html}</div>`;
+    const setLabels = (combobox: HeadlessCombobox) => {
+      const { internals } = combobox as unknown as { internals: object };
+      const get = () => combobox.parentElement?.querySelectorAll("label") ?? [];
+      Object.defineProperty(internals, "labels", { configurable: true, get });
+    };
+    setLabels(parts().combobox);
+    await settle();
+    return { ...parts(), setLabels };
+  }
+
+  it("goes with the input that is in use", async () => {
+    const { input } = await mountLabelled();
+    expect(nameOf(input)).toBe("Fruit");
+    const next = document.createElement("input");
+    input.before(next);
+    input.type = "checkbox";
+    await settle();
+    expect(nameOf(next)).toBe("Fruit");
+    expect(input.hasAttribute("aria-labelledby")).toBe(false);
+  });
+
+  it("is the one of its own label in a copy", async () => {
+    const { combobox, setLabels } = await mountLabelled();
+    const copy = combobox.parentElement!.cloneNode(true) as HTMLElement;
+    copy.querySelector("label")!.textContent = "Color";
+    document.body.append(copy);
+    setLabels(copy.querySelector("hp-combobox")!);
+    await settle();
+    expect(nameOf(copy.querySelector("input")!)).toBe("Color");
+    expect(nameOf(parts().input)).toBe("Fruit");
+  });
+
+  it.each([`aria-label="Mine"`, `aria-labelledby="mine"`])("leaves %s", async (attribute) => {
+    const { input } = await mountLabelled(`<input ${attribute} />`);
+    expect(input.outerHTML).toContain(attribute);
+    expect(input.hasAttribute("aria-label")).toBe(!input.hasAttribute("aria-labelledby"));
+  });
+});
+
 it("the browser does not offer its own list, unless the page asks for it", async () => {
   expect((await mount()).input.getAttribute("autocomplete")).toBe("off");
   document.body.innerHTML = markup().replace("<input", `<input autocomplete="country"`);

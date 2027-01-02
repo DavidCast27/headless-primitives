@@ -32,6 +32,9 @@ const WRITTEN = [
   "aria-disabled",
 ];
 
+/** Holds the `aria-labelledby` that the component wrote in the input. A copy has it too. */
+const LABELS_MARK = "data-hp-combobox-labels";
+
 const CUTS = /auto|scroll|hidden|clip|overlay/;
 
 /** The properties that can make an element hold the `position: fixed` ones in it, when unset. */
@@ -74,6 +77,15 @@ function pressedIn(event: MouseEvent, around: Element): Element[] {
 /** Whether a press inside `option` is on a control in it. */
 function isOnControl(event: MouseEvent, option: Element): boolean {
   return pressedIn(event, option).some((element) => element.matches(CONTROLS));
+}
+
+/** Leaves the `aria-labelledby` that the page wrote. */
+function removeLabels(input: HTMLInputElement) {
+  const ids = input.getAttribute(LABELS_MARK);
+  if (ids !== null && ids === input.getAttribute("aria-labelledby")) {
+    input.removeAttribute("aria-labelledby");
+  }
+  input.removeAttribute(LABELS_MARK);
 }
 
 @customElement("hp-combobox-input")
@@ -249,8 +261,6 @@ export class HeadlessCombobox extends FormAssociatedElement {
 
   private _wasDisabled = false;
   private _placeholder = "";
-  /** What this component wrote in the `aria-labelledby` of the input. */
-  private _labelIds = "";
 
   @property({ type: String, reflect: true, useDefault: true })
   get placeholder(): string {
@@ -379,13 +389,15 @@ export class HeadlessCombobox extends FormAssociatedElement {
   // and what the user reaches is the input.
   private _syncLabel() {
     const input = this._inputElement;
-    const current = input?.getAttribute("aria-labelledby") ?? null;
-    if (!input || (current !== null && current !== this._labelIds)) return;
-    const isNamed = input.hasAttribute("aria-label") || !!input.labels?.length;
-    const labels = isNamed ? [] : Array.from(this.internals?.labels ?? []);
-    this._labelIds = labels.map((label) => ensureId(label as HTMLLabelElement)).join(" ");
-    if (this._labelIds) input.setAttribute("aria-labelledby", this._labelIds);
-    else input.removeAttribute("aria-labelledby");
+    if (!input) return;
+    removeLabels(input);
+    const isNamed = ["aria-label", "aria-labelledby"].some((name) => input.hasAttribute(name));
+    if (isNamed || input.labels?.length) return;
+    const labels = Array.from(this.internals?.labels ?? []) as HTMLLabelElement[];
+    if (labels.length === 0) return;
+    const ids = labels.map(ensureId).join(" ");
+    input.setAttribute("aria-labelledby", ids);
+    input.setAttribute(LABELS_MARK, ids);
   }
 
   private _bind() {
@@ -405,7 +417,10 @@ export class HeadlessCombobox extends FormAssociatedElement {
         this._inputElement?.addEventListener(name, listener);
       }
       // The one of before can stay in the page, for example when its type is no longer one of text.
-      for (const name of WRITTEN) this._boundInput?.removeAttribute(name);
+      if (this._boundInput) {
+        for (const name of WRITTEN) this._boundInput.removeAttribute(name);
+        removeLabels(this._boundInput);
+      }
       this._boundInput = this._inputElement;
     }
 
