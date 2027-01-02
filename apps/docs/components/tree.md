@@ -230,7 +230,7 @@ Al borrar `value` con `null`, `undefined`, `""` o quitando el atributo, el nodo 
 - `aria-disabled` — Sincronizado con `disabled`.
 - `data-state` — `"open"` | `"closed"` | `"leaf"`.
 - `aria-level`, `aria-posinset` y `aria-setsize` — Nivel y posición entre sus hermanos. Los escribe el árbol.
-- `tabindex` — Roving: `0` para seleccionado, `-1` para los demás. Si no hay ninguno seleccionado y visible, lo tiene el primero, y también si se quita el que lo tenía. Si un nodo se cierra y oculta al que tiene `0`, lo recibe él. En selección simple, al abrirse vuelve al seleccionado.
+- `tabindex` — `0` en un solo nodo, por el que entra `Tab`, y `-1` en los demás. Mientras el foco está en el árbol, es el nodo que lo tiene. Si no, en selección simple es el seleccionado, si se puede ver; en otro caso, el último que tuvo el foco, y si no hay ninguno, el primero. Si un nodo se cierra y oculta al que tiene `0`, lo recibe él.
 
 ### `hp-tree-group`
 
@@ -259,6 +259,14 @@ Adhiere al [patrón WAI-ARIA APG para TreeView](https://www.w3.org/WAI/ARIA/apg/
 | `Enter` / `Space` | Selecciona y/o expande/colapsa.                         |
 
 Cada tecla actúa solo sobre el nodo que tiene el foco, no sobre los nodos que lo contienen.
+
+- Si el texto va de derecha a izquierda (`dir="rtl"`), `ArrowLeft` y `ArrowRight` intercambian sus acciones.
+- En los extremos, `ArrowDown` y `ArrowUp` no dan la vuelta.
+- Las teclas saltan los nodos ocultos o con `inert`.
+- Las flechas, `Home` y `End` con `Alt`, `Ctrl` o `Meta` quedan para el navegador. `Enter` y `Space` funcionan igual con cualquiera de ellas.
+- Un campo de texto o una lista dentro de un nodo conservan sus teclas, y un botón o un enlace conservan `Enter` y `Space`. El clic que hacen con ellas también llega al nodo, como el del ratón.
+
+Si el nodo que tiene el foco se elimina o se oculta, el foco pasa al siguiente nodo visible, o al anterior si no hay otro. Si la página vuelve a crear los nodos, pasa al nuevo con el mismo `value`. Si se cierra un nodo que lo contiene, pasa al que se cierra. Nada de esto selecciona un nodo ni emite eventos.
 
 Las teclas que mueven el foco también llegan a los nodos con `disabled` y salen de ellos, para que un lector de pantalla los pueda anunciar. En un nodo deshabilitado, `Enter`, `Space` y las flechas no lo seleccionan, abren ni cierran: `ArrowLeft` mueve al nodo padre aunque esté abierto.
 
