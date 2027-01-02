@@ -581,6 +581,9 @@ export class HeadlessCombobox extends HeadlessElement {
         this._highlightedIndex >= this._filteredOptions.length
       ) {
         this._setActiveIndex(0);
+      } else if (!this._prevOpen) {
+        // It keeps the highlight of the last time, and the list is back at its start.
+        this._scrollToHighlighted(this._filteredOptions[this._highlightedIndex]!);
       }
     }
     this._syncHighlighted();

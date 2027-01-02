@@ -9,3 +9,5 @@ The component no longer writes `min-width` in the `style` of `hp-combobox-conten
 It opens above the field when it does not fit below and fits above, and stays on its side while the user types, as long as it fits there. A list wider than its field moves to the left to stay in the window. Inside a container that would cut it, it does not go past the start of the container.
 
 While it is open, `hp-combobox-content` has `data-side`, which is `"bottom"` or `"top"`, and `data-align`, which is `"start"`, so that CSS can follow its place.
+
+When the list opens again, the option that is still highlighted is in view.

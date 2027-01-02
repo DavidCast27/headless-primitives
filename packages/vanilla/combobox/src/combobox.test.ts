@@ -918,6 +918,18 @@ describe("place of the list", () => {
     },
   );
 
+  it("shows the highlighted option again when it opens again", () => {
+    open(new DOMRect(100, 100, 220, 40));
+    combobox.openCombobox("last");
+    combobox.open = false;
+    const scroll = vi.spyOn(content.lastElementChild!, "scrollIntoView");
+    const onHighlight = vi.fn();
+    combobox.addEventListener("hp-highlight", onHighlight);
+    combobox.open = true;
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(onHighlight).not.toHaveBeenCalled();
+  });
+
   describe("while the user types", () => {
     it("has the size of the options that match before it chooses a side", () => {
       setField(new DOMRect(100, 600, 220, 40));

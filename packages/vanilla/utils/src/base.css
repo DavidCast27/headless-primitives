@@ -1093,6 +1093,8 @@ hp-select-value {
 hp-combobox-content {
   position: absolute;
   z-index: var(--hp-z-index-popover);
+  /* As wide as the field, with its border and padding. */
+  box-sizing: border-box;
   min-width: 100%;
   /* color-scheme garantiza que Canvas/CanvasText se resuelvan igual en dark mode */
   color-scheme: light dark;
