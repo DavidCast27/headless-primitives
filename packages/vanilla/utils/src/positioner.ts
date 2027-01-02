@@ -58,8 +58,6 @@ export class Positioner {
   private _align = new Kept<Align>();
   /** Where nothing clips the panel. */
   private _visibleArea: Area | null = null;
-  /** What the limits of its size depend on. */
-  private _limitedFor = "";
 
   constructor(options: PositionOptions) {
     this._options = options;
@@ -104,8 +102,8 @@ export class Positioner {
     const askedAlign = align?.() ?? "start";
     const isBeside = askedSide === "inline-end";
 
-    freeWidth(panel);
     const style = getComputedStyle(panel);
+    freeWidth(panel, style);
     // `auto` is not always resolved, and then it is not known what to correct.
     if (Number.isNaN(parseFloat(style.left))) panel.style.left = "0px";
     if (Number.isNaN(parseFloat(style.top))) panel.style.top = "0px";
@@ -113,21 +111,6 @@ export class Positioner {
     const canScroll = style.overflowY !== "visible";
     const scale = scaleAround(panel, style);
 
-    const room = { area, top: around.top, bottom: around.bottom, askedSide, scale };
-    const limitedFor = () => {
-      const { maxWidth, maxHeight } = panel.style;
-      return JSON.stringify([room, panel.scrollWidth, panel.scrollHeight, maxWidth, maxHeight]);
-    };
-    const isLimited = hasLimits(panel);
-    // Its own limits hide the size that it would have. While nothing changes they are still right,
-    // and to take them off would start a transition again in each frame.
-    const keepsLimits = isLimited && this._limitedFor === limitedFor();
-    const { scrollTop } = panel;
-    if (isLimited && !keepsLimits) restoreStyles(panel, LIMITS);
-
-    const limit = (name: "max-width" | "max-height", available: number) => {
-      if (canScroll && !keepsLimits) limitSize(panel, style, name, available);
-    };
     const x = { start: around.left, end: around.right, min: area.left, max: area.right };
     const y = { start: around.top, end: around.bottom, min: area.top, max: area.bottom };
     const [main, cross] = isBeside ? [x, y] : [y, x];
@@ -148,20 +131,23 @@ export class Positioner {
         ? main.max - Math.max(main.min, main.end + gap)
         : Math.min(main.max, main.start - gap) - main.min;
 
-    limit("max-width", (area.right - area.left) / scale.x);
-    let size = mainSize();
     const other = OPPOSITE_SIDE[askedSide];
-    let chosenSide = keepsLimits
-      ? this._side.current
-      : this._side.choose(askedSide, other, (side) => fits(startOfSide(side, size), size, main));
-    if (!chosenSide) {
-      // A panel beside its anchor is not limited by it, and covers it on any of the two sides.
-      chosenSide = !isBeside && roomAt(other) > roomAt(askedSide) ? other : askedSide;
-      this._side.current = chosenSide;
+    const isOtherLarger = !isBeside && roomAt(other) > roomAt(askedSide);
+    if (canScroll) {
+      // A panel beside its anchor is not limited by it, and can cover it.
+      const largest = isBeside ? 0 : roomAt(isOtherLarger ? other : askedSide);
+      limitSize(panel, style, "max-width", (area.right - area.left) / scale.x);
+      limitSize(
+        panel,
+        style,
+        "max-height",
+        (largest > 0 ? largest : area.bottom - area.top) / scale.y,
+      );
     }
-    const largest = isBeside ? 0 : roomAt(chosenSide);
-    limit("max-height", (largest > 0 ? largest : area.bottom - area.top) / scale.y);
-    size = mainSize();
+    let size = mainSize();
+    const chosenSide =
+      this._side.choose(askedSide, other, (side) => fits(startOfSide(side, size), size, main)) ??
+      (isOtherLarger ? other : askedSide);
     const along = clamp(startOfSide(chosenSide, size), size, main);
 
     size = crossSize();
@@ -171,11 +157,6 @@ export class Positioner {
       ) ?? askedAlign;
     const across = clamp(startOfEdge(chosenAlign, size), size, cross, gap);
 
-    if (hasLimits(panel)) {
-      this._limitedFor = limitedFor();
-      // Without the limits there was less to scroll.
-      if (panel.scrollTop !== scrollTop) panel.scrollTo({ top: scrollTop, behavior: "instant" });
-    }
     const [left, top] = isBeside ? [along, across] : [across, along];
     // It is corrected by how far it is from there. That is right in any containing block.
     const rect = panel.getBoundingClientRect();
@@ -228,7 +209,6 @@ export class Positioner {
     this._side.current = null;
     this._align.current = null;
     this._visibleArea = null;
-    this._limitedFor = "";
     if (panel) placedBy.set(panel, this);
     if (last && placedBy.get(last) === this) {
       placedBy.delete(last);
@@ -253,8 +233,6 @@ class Kept<T extends Side | Align> {
 
 // Inline styles
 
-const LIMITS = ["max-width", "max-height"];
-
 /** Who places each panel now. Another `Positioner` can take it from one that ended. */
 const placedBy = new WeakMap<HTMLElement, Positioner>();
 
@@ -264,31 +242,49 @@ interface OwnStyle {
   /** The ones of the page that it replaced. */
   page: string;
   priority: string;
+  /** What the panel had with them, or with a style sheet. */
+  computed: string;
 }
 
 /** By panel and name. They outlive their `Positioner` while the panel fades out. */
 const ownStyles = new WeakMap<HTMLElement, Map<string, OwnStyle>>();
 
-function writeStyle(panel: HTMLElement, name: string, value: string): void {
-  const { style } = panel;
-  const styles = ownStyles.get(panel) ?? new Map<string, OwnStyle>();
-  ownStyles.set(panel, styles);
-  const page = style.getPropertyValue(name);
-  const last = styles.get(name);
-  const isOwn = !!last && page === last.own;
-  const priority = isOwn ? last.priority : style.getPropertyPriority(name);
-  style.setProperty(name, value);
-  const own = style.getPropertyValue(name);
-  styles.set(name, { own, page: isOwn ? last.page : page, priority });
+/** What this wrote, unless the page has written another one meanwhile. */
+function ownStyleOf(panel: HTMLElement, name: string): OwnStyle | undefined {
+  const last = ownStyles.get(panel)?.get(name);
+  return last?.own === panel.style.getPropertyValue(name) ? last : undefined;
 }
 
-function restoreStyles(panel: HTMLElement, names?: string[]): void {
+/** The computed value that the page gives to the panel. */
+function pageStyleOf(panel: HTMLElement, style: CSSStyleDeclaration, name: string): string {
+  return ownStyleOf(panel, name)?.computed ?? style.getPropertyValue(name);
+}
+
+function writeStyle(
+  panel: HTMLElement,
+  computed: CSSStyleDeclaration,
+  name: string,
+  value: string,
+): void {
+  const { style } = panel;
+  const last = ownStyleOf(panel, name) ?? {
+    page: style.getPropertyValue(name),
+    priority: style.getPropertyPriority(name),
+    computed: computed.getPropertyValue(name),
+  };
+  if (style.getPropertyValue(name) !== value) style.setProperty(name, value);
+  const styles = ownStyles.get(panel) ?? new Map<string, OwnStyle>();
+  styles.set(name, { ...last, own: style.getPropertyValue(name) });
+  ownStyles.set(panel, styles);
+}
+
+/** Gives the page one of its styles back, or all of them. */
+function restoreStyles(panel: HTMLElement, only?: string): void {
   const styles = ownStyles.get(panel);
-  styles?.forEach(({ own, page, priority }, name) => {
-    if (names && !names.includes(name)) return;
+  styles?.forEach(({ page, priority }, name) => {
+    if (only && name !== only) return;
+    if (ownStyleOf(panel, name)) panel.style.setProperty(name, page, priority);
     styles.delete(name);
-    // The page may have written another one meanwhile.
-    if (panel.style.getPropertyValue(name) === own) panel.style.setProperty(name, page, priority);
   });
 }
 
@@ -301,33 +297,39 @@ async function restoreAfterExit(panel: HTMLElement): Promise<void> {
   if (!placedBy.has(panel)) restoreStyles(panel);
 }
 
-function hasLimits(panel: HTMLElement): boolean {
-  const styles = ownStyles.get(panel);
-  return LIMITS.some((name) => styles?.has(name));
-}
-
 /**
  * In a narrow container, the automatic width depends on `left`, and `left` on the width. This leaves
  * room for all of it. With a `right` of the page, the panel would fill that room.
  */
-function freeWidth(panel: HTMLElement): void {
-  writeStyle(panel, "margin-right", "-99999px");
-  writeStyle(panel, "right", "auto");
+function freeWidth(panel: HTMLElement, style: CSSStyleDeclaration): void {
+  writeStyle(panel, style, "margin-right", "-99999px");
+  writeStyle(panel, style, "right", "auto");
 }
 
-/** Makes the panel fit in `available`, which is in its own pixels. */
+/**
+ * Makes the panel fit in `available`, which is in its own pixels, and not larger than the page lets
+ * it be. A limit only changes to another one, or goes when it limits nothing: without it for a
+ * moment, the panel would lose what the user scrolled to.
+ */
 function limitSize(
   panel: HTMLElement,
   style: CSSStyleDeclaration,
   name: "max-width" | "max-height",
   available: number,
 ): void {
-  const size = name === "max-width" ? panel.offsetWidth : panel.offsetHeight;
+  const isWidth = name === "max-width";
+  const size = isWidth ? panel.offsetWidth : panel.offsetHeight;
+  const inner = () => parseFloat(isWidth ? style.width : style.height);
   // Without any visible part there is nothing to fit in.
-  if (available <= 0 || size <= available) return;
+  if (available <= 0 || (size <= available && !ownStyleOf(panel, name))) return;
   // With `box-sizing: content-box`, the limit does not count the padding and the border.
-  const inner = parseFloat(name === "max-width" ? style.width : style.height) || size;
-  writeStyle(panel, name, `${Math.max(0, Math.floor(available - (size - inner)))}px`);
+  const limit = Math.max(0, Math.floor(available - (size - (inner() || size))));
+  const ofPage = pageStyleOf(panel, style, name);
+  const isPercent = ofPage.includes("%");
+  if (!isPercent && parseFloat(ofPage) <= limit) return restoreStyles(panel, name);
+  writeStyle(panel, style, name, isPercent ? `min(${ofPage}, ${limit}px)` : `${limit}px`);
+  // While a transition changes the limit, `style` has the value of that moment.
+  if (inner() < parseFloat(style.getPropertyValue(name)) - 1) restoreStyles(panel, name);
 }
 
 // Places. All of them are in viewport coordinates.

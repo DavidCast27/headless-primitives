@@ -23,9 +23,25 @@ interface PanelLayout extends Box {
   isMirrored?: true;
   /** The `max-height` of the style sheet. */
   cssMaxHeight?: number;
+  /** Above and below, with `box-sizing: content-box`. */
+  padding?: number;
+  /** The largest height that it has had since the test reset it. */
+  tallest?: number;
 }
 
-const computed = new Map<Element, Record<string, string>>();
+/** Computed styles that happy-dom does not know, or that come from a style sheet. */
+const computed = new Map<Element, Record<string, () => string>>();
+
+function compute(element: Element, styles: Record<string, string | (() => string)>) {
+  const own = computed.get(element) ?? {};
+  for (const [name, value] of Object.entries(styles)) {
+    own[name] = typeof value === "string" ? () => value : value;
+  }
+  computed.set(element, own);
+}
+
+const camelCase = (name: string) => name.replace(/-./g, (match) => match[1]!.toUpperCase());
+
 let controller: AbortController;
 
 function el(css = "", parent: Element = document.body): HTMLElement {
@@ -42,13 +58,23 @@ function panelWith(layout: PanelLayout): HTMLElement {
   const px = (name: string) => parseFloat(panel.style.getPropertyValue(name));
   const width = () => Math.min(layout.width, px("max-width") || Infinity);
   // An inline value wins over the one of the style sheet.
-  const height = () => Math.min(layout.height, px("max-height") || layout.cssMaxHeight || Infinity);
+  const { padding = 0 } = layout;
+  const maxHeight = () => {
+    const inline = px("max-height");
+    return Number.isNaN(inline) ? (layout.cssMaxHeight ?? Infinity) : inline;
+  };
+  const height = () => Math.min(layout.height, maxHeight() + padding);
   let scrollTop = 0;
   /** What is scrolled out changes with the height, as soon as something reads the layout. */
   const layOut = () => {
     scrollTop = Math.max(0, Math.min(scrollTop, layout.height - height()));
+    layout.tallest = Math.max(layout.tallest ?? 0, height());
     return height();
   };
+  compute(panel, {
+    maxHeight: () => (maxHeight() === Infinity ? "none" : `${maxHeight()}px`),
+    height: () => `${layOut() - padding}px`,
+  });
   Object.defineProperties(panel, {
     offsetParent: { configurable: true, value: "offsetParent" in layout ? null : parent },
     offsetWidth: { get: width },
@@ -141,7 +167,12 @@ describe("Positioner", () => {
       const own = computed.get(element);
       if (!own) return style;
       return new Proxy(style, {
-        get: (_, key) => own[key as string] ?? Reflect.get(style, key, style),
+        get: (_, key) => {
+          if (key === "getPropertyValue") {
+            return (name: string) => own[camelCase(name)]?.() ?? style.getPropertyValue(name);
+          }
+          return own[key as string]?.() ?? Reflect.get(style, key, style);
+        },
       });
     });
   });
@@ -320,16 +351,16 @@ describe("Positioner", () => {
     });
 
     it("leaves the padding and the border out of the limit of a content-box panel", () => {
-      const panel = panelWith(tall);
-      // The rest of the 900px is padding and border.
-      computed.set(panel, { height: "880px" });
+      const panel = panelWith({ ...tall, padding: 20 });
       place(panel, at(300, 200));
       expect(panel.style.maxHeight).toBe("460px");
+      nextFrame();
+      expect(panel.style.maxHeight).toBe("460px");
+      expect(placeOf(panel)).toEqual([300, 220, "bottom", "start"]);
     });
 
     it("writes no negative limit, which would be ignored", () => {
-      const panel = panelWith(tall);
-      computed.set(panel, { height: "300px" });
+      const panel = panelWith({ ...tall, padding: 600 });
       place(panel, at(300, 200));
       expect(panel.style.maxHeight).toBe("0px");
     });
@@ -372,6 +403,33 @@ describe("Positioner", () => {
         nextFrame();
         expect(panel.style.maxHeight).toBe("");
         expect(panel.offsetHeight).toBe(320);
+      });
+
+      // That would stop a smooth scroll, and move what is scrolled, also in an element inside.
+      it.each([
+        ["the anchor moves", 1, 0],
+        ["the content grows", 0, 100],
+      ])("never gets taller than the room when %s", (_, moves, grows) => {
+        const layout: PanelLayout = { ...tall };
+        const panel = panelWith(layout);
+        let top = 200;
+        place(panel, () => at(300, top));
+        layout.tallest = 0;
+        top += moves;
+        layout.height += grows;
+        nextFrame();
+        expect(panel.style.maxHeight).toBe(`${480 - moves}px`);
+        expect(layout.tallest).toBeLessThanOrEqual(480);
+      });
+
+      it("changes its side when a point goes near the other edge", () => {
+        const panel = panelWith(tall);
+        let left = 100;
+        place(panel, () => at(left, 200, 0, 0), beside);
+        expect(placeOf(panel)).toEqual([100, 0, "inline-end", "start"]);
+        left = 900;
+        nextFrame();
+        expect(placeOf(panel)).toEqual([700, 0, "inline-start", "start"]);
       });
 
       it("keeps what the user scrolled to", () => {
@@ -426,7 +484,7 @@ describe("Positioner", () => {
       { transform: "matrix(0, 1, -1, 0, 0, 0)" },
     ])("stays in it too when an ancestor has %o", (effect) => {
       const layout = inBox();
-      computed.set(document.body, effect);
+      compute(document.body, effect);
       const panel = panelWith({ ...size, ...layout });
       place(panel, at(200, 300));
       expect(panel.getAttribute("data-side")).toBe("top");
@@ -446,8 +504,8 @@ describe("Positioner", () => {
 
     it("does not count the overflow of the body, which is the one of the window", () => {
       const root = document.documentElement;
-      computed.set(root, { overflowX: "visible" });
-      computed.set(document.body, { overflowX: "hidden", overflowY: "hidden" });
+      compute(root, { overflowX: "visible" });
+      compute(document.body, { overflowX: "hidden", overflowY: "hidden" });
       vi.spyOn(document.body, "clientHeight", "get").mockReturnValue(60);
       vi.spyOn(document.body, "clientWidth", "get").mockReturnValue(1000);
       const panel = panelWith({ ...size, parent: document.body });
@@ -554,7 +612,7 @@ describe("Positioner", () => {
 
     it("moves it the other way in an ancestor that mirrors it", () => {
       const parent = el();
-      computed.set(parent, { transform: "matrix(-1, 0, 0, 1, 0, 0)" });
+      compute(parent, { transform: "matrix(-1, 0, 0, 1, 0, 0)" });
       const origin = { x: 400, y: 100 };
       const panel = panelWith({ ...size, parent, origin, isMirrored: true });
       const positioner = place(panel, at(300, 200));
@@ -746,7 +804,7 @@ describe("Positioner", () => {
 
     it("leaves room for the scroll-padding, which a sticky label can cover", () => {
       const { panel, items, positioner } = openList();
-      computed.set(panel, { scrollPaddingTop: "30px", scrollPaddingBottom: "10px" });
+      compute(panel, { scrollPaddingTop: "30px", scrollPaddingBottom: "10px" });
       positioner.scrollTo(items[19]);
       expect(panel.scrollTop).toBe(520);
       positioner.scrollTo(items[5]);
@@ -760,9 +818,9 @@ describe("Positioner", () => {
       ["a turned ancestor", () => ({}), { rotate: "20deg" }],
     ])("does nothing with %s, and says so", (_, ofPanel, ofParent) => {
       const layout = inBox();
-      computed.set(layout.parent, ofParent as Record<string, string>);
+      compute(layout.parent, ofParent as Record<string, string>);
       const { panel, items, positioner } = openList(20, layout);
-      computed.set(panel, ofPanel() as Record<string, string>);
+      compute(panel, ofPanel() as Record<string, string>);
       expect(positioner.scrollTo(items[19])).toBe(false);
       expect(panel.scrollTop).toBe(0);
     });
