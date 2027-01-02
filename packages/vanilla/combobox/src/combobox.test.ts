@@ -218,7 +218,7 @@ describe("data-highlighted", () => {
     expect(input.getAttribute("aria-activedescendant")).toBe(option(value).id);
   };
 
-  beforeEach(() => {
+  beforeEach(async () => {
     combobox = document.createElement("hp-combobox");
     combobox.innerHTML = `
       <hp-combobox-input></hp-combobox-input>
@@ -228,6 +228,8 @@ describe("data-highlighted", () => {
         <hp-combobox-option value="cherry">Cherry</hp-combobox-option>
       </hp-combobox-content>`;
     document.body.appendChild(combobox);
+    // The combobox adds the input in a microtask.
+    await Promise.resolve();
     input = combobox.querySelector("input");
   });
 
