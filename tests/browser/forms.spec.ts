@@ -131,6 +131,10 @@ for (const [name, markup] of [
     expect(await focusedId(page)).toBe("next");
     expect(await sent(page)).toBe("x=70");
     expect(await events(page)).toEqual(["hp-input", "hp-input", "hp-change"]);
+
+    // Nor does a press on its background.
+    await page.locator("#slider").click({ position: { x: 3, y: 3 } });
+    await expect(page.locator(THUMB)).not.toBeFocused();
   });
 }
 
