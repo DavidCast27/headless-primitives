@@ -173,7 +173,7 @@ describe("ARIA of the triggers and the content that a collapsible owns", () => {
   /** Fails unless the trigger and the content of `id` name each other and carry its state. */
   function expectOwnParts(id: string, open: boolean) {
     expect(expanded(`${id}-trigger`), `aria-expanded of ${id}-trigger`).toEqual([String(open)]);
-    expect(content(id).id).toBe(`hp-collapsible-content-${get(id).hpId}`);
+    expect(content(id).id).not.toBe("");
     expect(attr(`${id}-trigger`, "aria-controls")).toBe(content(id).id);
     expect(content(id).getAttribute("aria-labelledby")).toBe(`${id}-trigger`);
     expect(content(id).getAttribute("data-state")).toBe(open ? "open" : "closed");
@@ -191,19 +191,20 @@ describe("ARIA of the triggers and the content that a collapsible owns", () => {
     const attributes = (el: Element) =>
       Object.fromEntries(Array.from(el.attributes, (each) => [each.name, each.value]));
     expect(attributes(root)).toEqual({ "data-hp-component": "collapsible" });
+    expect([trigger.id, content.id]).not.toContain("");
     expect(attributes(trigger)).toEqual({
       "data-hp-component": "collapsible-trigger",
       role: "button",
       tabindex: "0",
-      id: `hp-collapsible-trigger-${root.hpId}`,
+      id: trigger.id,
       "aria-expanded": "false",
-      "aria-controls": `hp-collapsible-content-${root.hpId}`,
+      "aria-controls": content.id,
     });
     expect(attributes(content)).toEqual({
       "data-hp-component": "collapsible-content",
       role: "region",
-      id: `hp-collapsible-content-${root.hpId}`,
-      "aria-labelledby": `hp-collapsible-trigger-${root.hpId}`,
+      id: content.id,
+      "aria-labelledby": trigger.id,
       "data-hp-panel": "",
       "data-state": "closed",
     });
@@ -247,12 +248,14 @@ describe("ARIA of the triggers and the content that a collapsible owns", () => {
     const content = root.querySelector("hp-collapsible-content") as HTMLElement;
     const ids = () =>
       Array.from(root.querySelectorAll("hp-collapsible-trigger"), (each: any) => each.id);
-    expect(ids()).toEqual([`hp-collapsible-trigger-${root.hpId}`, ""]);
-    expect(content.getAttribute("aria-labelledby")).toBe(`hp-collapsible-trigger-${root.hpId}`);
+    const [generated] = ids();
+    expect(generated).not.toBe("");
+    expect(ids()).toEqual([generated, ""]);
+    expect(content.getAttribute("aria-labelledby")).toBe(generated);
 
     root.open = true;
     await raf();
-    expect(ids()).toEqual([`hp-collapsible-trigger-${root.hpId}`, ""]);
+    expect(ids()).toEqual([generated, ""]);
     expect(
       Array.from(root.querySelectorAll("hp-collapsible-trigger"), (each: any) =>
         each.getAttribute("aria-expanded"),
@@ -260,7 +263,7 @@ describe("ARIA of the triggers and the content that a collapsible owns", () => {
     ).toEqual(["true", "true"]);
   });
 
-  it("takes the generated id back from a trigger that moved into a nested collapsible", async () => {
+  it("labels each content with its own trigger after one moves into a nested collapsible", async () => {
     document.body.innerHTML = collapsible(
       "outer",
       `<hp-collapsible-trigger data-trigger="1"></hp-collapsible-trigger>
@@ -269,21 +272,21 @@ describe("ARIA of the triggers and the content that a collapsible owns", () => {
     );
     await raf();
     const [first, second] = Array.from(document.querySelectorAll<HTMLElement>("[data-trigger]"));
-    const generated = `hp-collapsible-trigger-${get("outer").hpId}`;
-    expect([first.id, second.id]).toEqual([generated, ""]);
+    expect(content("outer").getAttribute("aria-labelledby")).toBe(first.id);
+    expect(second.id).toBe("");
 
     get("inner").prepend(first);
+    expect(second.id).not.toBe("");
+    expect(second.id).not.toBe(first.id);
     get("outer").open = true;
-    expect([first.id, second.id]).toEqual(["", generated]);
-    expect(content("outer").getAttribute("aria-labelledby")).toBe(generated);
+    expect(content("outer").getAttribute("aria-labelledby")).toBe(second.id);
 
     get("inner").open = true;
-    expect(first.id).toBe(`hp-collapsible-trigger-${get("inner").hpId}`);
     expect(content("inner").getAttribute("aria-labelledby")).toBe(first.id);
     expect(get("inner-trigger").getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("moves the generated id to a trigger added before the one that had it", async () => {
+  it("labels the content with a trigger added before the one that did it", async () => {
     document.body.innerHTML = collapsible(
       "root",
       `<hp-collapsible-trigger></hp-collapsible-trigger>
@@ -291,21 +294,23 @@ describe("ARIA of the triggers and the content that a collapsible owns", () => {
     );
     await raf();
     const root = get("root");
-    const generated = `hp-collapsible-trigger-${root.hpId}`;
     const ids = () =>
       Array.from(root.querySelectorAll("hp-collapsible-trigger"), (each: any) => each.id);
-    expect(ids()).toEqual([generated]);
+    const [old] = ids();
+    expect(content("root").getAttribute("aria-labelledby")).toBe(old);
 
     root.prepend(document.createElement("hp-collapsible-trigger"));
     root.open = true;
-    expect(ids()).toEqual([generated, ""]);
-    expect(content("root").getAttribute("aria-labelledby")).toBe(generated);
+    expect(ids()).toEqual([expect.stringMatching(/./), old]);
+    expect(ids()[0]).not.toBe(old);
+    expect(content("root").getAttribute("aria-labelledby")).toBe(ids()[0]);
 
     // An id that the author wrote over the generated one stays.
     root.firstElementChild.id = "mine";
     root.prepend(document.createElement("hp-collapsible-trigger"));
     root.open = false;
-    expect(ids()).toEqual([generated, "mine", ""]);
+    expect(ids().slice(1)).toEqual(["mine", old]);
+    expect(content("root").getAttribute("aria-labelledby")).toBe(ids()[0]);
   });
 
   it("writes to its own trigger when a nested collapsible comes first", async () => {
@@ -424,7 +429,7 @@ describe("ARIA of the triggers and the content that a collapsible owns", () => {
     expectOwnParts("outer", false);
     expectOwnParts("inner", false);
 
-    // Later than the frame after connection, they are synced with the next change of state.
+    // Later than the frame after connection.
     content("outer").insertAdjacentHTML("afterbegin", collapsible("late", parts("late"), "open"));
     outer.insertAdjacentHTML(
       "beforeend",
@@ -465,11 +470,17 @@ describe("ARIA of the triggers and the content that a collapsible owns", () => {
     get("outer-trigger").click();
     expectOwnParts("outer", true);
     expect(innerTrigger.getAttribute("aria-expanded")).toBe("true");
-    expect(innerTrigger.getAttribute("aria-controls")).toBe(`hp-collapsible-content-${inner.hpId}`);
+    expect(innerTrigger.getAttribute("aria-controls")).toBe(
+      inner.querySelector("hp-collapsible-content").id,
+    );
   });
 
   describe("with an id of the author on the content", () => {
-    const generated = (id: string) => `hp-collapsible-content-${get(id).hpId}`;
+    /** The id that the content has, which is not one of the author. */
+    const generated = (id: string) => {
+      expect(["", "first", "second", "late", "new"]).not.toContain(content(id).id);
+      return content(id).id;
+    };
     const withId = (id: string, contentId: string, nested = "") => `
       <hp-collapsible-trigger id="${id}-trigger"></hp-collapsible-trigger>
       <hp-collapsible-content data-content="${id}" id="${contentId}">${nested}</hp-collapsible-content>`;
@@ -519,7 +530,7 @@ describe("ARIA of the triggers and the content that a collapsible owns", () => {
         `<hp-collapsible-trigger id="root-trigger"></hp-collapsible-trigger>`,
       );
       await raf();
-      expect(attr("root-trigger", "aria-controls")).toBe(generated("root"));
+      expect(get("root-trigger").hasAttribute("aria-controls")).toBe(false);
 
       get("root").insertAdjacentHTML(
         "beforeend",

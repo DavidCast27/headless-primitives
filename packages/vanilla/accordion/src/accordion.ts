@@ -1,8 +1,13 @@
 import {
   HeadlessElement,
+  Parts,
   customElement,
+  ensureId,
   mirrorAttribute,
+  ownParts,
   removeFalse,
+  reportPart,
+  setReference,
   syncTriggerTabindex,
   toBoolean,
 } from "@headless-primitives/utils";
@@ -138,7 +143,6 @@ export class HeadlessAccordion extends HeadlessElement {
     this.addEventListener("hp-item-open", this._handleItemOpen as EventListener, {
       signal: this.signal,
     });
-    this.addEventListener("slotchange", () => this._updateItems(), { signal: this.signal });
     requestAnimationFrame(() => this._updateItems());
   }
 
@@ -165,20 +169,14 @@ export class HeadlessAccordion extends HeadlessElement {
   }
 
   private _updateItems() {
-    this._getItems().forEach((item) => {
-      if (typeof item.setInheritedDisabled === "function") {
-        item.setInheritedDisabled(isInDisabledAccordion(item));
-      }
-    });
-  }
-
-  private _getItems() {
-    return Array.from(this.querySelectorAll("hp-accordion-item")) as HeadlessAccordionItem[];
+    for (const item of this.querySelectorAll<HeadlessAccordionItem>("hp-accordion-item")) {
+      item.setInheritedDisabled?.(isInDisabledAccordion(item));
+    }
   }
 
   // The items of nested accordions follow their own.
   private _getOwnItems() {
-    return this._getItems().filter((item) => item.closest("hp-accordion") === this);
+    return ownParts<HeadlessAccordionItem>(this, "hp-accordion-item");
   }
 
   handleArrowNavigation(event: KeyboardEvent, current: HeadlessAccordionTrigger) {
@@ -250,10 +248,11 @@ export class HeadlessAccordionItem extends HeadlessElement {
   private _changes = 0;
   private _disabled = false;
   private _inheritedDisabled = false;
-  private _triggerId = "";
-  private _contentId = "";
-  // The trigger that got the generated id.
-  private _idTrigger?: HTMLElement;
+  private _parts = new Parts({
+    root: this,
+    names: ["hp-accordion-trigger", "hp-accordion-content"],
+    onChange: () => this._sync(),
+  });
 
   connectedCallback() {
     super.connectedCallback();
@@ -261,8 +260,6 @@ export class HeadlessAccordionItem extends HeadlessElement {
     this.setInheritedDisabled(isInDisabledAccordion(this));
     // Not for 0, which is a value.
     if (this._value === "") this._value = this.hpId;
-    this._triggerId = `hp-accordion-trigger-${this.value}`;
-    this._contentId = `hp-accordion-content-${this.value}`;
     // The trigger of a collapsible emits the same event, which is for its collapsible.
     const shared = {
       own: "hp-accordion-trigger",
@@ -276,7 +273,7 @@ export class HeadlessAccordionItem extends HeadlessElement {
     this.addEventListener("hp-trigger-click", this._handleTriggerClick as EventListener, {
       signal: this.signal,
     });
-    this.addEventListener("slotchange", () => this._sync(), { signal: this.signal });
+    this._parts.connect();
     this._sync();
     settled.add(this);
     this._takeSinglePanel();
@@ -285,6 +282,7 @@ export class HeadlessAccordionItem extends HeadlessElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._parts.disconnect();
     // It connects again with the other items of the tree that it is in by then.
     settled.delete(this);
   }
@@ -358,48 +356,27 @@ export class HeadlessAccordionItem extends HeadlessElement {
     changed.forEach((item, i) => item._announce(changes[i]));
   };
 
-  // The parts in an item nested in this one belong to that one, wherever they come in
-  // document order.
-  private _own(selector: string) {
-    return Array.from(this.querySelectorAll<HTMLElement>(selector)).filter(
-      (part) => part.closest("hp-accordion-item") === this,
-    );
-  }
-
   private _sync() {
-    const triggers = this._own("hp-accordion-trigger");
-    const content: HTMLElement | undefined = this._own("hp-accordion-content")[0];
+    const triggers = ownParts<HeadlessAccordionTrigger>(this, "hp-accordion-trigger");
+    const contents = ownParts(this, "hp-accordion-content");
+    const [content] = contents;
 
-    // The first trigger labels the content. The generated id goes to that one only: it is
-    // taken back from the trigger that had it, which may belong to another item by now.
-    const labelTrigger: HTMLElement | undefined = triggers[0];
-    if (labelTrigger && !labelTrigger.id) {
-      const last = this._idTrigger;
-      if (last !== labelTrigger && last?.id === this._triggerId) last.removeAttribute("id");
-      labelTrigger.id = this._triggerId;
-      this._idTrigger = labelTrigger;
+    // The ids that came with a copy are replaced. Of the triggers with no id, only the first one
+    // gets one, because it labels the content.
+    for (const part of [...triggers, ...contents]) {
+      if (part.id || part === content) ensureId(part);
     }
-
-    // The content keeps an id of the author, and every trigger names the one it has.
-    if (content && !content.id) content.id = this._contentId;
-    const contentId = content?.id ?? this._contentId;
 
     for (const trigger of triggers) {
       trigger.setAttribute("aria-expanded", String(this.open));
-      trigger.setAttribute("aria-controls", contentId);
-    }
-
-    // Added to the own `disabled` of each trigger, which stays as the consumer set it.
-    // Every trigger inherited it when it connected; the ones of a nested item are not ours.
-    for (const own of this.querySelectorAll<HeadlessAccordionTrigger>("hp-accordion-trigger")) {
-      if (own.closest("hp-accordion-item") !== this) continue;
-      own.setInheritedDisabled?.(this.disabled);
-      own.syncLocked?.();
+      setReference(trigger, "aria-controls", content);
+      // Added to the own `disabled` of each trigger, which stays as the consumer set it.
+      trigger.setInheritedDisabled?.(this.disabled);
     }
 
     if (content) {
       if (!content.hasAttribute("role")) content.setAttribute("role", "region");
-      if (labelTrigger?.id) content.setAttribute("aria-labelledby", labelTrigger.id);
+      setReference(content, "aria-labelledby", triggers[0]);
       content.setAttribute("data-hp-panel", "");
       content.setAttribute("data-state", this.open ? "open" : "closed");
     }
@@ -443,6 +420,12 @@ export class HeadlessAccordionTrigger extends HeadlessElement {
     if (!this.disabled && !this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
     this.addEventListener("click", this._handleClick, { signal: this.signal });
     this.addEventListener("keydown", this._handleKeyDown, { signal: this.signal });
+    reportPart(this);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    reportPart(this);
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -512,5 +495,11 @@ export class HeadlessAccordionContent extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "accordion-content");
     if (!this.hasAttribute("role")) this.setAttribute("role", "region");
+    reportPart(this);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    reportPart(this);
   }
 }
