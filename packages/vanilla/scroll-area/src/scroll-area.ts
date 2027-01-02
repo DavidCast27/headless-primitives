@@ -3,11 +3,22 @@ import { property } from "lit/decorators.js";
 import type { ScrollAreaOrientation } from "./types.js";
 
 /**
- * How far the viewport is from the start of its text. From right to left, the start is at the
- * right, and `scrollLeft` goes from 0 there to a negative number.
+ * Whether the content of the element starts at the right. There, `scrollLeft` goes from 0 to a
+ * negative number. In vertical text, the side of the first line tells, and not the direction.
  */
-const scrollFromStart = (viewport: HTMLElement) =>
-  isRtl(viewport) ? -viewport.scrollLeft : viewport.scrollLeft;
+function startsAtRight(element: HTMLElement): boolean {
+  const { writingMode } = getComputedStyle(element);
+  return writingMode.endsWith("-rl") || (!writingMode.endsWith("-lr") && isRtl(element));
+}
+
+/**
+ * How far the viewport is from the start of its content, in the horizontal. With fractional sizes,
+ * `scrollLeft` can be up to 1px out of its range.
+ */
+function scrollFromStart(viewport: HTMLElement): number {
+  const distance = startsAtRight(viewport) ? -viewport.scrollLeft : viewport.scrollLeft;
+  return Math.max(0, Math.min(distance, viewport.scrollWidth - viewport.clientWidth));
+}
 
 /** The viewport of the area that `part` belongs to, and not the one of an area inside it. */
 function viewportOf(part: HTMLElement): HTMLElement | null {
@@ -135,10 +146,11 @@ export class HeadlessScrollAreaViewport extends HeadlessElement {
       if (thumb) {
         const trackWidth = hScrollbar.clientWidth;
         const thumbWidth = Math.max(20, (this.clientWidth / this.scrollWidth) * trackWidth);
-        // From the left, 0 to 1. The CSS puts the thumb where the text of the scrollbar starts,
-        // whose direction can be another one than that of the viewport.
-        const place = this.scrollLeft / (this.scrollWidth - this.clientWidth) + Number(isRtl(this));
-        const thumbLeft = (place - Number(isRtl(hScrollbar))) * (trackWidth - thumbWidth);
+        // From the left, 0 to 1. The CSS puts the thumb at the side where the content of the
+        // scrollbar starts, which can be another one than that of the viewport.
+        const place =
+          this.scrollLeft / (this.scrollWidth - this.clientWidth) + Number(startsAtRight(this));
+        const thumbLeft = (place - Number(startsAtRight(hScrollbar))) * (trackWidth - thumbWidth);
         thumb.style.width = `${thumbWidth}px`;
         thumb.style.transform = `translateX(${thumbLeft}px)`;
       }
@@ -287,8 +299,7 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
       viewport.scrollTop = clickRatio * (viewport.scrollHeight - viewport.clientHeight);
     } else {
       const clickRatio = (e.clientX - rect.left) / rect.width;
-      // From right to left, the left end is the one of the negative number.
-      const ratio = isRtl(viewport) ? clickRatio - 1 : clickRatio;
+      const ratio = startsAtRight(viewport) ? clickRatio - 1 : clickRatio;
       viewport.scrollLeft = ratio * (viewport.scrollWidth - viewport.clientWidth);
     }
   };
@@ -300,8 +311,8 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
     const step = 40;
     const pageStep =
       this._orientation === "vertical" ? viewport.clientHeight : viewport.clientWidth;
-    // The sign of `scrollLeft` towards the end of the text. The arrows go to the side they show.
-    const toEnd = isRtl(viewport) ? -1 : 1;
+    // The sign of `scrollLeft` towards the end. The arrows go to the side that they show.
+    const toEnd = startsAtRight(viewport) ? -1 : 1;
 
     switch (e.key) {
       case "ArrowDown":

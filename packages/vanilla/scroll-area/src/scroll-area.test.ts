@@ -499,6 +499,21 @@ describe("HeadlessScrollArea", () => {
       }).toEqual(expected);
     });
 
+    // With fractional sizes, a browser goes a little over both ends.
+    it.each([
+      [1, { now: "0", hasStart: false, start: "0px", end: "800px" }],
+      [-801, { now: "800", hasStart: true, start: "800px", end: "0px" }],
+    ])("stays inside the range at %d", (left, expected) => {
+      scrollTo(left);
+      const { root, viewport, hScrollbar } = parts;
+      expect({
+        now: hScrollbar.getAttribute("aria-valuenow"),
+        hasStart: root.hasAttribute("data-overflow-x-start"),
+        start: viewport.style.getPropertyValue("--scroll-area-overflow-x-start"),
+        end: viewport.style.getPropertyValue("--scroll-area-overflow-x-end"),
+      }).toEqual(expected);
+    });
+
     it("follows a change of direction", () => {
       scrollTo(-400);
       parts.root.style.direction = "ltr";
