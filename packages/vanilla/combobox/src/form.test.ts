@@ -241,6 +241,28 @@ describe("the text of the input for a value that the page sets", () => {
     expect(hiddenIn(combobox)).toBe(1);
   });
 
+  // The browser reads the attribute when the children are there already. happy-dom does not.
+  it("does not filter it either when the options are there before the value", async () => {
+    await mount();
+    const combobox = document.createElement("hp-combobox") as HeadlessCombobox;
+    combobox.innerHTML = `<hp-combobox-input></hp-combobox-input>
+      <hp-combobox-content>${OPTIONS}</hp-combobox-content>`;
+    combobox.setAttribute("value", "b");
+    document.body.append(combobox);
+    await settle();
+    expect(combobox.querySelector("input")!.value).toBe("Banana");
+    expect(hiddenIn(combobox)).toBe(0);
+  });
+
+  it("leaves the filter of the user when the value has no option", async () => {
+    const { combobox, input } = await mount();
+    for (const value of [null, "unknown"]) {
+      type(input, "ban");
+      combobox.value = value;
+      expect([input.value, hiddenIn(combobox)]).toEqual(["ban", 1]);
+    }
+  });
+
   it("filters the list when its option is there already, as it did", async () => {
     const { combobox } = await mount();
     combobox.value = "b";
