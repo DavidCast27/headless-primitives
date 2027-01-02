@@ -3026,8 +3026,8 @@ describe("place of the list", () => {
       const [x, y] = [left, top].map((inset) => parseFloat(inset) || 0) as [number, number];
       return new DOMRect(field.x + x, field.y + y, listWidth, LIST_HEIGHT);
     };
-    Object.defineProperty(content, "offsetWidth", { value: listWidth });
-    Object.defineProperty(content, "offsetHeight", { value: LIST_HEIGHT });
+    Object.defineProperty(content, "offsetWidth", { value: listWidth, configurable: true });
+    Object.defineProperty(content, "offsetHeight", { value: LIST_HEIGHT, configurable: true });
     select.open = true;
   }
 
@@ -3114,6 +3114,99 @@ describe("place of the list", () => {
   it("moves to the left when it is wider than its field and does not fit", () => {
     open(new DOMRect(850, 100, 140, 40), { listWidth: 400 });
     expect(place().left).toBe("-250px");
+  });
+
+  describe("wider than its field, in a container at the right of the window", () => {
+    const cut = (overflow: string) => {
+      box.style.overflowX = overflow;
+      box.getBoundingClientRect = () => new DOMRect(760, 0, 240, 700);
+    };
+    const field = new DOMRect(780, 100, 200, 40);
+
+    it.each(["auto", "hidden"])("moves to the start of one with overflow %s", (overflow) => {
+      cut(overflow);
+      open(field, { listWidth: 400 });
+      expect(place()).toMatchObject({ left: "-20px", top: "46px", side: "bottom" });
+    });
+
+    it("does not scroll the container to the side when the highlight moves", () => {
+      cut("auto");
+      const item = content.querySelector("hp-select-item")!;
+      item.scrollIntoView = () => box.scrollTo({ left: box.scrollLeft + 1 });
+      open(field, { listWidth: 400 });
+      expect(box.scrollLeft).toBe(0);
+      select.open = false;
+      // There it is in view, and what the browser does with an item that is not stays.
+      open(new DOMRect(780, 100, 200, 40));
+      expect(box.scrollLeft).toBe(1);
+    });
+
+    it("moves only as much as it needs", () => {
+      cut("auto");
+      open(field, { listWidth: 230 });
+      expect(place().left).toBe("-10px");
+    });
+
+    it("does not move when its field starts before the container", () => {
+      cut("auto");
+      open(new DOMRect(740, 100, 200, 40), { listWidth: 400 });
+      expect(place().left).toBe("0px");
+    });
+
+    it("moves and opens above", () => {
+      cut("auto");
+      open(new DOMRect(780, 600, 200, 40), { listWidth: 400 });
+      expect(place()).toMatchObject({ left: "-20px", top: "-206px", side: "top" });
+    });
+
+    it("moves past one that does not cut it", () => {
+      cut("hidden");
+      select.style.position = "fixed";
+      open(field, { listWidth: 400 });
+      expect(place().left).toBe("-180px");
+      select.open = false;
+      box.style.transform = "translate(0px, 0px)";
+      select.open = true;
+      expect(place().left).toBe("-20px");
+    });
+  });
+
+  // The text of the list wraps by the room that it has to its right.
+  describe("moved before its text got shorter", () => {
+    let isShort: boolean;
+
+    beforeEach(async () => {
+      // The select that connected places its list once more in the next frame.
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      isShort = false;
+      const width = () => (isShort && parseFloat(content.style.left) === 0 ? 140 : 245);
+      open(new DOMRect(860, 100, 140, 40));
+      select.open = false;
+      const rect = content.getBoundingClientRect;
+      content.getBoundingClientRect = () => {
+        const { x, y, height } = rect();
+        return new DOMRect(x, y, width(), height);
+      };
+      Object.defineProperty(content, "offsetWidth", { get: width });
+      select.open = true;
+      expect(place().left).toBe("-105px");
+      isShort = true;
+    });
+
+    it("has the place of the new text when it opens again", () => {
+      select.open = false;
+      select.open = true;
+      expect(place().left).toBe("0px");
+    });
+
+    it.each<[string, () => void]>([
+      ["options", () => (content.innerHTML = '<hp-select-item value="b">B</hp-select-item>')],
+      ["text", () => (content.querySelector("hp-select-item")!.textContent = "B")],
+    ])("has it when the %s change while it is open", async (_name, change) => {
+      change();
+      await nextTask();
+      expect(place().left).toBe("0px");
+    });
   });
 
   it.each([

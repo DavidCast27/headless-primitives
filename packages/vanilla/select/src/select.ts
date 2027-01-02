@@ -35,6 +35,31 @@ function takesFocus(element: Element): boolean {
   return element.matches(TAKES_FOCUS) && !element.matches(":disabled");
 }
 
+const CUTS = /auto|scroll|hidden|clip|overlay/;
+
+/** The properties that can make an element hold the `position: fixed` ones in it, when unset. */
+const UNSET = {
+  transform: "none",
+  translate: "none",
+  scale: "none",
+  rotate: "none",
+  perspective: "none",
+  filter: "none",
+  backdropFilter: "none",
+  contain: "none",
+  contentVisibility: "visible",
+  containerType: "normal",
+  willChange: "auto",
+} as const;
+
+/** Some values of them do not. Then a container counts that does not cut the list. */
+function holdsFixed(style: CSSStyleDeclaration): boolean {
+  return Object.entries(UNSET).some(([name, unset]) => {
+    const value = style[name as keyof typeof UNSET];
+    return !!value && value !== unset;
+  });
+}
+
 const CONTROLS = "a[href], button, input, select, textarea, label";
 
 /** Whether `event` is on a control inside `item`, also in a shadow root. */
@@ -57,6 +82,11 @@ export class HeadlessSelect extends HeadlessElement {
   private _items: HeadlessSelectItem[] = [];
   private _activeIndex: number = -1;
   private _highlighted: HeadlessSelectItem | null = null;
+  /**
+   * The containers that the list starts level with, because it is too wide for them. Its items are
+   * inside its border, and a scroll to one would move the container by that much with each key.
+   */
+  private _boxesInPlace: Element[] = [];
   /** Stops the position loop. */
   private _positioning: AbortController | null = null;
   private _layer: Layer = new Layer({
@@ -232,56 +262,75 @@ export class HeadlessSelect extends HeadlessElement {
     const trigger = this._trigger;
     const content = this._content;
     if (!trigger || !content) return;
-    // The list may leave the window as far as its field does, and no further. Moved more than that,
-    // it would have more room in `hp-select` and its text would make it wider in each frame.
     const field = this.getBoundingClientRect();
-    const edge = Math.min(0, field.left, document.documentElement.clientWidth - field.right);
+    const rect = trigger.getBoundingClientRect();
+    const margin = getComputedStyle(content);
+    const scale = this.offsetWidth ? field.width / this.offsetWidth : 1;
+    const width = content.offsetWidth * scale;
+    const height = content.offsetHeight * scale;
+    const windowWidth = document.documentElement.clientWidth;
+
+    // `positionOverlay` cancels the margins that the page gives the list: they are added here.
+    const start = rect.left + (parseFloat(margin.marginLeft) || 0);
+    const below = rect.bottom + GAP + (parseFloat(margin.marginTop) || 0);
+    const above = rect.top - GAP - (parseFloat(margin.marginBottom) || 0);
+
+    // Its gap is also the distance to the sides of the window, where a list as wide as its field
+    // needs none. The list may leave the window as far as its field does, and no further. Moved
+    // more than that, it would have more room in `hp-select` and its text would make it wider in
+    // each frame.
+    let gap = Math.min(0, field.left, windowWidth - field.right);
+    const fitsBelow = window.innerHeight - below >= height;
+    const fitsBeside = windowWidth - gap - start >= width;
+    const clip = fitsBelow && fitsBeside ? { top: 0, left: 0, boxes: [] } : this._clip(content);
+    // No scroll gets to what a container cuts at its start. The list does not move past it: it goes
+    // on out of the window on the other side, as its text does.
+    const limit = Math.min(start, clip.left);
+    if (windowWidth - gap - width < limit) gap = limit;
+    this._boxesInPlace = gap === limit && limit < start ? clip.boxes : [];
+    // Above, a list that would be cut gets no room, and stays below.
+    const top = !fitsBelow && above - height < clip.top ? gap : above + gap;
+    const around = { left: start, right: rect.right, top, bottom: below - gap } as DOMRect;
     positionOverlay({
       anchor: {
         getClientRects: () => trigger.getClientRects(),
-        getBoundingClientRect: () => this._rectWithGap(trigger, content, edge),
+        getBoundingClientRect: () => around,
       },
       content,
       align: "start",
-      gap: edge,
+      gap,
     });
   }
 
-  /**
-   * The rect of the trigger with the gap and the margins of the list around it. They are here
-   * because the gap of `positionOverlay` is also the distance to the sides of the window, where a
-   * list as wide as its field needs none.
-   */
-  private _rectWithGap(trigger: HTMLElement, content: HTMLElement, edge: number): DOMRect {
-    const rect = trigger.getBoundingClientRect();
-    const margin = getComputedStyle(content);
-    const left = rect.left + (parseFloat(margin.marginLeft) || 0);
-    const below = rect.bottom + GAP + (parseFloat(margin.marginTop) || 0);
-    const above = rect.top - GAP - (parseFloat(margin.marginBottom) || 0);
-    const height = content.offsetHeight;
-    const isCutAbove =
-      window.innerHeight - below < height && above - height < this._clipTop(content);
-    // `positionOverlay` adds `edge` as its gap. Where the list would be cut above, it gets no room
-    // there, and the list stays below.
-    const top = isCutAbove ? edge : above + edge;
-    const bottom = below - edge;
-    return new DOMRect(left, top, rect.width, bottom - top);
+  /** Places the list as if it had never moved: how far it is changes the room that its text has. */
+  private _resetPosition() {
+    if (this._content) this._content.style.left = "0px";
+    this._computePosition();
   }
 
-  /**
-   * The highest point where the containers around the list let it be seen. What is above
-   * the start of a container cannot be reached by scrolling it either.
-   */
-  private _clipTop(content: HTMLElement): number {
-    let top = 0;
+  /** The containers that cut the list, and where they start. */
+  private _clip(content: HTMLElement) {
+    const clip = { top: 0, left: 0, boxes: [] as Element[] };
+    let { position } = getComputedStyle(content);
     let node: Node | null = content;
     while ((node = (node as Element).assignedSlot ?? node.parentNode)) {
       if (node instanceof ShadowRoot) node = node.host;
       if (!(node instanceof Element) || node === document.body) break;
-      if (!/auto|scroll|hidden|clip|overlay/.test(getComputedStyle(node).overflowY)) continue;
-      top = Math.max(top, node.getBoundingClientRect().top + node.clientTop);
+      const style = getComputedStyle(node);
+      // What is out of the flow is not cut by what is between it and the element that holds it.
+      const isHeld =
+        position === "fixed" || (position === "absolute" && style.position === "static")
+          ? holdsFixed(style)
+          : true;
+      if (!isHeld) continue;
+      position = style.position;
+      const rect = node.getBoundingClientRect();
+      if (CUTS.test(style.overflowY)) clip.top = Math.max(clip.top, rect.top + node.clientTop);
+      if (!CUTS.test(style.overflowX)) continue;
+      clip.left = Math.max(clip.left, rect.left + node.clientLeft);
+      clip.boxes.push(node);
     }
-    return top;
+    return clip;
   }
 
   /** Whether the select or its trigger is disabled. */
@@ -434,6 +483,7 @@ export class HeadlessSelect extends HeadlessElement {
   };
 
   private _onMutations(records: MutationRecord[]) {
+    if (this._open) this._resetPosition();
     const hasItem = (node: Node) =>
       node instanceof Element &&
       (node.matches("hp-select-item") || node.querySelector("hp-select-item") !== null);
@@ -540,7 +590,9 @@ export class HeadlessSelect extends HeadlessElement {
   // the page sets `scroll-behavior: smooth`.
   private _scrollToHighlighted(item: HeadlessSelectItem) {
     this._layer.ignoreScroll(() => {
+      const boxes = this._boxesInPlace.map((box) => [box, box.scrollLeft] as const);
       item.scrollIntoView({ block: "nearest", behavior: "instant" });
+      for (const [box, left] of boxes) box.scrollTo({ left, behavior: "instant" });
     });
   }
 
@@ -683,10 +735,8 @@ export class HeadlessSelect extends HeadlessElement {
       const startIndex = selected
         ? this._items.indexOf(selected)
         : this._items.findIndex((i) => !i.disabled);
-      // Where an earlier opening moved it changes the room that its text has.
-      if (this._content) this._content.style.left = "0px";
       // Before the highlight, which scrolls to where its item is.
-      this._computePosition();
+      this._resetPosition();
       if (startIndex >= 0) this._setActiveIndex(startIndex);
       // A listener of hp-highlight can close it.
       if (!this._open) return;
