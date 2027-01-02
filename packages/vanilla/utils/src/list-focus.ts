@@ -16,7 +16,8 @@ export interface ListFocusOptions {
   /**
    * The item that `Tab` enters through, such as the selected one. While the focus is in the list,
    * the tab stop is the item that has it. If the answer cannot be used, or is nothing, it is the
-   * last one that had the focus, and then the first one that can be used.
+   * last one that had the focus, and then the first one that can be used. While every item is
+   * hidden, a hidden one counts.
    *
    * @param lastUsed The last item that had the focus, if it can be used: a list that prefers it to
    * the selected one returns it.
@@ -38,22 +39,6 @@ interface Place {
   focused: Element;
   entries: { item: HTMLElement; value: string | null }[];
 }
-
-/**
- * What can take an item out of use, or bring one. `data-hp-component` is what an item of ours writes
- * when it connects.
- */
-const OBSERVED_ATTRIBUTES = [
-  "aria-disabled",
-  "class",
-  "data-hp-component",
-  "disabled",
-  "hidden",
-  "inert",
-  "style",
-  // An item can write its own, and take it from the tab stop.
-  "tabindex",
-];
 
 /** Whether no element has the focus, as after the focused one leaves the document. */
 const isLost = (active: Element | null) =>
@@ -125,11 +110,8 @@ export class ListFocus {
       this._recover(records);
       this._syncSoon();
     });
-    this._observer.observe(this._root, {
-      childList: true,
-      subtree: true,
-      attributeFilter: OBSERVED_ATTRIBUTES,
-    });
+    // Every attribute, because a stylesheet can hide an item by any of them.
+    this._observer.observe(this._root, { childList: true, subtree: true, attributes: true });
   }
 
   /** Call it in `disconnectedCallback()`. */
@@ -215,10 +197,13 @@ export class ListFocus {
     return this._findIn(composedPathOf(node), items);
   }
 
-  private _usableAround(node: Node | null | undefined, items: HTMLElement[]) {
-    const isUsable = (item: HTMLElement) => this._navigation.isUsable(item);
-    return node ? this._findIn(composedPathOf(node), items, isUsable) : null;
+  private _usableAround(node: Node, items: HTMLElement[]) {
+    return this._findIn(composedPathOf(node), items, this._isUsable);
   }
+
+  private _isUsable = (item: HTMLElement) => this._navigation.isUsable(item);
+
+  private _isEnabled = (item: HTMLElement) => !isItemDisabled(this._options.list, item);
 
   private _remember(item: HTMLElement, focused: Element, items: HTMLElement[]) {
     const { itemValue } = this._options;
@@ -246,12 +231,17 @@ export class ListFocus {
   // The tab stop
 
   private _findEntry(items: HTMLElement[]): HTMLElement | null {
+    // While all of them are hidden, one keeps the tab stop for when they show: nothing tells the
+    // list about a change in a stylesheet.
+    const accepts = items.some(this._isUsable) ? this._isUsable : this._isEnabled;
+    const find = (node: Node | null | undefined) =>
+      node ? this._findIn(composedPathOf(node), items, accepts) : null;
+
     // In a tree, the item that closes over the tab stop keeps it.
     const closed = this._stop && !items.includes(this._stop);
-    this._lastUsed = (closed && this._usableAround(this._stop, items)) || this._lastUsed;
-    const lastUsed = this._usableAround(this._lastUsed, items);
-    const entry = this._usableAround(this._options.entry?.(lastUsed), items);
-    return entry ?? lastUsed ?? items.find((item) => this._navigation.isUsable(item)) ?? null;
+    this._lastUsed = (closed && find(this._stop)) || this._lastUsed;
+    const lastUsed = find(this._lastUsed);
+    return find(this._options.entry?.(lastUsed)) ?? lastUsed ?? items.find(accepts) ?? null;
   }
 
   private _writeTabStop(items: HTMLElement[], stop: HTMLElement | null) {
@@ -372,7 +362,7 @@ export class ListFocus {
     const around = this._usableAround(item, items);
     if (around) return around;
 
-    const usable = items.filter((each) => this._navigation.isUsable(each));
+    const usable = items.filter(this._isUsable);
     const { itemValue } = this._options;
     const elements = new Set(usable);
     const byValue = new Map<string, HTMLElement>();

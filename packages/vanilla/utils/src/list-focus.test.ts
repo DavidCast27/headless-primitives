@@ -130,6 +130,30 @@ describe("the tab stop", () => {
     expect(tabStops()).toEqual(["a"]);
   });
 
+  // `Tab` can come from a frame, or from the bar of the browser, where the list does not hear it.
+  it("leaves an item that a stylesheet hides by any attribute", async () => {
+    setup();
+    await settle();
+    await nextFrame();
+    $("#a").checkVisibility = () => !$("#a").hasAttribute("data-off");
+    $("#a").setAttribute("data-off", "");
+    await settle();
+    await nextFrame();
+    expect(tabStops()).toEqual(["b"]);
+  });
+
+  it("stays in a list whose items are all hidden, for when they show", () => {
+    const visible = vi.spyOn(HTMLElement.prototype, "checkVisibility");
+    visible.mockImplementation(function (this: Element) {
+      return this.id === "list";
+    });
+    const { focus } = setup({ entry: () => $("#c") });
+    expect(tabStops()).toEqual(["c"]);
+    $("#c").setAttribute("disabled", "");
+    focus.sync();
+    expect(tabStops()).toEqual(["a"]);
+  });
+
   it("reaches the items that come late", async () => {
     const { root } = setup({}, "");
     root.innerHTML = ITEMS;
