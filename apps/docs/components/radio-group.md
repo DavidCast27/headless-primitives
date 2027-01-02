@@ -126,7 +126,7 @@ bun add @headless-primitives/radio-group
 
 ## Features
 
-- ⌨️ Navegación con flechas, `Home`, `End` — selección automática al navegar.
+- ⌨️ Navegación con flechas, `Home`, `End` — selección automática al navegar, salvo [dentro de un toolbar](#dentro-de-un-toolbar).
 - ♿️ `role="radiogroup"`, `role="radio"`, `aria-checked` y `aria-orientation` automáticos.
 - 🎨 Sin estilos visuales (Headless).
 - 🔒 Soporte para items individuales deshabilitados y grupo completo deshabilitado.
@@ -231,9 +231,9 @@ Contenedor raíz con roving tabindex. Un grupo anidado en otro conserva su propi
 
 #### Eventos
 
-| Evento      | Detalle             | Descripción                 |
-| ----------- | ------------------- | --------------------------- |
-| `hp-change` | `{ value: string }` | Cuando cambia la selección. |
+| Evento      | Detalle             | Descripción                            |
+| ----------- | ------------------- | -------------------------------------- |
+| `hp-change` | `{ value: string }` | Cuando el usuario cambia la selección. |
 
 #### Atributos ARIA gestionados automáticamente
 
@@ -257,7 +257,7 @@ Opción individual dentro del grupo.
 - `role="radio"` — Asignado si no se especifica.
 - `aria-checked` — `"true"` | `"false"`.
 - `aria-disabled` — Sincronizado con `disabled`.
-- `tabindex` — `0` para el seleccionado, `-1` para los demás (roving).
+- `tabindex` — `0` en un solo radio del grupo, `-1` en los demás (roving). Un radio deshabilitado no lo tiene. Lo gestiona el grupo o, [dentro de un toolbar](#dentro-de-un-toolbar), el toolbar.
 
 ## Accesibilidad
 
@@ -272,3 +272,23 @@ Adhiere al [patrón WAI-ARIA APG para Radio Group](https://www.w3.org/WAI/ARIA/a
 | `Home`                     | Selecciona la primera opción.   |
 | `End`                      | Selecciona la última opción.    |
 | `Space`                    | Selecciona la opción enfocada.  |
+| `Tab` / `Shift+Tab`        | Entra en el grupo o sale de él. |
+
+- `Tab` entra por el radio seleccionado. Si no hay ninguno, o si el usuario no puede usarlo, entra por el primero que sí puede.
+- Las teclas omiten los radios deshabilitados, ocultos o `inert`. Del último se pasa al primero, y al revés.
+- Con `dir="rtl"`, `ArrowLeft` va a la opción siguiente y `ArrowRight` a la anterior.
+- Las flechas con `Alt`, `Ctrl` o `Meta` quedan para el navegador. Una flecha que tu página cancela con `preventDefault()` antes de que llegue al grupo no mueve nada.
+- Si el radio que tiene el foco se elimina, se oculta o se deshabilita, el foco pasa al siguiente o, si no hay, al anterior. Ese radio **no se selecciona**, porque el usuario no lo ha elegido: `value` no cambia y no se emite `hp-change`.
+
+### Dentro de un toolbar
+
+En un [`hp-toolbar`](/components/toolbar), las flechas solo mueven el foco. Así el usuario puede pasar por los radios para llegar a los demás controles sin cambiar el valor, como indica el [patrón de WAI-ARIA](https://www.w3.org/WAI/ARIA/apg/patterns/radio/).
+
+| Tecla                      | Toolbar horizontal                      | Toolbar vertical                        |
+| -------------------------- | --------------------------------------- | --------------------------------------- |
+| `ArrowRight` / `ArrowLeft` | Recorre los items del toolbar.          | Recorre solo los radios del grupo.      |
+| `ArrowDown` / `ArrowUp`    | Recorre solo los radios del grupo.      | Recorre los items del toolbar.          |
+| `Home` / `End`             | Va al primer o último item del toolbar. | Va al primer o último item del toolbar. |
+| `Space` / `Enter`          | Selecciona la opción enfocada.          | Selecciona la opción enfocada.          |
+
+El toolbar tiene una sola parada de `Tab` para todos sus items. Un grupo que entra en un toolbar o sale de él cambia de comportamiento en ese momento. Un grupo dentro de un popup del toolbar, como un diálogo o un elemento con `popover`, funciona como fuera de él.
