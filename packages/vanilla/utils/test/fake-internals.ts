@@ -10,6 +10,10 @@ function createInternals(element: HTMLElement) {
   // As in browsers, only once for each element.
   if (recorded.has(element)) throw new Error("ElementInternals was already attached.");
   recorded.set(element, { value: null, state: null });
+  // Browsers call it at once, and also when the element moves to another form.
+  new MutationObserver(() => (element as Control).formAssociatedCallback?.()).observe(element, {
+    attributeFilter: ["form"],
+  });
   return {
     get form() {
       const id = element.getAttribute("form");
@@ -43,7 +47,11 @@ export function removeFakeInternals() {
 export const savedState = (element: Element) =>
   recorded.get(element)?.state as string | null | undefined;
 
-type Control = HTMLElement & { form?: unknown; formResetCallback?(): void };
+type Control = HTMLElement & {
+  form?: unknown;
+  formAssociatedCallback?(): void;
+  formResetCallback?(): void;
+};
 
 const controlsOf = (form: EventTarget | null) =>
   Array.from(document.querySelectorAll<Control>("*")).filter(

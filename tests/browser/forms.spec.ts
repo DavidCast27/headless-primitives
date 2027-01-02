@@ -633,3 +633,235 @@ for (const tag of ["fieldset", "hp-fieldset"]) {
     await expect(page.locator("#picker")).toHaveJSProperty("disabled", false);
   });
 }
+
+const pin = (attributes = `name="x"`) => `<hp-pin-input id="pin" ${attributes}></hp-pin-input>`;
+
+const box = (page: Page, index: number) => page.locator("#pin input").nth(index);
+
+/** What each box has, with a `_` for an empty one. */
+const code = (page: Page) =>
+  page
+    .locator("#pin input")
+    .evaluateAll((boxes) => boxes.map((box) => (box as HTMLInputElement).value || "_").join(""));
+
+async function typeCode(page: Page, text: string) {
+  await box(page, 0).click();
+  await page.keyboard.type(text);
+}
+
+test("hp-pin-input sends what is written, also when it is not complete", async ({ page }) => {
+  const markup = `<form><input id="source" value="7-8a 9" />${pin()}</form>`;
+  await load(page, markup, ["pin-input"]);
+  expect(await sent(page)).toBe("x=");
+  await typeCode(page, "12");
+  expect(await sent(page)).toBe("x=12");
+  await page.keyboard.press("Backspace");
+  expect(await sent(page)).toBe("x=1");
+
+  await page.locator("#source").focus();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.press("ControlOrMeta+C");
+  await box(page, 1).click();
+  await page.keyboard.press("ControlOrMeta+V");
+  expect(await code(page)).toBe("1789");
+  expect(await sent(page)).toBe("x=1789");
+
+  await set(page, "#pin", { length: 3 });
+  expect(await sent(page)).toBe("x=178");
+  await set(page, "#pin", { disabled: true });
+  expect(await sent(page)).toBe("");
+  await set(page, "#pin", { disabled: false });
+  await page
+    .locator("#pin")
+    .evaluate((element) => (element as unknown as { clear(): void }).clear());
+  expect(await sent(page)).toBe("x=");
+});
+
+test("hp-pin-input is emptied by a reset, with no event", async ({ page }) => {
+  const markup = `<form>${pin()}<button type="reset" id="undo">Reset</button></form>`;
+  await load(page, markup, ["pin-input"]);
+  await typeCode(page, "1234");
+  await expect(page.locator("#pin")).toHaveAttribute("data-state", "complete");
+  const before = await events(page);
+  await press(page, "#undo");
+  await expect(page.locator("#pin")).toHaveAttribute("data-state", "incomplete");
+  expect([await code(page), await sent(page)]).toEqual(["____", "x="]);
+  expect(await events(page)).toEqual(before);
+});
+
+test("the boxes of hp-pin-input are in the form of form=id", async ({ page }) => {
+  const markup = `
+    <form id="mine">${pin()}<button>Mine</button></form>
+    <form id="around"><div id="place"></div><button>Around</button></form>`;
+  await load(page, markup, ["pin-input"]);
+  await page.evaluate(() => {
+    const sends: string[] = [];
+    document.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const form = event.target as HTMLFormElement;
+      sends.push(`${form.id}: ${new FormData(form).get("x")}`);
+    });
+    Object.assign(window, { sends });
+    const element = document.getElementById("pin")!;
+    element.setAttribute("form", "mine");
+    document.getElementById("place")!.append(element);
+  });
+  const reset = (id: string) =>
+    page.evaluate((id) => (document.getElementById(id) as HTMLFormElement).reset(), id);
+
+  await typeCode(page, "12");
+  // As in a text input.
+  await page.keyboard.press("Enter");
+  expect(await page.evaluate(() => (window as unknown as { sends: string[] }).sends)).toEqual([
+    "mine: 12",
+  ]);
+  await reset("around");
+  expect(await code(page)).toBe("12__");
+  await reset("mine");
+  expect(await code(page)).toBe("____");
+  expect(await sent(page)).toBe("x=");
+
+  await page.locator("#pin").evaluate((element) => element.removeAttribute("form"));
+  expect(await sent(page)).toBe("");
+  await typeCode(page, "3");
+  await reset("around");
+  expect(await code(page)).toBe("____");
+});
+
+test("hp-pin-input sends one entry, and an empty one, from a clone", async ({ page }) => {
+  await load(page, `<form>${pin()}</form>`, ["pin-input"]);
+  await typeCode(page, "12");
+  await page.locator("#pin").evaluate((element) => element.replaceWith(element.cloneNode(true)));
+  expect(await sent(page)).toBe("x=");
+  await typeCode(page, "34");
+  expect(await sent(page)).toBe("x=34");
+});
+
+for (const [name, markup] of [
+  ["<label> around it", `<label><span id="text">Code</span>${pin()}</label>`],
+  ["<label> with for", `<label for="pin" id="text">Code</label>${pin()}`],
+  ["<hp-label> with for", `<hp-label for="pin" id="text">Code</hp-label>${pin()}`],
+  ["<hp-label> around it", `<hp-label for="pin"><span id="text">Code</span>${pin()}</hp-label>`],
+]) {
+  test(`a ${name} focuses the first box of hp-pin-input`, async ({ page }) => {
+    await load(page, `<form>${markup}</form>`, ["pin-input", "label"]);
+    await typeCode(page, "12");
+    const before = await events(page);
+    await press(page, "#text");
+    await expect(box(page, 0)).toBeFocused();
+    // A box that is pressed keeps the focus.
+    await box(page, 2).click();
+    await expect(box(page, 2)).toBeFocused();
+
+    // Between two boxes there is only the label that is around them.
+    const first = (await box(page, 0).boundingBox())!;
+    const second = (await box(page, 1).boundingBox())!;
+    const gap = Math.round((first.x + first.width + second.x) / 2);
+    await page.mouse.click(gap, Math.round(first.y + first.height / 2));
+    await expect(page.locator("#pin :focus")).toHaveCount(
+      name.startsWith("<label> around") ? 1 : 0,
+    );
+    expect([await sent(page), await events(page)]).toEqual(["x=12", before]);
+  });
+}
+
+test("a box of hp-pin-input that is pressed in an <hp-label> is the one that is written", async ({
+  page,
+}) => {
+  const markup = `<form><hp-label for="pin">Code ${pin()}</hp-label></form>`;
+  await load(page, markup, ["pin-input", "label"]);
+  await typeCode(page, "1234");
+  await box(page, 2).click();
+  await page.keyboard.type("9");
+  expect(await sent(page)).toBe("x=1294");
+});
+
+// The browser can put the caret after the text, where a box that is full takes no character.
+for (const [name, clicks] of [
+  ["one press", 1],
+  ["a second press", 2],
+] as const) {
+  test(`${name} on a full box of hp-pin-input lets the user replace its character`, async ({
+    page,
+  }) => {
+    await load(page, `<form>${pin()}</form>`, ["pin-input"]);
+    await typeCode(page, "1234");
+    for (let i = 0; i < clicks; i++) {
+      await box(page, 2).click();
+      // Not a double click, which selects the text by itself.
+      await page.waitForTimeout(600);
+    }
+    await page.keyboard.type("9");
+    expect(await sent(page)).toBe("x=1294");
+  });
+}
+
+// The click that hp-label sends has no place in the page, and reads as the corner.
+test("an <hp-label> focuses hp-pin-input also in the corner of the page", async ({ page }) => {
+  const markup = `${pin(`style="position: fixed; top: 0; left: 0; padding: 20px"`)}
+    <hp-label for="pin" id="text" style="position: fixed; top: 200px">Code</hp-label>`;
+  await load(page, markup, ["pin-input", "label"]);
+  await press(page, "#text");
+  await expect(box(page, 0)).toBeFocused();
+});
+
+test("hp-pin-input in a shadow root knows a press between its boxes and its focus", async ({
+  page,
+}) => {
+  await load(page, `<div id="host"></div>`, ["pin-input"]);
+  await page.locator("#host").evaluate((host, markup) => {
+    host.attachShadow({ mode: "open" }).innerHTML = markup;
+  }, pin(`style="display: block; padding: 20px"`));
+  await page.locator("#pin").click({ position: { x: 5, y: 5 } });
+  await expect(page.locator("#pin :focus")).toHaveCount(0);
+
+  await box(page, 2).click();
+  await page.locator("#pin").evaluate((element) => (element as HTMLElement).click());
+  await expect(box(page, 2)).toBeFocused();
+});
+
+for (const [tag, packages] of [
+  ["fieldset", ["pin-input"]],
+  ["hp-fieldset", ["pin-input", "fieldset"]],
+  ["hp-fieldset", ["fieldset", "pin-input"]],
+] as const) {
+  test(`hp-pin-input is disabled in a <${tag}>, loaded as ${packages.join(", ")}`, async ({
+    page,
+  }) => {
+    const markup = `<form>
+      <input id="before" />
+      <${tag} id="fieldset" disabled>${pin()}</${tag}>
+      <input id="after" />
+    </form>`;
+    await load(page, markup, [...packages]);
+    const host = page.locator("#pin");
+
+    await expect(host).toHaveAttribute("aria-disabled", "true");
+    expect(await sent(page)).toBe("");
+    await press(page, "#pin input >> nth=0");
+    await page.keyboard.type("12");
+    await page.locator("#before").focus();
+    await pressTab(page);
+    expect(await focusedId(page)).toBe("after");
+    expect([await code(page), await events(page)]).toEqual(["____", []]);
+
+    await set(page, "#fieldset", { disabled: false });
+    await expect(host).toHaveAttribute("aria-disabled", "false");
+    expect(await sent(page)).toBe("x=");
+    await page.locator("#before").focus();
+    await pressTab(page);
+    await expect(box(page, 0)).toBeFocused();
+    await page.keyboard.type("12");
+    expect(await sent(page)).toBe("x=12");
+
+    // While a box has the focus.
+    await set(page, "#fieldset", { disabled: true });
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("3");
+    expect([await code(page), await sent(page)]).toEqual(["12__", ""]);
+    await set(page, "#fieldset", { disabled: false });
+    expect(await sent(page)).toBe("x=12");
+    expect(await events(page)).toEqual(["hp-change", "hp-change"]);
+    await expect(host).toHaveJSProperty("disabled", false);
+  });
+}
