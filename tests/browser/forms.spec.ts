@@ -16,7 +16,7 @@ const select = (attributes = `name="x" value="a"`) => `
   </hp-select>`;
 
 const picker = (attributes = `name="x" value="#ff0000"`) => `
-  <hp-color-picker id="picker" ${attributes} style="display: block; width: 200px; padding: 20px">
+  <hp-color-picker id="picker" ${attributes} style="display: block; width: 300px; padding: 20px">
     <hp-color-slider id="hue" channel="hue"></hp-color-slider>
     <hp-color-swatch id="green" selectable value="#00ff00">Green</hp-color-swatch>
     <hp-color-swatch id="preview"></hp-color-swatch>
