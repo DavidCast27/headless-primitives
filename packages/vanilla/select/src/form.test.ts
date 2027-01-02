@@ -286,6 +286,16 @@ describe.each(["fieldset", "hp-fieldset"])("hp-select in a disabled %s", (tag) =
     expect(events).toEqual(["hp-close"]);
   });
 
+  it("keeps a list that code opened while disabled, also when the value changes", async () => {
+    const { select } = await mountIn("disabled");
+    select.open = true;
+    const events = eventsOf(select);
+    select.value = "b";
+    await settle();
+    expect(select.open).toBe(true);
+    expect(events).not.toContain("hp-close");
+  });
+
   it("is enabled when it is moved out", async () => {
     const { form, select, trigger } = await mountIn("disabled");
     form.append(select);

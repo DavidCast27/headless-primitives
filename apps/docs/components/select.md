@@ -241,6 +241,8 @@ Cambiar después el atributo `value` no cambia el valor inicial, y una copia hec
 
 Para el navegador, es un control de formulario deshabilitado: coincide con `:disabled` y, en Chromium, los eventos `click`, `dblclick`, `mousedown` y `mouseup` del ratón que ocurren dentro no llegan al select ni al resto de la página. Por eso, un clic ahí no cierra otro popup abierto.
 
+Si el select tiene el foco cuando se deshabilita, lo pierde, como uno nativo, y no lo recupera al habilitarlo: por ejemplo, si un listener de `hp-change` lo deshabilita mientras guarda.
+
 ### Hidratación
 
 El select escribe el texto elegido, o el `placeholder`, en `hp-select-value`. Si el componente se carga antes de la hidratación, React 19 encuentra un texto que no está en el HTML del servidor y vuelve a crear el árbol. Escribe ese mismo texto en el servidor, que así también se ve antes de cargar el JavaScript:
