@@ -1,4 +1,4 @@
-import { customElement } from "@headless-primitives/utils";
+import { customElement, isComposing } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import { syncAutoLabel } from "./auto-label.js";
 import { ColorElement } from "./color-element.js";
@@ -188,7 +188,7 @@ export class HeadlessColorInput extends ColorElement {
 
   private _onKeyDown = (event: KeyboardEvent) => {
     const input = this._input;
-    if (!input || event.target !== input || event.isComposing) return;
+    if (!input || event.target !== input || isComposing(event)) return;
     if (!event.repeat) this._isEnterSpent = false;
 
     if (event.key === "Enter") {
