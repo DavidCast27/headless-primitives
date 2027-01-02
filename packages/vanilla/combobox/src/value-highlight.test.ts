@@ -382,8 +382,8 @@ describe("the highlight of hp-combobox while its list is open", () => {
   it("goes to the option that the user typed and chose, when it opens again", async () => {
     const { combobox, input } = await mount("", option("pineapple") + option("apple"));
     type(input, "apple");
-    press(input, "ArrowDown");
-    press(input, "Enter");
+    // Not with the keys, which the list would remember.
+    document.querySelector<HTMLElement>('[value="apple"]')!.click();
     expect(combobox.value).toBe("apple");
     combobox.open = true;
     expect(highlighted()).toBe("apple");
