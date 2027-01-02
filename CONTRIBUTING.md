@@ -60,6 +60,11 @@ Los tests no nombran ningún componente:
 - **`subjects/panels.ts`** describe cada panel: junto a qué se coloca, hacia dónde se abre y si puede tener scroll. Un paquete nuevo que se abre sobre la página se añade también ahí, a `panels` o a `notPanels` con el motivo. Los que están en `notLayers` porque son parte de la página ya cuentan.
 - **`known-failures.ts`** lista lo que falla hoy, con su issue o su motivo. Un test de la lista tiene que fallar: si tu cambio lo arregla, la CI falla hasta que borres su línea. No añadas una línea para algo que antes funcionaba.
 
+Las reglas de las partes están en `parts.spec.ts`, para todos los componentes que tienen alguna: funcionan si sus partes llegan tarde o se reemplazan, y después de moverlos, copiarlos, anidarlos en otro igual o quitarlos y volver a añadirlos. Cada regla compara el componente con uno al que no le ha pasado nada: sus atributos ARIA, su estado, a qué partes apuntan sus ids y sus eventos, después de cada paso del usuario.
+
+- **`subjects/parts.ts`** tiene el HTML de cada uno y los pasos de su usuario. Un paquete nuevo se añade ahí, a `parts` o a `noParts` con el motivo.
+- **`known-failures-parts.ts`** lista lo que falla hoy, igual que `known-failures.ts`.
+
 Si un test falla en la CI, el job `Browser Tests` guarda el informe en el artefacto `playwright-report`.
 
 ### Firefox y WebKit
