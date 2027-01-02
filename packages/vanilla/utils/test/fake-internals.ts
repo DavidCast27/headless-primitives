@@ -39,8 +39,9 @@ export function removeFakeInternals() {
   delete (HTMLElement.prototype as Partial<HTMLElement>).attachInternals;
 }
 
-/** The state that the browser would keep to restore the element. */
-export const savedState = (element: Element) => recorded.get(element)?.state;
+/** The state that the browser would keep to restore the element. All of ours are text. */
+export const savedState = (element: Element) =>
+  recorded.get(element)?.state as string | null | undefined;
 
 type Control = HTMLElement & { form?: unknown; formResetCallback?(): void };
 

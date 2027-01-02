@@ -505,7 +505,7 @@ describe("hp-toggle-group restored by the browser", () => {
       `<hp-toggle value="a,b"></hp-toggle>`,
     );
     group.value = ["a,b"];
-    const state = savedState(group) as string;
+    const state = savedState(group)!;
     const { form, group: again } = await mount(undefined, `<hp-toggle value="a,b"></hp-toggle>`);
     const changes = changesOf(again);
     again.formStateRestoreCallback(state);
