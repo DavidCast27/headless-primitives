@@ -196,19 +196,28 @@ export class HeadlessTreeItem extends HeadlessElement {
     return depth;
   }
 
+  /**
+   * Writes only a change. Each item asks for its own frame to sync, and the browser tells the
+   * observer of the tree after each one: with the focus in the tree, a thousand items that arrive
+   * would make it go through all of them a thousand times.
+   */
+  private _write(name: string, value: string) {
+    if (this.getAttribute(name) !== value) this.setAttribute(name, value);
+  }
+
   private _sync() {
     const expandable = this.isExpandable();
 
     if (expandable) {
-      this.setAttribute("aria-expanded", String(this._expanded));
-      this.setAttribute("data-state", this._expanded ? "open" : "closed");
+      this._write("aria-expanded", String(this._expanded));
+      this._write("data-state", this._expanded ? "open" : "closed");
     } else {
       this.removeAttribute("aria-expanded");
-      this.setAttribute("data-state", "leaf");
+      this._write("data-state", "leaf");
     }
 
-    this.setAttribute("aria-selected", String(this.selected));
-    this.setAttribute("aria-disabled", String(this.disabled));
+    this._write("aria-selected", String(this.selected));
+    this._write("aria-disabled", String(this.disabled));
   }
 
   /**
@@ -219,9 +228,9 @@ export class HeadlessTreeItem extends HeadlessElement {
    */
   _syncPlace(posinset: number, setsize: number) {
     this._sync();
-    this.setAttribute("aria-level", String(this._computeDepth()));
-    this.setAttribute("aria-posinset", String(posinset));
-    this.setAttribute("aria-setsize", String(setsize));
+    this._write("aria-level", String(this._computeDepth()));
+    this._write("aria-posinset", String(posinset));
+    this._write("aria-setsize", String(setsize));
   }
 }
 

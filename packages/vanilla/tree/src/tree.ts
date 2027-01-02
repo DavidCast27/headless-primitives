@@ -161,7 +161,7 @@ export class HeadlessTree extends HeadlessElement {
     const holds = (state: string) => !!item.getGroup()?.querySelector(`hp-tree-item[${state}]`);
     if (item.expanded) {
       // The selected item shows, and takes the tab stop
-      if (holds('aria-selected="true"')) this._focus.sync();
+      if (!this._multiSelect && holds('aria-selected="true"')) this._focus.sync();
     } else if (holds('tabindex="0"')) {
       this._focus.sync();
       queueMicrotask(() => this._takeFocusOutOf(item));

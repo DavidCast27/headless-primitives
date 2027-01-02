@@ -54,6 +54,7 @@ const HIDDEN = `style="display: none"`;
 const RTL = `style="direction: rtl"`;
 
 afterEach(() => {
+  vi.restoreAllMocks();
   document.body.innerHTML = "";
 });
 
@@ -178,6 +179,24 @@ describe("the tab stop", () => {
     },
   );
 
+  it("goes to the item that closes over it with multi-select, not to the selected one", async () => {
+    await mount(item("b") + item("p", "expanded", item("p1")), `multi-select selected="b"`);
+    byId("p1").focus();
+    document.getElementById("out")!.focus();
+    expect(stops()).toEqual(["p1"]);
+    byId("p").expanded = false;
+    expect(stops()).toEqual(["p"]);
+  });
+
+  it("is not an item that is not upgraded yet", async () => {
+    const { tree } = await mount(item("late") + item("a"));
+    // happy-dom upgrades each element as it is made
+    Object.setPrototypeOf(byId("late"), HTMLElement.prototype);
+    tree.insertAdjacentHTML("beforeend", item("b"));
+    await settle();
+    expect(stops()).toEqual(["a"]);
+  });
+
   it("is not the selected item while it is hidden", async () => {
     await mount(item("a", HIDDEN) + item("b", HIDDEN) + item("c"), `selected="b"`);
     expect(stops()).toEqual(["c"]);
@@ -204,10 +223,10 @@ describe("the focused item leaves", () => {
     expect(events).toEqual([]);
   });
 
-  it("goes to the new item with the same value", async () => {
+  it("goes to the new item with the same value, in any place", async () => {
     const { tree } = await mount(abc);
     byId("p1").focus();
-    tree.innerHTML = abc;
+    tree.innerHTML = item("z") + item("p", "expanded", item("p2") + item("p1")) + item("a");
     await settle();
     expect([focused(), stops()]).toEqual(["p1", ["p1"]]);
   });
@@ -241,39 +260,102 @@ describe("the focused item leaves", () => {
       expect(focused()).toBe("o");
     });
 
-    it("stays if the group opens again at once, or if it is in another one", async () => {
-      await mount(abc);
-      byId("p1").focus();
+    it.each(["p1", "inner"])("stays on %s if the group opens again at once", async (id) => {
+      const inner = item("p1", "", "", `<button id="inner"></button>`);
+      await mount(item("a") + item("p", "expanded", inner) + item("z"));
+      document.getElementById(id)!.focus();
       byId("p").expanded = false;
       byId("p").expanded = true;
       await settle();
-      expect([focused(), stops()]).toEqual(["p1", ["p1"]]);
+      expect([focused(), stops()]).toEqual([id, ["p1"]]);
+    });
 
+    it("stays if it is in another one", async () => {
+      await mount(abc);
       byId("z").focus();
       byId("p").expanded = false;
       await settle();
       expect([focused(), stops()]).toEqual(["z", ["z"]]);
     });
+
+    it("stays in a frame without the focus, where it would take it from the page", async () => {
+      await mount(abc);
+      byId("p1").focus();
+      vi.spyOn(window, "parent", "get").mockReturnValue({} as Window);
+      vi.spyOn(document, "hasFocus").mockReturnValue(false);
+      byId("p").expanded = false;
+      await settle();
+      expect(focused()).toBe("p1");
+    });
   });
 });
 
-it("does not look at all the items for each one that opens", async () => {
-  const { tree } = await mount(
-    Array.from({ length: 20 }, (_, i) => item(`p${i}`, "", item(`c${i}`))).join(""),
-  );
-  const look = vi.spyOn(tree as unknown as { _getVisibleItems(): unknown }, "_getVisibleItems");
-  for (const each of Array.from(tree.children)) (each as HeadlessTreeItem).expanded = true;
-  for (const each of Array.from(tree.children)) (each as HeadlessTreeItem).expanded = false;
-  expect(look).not.toHaveBeenCalled();
-  for (const each of Array.from(tree.children)) (each as HeadlessTreeItem).expanded = true;
-  await settle();
-  expect(stops()).toEqual(["p0"]);
-  walkTo(tree, "c19");
-  expect(stops()).toEqual(["c19"]);
+describe("the cost", () => {
+  /** Counts how many times the tree goes through its items. */
+  const countLooks = (tree: HeadlessTree) =>
+    vi.spyOn(tree as unknown as { _getVisibleItems(): unknown }, "_getVisibleItems");
+  const groups = (children: (i: number) => string) =>
+    Array.from({ length: 20 }, (_, i) => item(`p${i}`, "", children(i))).join("");
+  const toggleAll = (tree: HeadlessTree, expanded: boolean) => {
+    for (const each of Array.from(tree.children)) (each as HeadlessTreeItem).expanded = expanded;
+  };
+
+  it("does not look at all the items for each one that opens", async () => {
+    const { tree } = await mount(groups((i) => item(`c${i}`)));
+    const looks = countLooks(tree);
+    toggleAll(tree, true);
+    toggleAll(tree, false);
+    expect(looks).not.toHaveBeenCalled();
+    toggleAll(tree, true);
+    await settle();
+    expect(stops()).toEqual(["p0"]);
+    byId("p0").focus();
+    expect(walk("End")).toEqual(["c19"]);
+    expect(stops()).toEqual(["c19"]);
+  });
+
+  it("nor with multi-select, when each one holds a selected item", async () => {
+    const { tree } = await mount(
+      groups((i) => item(`c${i}`)),
+      "multi-select",
+    );
+    for (let i = 0; i < 20; i++) byId(`c${i}`).click();
+    const looks = countLooks(tree);
+    toggleAll(tree, true);
+    expect(looks).not.toHaveBeenCalled();
+  });
+
+  it("does not look again for each item that arrives while the focus is in the tree", async () => {
+    const looksFor = async (count: number) => {
+      const { tree } = await mount(item("a") + item("p", "expanded", item("loading")));
+      byId("p").focus();
+      const looks = countLooks(tree);
+      byId("p").getGroup()!.innerHTML = Array.from({ length: count }, (_, i) => item(`k${i}`)).join(
+        "",
+      );
+      await settle();
+      expect(byId(`k${count - 1}`).getAttribute("aria-posinset")).toBe(String(count));
+      return looks.mock.calls.length;
+    };
+    expect(await looksFor(40)).toBe(await looksFor(2));
+  });
 });
 
-function walkTo(tree: HeadlessTree, id: string) {
-  (tree.firstElementChild as HTMLElement).focus();
-  press("End");
-  expect(focused()).toBe(id);
-}
+it("looks at nothing once it is out of the page", async () => {
+  const { tree } = await mount(item("a") + item("b"));
+  byId("a").focus();
+  const a = byId("a");
+  tree.remove();
+  const look = vi.spyOn(tree as unknown as { _getVisibleItems(): unknown }, "_getVisibleItems");
+  a.title = "changed";
+  await settle();
+  expect(look).not.toHaveBeenCalled();
+});
+
+it("an item can open before its tree is upgraded", async () => {
+  const { tree } = await mount(item("p", "", item("p1")));
+  // As the browser does with the markup that is there before the script: the items come first
+  Object.defineProperty(tree, "_syncToggled", { value: undefined });
+  expect(() => (byId("p").expanded = true)).not.toThrow();
+  expect(byId("p").getAttribute("data-state")).toBe("open");
+});
