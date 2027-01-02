@@ -114,7 +114,11 @@ export class ListFocus {
     const { signal } = this._listeners;
     this._root.addEventListener("focusin", () => this.sync(), { signal });
     this._root.addEventListener("focusout", this._handleFocusOut, { signal });
+    // What changes around the list, or in a stylesheet, is not observed: look again right before
+    // the browser moves the focus.
     document.addEventListener("keydown", this._handleTab, { capture: true, signal });
+    // The last one to run, to know whether the page has cancelled the key.
+    window.addEventListener("keydown", this._handleTabEnd, { signal });
     // A tap sends the second one much later, right before the focus moves.
     document.addEventListener("pointerdown", this._handlePress, { capture: true, signal });
     document.addEventListener("mousedown", this._handlePress, { capture: true, signal });
@@ -167,7 +171,7 @@ export class ListFocus {
    * changes: another item is selected, or `items()` leaves out some of them.
    */
   sync(): void {
-    // A frame or a timer can arrive after the list has left the page.
+    // A component can call this before it connects, when its items must not have a tabindex yet.
     if (!this._root.isConnected) return;
     const items = this._options.list.items();
     const active = deepActiveElement(this._root);
@@ -192,7 +196,7 @@ export class ListFocus {
     this._isWaiting = true;
     requestAnimationFrame(() => {
       this._isWaiting = false;
-      this.sync();
+      if (this._listeners) this.sync();
     });
   }
 
@@ -226,6 +230,8 @@ export class ListFocus {
     if (!isNew) return;
     this._isInView = true;
     this._viewObserver?.disconnect();
+    // jsdom does not have it.
+    if (typeof IntersectionObserver === "undefined") return;
     this._viewObserver ??= new IntersectionObserver((records) => {
       this._isInView = records.at(-1)!.isIntersecting;
     });
@@ -269,11 +275,11 @@ export class ListFocus {
   // The focused item leaves
 
   private _handleTab = (event: KeyboardEvent) => {
-    if (event.key !== "Tab") return;
-    // What changes around the list, or in a stylesheet, is not observed: look again right before
-    // the browser moves the focus.
-    this.sync();
-    this._letGo();
+    if (event.key === "Tab") this.sync();
+  };
+
+  private _handleTabEnd = (event: KeyboardEvent) => {
+    if (event.key === "Tab" && !event.defaultPrevented) this._letGo();
   };
 
   private _handlePress = (event: Event) => {
@@ -288,7 +294,9 @@ export class ListFocus {
     if (!this._place) return;
     this._forget();
     // The page can keep the focus where it is.
-    setTimeout(() => this.sync());
+    setTimeout(() => {
+      if (this._listeners) this.sync();
+    });
   }
 
   private _handleFocusOut = (event: FocusEvent) => {
@@ -331,7 +339,7 @@ export class ListFocus {
     // What had the focus was inside the item, maybe in a list that is going to give it to another
     // of its own items.
     queueMicrotask(() => {
-      if (this._isFocusLost()) this._giveFocus(item);
+      if (this._place === place && this._isFocusLost()) this._giveFocus(item);
     });
   }
 

@@ -229,17 +229,13 @@ describe("the tab stop", () => {
     observer.disconnect();
   });
 
-  it("is not looked for while the list is out of the page", async () => {
-    const items = vi.fn(() => Array.from(document.querySelectorAll<HTMLElement>("i")));
-    const { focus, root } = setup({ list: { items } });
-    // The frame that answers this comes when the list is not there anymore.
-    $("#c").setAttribute("tabindex", "0");
-    await settle();
+  it("is not written while the list is out of the page", () => {
+    const { focus, root } = setup();
     focus.disconnect();
     root.remove();
-    items.mockClear();
-    await nextFrame();
-    expect(items).not.toHaveBeenCalled();
+    root.innerHTML = `<i id="new"></i>`;
+    focus.sync();
+    expect(root.firstElementChild!.hasAttribute("tabindex")).toBe(false);
   });
 
   it("is not corrected after disconnect()", async () => {
@@ -249,6 +245,20 @@ describe("the tab stop", () => {
     focus.disconnect();
     $("#c").setAttribute("tabindex", "0");
     await settle();
+    await nextFrame();
+    expect(tabStops()).toEqual(["a", "c"]);
+  });
+
+  it("is not corrected after disconnect() by what was waiting", async () => {
+    const { focus } = setup();
+    focus.move($("#a"));
+    $("#b").setAttribute("class", "x");
+    await settle();
+    pressTab();
+    focus.disconnect();
+    $("#c").setAttribute("tabindex", "0");
+    await nextTask();
+    expect(tabStops()).toEqual(["a", "c"]);
     await nextFrame();
     expect(tabStops()).toEqual(["a", "c"]);
   });
@@ -539,6 +549,35 @@ describe("when the focused item leaves", () => {
     expect(focused()).toBe("body");
   });
 
+  it("is not given to the item if disconnect() comes first", async () => {
+    const { focus } = setup({}, `<i id="a"><button id="in"></button></i><i id="b"></i>`);
+    $("#in").focus();
+    $("#in").remove();
+    // Runs after the observer, and before the item gets the focus.
+    queueMicrotask(() => focus.disconnect());
+    await settle();
+    expect(focused()).toBe("body");
+  });
+
+  it("is not given to the item if the page gives it to another element first", async () => {
+    setup({}, `<i id="a"><button id="in"></button></i><i id="b"></i>`);
+    $("#in").focus();
+    $("#in").remove();
+    queueMicrotask(() => $("#after").focus());
+    await settle();
+    expect(focused()).toBe("after");
+  });
+
+  it("works without IntersectionObserver, as in jsdom", async () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    const { focus } = setup();
+    focus.move($("#b"));
+    $("#b").remove();
+    await settle();
+    vi.unstubAllGlobals();
+    expect(focused()).toBe("c");
+  });
+
   it("does not take it from what the page focuses next", async () => {
     const { focus } = setup();
     focus.move($("#b"));
@@ -576,6 +615,12 @@ describe("when the focused item leaves", () => {
     it("leaves it to what Tab goes to", async () => {
       const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true });
       expect(await leave(tab, $("#field"), $("#after"))).toEqual(["body", "after"]);
+    });
+
+    it("goes to the item when the page ends the edit with Tab, and cancels it", async () => {
+      $("#field").addEventListener("keydown", (event) => event.preventDefault());
+      const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+      expect(await leave(tab, $("#field"))).toEqual(["a", "a"]);
     });
 
     it("goes to the item after another key, or a press on the same item", async () => {
