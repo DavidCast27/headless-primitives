@@ -1,14 +1,32 @@
 import {
   HeadlessElement,
+  ListFocus,
+  ListNavigation,
   Parts,
   customElement,
   oneOf,
   ownParts,
   reportPart,
   toNumber,
+  type ListOptions,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { StepCompleteDetail, StepState } from "./types.js";
+
+const isSelected = (step: Element) => step.getAttribute("aria-selected") === "true";
+
+/** In linear mode, a step after the next one. */
+const isUnreachable = (step: Element) => step.getAttribute("aria-disabled") === "true";
+
+/** Whether the focus is on the step or on something inside it. */
+const hasFocus = (step: Element) =>
+  step.contains((step.getRootNode() as Document | ShadowRoot).activeElement);
+
+/** Enter or Space with nothing else, and that the page has not cancelled. */
+function isSelectKey(event: KeyboardEvent): boolean {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return false;
+  return event.key === "Enter" || event.key === " ";
+}
 
 // ---------------------------------------------------------------------------
 // hp-stepper — root container
@@ -37,6 +55,23 @@ export class Stepper extends HeadlessElement {
       (name) => `hp-stepper-${name}`,
     ),
     onChange: () => this._sync(),
+  });
+
+  private _list: ListOptions = {
+    root: this,
+    items: () => ownParts(this, "hp-stepper-item"),
+    // The four arrows move in both orientations.
+    orientation: () => "both",
+    isDisabled: isUnreachable,
+  };
+  private _navigation = new ListNavigation(this._list);
+  private _focus = new ListFocus({
+    list: this._list,
+    mode: () => "tab-stop",
+    entry: () => this._activeStep,
+    // When the focused step leaves or cannot be reached any more, the focus goes to the one that
+    // has the same value as it had: the active one, if it can be used.
+    itemValue: (step) => (isSelected(step) || hasFocus(step) ? "active" : null),
   });
 
   @property({ type: Number })
@@ -102,26 +137,25 @@ export class Stepper extends HeadlessElement {
   /** The value that complete() left. With it no step is active, also if more steps arrive. */
   private _doneValue: number | null = null;
 
-  // Bound event handlers stored for clean removal
-  private _boundHandleKeyDown = this._handleKeyDown.bind(this);
-
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("role", "group");
     this.setAttribute("data-hp-component", "stepper");
     this.setAttribute("data-orientation", this._orientation);
 
-    this.addEventListener("keydown", this._boundHandleKeyDown);
+    this.addEventListener("keydown", this._handleKeyDown, { signal: this.signal });
 
+    // In this order: when the steps change, they are up to date before the focus looks at them.
     this._parts.connect();
+    this._focus.connect();
     this._sync();
     requestAnimationFrame(() => this._sync());
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this.removeEventListener("keydown", this._boundHandleKeyDown);
     this._parts.disconnect();
+    this._focus.disconnect();
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -192,6 +226,10 @@ export class Stepper extends HeadlessElement {
     return items.length > 0 ? items.length : Math.max(0, Math.floor(this._steps));
   }
 
+  private get _activeStep(): HTMLElement | undefined {
+    return ownParts(this, "hp-stepper-item").find(isSelected);
+  }
+
   /** Makes `_value` the index of a step, if there are steps. Returns whether to report it. */
   private _settleValue(): boolean {
     const items = ownParts(this, "hp-stepper-item");
@@ -237,7 +275,6 @@ export class Stepper extends HeadlessElement {
         item.setAttribute("data-state", state);
         item.setAttribute("data-index", String(i));
         item.setAttribute("aria-selected", String(i === current));
-        item.setAttribute("tabindex", i === current ? "0" : "-1");
 
         // APG: aria-current="step" identifies the active step in the workflow
         if (isActive) {
@@ -249,7 +286,12 @@ export class Stepper extends HeadlessElement {
         // In linear mode, steps beyond current+1 are unreachable
         const isDisabled = this._linear && i > current + 1;
         item.setAttribute("aria-disabled", String(isDisabled));
+        // `_focus` would remove it, and a click gives the focus to the others that are disabled.
+        if (isDisabled && item.getAttribute("tabindex") === "0") {
+          item.setAttribute("tabindex", "-1");
+        }
       });
+      this._focus.sync();
 
       panels.forEach((panel, i) => {
         const isActive = i === current;
@@ -299,69 +341,28 @@ export class Stepper extends HeadlessElement {
     }
   }
 
-  private _handleKeyDown(event: KeyboardEvent) {
+  private _handleKeyDown = (event: KeyboardEvent) => {
     // Only the keys of this stepper's own steps. The rest belong to whatever has the focus: a
     // field in a panel, or a stepper inside a panel.
-    const step = (event.target as Element).closest("hp-stepper-item");
-    if (step?.closest("hp-stepper") !== this) return;
+    const current = this._focus.itemOf(event);
+    if (!current) return;
+    // The focus can be on a step that is not active. A key of a button in the step is its own.
+    const selects = event.target === current && isSelectKey(event) && !isUnreachable(current);
+    const next = selects ? current : this._navigation.next(event, current);
+    if (next === undefined) return;
+    event.preventDefault();
+    if (next) this._goToAndFocus(next);
+  };
 
-    const list = ownParts(this, "hp-stepper-list")[0];
-    if (!list) return;
-
-    const items = ownParts(this, "hp-stepper-item").filter(
-      (item) => item.getAttribute("aria-disabled") !== "true",
+  private _goToAndFocus(step: HTMLElement) {
+    const index = ownParts(this, "hp-stepper-item").indexOf(step);
+    this.goTo(index);
+    // In hp-change the page can render the steps again, or send the user to another one.
+    const steps = ownParts(this, "hp-stepper-item");
+    const target = [step, steps[index], this._activeStep].find(
+      (each) => each && steps.includes(each) && this._navigation.isUsable(each),
     );
-
-    const currentFocused = items.find((item) => item.getAttribute("aria-selected") === "true");
-    const currentIndex = currentFocused ? items.indexOf(currentFocused) : 0;
-
-    switch (event.key) {
-      case "ArrowRight":
-      case "ArrowDown": {
-        event.preventDefault();
-        const nextIndex = currentIndex < items.length - 1 ? currentIndex + 1 : 0;
-        const nextItem = items[nextIndex];
-        if (nextItem) {
-          const realIndex = Number(nextItem.getAttribute("data-index") ?? nextIndex);
-          this.goTo(realIndex);
-          nextItem.focus();
-        }
-        break;
-      }
-      case "ArrowLeft":
-      case "ArrowUp": {
-        event.preventDefault();
-        const prevIndex = currentIndex > 0 ? currentIndex - 1 : items.length - 1;
-        const prevItem = items[prevIndex];
-        if (prevItem) {
-          const realIndex = Number(prevItem.getAttribute("data-index") ?? prevIndex);
-          this.goTo(realIndex);
-          prevItem.focus();
-        }
-        break;
-      }
-      case "Home": {
-        event.preventDefault();
-        const first = items[0];
-        if (first) {
-          this.goTo(0);
-          first.focus();
-        }
-        break;
-      }
-      case "End": {
-        event.preventDefault();
-        const last = items[items.length - 1];
-        if (last) {
-          const realIndex = Number(last.getAttribute("data-index") ?? items.length - 1);
-          this.goTo(realIndex);
-          last.focus();
-        }
-        break;
-      }
-      default:
-        break;
-    }
+    if (target) this._focus.move(target);
   }
 }
 
@@ -407,7 +408,9 @@ export class StepperItem extends HeadlessElement {
     this.setAttribute("data-hp-stepper-item", "");
 
     if (!this.hasAttribute("tabindex")) {
-      this.setAttribute("tabindex", "-1");
+      // The stepper corrects it in the next frame. Until then the page can already look for what
+      // takes the focus, as a dialog that opens does.
+      this.setAttribute("tabindex", isSelected(this) ? "0" : "-1");
     }
 
     this.addEventListener("click", this._boundHandleClick);
