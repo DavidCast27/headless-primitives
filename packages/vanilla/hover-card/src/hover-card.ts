@@ -95,7 +95,7 @@ export class HeadlessHoverCard extends HeadlessElement {
     anchor: () => this._anchor(),
     align: () => this._align,
     gap: 8,
-    keepsAlign: true,
+    goesByWindow: true,
   });
   private _layer: Layer = new Layer({
     root: this,

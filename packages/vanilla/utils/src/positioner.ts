@@ -21,10 +21,12 @@ export interface PositionOptions {
   /** The distance to the anchor in px. Defaults to 0. */
   gap?: number;
   /**
-   * Never lines up with the other edge of the anchor: without room from its own one, it moves. It
-   * also stays `gap` away from the edges of the window on that axis.
+   * For a panel with any content, that the user does not scroll to see the rest of. Without room from
+   * its edge of the anchor, it only moves, and it always stays `gap` away from the edges of the
+   * window on that axis. One that is taller than its container goes to the side where the window has
+   * room for it, and not always to the one that it asks for.
    */
-  keepsAlign?: boolean;
+  goesByWindow?: boolean;
 }
 
 type Side = "top" | "bottom" | "inline-start" | "inline-end";
@@ -44,7 +46,7 @@ const ENTRY_ANIMATION_PX = 16;
  * - Without room on any of the two, a panel that can scroll gets a `max-height`, and does not cover
  *   its anchor. One with `overflow: visible` keeps its size, and covers it.
  * - Without room from its edge of the anchor, it lines up with the other one, or else moves as far
- *   as it needs. With `keepsAlign` it only moves.
+ *   as it needs. With `goesByWindow` it only moves.
  * - Two panels go with their anchor when the page scrolls, also out of view: one that is still
  *   taller than all that can be seen, and one whose anchor is out of view.
  *
@@ -97,7 +99,7 @@ export class Positioner {
   /** Places the panel now, and not in the next frame. Does nothing if it is not started. */
   update(): void {
     if (!this._signal) return;
-    const { gap = 0, keepsAlign = false } = this._options;
+    const { gap = 0, goesByWindow = false } = this._options;
     const panel = this._options.panel();
     const anchor = this._options.anchor();
     if (!this._signal) return;
@@ -227,7 +229,7 @@ export class Positioner {
     const chooseAlign = () => {
       const size = crossSize();
       const fitsFrom = (align: Align) => fits(startOfEdge(align, size), size, cross);
-      const doesFit = keepsAlign ? () => true : fitsFrom;
+      const doesFit = goesByWindow ? () => true : fitsFrom;
       return this._align.choose(askedAlign, OPPOSITE_ALIGN[askedAlign], doesFit);
     };
     // Its height depends on its width.
@@ -248,9 +250,18 @@ export class Positioner {
     const staysInY = staysInX && !isTooTall;
     this._isInView = staysInX && staysInY;
     let size = mainSize();
+    const hasRoomInWindow = (side: Side) => {
+      const { min, max } = rangeOf(view, isBeside);
+      const start = startOfSide(side, size);
+      return isAfter(side) ? start + size < max + 0.5 : start > min - 0.5;
+    };
+    const isOtherBetter =
+      goesByWindow && !staysInY
+        ? !hasRoomInWindow(askedSide) && hasRoomInWindow(other)
+        : isOtherLarger && !isTooTall;
     const chosenSide =
       this._side.choose(askedSide, other, (side) => fits(startOfSide(side, size), size, main)) ??
-      (isOtherLarger && !isTooTall ? other : askedSide);
+      (isOtherBetter ? other : askedSide);
     let along = startOfSide(chosenSide, size);
     if (isBeside ? staysInX : staysInY) along = clamp(along, size, main);
 
@@ -258,10 +269,7 @@ export class Positioner {
     size = crossSize();
     let across = startOfEdge(chosenAlign, size);
     if (isBeside ? staysInY : staysInX) across = clamp(across, size, cross, gap);
-    if (keepsAlign) {
-      const [min, max] = isBeside ? [view.top, view.bottom] : [view.left, view.right];
-      across = moveInside(across, size, { min, max }, gap);
-    }
+    if (goesByWindow) across = moveInside(across, size, rangeOf(view, !isBeside), gap);
 
     const [left, top] = isBeside ? insetsAt(along, across) : insetsAt(across, along);
     setInset(panel, "left", left);
@@ -442,6 +450,10 @@ type Area = Record<"left" | "top" | "right" | "bottom", number>;
 interface Range {
   min: number;
   max: number;
+}
+
+function rangeOf({ left, top, right, bottom }: Area, isHorizontal: boolean): Range {
+  return isHorizontal ? { min: left, max: right } : { min: top, max: bottom };
 }
 
 /**

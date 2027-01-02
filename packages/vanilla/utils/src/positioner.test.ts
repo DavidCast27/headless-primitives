@@ -625,8 +625,8 @@ describe("Positioner", () => {
     });
   });
 
-  describe("with an edge that it keeps", () => {
-    const keeps = { keepsAlign: true, gap: 8 } satisfies Partial<PositionOptions>;
+  describe("with `goesByWindow`", () => {
+    const keeps = { goesByWindow: true, gap: 8 } satisfies Partial<PositionOptions>;
     const end = { ...keeps, align: () => "end" } satisfies Partial<PositionOptions>;
 
     it.each<[string, PositionAnchor, Partial<PositionOptions>, number, string]>([
@@ -671,6 +671,24 @@ describe("Positioner", () => {
       const panel = panelWith(size);
       place(panel, at(900, 600), keeps);
       expect(placeOf(panel)).toEqual([792, 492, "top", "start"]);
+    });
+
+    // The container goes from 50 to 350, and the window to 400.
+    it.each([
+      ["below if the window has room there", 60, 310, 88, "bottom"],
+      ["above if it has room only there", 330, 310, 12, "top"],
+      ["below if it has room on no side", 330, 390, 358, "bottom"],
+    ] as const)("is %s when it is taller than its container", (_, top, height, expected, side) => {
+      vi.stubGlobal("innerHeight", 400);
+      const panel = panelWith({ width: 200, height, overflow: "visible", ...inBox() });
+      place(panel, at(200, top), keeps);
+      expect(placeOf(panel).slice(1, 3)).toEqual([expected, side]);
+    });
+
+    it("shows a part of it when its anchor is below the window", () => {
+      const panel = panelWith({ width: 200, height: 600, overflow: "visible" });
+      place(panel, at(300, 720), keeps);
+      expect(placeOf(panel)).toEqual([300, 112, "top", "start"]);
     });
   });
 

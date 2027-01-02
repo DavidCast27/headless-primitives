@@ -36,7 +36,7 @@ export class HeadlessPopover extends HeadlessElement {
     anchor: () => this._trigger,
     align: () => (this.align === "end" ? "end" : "start"),
     gap: 8,
-    keepsAlign: true,
+    goesByWindow: true,
   });
   private _layer: Layer = new Layer({
     root: this,
