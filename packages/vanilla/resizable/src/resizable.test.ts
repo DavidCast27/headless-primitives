@@ -322,6 +322,20 @@ describe("hp-resizable", () => {
       expect(second.hasAttribute("aria-label")).toBe(false);
     });
 
+    it("gives a copy its own panel ids, and keeps the consumer's", () => {
+      const root = mount(
+        group(`${PLAIN}${HANDLE}<hp-resizable-panel id="mine"></hp-resizable-panel>`),
+      );
+      const before = root.outerHTML;
+      const copy = root.cloneNode(true) as HeadlessResizable;
+      document.body.append(copy);
+      const [first, second] = panelsOf(copy);
+      expect(first.id).toBe(first.hpId);
+      expect(second.id).toBe("mine");
+      expect(handleOf(copy).getAttribute("aria-controls")).toBe(`${first.id} mine`);
+      expect(root.outerHTML).toBe(before);
+    });
+
     it("follows panel ids that change after connecting", () => {
       const root = mount(THREE);
       const [first, second] = root.querySelectorAll("hp-resizable-handle");

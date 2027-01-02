@@ -2,7 +2,7 @@
 "@headless-primitives/utils": minor
 ---
 
-`Parts` tells a component when its parts arrive, leave or are replaced, also after the component connects. It is for a component of your own that is made of several elements, and no component of the library uses it yet.
+`Parts` tells a component when its parts arrive, leave or are replaced, also after the component connects. It is for a component that is made of several elements, also one of your own.
 
 - `new Parts({ root, names, observed, onChange })`, with `connect()` and `disconnect()`. The parts in `names` call `reportPart(this)` when they connect and when they leave, and `onChange` runs at once. The ones in `observed` are plain elements, such as a `<button>`, or the items of a long list: a `MutationObserver` finds them, and `onChange` runs in a microtask, once for all that changed, also if they report.
 - `ownParts(root, name)`: the parts of a component, without the ones of another of the same kind inside it.

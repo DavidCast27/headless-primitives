@@ -360,7 +360,7 @@ Grupo raíz. Es dueño de todos los tamaños.
 | `collapsible`    | `collapsible`   | `boolean` | `false`     | Permite colapsarlo.                                     |
 | `collapsed-size` | `collapsedSize` | `number`  | `0`         | Tamaño cuando está colapsado.                           |
 
-Todos los tamaños son porcentajes de 0 a 100. El panel recibe un `id` generado si no tiene uno.
+Todos los tamaños son porcentajes de 0 a 100. El panel recibe un `id` generado si no tiene uno. Un `id` tuyo con la forma de los que genera la librería, que es `hp-` seguido de un UUID, como el que devuelve `uid()`, se reemplaza.
 
 Al crear la distribución, los paneles sin `default-size` se reparten a partes iguales lo que dejan libre los demás. Si el total no es 100, todos los tamaños se escalan en proporción.
 

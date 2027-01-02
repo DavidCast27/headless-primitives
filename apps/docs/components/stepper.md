@@ -168,6 +168,8 @@ Siempre hay un paso activo. Un `value` que no es el índice de un paso (negativo
 
 Si solo usas paneles, sin `hp-stepper-item`, indica la cantidad con `steps`. Sin ella el stepper no puede comprobar `value` y no emite `hp-change`.
 
+Los paneles, la lista y los botones también pueden llegar después que los pasos, o reemplazar a otros: el stepper los actualiza al momento.
+
 #### Métodos
 
 | Método        | Descripción                             |
@@ -176,6 +178,8 @@ Si solo usas paneles, sin `hp-stepper-item`, indica la cantidad con `steps`. Sin
 | `prev()`      | Retrocede al paso anterior.             |
 | `goTo(index)` | Navega al paso por índice.              |
 | `complete()`  | Marca todos los pasos como completados. |
+
+`goTo()` no hace nada si el índice no es el de un paso, tampoco con `null` o `undefined`.
 
 #### Eventos
 
