@@ -222,7 +222,7 @@ El contenido modal con focus trap.
 - `data-hp-overlay-content` — Presente siempre (usado por `base.css` para posicionamiento fijo).
 - `data-hp-focus-trap` — Presente mientras está abierto. De uso interno del focus trap: no dependas de él en estilos ni en scripts.
 - `tabindex="-1"` — Presente mientras está abierto, si el contenido no tiene un `tabindex` propio. Un click en texto o en una zona vacía deja el foco en el contenido, y el teclado sigue funcionando dentro de él. `Tab` no se detiene en el contenido.
-- `id` — Generado automáticamente si no proporcionado.
+- `id` — Generado automáticamente si no proporcionado. Un `id` tuyo con la forma de los que genera la librería, que es `hp-` seguido de un UUID, como el que devuelve `uid()`, se reemplaza.
 
 ### `hp-dialog-backdrop`
 
@@ -235,7 +235,11 @@ Overlay visual que bloquea interacción fuera del dialog.
 
 ### `hp-dialog-title`
 
-Título semántico del dialog.
+Título semántico del dialog: el content lo enlaza con `aria-labelledby`. Recibe un `id` si no tiene uno. Sin título se conserva el `aria-labelledby` que escribas en el content.
+
+### `hp-dialog-description`
+
+Texto que describe el dialog: el content lo enlaza con `aria-describedby`, igual que el título.
 
 ### `hp-dialog-close`
 
@@ -267,6 +271,10 @@ Si abres un modal propio encima que no es un `<dialog>`, pon `inert` en el resto
 
 Un elemento del contenido puede quedarse con la tecla si llama a `preventDefault()` o a `stopPropagation()`. El dialog se cierra cuando el evento llega a `window`, así que un manejador que detiene la tecla antes, en el contenido o en `document`, lo deja abierto.
 
+### Foco inicial
+
+Al abrir, el foco va al primer elemento del content que puede recibirlo. Si dentro no hay ningún elemento que pueda recibirlo, el foco queda en el propio content.
+
 ### Clic en el backdrop
 
 Un clic en el backdrop cierra el dialog si empieza y termina en él. Seleccionar texto del contenido y soltar el botón en el backdrop no lo cierra. Sin backdrop, un clic en la página no lo cierra. Con otro modal abierto dentro, el clic es solo para el de encima.
@@ -279,6 +287,10 @@ await new Promise((resolve) => setTimeout(resolve));
 ```
 
 Al cerrarse, el dialog cierra antes lo que esté abierto dentro, y cada componente emite su evento.
+
+### Partes que llegan después
+
+El trigger, el backdrop, el content, el título y la descripción pueden añadirse, quitarse o reemplazarse en cualquier momento, también con el dialog abierto, como hacen React y Vue con una parte condicional. Un content que llega con el dialog abierto se muestra abierto y recibe el foco, salvo en dos casos: si otro modal está abierto encima, el foco se queda en ese, y si la página ya enfocó un elemento dentro del content, como hace `autoFocus` en React, se queda en él. Al cerrar, el foco vuelve al elemento que lo tenía al abrir. Si ya no está en la página, lo recibe el trigger.
 
 ## Ejemplos
 
