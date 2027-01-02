@@ -1,0 +1,114 @@
+/**
+ * A property set before the package loads: a script of the page does it, and so does the `.prop`
+ * modifier of Vue. The value stays on the element and hides the accessor of the class until Lit
+ * takes it. `reactive-properties.test.ts` of utils checks every property, without a browser.
+ */
+import { expect, test, type Page } from "@playwright/test";
+import { loadPage } from "./lib/page.js";
+
+/** Runs `early` with `element` after the markup is in the page, and then loads the package. */
+async function load(page: Page, name: string, markup: string, early: string) {
+  const script = `<script>{ const element = document.querySelector("hp-${name}"); ${early} }</script>`;
+  await loadPage(page, `<form id="form">${markup}</form><form id="other"></form>${script}`, [name]);
+  await page.evaluate(() => {
+    const changes: unknown[] = [];
+    document.addEventListener("hp-change", (event) => changes.push((event as CustomEvent).detail));
+    Object.assign(window, { changes });
+  });
+  return page.locator(`hp-${name}`);
+}
+
+const changes = (page: Page) =>
+  page.evaluate(() => (window as unknown as { changes: unknown[] }).changes);
+
+const sent = (page: Page, form = "form") =>
+  page.evaluate((id) => {
+    const data = new FormData(document.getElementById(id) as HTMLFormElement);
+    return new URLSearchParams(data as unknown as Record<string, string>).toString();
+  }, form);
+
+const CHECKBOX = `<hp-checkbox name="n">Accept</hp-checkbox>`;
+
+for (const { value, shown, data, next } of [
+  { value: true, shown: "true", data: "n=on", next: false },
+  { value: false, shown: "false", data: "", next: true },
+  { value: "mixed", shown: "mixed", data: "", next: true },
+]) {
+  test(`hp-checkbox works after checked = ${value} set early`, async ({ page }) => {
+    const checkbox = await load(
+      page,
+      "checkbox",
+      CHECKBOX,
+      `element.checked = ${JSON.stringify(value)}`,
+    );
+    await expect(checkbox).toHaveAttribute("aria-checked", shown);
+    await expect(checkbox).toHaveJSProperty("checked", value);
+    expect(await sent(page)).toBe(data);
+    expect(await changes(page)).toEqual([]);
+
+    await checkbox.click();
+    await expect(checkbox).toHaveAttribute("aria-checked", String(next));
+    expect(await sent(page)).toBe(next ? "n=on" : "");
+    await checkbox.press("Space");
+    await expect(checkbox).toHaveAttribute("aria-checked", String(!next));
+    expect(await changes(page)).toEqual([{ checked: next }, { checked: !next }]);
+
+    await checkbox.evaluate((element) => Object.assign(element, { checked: "mixed" }));
+    await expect(checkbox).toHaveAttribute("aria-checked", "mixed");
+    // As in a native checkbox, the default is what the markup says.
+    await page.evaluate(() => (document.getElementById("form") as HTMLFormElement).reset());
+    await expect(checkbox).toHaveAttribute("aria-checked", "false");
+    expect(await changes(page)).toHaveLength(2);
+  });
+}
+
+test("a value set early wins over the attribute, which is still the default", async ({ page }) => {
+  const markup = `<hp-checkbox name="n" checked>Accept</hp-checkbox>`;
+  const checkbox = await load(page, "checkbox", markup, "element.checked = false");
+  await expect(checkbox).toHaveAttribute("aria-checked", "false");
+  await expect(checkbox).not.toHaveAttribute("checked");
+  await page.evaluate(() => (document.getElementById("form") as HTMLFormElement).reset());
+  await expect(checkbox).toHaveAttribute("aria-checked", "true");
+});
+
+const CONTROLS = [
+  ["checkbox", `<hp-checkbox name="n" checked>Accept</hp-checkbox>`, "n=on"],
+  ["switch", `<hp-switch name="n" checked>Sound</hp-switch>`, "n=on"],
+  [
+    "radio-group",
+    `<hp-radio-group name="n" value="a"><hp-radio value="a">A</hp-radio></hp-radio-group>`,
+    "n=a",
+  ],
+] as const;
+
+for (const [name, markup, data] of CONTROLS) {
+  test(`hp-${name} goes to the form that is set early`, async ({ page }) => {
+    const control = await load(page, name, markup, `element.form = "other"`);
+    await expect.poll(() => sent(page, "other")).toBe(data);
+    expect(await sent(page)).toBe("");
+    await control.evaluate((element) => Object.assign(element, { form: null }));
+    expect(await sent(page)).toBe(data);
+    expect(await sent(page, "other")).toBe("");
+  });
+}
+
+for (const type of ["single", "multiple"]) {
+  test(`hp-toggle-group type=${type} works after a value set early`, async ({ page }) => {
+    const markup = `<hp-toggle-group type="${type}">
+      <hp-toggle value="a">A</hp-toggle><hp-toggle value="b">B</hp-toggle>
+    </hp-toggle-group>`;
+    const group = await load(page, "toggle-group", markup, `element.value = ["a"]`);
+    const on = group.locator('hp-toggle[data-state="on"]');
+    await expect(on).toHaveText(["A"]);
+    expect(await changes(page)).toEqual([]);
+
+    await group.locator("hp-toggle").last().click();
+    const both = type === "multiple";
+    await expect(on).toHaveText(both ? ["A", "B"] : ["B"]);
+    await expect(group).toHaveJSProperty("value", both ? ["a", "b"] : ["b"]);
+    expect(await changes(page)).toEqual([{ value: both ? ["a", "b"] : ["b"] }]);
+
+    await group.evaluate((element) => Object.assign(element, { value: ["a"] }));
+    await expect(on).toHaveText(["A"]);
+  });
+}

@@ -1,3 +1,4 @@
+import { property } from "lit/decorators.js";
 import { FIELDSET_SELECTOR, isInDisabledFieldset } from "./disabled-fieldset.js";
 import { HeadlessElement } from "./headless-element.js";
 
@@ -38,12 +39,15 @@ export class FormAssociatedElement extends HeadlessElement {
   }
 
   /** The form that the element belongs to, or `null`. */
+  // Lit has to know it, to apply a value that was set before the element is defined. It must
+  // not observe the attribute: the setter writes it, and would run again without an end.
+  @property({ attribute: false })
   get form(): HTMLFormElement | null {
     return this.internals?.form ?? null;
   }
   // React assigns `form="id"` as a property, which throws if there is only a getter.
-  set form(id: string | null | undefined) {
-    if (typeof id === "string") this.setAttribute("form", id);
+  set form(id: string | number | null | undefined) {
+    if (typeof id === "string" || typeof id === "number") this.setAttribute("form", String(id));
     else this.removeAttribute("form");
   }
 
