@@ -1,9 +1,44 @@
-import { HeadlessElement, Layer, customElement, isComposing } from "@headless-primitives/utils";
+import {
+  HeadlessElement,
+  Layer,
+  customElement,
+  isComposing,
+  positionOverlay,
+  startPositionLoop,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { ComboboxChangeDetail, ComboboxHighlightDetail } from "./types.js";
 
+/** Distance in px between the field and the list. */
+const GAP = 6;
+
 const HIGHLIGHT_KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
 const CONTROLS = "a[href], button, input, select, textarea, label";
+
+const CUTS = /auto|scroll|hidden|clip|overlay/;
+
+/** The properties that can make an element hold the `position: fixed` ones in it, when unset. */
+const UNSET = {
+  transform: "none",
+  translate: "none",
+  scale: "none",
+  rotate: "none",
+  perspective: "none",
+  filter: "none",
+  backdropFilter: "none",
+  contain: "none",
+  contentVisibility: "visible",
+  containerType: "normal",
+  willChange: "auto",
+} as const;
+
+/** Some values of them do not. Then a container counts that does not cut the list. */
+function holdsFixed(style: CSSStyleDeclaration): boolean {
+  return Object.entries(UNSET).some(([name, unset]) => {
+    const value = style[name as keyof typeof UNSET];
+    return !!value && value !== unset;
+  });
+}
 
 /** Whether a press inside `option` is on a control in it, also in a shadow root. */
 function isOnControl(event: MouseEvent, option: Element): boolean {
@@ -104,7 +139,17 @@ export class HeadlessCombobox extends HeadlessElement {
   private _highlighted: HeadlessComboboxOption | null = null;
   /** The option that the keys highlighted, while the list is open and the text is the same. */
   private _keyChoice: HeadlessComboboxOption | null = null;
-  private _rafId: number | null = null;
+  /** Stops the position loop, while there is one. */
+  private _positioning: AbortController | null = null;
+  /**
+   * The containers that the list starts level with, because it is too wide for them. Its options
+   * are inside its border, and a scroll to one would move the container by that much with each key.
+   */
+  private _boxesInPlace: Element[] = [];
+  /** Options that the page changes while the list is open can give it another size. */
+  private _contentObserver: MutationObserver = new MutationObserver(() => {
+    if (this._open) this._resetPosition();
+  });
   private _isInputBound = false;
   private _isContentBound = false;
   private _isSelecting = false;
@@ -218,7 +263,7 @@ export class HeadlessCombobox extends HeadlessElement {
     this._isWindowAway = false;
     this._pressPath = null;
     this._layer.disconnect();
-    this._stopPositionLoop();
+    this._stopPositioning();
   }
 
   private _setupRefs() {
@@ -246,32 +291,111 @@ export class HeadlessCombobox extends HeadlessElement {
     }
   }
 
+  /**
+   * What the user sees as the field, or null while it is not rendered. Without `base.css`,
+   * `hp-combobox-input` is inline, and smaller than the input in it.
+   */
+  private _fieldRect(): DOMRect | null {
+    const rects = [this._inputControl, this._inputElement].flatMap((part) =>
+      part && part.getClientRects().length > 0 ? [part.getBoundingClientRect()] : [],
+    );
+    if (rects.length === 0) return null;
+    const left = Math.min(...rects.map((rect) => rect.left));
+    const top = Math.min(...rects.map((rect) => rect.top));
+    const right = Math.max(...rects.map((rect) => rect.right));
+    const bottom = Math.max(...rects.map((rect) => rect.bottom));
+    return new DOMRect(left, top, right - left, bottom - top);
+  }
+
+  // The same rules as in `hp-select`, and the side stays while the user types.
   private _computePosition() {
-    if (!this._inputElement || !this._content) return;
-    const rootRect = this.getBoundingClientRect();
-    const inputRect = this._inputElement.getBoundingClientRect();
-    const left = inputRect.left - rootRect.left;
-    const top = inputRect.top - rootRect.top + inputRect.height + 6;
-    this._content.style.left = `${left}px`;
-    this._content.style.top = `${top}px`;
-    this._content.style.minWidth = `${inputRect.width}px`;
+    const content = this._content;
+    const rect = this._fieldRect();
+    if (!rect || !content) return;
+    const root = this.getBoundingClientRect();
+    const margin = getComputedStyle(content);
+    // `offsetWidth` is an integer: less than 1px is rounding.
+    const isScaled = this.offsetWidth > 0 && Math.abs(root.width - this.offsetWidth) >= 1;
+    const scale = isScaled ? root.width / this.offsetWidth : 1;
+    const width = content.offsetWidth * scale;
+    const height = content.offsetHeight * scale;
+    // No option matches the text. It keeps its side for the next ones.
+    if (height === 0 && content.hasAttribute("data-side")) return;
+    const windowWidth = document.documentElement.clientWidth;
+
+    // `positionOverlay` cancels the margins that the page gives the list: they are added here.
+    const start = rect.left + (parseFloat(margin.marginLeft) || 0);
+    const below = rect.bottom + GAP + (parseFloat(margin.marginTop) || 0);
+    const above = rect.top - GAP - (parseFloat(margin.marginBottom) || 0);
+
+    // Its gap is also the distance to the sides of the window, where a list as wide as its field
+    // needs none. The list may leave the window as far as the combobox does, and no further. Moved
+    // more than that, it would have more room in `hp-combobox` and its text would make it wider in
+    // each frame.
+    let gap = Math.min(0, root.left, windowWidth - root.right);
+    const staysBelow = content.dataset.side !== "top" && window.innerHeight - below >= height;
+    const fitsBeside = windowWidth - gap - start >= width;
+    const clip = staysBelow && fitsBeside ? { top: 0, left: 0, boxes: [] } : this._clip(content);
+    // No scroll gets to what a container cuts at its start. The list does not move past it: it goes
+    // on out of the window on the other side, as its text does.
+    const limit = Math.min(start, clip.left);
+    if (windowWidth - gap - width < limit) gap = limit;
+    this._boxesInPlace = gap === limit && limit < start ? clip.boxes : [];
+    // `positionOverlay` chooses the side by the room, so the other one gets none.
+    const isAbove = !staysBelow && height > 0 && above - height > clip.top;
+    const top = isAbove ? above + gap : gap;
+    const bottom = isAbove ? window.innerHeight - gap : below - gap;
+    const around = { left: start, right: rect.right, top, bottom } as DOMRect;
+    positionOverlay({
+      anchor: { getClientRects: () => [around], getBoundingClientRect: () => around },
+      content,
+      align: "start",
+      gap,
+    });
   }
 
-  private _startPositionLoop() {
-    if (this._rafId !== null || !this.isConnected) return;
-    const loop = () => {
-      if (!this._open) return;
-      this._computePosition();
-      this._rafId = requestAnimationFrame(loop);
-    };
-    this._rafId = requestAnimationFrame(loop);
+  /** Places the list as if it had never moved: how far it is changes the room that its text has. */
+  private _resetPosition() {
+    if (this._content) this._content.style.left = "0px";
+    this._computePosition();
   }
 
-  private _stopPositionLoop() {
-    if (this._rafId !== null) {
-      cancelAnimationFrame(this._rafId);
-      this._rafId = null;
+  /** The containers that cut the list, and where they start. */
+  private _clip(content: HTMLElement) {
+    const clip = { top: 0, left: 0, boxes: [] as Element[] };
+    let { position } = getComputedStyle(content);
+    let node: Node | null = content;
+    while ((node = (node as Element).assignedSlot ?? node.parentNode)) {
+      if (node instanceof ShadowRoot) node = node.host;
+      if (!(node instanceof Element) || node === document.body) break;
+      const style = getComputedStyle(node);
+      // What is out of the flow is not cut by what is between it and the element that holds it.
+      const isHeld =
+        position === "fixed" || (position === "absolute" && style.position === "static")
+          ? holdsFixed(style)
+          : true;
+      if (!isHeld) continue;
+      position = style.position;
+      const rect = node.getBoundingClientRect();
+      if (CUTS.test(style.overflowY)) clip.top = Math.max(clip.top, rect.top + node.clientTop);
+      if (!CUTS.test(style.overflowX)) continue;
+      clip.left = Math.max(clip.left, rect.left + node.clientLeft);
+      clip.boxes.push(node);
     }
+    return clip;
+  }
+
+  private _startPositioning() {
+    if (this._positioning || !this.isConnected) return;
+    this._positioning = new AbortController();
+    startPositionLoop(() => this._computePosition(), this._positioning.signal);
+    this._contentObserver.observe(this, { childList: true, characterData: true, subtree: true });
+  }
+
+  private _stopPositioning() {
+    this._positioning?.abort();
+    this._positioning = null;
+    this._contentObserver.disconnect();
   }
 
   private _onInput = () => {
@@ -447,6 +571,9 @@ export class HeadlessCombobox extends HeadlessElement {
     }
 
     if (this._open) {
+      // After the filter, which gives the list its size, and before the highlight, which scrolls to
+      // where its option is.
+      this._resetPosition();
       if (this._filteredOptions.length === 0) {
         this._highlightedIndex = -1;
       } else if (
@@ -497,7 +624,9 @@ export class HeadlessCombobox extends HeadlessElement {
   // `scroll-behavior: smooth`.
   private _scrollToHighlighted(option: HeadlessComboboxOption) {
     this._layer.ignoreScroll(() => {
+      const boxes = this._boxesInPlace.map((box) => [box, box.scrollLeft] as const);
       option.scrollIntoView({ block: "nearest", behavior: "instant" });
+      for (const [box, left] of boxes) box.scrollTo({ left, behavior: "instant" });
     });
   }
 
@@ -579,15 +708,15 @@ export class HeadlessCombobox extends HeadlessElement {
       }
     }
 
-    // Before the highlight, which scrolls to where its option is.
-    if (this._open) this._computePosition();
     this._syncOptions();
 
     if (this._open) {
-      this._startPositionLoop();
+      this._startPositioning();
       if (!this._prevOpen) this.emit("open");
     } else {
-      this._stopPositionLoop();
+      this._stopPositioning();
+      this._content?.removeAttribute("data-side");
+      this._content?.removeAttribute("data-align");
       if (this._prevOpen) this.emit("close");
     }
     this._prevOpen = this._open;
