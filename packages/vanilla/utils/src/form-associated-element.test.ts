@@ -93,6 +93,8 @@ describe("FormAssociatedElement", () => {
     expect(control.form).toBe(form);
     control.form = null;
     expect(control.hasAttribute("form")).toBe(false);
+    control.form = 7;
+    expect(control.getAttribute("form")).toBe("7");
   });
 });
 

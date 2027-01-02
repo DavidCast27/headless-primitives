@@ -60,11 +60,7 @@ export const knownFailures: Record<string, Record<string, string>> = {
     'hp-carousel-dot.index = "wrong"': "null, undefined and NaN are stored",
   },
 
-  checkbox: {
-    "hp-checkbox.checked before it is defined": "#288",
-    "hp-checkbox.form = 7": "a number is taken as no form",
-    "hp-checkbox.form before it is defined": "#288",
-  },
+  checkbox: {},
 
   collapsible: {
     "hp-collapsible.open = 1 after another value": "written as it is in aria-expanded",
@@ -155,8 +151,6 @@ export const knownFailures: Record<string, Record<string, string>> = {
 
   "radio-group": {
     'hp-radio-group.orientation = "wrong"': "any text is taken",
-    "hp-radio-group.form = 7": "a number is taken as no form",
-    "hp-radio-group.form before it is defined": "#288",
   },
 
   resizable: {
@@ -178,10 +172,7 @@ export const knownFailures: Record<string, Record<string, string>> = {
 
   stepper: {},
 
-  switch: {
-    "hp-switch.form = 7": "a number is taken as no form",
-    "hp-switch.form before it is defined": "#288",
-  },
+  switch: {},
 
   tabs: {
     "hp-tabs.value = null after another value": "#281",
@@ -209,9 +200,7 @@ export const knownFailures: Record<string, Record<string, string>> = {
   },
 
   "toggle-group": {
-    'hp-toggle-group.orientation = "wrong"': "any text is taken",
     'hp-toggle-group.type = "wrong"': "any text is taken",
-    "hp-toggle-group.value before it is defined": "#288",
   },
 
   toolbar: {
