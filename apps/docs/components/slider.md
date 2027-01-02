@@ -221,7 +221,7 @@ Cambiar después el atributo `value` cambia el valor actual, pero no el inicial.
 
 Dentro de un fieldset deshabilitado, el slider queda deshabilitado igual que con `disabled`: no responde al mouse, al tacto ni al teclado, sale del orden de `Tab` y se anuncia como deshabilitado. Su propiedad `disabled` no cambia.
 
-Para el navegador, es un control de formulario deshabilitado y coincide con `:disabled`.
+Para el navegador, es un control de formulario deshabilitado y coincide con `:disabled`. Sin `base.css`, en Chromium, los clics del mouse en un slider deshabilitado no llegan a la página, así que no cierran un popup abierto.
 
 ### Hidratación
 
