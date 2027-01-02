@@ -1,13 +1,20 @@
 import {
   HeadlessElement,
   MenuController,
+  Parts,
   customElement,
+  ensureId,
   ownPart,
+  ownParts,
+  reportPart,
+  setReference,
   syncTriggerTabindex,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { DropdownMenuSelectDetail, DropdownMenuHighlightDetail } from "./types.js";
 
+const TRIGGER = "hp-dropdown-menu-trigger";
+const CONTENT = "hp-dropdown-menu-content";
 const ITEM = "hp-dropdown-menu-item";
 
 /** How long to wait for a panel that a transition still hides, and that cannot take focus. */
@@ -42,6 +49,14 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   private _edge: Edge = "first";
   /** The menu opened without a content, which gets focus when it arrives. */
   private _isFocusPending = false;
+  private _parts = new Parts({
+    root: this,
+    names: [TRIGGER, CONTENT],
+    onChange: () => {
+      if (this._isActive) this._sync();
+      else this._bindParts();
+    },
+  });
   private _trigger: HeadlessDropdownMenuTrigger | null = null;
   private _content: HeadlessDropdownMenuContent | null = null;
   /** Drives the content of the moment, while the root is in the document. */
@@ -81,6 +96,7 @@ export class HeadlessDropdownMenu extends HeadlessElement {
     this.addEventListener("focusin", this._onFocusIn, options);
     this.addEventListener("pointermove", this._onPointerMove, { ...options, capture: true });
     this._itemObserver.observe(this, { childList: true, subtree: true });
+    this._parts.connect();
     // A menu that is open from the start does not take focus from the page.
     this._sync();
     requestAnimationFrame(() => this._sync());
@@ -89,6 +105,7 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._isActive = false;
+    this._parts.disconnect();
     this._itemObserver.disconnect();
     this._destroyController();
     this._panelFocus = null;
@@ -99,7 +116,7 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   // The listeners are on the trigger and the content of the moment, once: either
   // may arrive after the root, or be replaced.
   private _bindParts() {
-    const trigger = ownPart(this, "hp-dropdown-menu-trigger") as HeadlessDropdownMenuTrigger | null;
+    const trigger = ownPart(this, TRIGGER) as HeadlessDropdownMenuTrigger | null;
     if (trigger !== this._trigger) {
       this._trigger?.removeEventListener("click", this._onTriggerClick);
       this._trigger?.removeEventListener("keydown", this._onTriggerKeyDown);
@@ -108,17 +125,10 @@ export class HeadlessDropdownMenu extends HeadlessElement {
       this._trigger = trigger;
     }
 
-    const content = ownPart(this, "hp-dropdown-menu-content") as HeadlessDropdownMenuContent | null;
+    const content = ownPart(this, CONTENT) as HeadlessDropdownMenuContent | null;
     if (content !== this._content || !this._isActive) this._destroyController();
     this._content = content;
     if (content && this._isActive) this._controller ??= this._createController(content);
-  }
-
-  // Called by the trigger and the content when they connect or leave. When the definitions
-  // are loaded before the markup, the root connects before its children exist.
-  private _syncParts() {
-    if (this._isActive) this._sync();
-    else this._bindParts();
   }
 
   private _createController(content: HTMLElement): MenuController {
@@ -192,14 +202,15 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   }
 
   private _syncAttributes() {
+    const content = this._content;
     if (this._trigger) {
       this._trigger.setAttribute("role", "button");
       this._trigger.setAttribute("aria-haspopup", "menu");
       this._trigger.setAttribute("aria-expanded", String(this._open));
+      setReference(this._trigger, "aria-controls", content);
       this._syncDisabled();
     }
 
-    const content = this._content;
     if (!content) return;
     if (!this._open) {
       // Focus that a press outside is about to take must not be in a hidden panel meanwhile.
@@ -217,8 +228,7 @@ export class HeadlessDropdownMenu extends HeadlessElement {
     content.removeAttribute("data-hp-overlay-content");
     content.setAttribute("data-state", this._open ? "open" : "closed");
     content.setAttribute("aria-hidden", this._open ? "false" : "true");
-    if (!content.id) content.id = `hp-dropdown-menu-content-${this.hpId}`;
-    this._trigger?.setAttribute("aria-controls", content.id);
+    ensureId(content);
   }
 
   private _syncDisabled() {
@@ -291,8 +301,7 @@ export class HeadlessDropdownMenu extends HeadlessElement {
   // Items
 
   private get _items(): HeadlessDropdownMenuItem[] {
-    const items = this._content?.querySelectorAll<HeadlessDropdownMenuItem>(ITEM) ?? [];
-    return [...items].filter((item) => item.closest("hp-dropdown-menu") === this);
+    return ownParts<HeadlessDropdownMenuItem>(this, ITEM);
   }
 
   private _activateItem(item: HeadlessDropdownMenuItem) {
@@ -305,6 +314,8 @@ export class HeadlessDropdownMenu extends HeadlessElement {
     // then the item is hidden.
     this._trigger?.focus({ preventScroll: true });
     this.emit("select", detail);
+    // A handler that replaced the trigger, or removed a field that it used, left it nowhere.
+    if (this._isFocusNowhere()) this._trigger?.focus({ preventScroll: true });
     this.open = false;
   }
 
@@ -458,9 +469,6 @@ export class HeadlessDropdownMenu extends HeadlessElement {
 
 @customElement("hp-dropdown-menu-trigger")
 export class HeadlessDropdownMenuTrigger extends HeadlessElement {
-  // The root it reported to. A trigger or a content that leaves it is released there.
-  private _root: HeadlessDropdownMenu | null = null;
-
   @property({ type: Boolean, reflect: true }) disabled = false;
 
   connectedCallback() {
@@ -471,15 +479,12 @@ export class HeadlessDropdownMenuTrigger extends HeadlessElement {
     }
     // With `disabled` set before `tabindex`, the attribute callback ran too early
     if (this.disabled) syncTriggerTabindex(this, true);
-    const root = this.closest<HeadlessDropdownMenu>("hp-dropdown-menu");
-    if (root !== this._root) this._root?.["_syncParts"]?.();
-    this._root = root;
-    root?.["_syncParts"]?.();
+    reportPart(this);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._root?.["_syncParts"]?.();
+    reportPart(this);
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -498,22 +503,16 @@ export class HeadlessDropdownMenuTrigger extends HeadlessElement {
 
 @customElement("hp-dropdown-menu-content")
 export class HeadlessDropdownMenuContent extends HeadlessElement {
-  // The root it reported to. A trigger or a content that leaves it is released there.
-  private _root: HeadlessDropdownMenu | null = null;
-
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "dropdown-menu-content");
-    if (!this.id) this.id = `hp-dropdown-menu-content-${this.hpId}`;
-    const root = this.closest<HeadlessDropdownMenu>("hp-dropdown-menu");
-    if (root !== this._root) this._root?.["_syncParts"]?.();
-    this._root = root;
-    root?.["_syncParts"]?.();
+    ensureId(this);
+    reportPart(this);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._root?.["_syncParts"]?.();
+    reportPart(this);
   }
 }
 
@@ -536,7 +535,7 @@ export class HeadlessDropdownMenuItem extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "dropdown-menu-item");
     this.setAttribute("role", "menuitem");
-    if (!this.id) this.id = `hp-dropdown-menu-item-${this.hpId}`;
+    ensureId(this);
     // The menu focuses it from code, so it is never a tab stop
     if (!this.hasAttribute("tabindex")) this.setAttribute("tabindex", "-1");
     this._syncDisabled();

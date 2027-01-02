@@ -1,11 +1,19 @@
 import {
   HeadlessElement,
   MenuController,
+  Parts,
   customElement,
+  ensureId,
   ownPart,
+  ownParts,
+  reportPart,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { ContextMenuSelectDetail, ContextMenuHighlightDetail } from "./types.js";
+
+const TRIGGER = "hp-context-menu-trigger";
+const CONTENT = "hp-context-menu-content";
+const ITEM = "hp-context-menu-item";
 
 /** Where the highlight starts when a key gives focus back to the menu. */
 const EDGE_OF_KEY: Partial<Record<string, "first" | "last">> = {
@@ -27,6 +35,14 @@ export class HeadlessContextMenu extends HeadlessElement {
   /** Whether hp-open was the last of hp-open and hp-close to be emitted. */
   private _reportedOpen = false;
   private _isOpening = false;
+  private _parts = new Parts({
+    root: this,
+    names: [TRIGGER, CONTENT],
+    onChange: () => {
+      if (this.isConnected) this._sync();
+      else this._bindParts();
+    },
+  });
   private _trigger: HeadlessContextMenuTrigger | null = null;
   private _content: HeadlessContextMenuContent | null = null;
   /** Of the current content. There is none while the menu is out of the document. */
@@ -60,6 +76,7 @@ export class HeadlessContextMenu extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "context-menu");
+    this._parts.connect();
     this._sync();
     requestAnimationFrame(() => this._sync());
     this._listObserver.observe(this, { childList: true, subtree: true });
@@ -68,6 +85,7 @@ export class HeadlessContextMenu extends HeadlessElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._parts.disconnect();
     this._listObserver.disconnect();
     this._endPress();
     this._endOpenScope();
@@ -77,7 +95,7 @@ export class HeadlessContextMenu extends HeadlessElement {
   // The trigger and the content of the moment: either may arrive after the root, or be
   // replaced. Neither is the one of a menu nested in this one.
   private _bindParts() {
-    const trigger = ownPart(this, "hp-context-menu-trigger") as HeadlessContextMenuTrigger | null;
+    const trigger = ownPart(this, TRIGGER) as HeadlessContextMenuTrigger | null;
     if (trigger !== this._trigger) {
       this._trigger?.removeEventListener("contextmenu", this._onContextMenu);
       this._trigger?.removeEventListener("keydown", this._onTriggerKeyDown);
@@ -85,19 +103,12 @@ export class HeadlessContextMenu extends HeadlessElement {
       trigger?.addEventListener("keydown", this._onTriggerKeyDown);
       this._trigger = trigger;
     }
-    const content = ownPart(this, "hp-context-menu-content") as HeadlessContextMenuContent | null;
+    const content = ownPart(this, CONTENT) as HeadlessContextMenuContent | null;
     if (content !== this._content) {
       this._destroyController();
       this._content = content;
     }
     if (content && this.isConnected) this._controller ??= this._createController(content);
-  }
-
-  // Called by the trigger and the content when they connect or leave. When the definitions
-  // are loaded before the markup, the root connects before its children exist.
-  private _syncParts() {
-    if (this.isConnected) this._sync();
-    else this._bindParts();
   }
 
   private _createController(content: HeadlessContextMenuContent): MenuController {
@@ -113,8 +124,8 @@ export class HeadlessContextMenu extends HeadlessElement {
       anchor: () => new DOMRect(this._cursorX, this._cursorY, 0, 0),
       placement: "inline-end",
       scroll: "close",
-      itemSelector: "hp-context-menu-item",
-      returnFocus: () => this._previousFocus,
+      itemSelector: ITEM,
+      returnFocus: () => this._focusTarget(),
       onOpenChange: (open) => {
         if (open) this._writeState();
         else this.open = false;
@@ -244,8 +255,7 @@ export class HeadlessContextMenu extends HeadlessElement {
   }
 
   private _items(): HeadlessContextMenuItem[] {
-    const items = this.querySelectorAll<HeadlessContextMenuItem>("hp-context-menu-item");
-    return Array.from(items).filter((item) => item.closest("hp-context-menu") === this);
+    return ownParts<HeadlessContextMenuItem>(this, ITEM);
   }
 
   // Focus is lost when its item is removed, and the keyboard would stop working. It is on the
@@ -364,10 +374,17 @@ export class HeadlessContextMenu extends HeadlessElement {
     if (!inMenu && !this._isNowhere(active)) return;
     // The menu is still open while an item is activated, and this must not dismiss it
     this._isGivingFocusBack = true;
-    this._previousFocus?.focus({ preventScroll: true });
+    this._focusTarget()?.focus({ preventScroll: true });
     // Nothing took focus back: it does not stay in a closed menu
     if (inMenu && this._activeElement() === active) active.blur();
     this._isGivingFocusBack = false;
+  }
+
+  /** Where the focus goes back to. If it was on a trigger that is gone, to the one of now. */
+  private _focusTarget(): HTMLElement | null {
+    const previous = this._previousFocus;
+    const isGone = previous?.localName === TRIGGER && !previous.isConnected;
+    return isGone ? this._trigger : previous;
   }
 
   private _isNowhere(active: Element | null): boolean {
@@ -432,42 +449,30 @@ export class HeadlessContextMenu extends HeadlessElement {
 
 @customElement("hp-context-menu-trigger")
 export class HeadlessContextMenuTrigger extends HeadlessElement {
-  // The root it reported to. A trigger or a content that leaves it is released there.
-  private _root: HeadlessContextMenu | null = null;
-
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "context-menu-trigger");
-    const root = this.closest<HeadlessContextMenu>("hp-context-menu");
-    if (root !== this._root) this._root?.["_syncParts"]?.();
-    this._root = root;
-    root?.["_syncParts"]?.();
+    reportPart(this);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._root?.["_syncParts"]?.();
+    reportPart(this);
   }
 }
 
 @customElement("hp-context-menu-content")
 export class HeadlessContextMenuContent extends HeadlessElement {
-  // The root it reported to. A trigger or a content that leaves it is released there.
-  private _root: HeadlessContextMenu | null = null;
-
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "context-menu-content");
-    if (!this.id) this.id = `hp-context-menu-content-${this.hpId}`;
-    const root = this.closest<HeadlessContextMenu>("hp-context-menu");
-    if (root !== this._root) this._root?.["_syncParts"]?.();
-    this._root = root;
-    root?.["_syncParts"]?.();
+    ensureId(this);
+    reportPart(this);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._root?.["_syncParts"]?.();
+    reportPart(this);
   }
 }
 
@@ -489,7 +494,7 @@ export class HeadlessContextMenuItem extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "context-menu-item");
-    if (!this.id) this.id = `hp-context-menu-item-${this.hpId}`;
+    ensureId(this);
     this._sync();
     requestAnimationFrame(() => this._sync());
   }

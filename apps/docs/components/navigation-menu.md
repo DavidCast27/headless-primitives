@@ -257,7 +257,7 @@ Indicador visual posicionado bajo el trigger activo.
 #### Atributos ARIA gestionados automáticamente
 
 - `aria-hidden="true"` — Siempre presente.
-- `data-state` — `"visible"` | `"hidden"` | `"idle"`.
+- `data-state` — `"visible"` con un panel abierto | `"hidden"` sin ninguno | `"idle"` fuera de un `hp-navigation-menu`.
 
 ## Accesibilidad
 

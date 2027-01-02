@@ -252,7 +252,7 @@ El menú se cierra al presionar fuera de él (`pointerdown`), cuando el foco pas
 
 #### Foco
 
-Mientras el menú está abierto, el foco está en el ítem destacado. Al cerrar, vuelve al elemento que lo tenía antes del clic derecho o de la tecla que abrió el menú, y ya está ahí cuando se emiten `hp-select` y `hp-close`. No vuelve si pasó a otro elemento, por ejemplo uno que se presionó fuera del menú o al que lo movió un listener de `hp-select`. Al presionar una zona vacía de la página, el foco queda en la página.
+Mientras el menú está abierto, el foco está en el ítem destacado. Al cerrar, vuelve al elemento que lo tenía antes del clic derecho o de la tecla que abrió el menú, y ya está ahí cuando se emiten `hp-select` y `hp-close`. Si ese elemento era el trigger y la página lo reemplazó, vuelve al trigger actual. No vuelve si pasó a otro elemento, por ejemplo uno que se presionó fuera del menú o al que lo movió un listener de `hp-select`. Al presionar una zona vacía de la página, el foco queda en la página.
 
 ### `hp-context-menu-item`
 

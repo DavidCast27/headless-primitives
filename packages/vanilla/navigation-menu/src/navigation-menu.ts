@@ -1,7 +1,12 @@
 import {
   HeadlessElement,
   Layer,
+  Parts,
   customElement,
+  ensureId,
+  ownPart,
+  reportPart,
+  setReference,
   syncTriggerTabindex,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
@@ -23,12 +28,6 @@ const TAB_STOPS = [
   .map((selector) => `${selector}:not([tabindex^="-"])`)
   .join(", ");
 
-/** Tells the menu around `part` that it has arrived: it can belong to the open item. */
-function syncMenuOf(part: HTMLElement) {
-  // The menu may not be upgraded yet
-  part.closest<NavigationMenu>("hp-navigation-menu")?.["_sync"]?.();
-}
-
 // ---------------------------------------------------------------------------
 // NavigationMenuIndicator — visual indicator tracking active trigger
 // ---------------------------------------------------------------------------
@@ -39,12 +38,14 @@ export class NavigationMenuIndicator extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "navigation-menu-indicator");
     this.setAttribute("aria-hidden", "true");
-    this._sync();
-    requestAnimationFrame(() => this._sync());
+    // The menu writes the others.
+    if (!this.hasAttribute("data-state")) this.setAttribute("data-state", "idle");
+    reportPart(this);
   }
 
-  private _sync() {
-    this.setAttribute("data-state", "idle");
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    reportPart(this);
   }
 }
 
@@ -96,10 +97,15 @@ export class NavigationMenuContent extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "navigation-menu-content");
     this.setAttribute("role", "region");
-    if (!this.id) this.id = `hp-navigation-menu-content-${this.hpId}`;
+    ensureId(this);
     this._sync();
     requestAnimationFrame(() => this._sync());
-    syncMenuOf(this);
+    reportPart(this);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    reportPart(this);
   }
 
   private _sync() {
@@ -146,7 +152,12 @@ export class NavigationMenuTrigger extends HeadlessElement {
     if (this.disabled) syncTriggerTabindex(this, true);
     this._sync();
     requestAnimationFrame(() => this._sync());
-    syncMenuOf(this);
+    reportPart(this);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    reportPart(this);
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -230,11 +241,11 @@ export class NavigationMenuItem extends HeadlessElement {
   }
 
   getTrigger(): NavigationMenuTrigger | null {
-    return this.querySelector("hp-navigation-menu-trigger");
+    return ownPart(this, "hp-navigation-menu-trigger") as NavigationMenuTrigger | null;
   }
 
   getContent(): NavigationMenuContent | null {
-    return this.querySelector("hp-navigation-menu-content");
+    return ownPart(this, "hp-navigation-menu-content") as NavigationMenuContent | null;
   }
 }
 
@@ -249,12 +260,6 @@ export class NavigationMenuList extends HeadlessElement {
     this.setAttribute("data-hp-component", "navigation-menu-list");
     this.setAttribute("role", "menubar");
     this.setAttribute("aria-orientation", "horizontal");
-    this._sync();
-    requestAnimationFrame(() => this._sync());
-  }
-
-  private _sync() {
-    // structural sync — no dynamic state
   }
 }
 
@@ -272,7 +277,15 @@ export class NavigationMenu extends HeadlessElement {
   /** The pointer opened the panel and is still on its trigger. */
   private _openedByPointer = false;
   private _items: NavigationMenuItem[] = [];
-  private _indicator: NavigationMenuIndicator | null = null;
+  private _indicator: HTMLElement | null = null;
+  private _parts = new Parts({
+    root: this,
+    // A list or an item has nothing to set up until these arrive in it.
+    names: ["trigger", "content", "indicator"].map((name) => `hp-navigation-menu-${name}`),
+    onChange: () => {
+      if (this.isConnected) this._sync();
+    },
+  });
 
   @property({ type: String, reflect: true })
   get value(): string {
@@ -312,16 +325,14 @@ export class NavigationMenu extends HeadlessElement {
     this.addEventListener("keydown", this._onDelegatedKeyDown);
     this.addEventListener("mouseenter", this._onDelegatedMouseEnter, true);
     this.addEventListener("mouseleave", this._onDelegatedMouseLeave, true);
-    this._setupRefs();
+    this._parts.connect();
     this._sync();
-    requestAnimationFrame(() => {
-      this._setupRefs();
-      this._sync();
-    });
+    requestAnimationFrame(() => this._sync());
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._parts.disconnect();
     this.removeEventListener("click", this._onDelegatedClick);
     this.removeEventListener("keydown", this._onDelegatedKeyDown);
     this.removeEventListener("mouseenter", this._onDelegatedMouseEnter, true);
@@ -334,13 +345,13 @@ export class NavigationMenu extends HeadlessElement {
     // Markup inserted after registration upgrades the parent before its children, and both the
     // `value` setter and `connectedCallback` reach them through here.
     customElements.upgrade(this);
-    const list = this.querySelector("hp-navigation-menu-list");
+    const list = ownPart(this, "hp-navigation-menu-list");
     this._items = list
       ? Array.from(list.children).filter(
           (el): el is NavigationMenuItem => el.tagName.toLowerCase() === "hp-navigation-menu-item",
         )
       : [];
-    this._indicator = this.querySelector("hp-navigation-menu-indicator");
+    this._indicator = ownPart(this, "hp-navigation-menu-indicator");
   }
 
   private _getTriggerFromEvent(e: Event): NavigationMenuTrigger | null {
@@ -404,7 +415,6 @@ export class NavigationMenu extends HeadlessElement {
   }
 
   private _onDelegatedClick = (e: Event) => {
-    this._setupRefs();
     const trigger = this._getTriggerFromEvent(e);
     if (!trigger || (trigger as NavigationMenuTrigger).disabled) return;
     e.stopPropagation();
@@ -419,7 +429,6 @@ export class NavigationMenu extends HeadlessElement {
   };
 
   private _onDelegatedKeyDown = (e: KeyboardEvent) => {
-    this._setupRefs();
     const trigger = this._getTriggerFromEvent(e);
     if (!trigger || (trigger as NavigationMenuTrigger).disabled) return;
     const item = this._getItemByTrigger(trigger);
@@ -445,7 +454,6 @@ export class NavigationMenu extends HeadlessElement {
   };
 
   private _onDelegatedMouseEnter = (e: MouseEvent) => {
-    this._setupRefs();
     const trigger = this._getTriggerFromEvent(e);
     if (trigger) {
       if ((trigger as NavigationMenuTrigger).disabled) return;
@@ -476,7 +484,6 @@ export class NavigationMenu extends HeadlessElement {
   }
 
   private _onDelegatedMouseLeave = (e: MouseEvent) => {
-    this._setupRefs();
     const trigger = this._getTriggerFromEvent(e);
     const content = this._getContentFromEvent(e);
     if (!trigger && !content) return;
@@ -571,15 +578,13 @@ export class NavigationMenu extends HeadlessElement {
       const isOpen = openItems.includes(item);
 
       if (trigger) {
-        trigger.setExpanded(isOpen);
-        if (content && !trigger.getAttribute("aria-controls")) {
-          if (!content.id) content.id = `hp-navigation-menu-content-${item.hpId}`;
-          trigger.setAttribute("aria-controls", content.id);
-        }
+        // One whose element is not defined yet reports when it is.
+        trigger.setExpanded?.(isOpen);
+        setReference(trigger, "aria-controls", content);
       }
 
       if (content) {
-        content.setOpen(isOpen);
+        content.setOpen?.(isOpen);
       }
 
       if (isOpen) {

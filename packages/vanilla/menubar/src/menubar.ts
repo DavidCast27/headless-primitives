@@ -1,4 +1,10 @@
-import { HeadlessElement, Typeahead, customElement } from "@headless-primitives/utils";
+import {
+  HeadlessElement,
+  Parts,
+  Typeahead,
+  customElement,
+  ownParts,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { HeadlessMenubarContent, HeadlessMenubarMenu } from "./menubar-menu.js";
 import type { HeadlessMenubarSub, HeadlessMenubarSubContent } from "./menubar-sub.js";
@@ -27,11 +33,14 @@ export class HeadlessMenubar extends HeadlessElement {
   private _typeahead = new Typeahead();
   /** What last had focus while a menu was open, and the panels around it, inner ones first. */
   private _focusPath: { element: Element; panels: MenubarPanel[] } | null = null;
-  // Additions are also seen when the child connects; removals only here.
-  private _observer = new MutationObserver((records) => {
-    this.refresh();
-    this._recoverFocus(records);
+  private _parts = new Parts({
+    root: this,
+    names: ["menu", "trigger", "content", "sub", "sub-trigger", "sub-content"].map(
+      (name) => `hp-menubar-${name}`,
+    ),
+    onChange: () => this.refresh(),
   });
+  private _observer = new MutationObserver((records) => this._recoverFocus(records));
 
   /** The open menu, or `""` when all are closed. */
   @property({ type: String })
@@ -65,12 +74,14 @@ export class HeadlessMenubar extends HeadlessElement {
     this.addEventListener("pointermove", this._handlePointerMove, options);
     document.addEventListener("keydown", this._handleTab, { ...options, capture: true });
     this._observer.observe(this, { childList: true, subtree: true });
+    this._parts.connect();
     this.refresh();
     requestAnimationFrame(() => this.refresh());
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._parts.disconnect();
     this._observer.disconnect();
     this._typeahead.reset();
   }
@@ -80,11 +91,17 @@ export class HeadlessMenubar extends HeadlessElement {
     if (!this.isConnected) return;
     this.setAttribute("data-hp-component", "menubar");
     this.setAttribute("role", "menubar");
+    // Markup that the page inserts is upgraded from the outside in: its parts would have to wait.
+    customElements.upgrade(this);
     // Parts that are not upgraded yet refresh the menubar once they are.
-    for (const menu of this._menus) {
-      menu.trigger?.sync?.();
-      menu.content?.refresh?.();
+    const subs = this._subs;
+    // All of them before any other takes a trigger that has moved to it.
+    for (const content of ownParts<HeadlessMenubarContent>(this, "hp-menubar-content")) {
+      content.release?.();
     }
+    for (const sub of subs) sub.release?.();
+    for (const menu of this._menus) menu.refresh();
+    for (const sub of subs) sub.refresh?.();
     this._syncOpen();
     this._syncTabStop();
   }
@@ -109,9 +126,14 @@ export class HeadlessMenubar extends HeadlessElement {
   }
 
   private get _menus(): HeadlessMenubarMenu[] {
-    const menus = [...this.querySelectorAll<HeadlessMenubarMenu>("hp-menubar-menu")];
+    const menus = ownParts<HeadlessMenubarMenu>(this, "hp-menubar-menu");
     // One that is not upgraded yet has no API; it refreshes the menubar once it is.
     return menus.filter((menu) => "trigger" in menu);
+  }
+
+  /** Outer ones first, because nested ones need their controllers. */
+  private get _subs(): HeadlessMenubarSub[] {
+    return ownParts<HeadlessMenubarSub>(this, "hp-menubar-sub");
   }
 
   private get _openMenu(): HeadlessMenubarMenu | undefined {
@@ -325,7 +347,7 @@ export class HeadlessMenubar extends HeadlessElement {
     }
     openMenu?.content?.controller?.open();
     // Only now is it known which submenus are inside an open menu.
-    this.querySelectorAll<HeadlessMenubarSub>("hp-menubar-sub").forEach((sub) => sub.syncOpen?.());
+    this._subs.forEach((sub) => sub.syncOpen?.());
     // Focus must not stay in a hidden panel, or the keyboard stops working. On the trigger of a
     // menu that closed, the keys would not act on the menu that opened.
     if (abandoned) (openMenu ?? abandoned).trigger?.focus({ preventScroll: true });

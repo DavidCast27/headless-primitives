@@ -1,12 +1,15 @@
-import { HeadlessElement, MenuController, customElement } from "@headless-primitives/utils";
+import {
+  HeadlessElement,
+  MenuController,
+  customElement,
+  ensureId,
+  ownPart,
+  ownParts,
+  reportPart,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import { itemOptions } from "./internal.js";
+import { itemOptions, link } from "./internal.js";
 import type { HeadlessMenubarContent } from "./menubar-menu.js";
-import type { HeadlessMenubar } from "./menubar.js";
-
-/** Links the submenus with their parts and applies their `open`. */
-const refreshMenubar = (element: Element) =>
-  element.closest<HeadlessMenubar>("hp-menubar")?.refresh?.();
 
 const subOf = (element: Element) => element.closest<HeadlessMenubarSub>("hp-menubar-sub");
 
@@ -45,35 +48,37 @@ export class HeadlessMenubarSub extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this._sync();
-    refreshMenubar(this);
-    requestAnimationFrame(() => {
-      this._sync();
-      refreshMenubar(this);
-    });
+    requestAnimationFrame(() => this._sync());
+    reportPart(this);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._destroyController();
+    reportPart(this);
   }
 
-  /** @internal Links the submenu with its current parts and the panel around it. */
-  refresh() {
-    if (!this.isConnected) return;
-    const trigger = this._own<HeadlessMenubarSubTrigger>("hp-menubar-sub-trigger");
-    const content = this._own<HeadlessMenubarSubContent>("hp-menubar-sub-content");
-    const parent = this._findParent();
-
-    // A parent that was recreated has destroyed this controller.
-    if (trigger !== this._trigger || content !== this._content || parent !== this._parent) {
+  /** @internal Lets go of the parts that are no longer the ones of this submenu. */
+  release() {
+    const { trigger, content } = this._findParts();
+    // A panel around it that was let go has destroyed this controller.
+    if (!trigger || content !== this._content || this._findParent() !== this._parent) {
       this._destroyController();
-      if (trigger && content && parent) this._createController(trigger, content, parent);
+    } else if (trigger !== this._trigger) {
+      this._releaseTrigger();
     }
-    // Parts that are not upgraded yet have no id; they refresh the menubar once they are.
-    if (this._controller && trigger?.id && content?.id) {
-      trigger.setAttribute("aria-controls", content.id);
-      content.setAttribute("aria-labelledby", trigger.id);
-    }
+  }
+
+  /** @internal Follows its current parts. `release()` has run in every panel. */
+  refresh() {
+    const { trigger, content } = this._findParts();
+    const parent = this._findParent();
+    link(trigger, content);
+    if (!trigger || !content || !parent) return;
+    this._controller ??= this._createController(content, parent);
+    if (trigger === this._trigger) return;
+    this._trigger = trigger;
+    this._syncParts();
   }
 
   /**
@@ -109,48 +114,60 @@ export class HeadlessMenubarSub extends HeadlessElement {
     return panel?.controller ?? null;
   }
 
-  /** Leaves out the parts of nested submenus. */
-  private _own<T extends HTMLElement>(tag: string): T | null {
-    return [...this.querySelectorAll<T>(tag)].find((element) => subOf(element) === this) ?? null;
+  private _findParts() {
+    return {
+      trigger: ownPart(this, "hp-menubar-sub-trigger") as HeadlessMenubarSubTrigger | null,
+      content: ownPart(this, "hp-menubar-sub-content") as HeadlessMenubarSubContent | null,
+    };
   }
 
   private _createController(
-    trigger: HeadlessMenubarSubTrigger,
     content: HeadlessMenubarSubContent,
     parent: MenuController,
-  ) {
-    this._trigger = trigger;
+  ): MenuController {
     this._content = content;
     this._parent = parent;
-    this._controller = new MenuController({
+    // oxlint-disable-next-line typescript/no-this-alias
+    const sub = this;
+    return new MenuController({
       ...itemOptions(content),
       root: this,
       content,
-      trigger,
+      // Read on each use, so that replacing the trigger keeps the panel and its focus.
+      get trigger() {
+        return sub._trigger ?? undefined;
+      },
       parent,
       placement: "inline-end",
       onOpenChange: (open) => {
         this._open = open;
         this._requested = false;
         this._syncParts();
-        content
-          .querySelectorAll<HeadlessMenubarSub>("hp-menubar-sub")
-          .forEach((sub) => sub.syncOpen?.());
+        // The ones in the panel of another submenu hear it from that one.
+        const inside = ownParts<HeadlessMenubarSub>(content, "hp-menubar-sub");
+        inside.forEach((each) => each.syncOpen?.());
       },
     });
-    this._syncParts();
   }
 
   /** Final for the controllers of nested submenus too. Keeps `open` for a reconnect. */
   private _destroyController() {
     if (!this._controller) return;
     this._controller.destroy();
-    this._syncParts();
-    this._trigger?.removeAttribute("aria-controls");
     this._controller = null;
+    this._releaseTrigger();
+    this._syncParts();
+    link(null, this._content);
     this._parent = null;
-    this._trigger = null;
     this._content = null;
+  }
+
+  private _releaseTrigger() {
+    const trigger = this._trigger;
+    if (!trigger) return;
+    this._trigger = null;
+    trigger.syncState?.(false);
+    link(trigger, null);
   }
 
   /** The parts read the state from the controller, now or once they are upgraded. */
@@ -187,10 +204,15 @@ export class HeadlessMenubarSubTrigger extends HeadlessElement {
 
   connectedCallback() {
     super.connectedCallback();
-    if (!this.id) this.id = this.hpId;
+    ensureId(this);
     this._sync();
-    refreshMenubar(this);
     requestAnimationFrame(() => this._sync());
+    reportPart(this);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    reportPart(this);
   }
 
   /** @internal */
@@ -224,10 +246,15 @@ export class HeadlessMenubarSubContent extends HeadlessElement {
 
   connectedCallback() {
     super.connectedCallback();
-    if (!this.id) this.id = this.hpId;
+    ensureId(this);
     this._sync();
-    refreshMenubar(this);
     requestAnimationFrame(() => this._sync());
+    reportPart(this);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    reportPart(this);
   }
 
   /** @internal */
