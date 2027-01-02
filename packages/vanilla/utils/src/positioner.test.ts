@@ -50,7 +50,7 @@ function panelWith(layout: PanelLayout): HTMLElement {
     return height();
   };
   Object.defineProperties(panel, {
-    offsetParent: { value: "offsetParent" in layout ? null : parent },
+    offsetParent: { configurable: true, value: "offsetParent" in layout ? null : parent },
     offsetWidth: { get: width },
     offsetHeight: { get: layOut },
     clientHeight: { get: height },
@@ -77,10 +77,12 @@ function panelWith(layout: PanelLayout): HTMLElement {
 }
 
 /** A scroll container with its padding box at (100, 50) of 400x300, inside a border of 1px. */
-function scrollBox(): HTMLElement {
+function scrollBox(scale = 1): HTMLElement {
   const box = el("position: relative; overflow-x: auto; overflow-y: auto");
-  box.getBoundingClientRect = () => new DOMRect(99, 49, 402, 302);
+  box.getBoundingClientRect = () => new DOMRect(100 - scale, 50 - scale, 402 * scale, 302 * scale);
   Object.defineProperties(box, {
+    offsetWidth: { value: 402 },
+    offsetHeight: { value: 302 },
     clientLeft: { value: 1 },
     clientTop: { value: 1 },
     clientWidth: { value: 400 },
@@ -419,10 +421,37 @@ describe("Positioner", () => {
       expect(panel.style.maxHeight).toBe("");
     });
 
-    it("looks at the window only when an ancestor does more than move it", () => {
+    it.each<Record<string, string>>([
+      { clipPath: "inset(0px)" },
+      { transform: "matrix(0, 1, -1, 0, 0, 0)" },
+    ])("stays in it too when an ancestor has %o", (effect) => {
       const layout = inBox();
-      computed.set(layout.parent, { clipPath: "inset(0px)" });
+      computed.set(document.body, effect);
       const panel = panelWith({ ...size, ...layout });
+      place(panel, at(200, 300));
+      expect(panel.getAttribute("data-side")).toBe("top");
+    });
+
+    it("knows the size of one that is scaled", () => {
+      // What is seen of it goes from 50 to 200.
+      const panel = panelWith({
+        ...size,
+        parent: scrollBox(0.5),
+        origin: { x: 100, y: 50 },
+        scale: 0.5,
+      });
+      place(panel, at(110, 140));
+      expect(placeOf(panel)).toEqual([110, 90, "top", "start"]);
+    });
+
+    it("does not count the overflow of the body, which is the one of the window", () => {
+      const root = document.documentElement;
+      computed.set(root, { overflowX: "visible" });
+      computed.set(document.body, { overflowX: "hidden", overflowY: "hidden" });
+      vi.spyOn(document.body, "clientHeight", "get").mockReturnValue(60);
+      vi.spyOn(document.body, "clientWidth", "get").mockReturnValue(1000);
+      const panel = panelWith({ ...size, parent: document.body });
+      Object.defineProperty(panel, "offsetParent", { value: document.body });
       place(panel, at(200, 300));
       expect(placeOf(panel)).toEqual([200, 320, "bottom", "start"]);
     });
@@ -728,7 +757,7 @@ describe("Positioner", () => {
 
     it.each([
       ["a scroll-padding in percent", () => ({ scrollPaddingTop: "10%" }), {}],
-      ["a scaled ancestor", () => ({}), { scale: "0.5" }],
+      ["a turned ancestor", () => ({}), { rotate: "20deg" }],
     ])("does nothing with %s, and says so", (_, ofPanel, ofParent) => {
       const layout = inBox();
       computed.set(layout.parent, ofParent as Record<string, string>);

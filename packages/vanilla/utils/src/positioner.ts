@@ -46,8 +46,8 @@ const ENTRY_ANIMATION_PX = 16;
  * width the same in every position. When it ends, the page gets its own values back of all of them
  * but `left` and `top`.
  *
- * Inside an ancestor that is scaled, turned or skewed, or that has a `clip-path`, it looks at the
- * window only. In a turned or skewed one, the box around the panel is what it places.
+ * It does not know what a `clip-path` cuts. In an ancestor that is turned or skewed, it goes by the
+ * boxes around the panel and around what clips it.
  */
 export class Positioner {
   private _options: PositionOptions;
@@ -56,7 +56,7 @@ export class Positioner {
   private _panel: HTMLElement | null = null;
   private _side = new Kept<Side>();
   private _align = new Kept<Align>();
-  /** Where nothing clips the panel, if that is known. */
+  /** Where nothing clips the panel. */
   private _visibleArea: Area | null = null;
   /** What the limits of its size depend on. */
   private _limitedFor = "";
@@ -97,9 +97,8 @@ export class Positioner {
     if (panel !== this._panel) this._changePanel(panel);
     if (!panel || !anchor || anchor.getClientRects?.().length === 0) return;
 
-    const visible = clipArea(windowArea(), panel);
-    const area = visible ?? windowArea();
-    this._visibleArea = visible;
+    const area = clipArea(windowArea(), panel);
+    this._visibleArea = area;
     const around = anchor.getBoundingClientRect();
     const askedSide = side?.() ?? "bottom";
     const askedAlign = align?.() ?? "start";
@@ -182,8 +181,7 @@ export class Positioner {
     const rect = panel.getBoundingClientRect();
     const own = ownTransform(panel, style);
     const [dx, dy] = [left - rect.left, top - rect.top];
-    // An ancestor that only moves it changes no distance.
-    const back = visible ? null : turnBack(panel, dx, dy);
+    const back = turnBack(panel, dx, dy);
     setInset(panel, "left", style.left, (back?.x ?? dx / scale.x) + own.x);
     setInset(panel, "top", style.top, (back?.y ?? dy / scale.y) + own.y);
     setAttribute(panel, "data-side", chosenSide);
@@ -192,12 +190,12 @@ export class Positioner {
 
   /**
    * Scrolls the panel until `item` is in view, and nothing else. Returns whether it is. If not, as
-   * in a scaled ancestor, only the browser can bring it into view, by scrolling everything.
+   * in a turned ancestor, only the browser can bring it into view, by scrolling everything.
    */
   scrollTo(item: HTMLElement): boolean {
     const visible = this._visibleArea;
     const content = this._panel;
-    if (!visible || !content) return false;
+    if (!visible || !content || !isStraight(mapAround(content))) return false;
     const { left, top, right, bottom } = content.getBoundingClientRect();
     // An entry animation still moves the panel. One that is further away is not where it should be.
     const slack = content.getAnimations?.().length ? ENTRY_ANIMATION_PX : 1;
@@ -220,7 +218,7 @@ export class Positioner {
 
     const after = item.getBoundingClientRect();
     const area = clipArea({ left, top, right, bottom }, item, content);
-    return !!area && after.top >= area.top - 1 && after.bottom <= area.bottom + 1;
+    return after.top >= area.top - 1 && after.bottom <= area.bottom + 1;
   }
 
   /** The next panel starts again: nothing of the last one is kept. */
@@ -361,24 +359,15 @@ function windowArea(): Area {
   return { left: 0, top: 0, right, bottom };
 }
 
-/** The values of `transform`, `rotate`, `scale`, `zoom` and `clip-path` that only move an element. */
-const ONLY_MOVES = /^(none|matrix\(1, 0, 0, 1, .*|0deg|1)?$/;
-
-/**
- * Cuts `area` down to what the overflow of the ancestors of `element`, up to `last`, shows.
- * Returns null when one of them does more than move it, as that is not known then.
- */
-function clipArea(area: Area, element: Element, last?: Element): Area | null {
+/** Cuts `area` down to what the overflow of the ancestors of `element`, up to `last`, shows. */
+function clipArea(area: Area, element: Element, last?: Element): Area {
   const { documentElement: root, body } = document;
   let clipping = clippingParent(element);
   for (let box = parentOf(element); box; box = box === last ? null : parentOf(box)) {
-    const style = getComputedStyle(box);
-    const effects = [style.transform, style.rotate, style.scale, style.zoom, style.clipPath];
-    // An entry animation of the panel, which is `last`, does not count.
-    if (box !== last && !effects.every((value) => ONLY_MOVES.test(value ?? ""))) return null;
     if (box !== clipping || box === root) continue;
     clipping = clippingParent(box);
 
+    const style = getComputedStyle(box);
     const containsPaint =
       /paint|strict|content/.test(style.contain) || style.contentVisibility === "auto";
     // The overflow of the body applies to the viewport, unless the root element has its own.
@@ -386,16 +375,19 @@ function clipArea(area: Area, element: Element, last?: Element): Area | null {
     // Overflow does not apply to the rows of a table, nor to groups of them.
     if (isOfViewport || /^table-(row|header|footer)/.test(style.display)) continue;
     const rect = box.getBoundingClientRect();
-    const left = rect.left + box.clientLeft;
-    const top = rect.top + box.clientTop;
+    const { offsetWidth, offsetHeight } = box as HTMLElement;
+    const scaleX = scaleOf(rect.width, offsetWidth);
+    const scaleY = scaleOf(rect.height, offsetHeight);
+    const left = rect.left + box.clientLeft * scaleX;
+    const top = rect.top + box.clientTop * scaleY;
     // An inline element has no client size and does not clip, whatever its overflow is.
     if ((containsPaint || style.overflowX !== "visible") && box.clientWidth > 0) {
       area.left = Math.max(area.left, left);
-      area.right = Math.min(area.right, left + box.clientWidth);
+      area.right = Math.min(area.right, left + box.clientWidth * scaleX);
     }
     if ((containsPaint || style.overflowY !== "visible") && box.clientHeight > 0) {
       area.top = Math.max(area.top, top);
-      area.bottom = Math.min(area.bottom, top + box.clientHeight);
+      area.bottom = Math.min(area.bottom, top + box.clientHeight * scaleY);
     }
   }
   return area;
@@ -430,16 +422,13 @@ function scaleAround(el: HTMLElement, style: CSSStyleDeclaration) {
   const rect = el.getBoundingClientRect();
   const own = ownTransform(el, style);
   return {
-    x: ancestorScale(rect.width, el.offsetWidth * own.scaleX),
-    y: ancestorScale(rect.height, el.offsetHeight * own.scaleY),
+    x: scaleOf(rect.width, el.offsetWidth * own.scaleX),
+    y: scaleOf(rect.height, el.offsetHeight * own.scaleY),
   };
 }
 
-/**
- * A distance on the screen, in the coordinates of `el`. Returns null unless its ancestors mirror it
- * or turn it by more than 45 degrees: each correction that ignores that moves it further away.
- */
-function turnBack(el: Element, x: number, y: number): DOMPoint | null {
+/** What the ancestors of `el` do to a distance in it. */
+function mapAround(el: Element): DOMMatrix {
   let map = new DOMMatrix();
   for (let box = parentOf(el); box; box = parentOf(box)) {
     const { transform, rotate, scale, zoom } = getComputedStyle(box);
@@ -450,13 +439,27 @@ function turnBack(el: Element, x: number, y: number): DOMPoint | null {
     const around = new DOMMatrix().rotate(angle || 0).scale(sx * size, sy * size);
     map = around.multiply(own).multiply(map);
   }
+  return map;
+}
+
+/** Whether its horizontal and vertical lines stay like that, and in the same direction. */
+function isStraight({ a, b, c, d }: DOMMatrix): boolean {
+  return a > 0 && d > 0 && Math.max(Math.abs(b), Math.abs(c)) < 1e-6;
+}
+
+/**
+ * A distance on the screen, in the coordinates of `el`. Returns null unless its ancestors mirror it
+ * or turn it by more than 45 degrees: each correction that ignores that moves it further away.
+ */
+function turnBack(el: Element, x: number, y: number): DOMPoint | null {
+  const map = mapAround(el);
   if (map.a >= Math.abs(map.b) && map.d >= Math.abs(map.c)) return null;
   // With `w: 0` it is a distance and not a point.
   return map.inverse().transformPoint({ x, y, z: 0, w: 0 });
 }
 
 /** `offsetWidth` is an integer, so a difference below 1px is rounding and not a scale. */
-function ancestorScale(rectSize: number, layoutSize: number): number {
+function scaleOf(rectSize: number, layoutSize: number): number {
   return rectSize > 0 && Math.abs(rectSize - layoutSize) >= 1 ? rectSize / layoutSize : 1;
 }
 
