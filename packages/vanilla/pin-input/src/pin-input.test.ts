@@ -484,6 +484,43 @@ describe("HpPinInput moved or cloned", () => {
   });
 });
 
+// As an SMS or a password manager can do.
+describe("a code that is written into one box of hp-pin-input", () => {
+  function write(index: number, text: string, before = "", init: InputEventInit = {}) {
+    const pin = document.createElement("hp-pin-input") as HeadlessPinInput;
+    document.body.replaceChildren(pin);
+    const boxes = Array.from(pin.querySelectorAll("input"));
+    Array.from(before).forEach((character, position) => (boxes[position].value = character));
+    const events: string[] = [];
+    for (const name of ["hp-change", "hp-complete"]) {
+      pin.addEventListener(name, (e) => events.push(`${name}:${(e as CustomEvent).detail.value}`));
+    }
+    boxes[index].value = text;
+    boxes[index].dispatchEvent(new InputEvent("input", { bubbles: true, ...init }));
+    const values = boxes.map((box) => box.value || "_").join("");
+    return { values, events, focused: boxes.indexOf(document.activeElement as HTMLInputElement) };
+  }
+  afterEach(() => document.body.replaceChildren());
+
+  it.each([
+    ["all of it", 0, "1234", "1234", 3],
+    ["one with other characters", 0, "G-12 34", "1234", 3],
+    ["a longer one", 0, "123456", "1234", 3],
+    ["a shorter one", 0, "123", "123_", 3],
+    ["one from another box", 1, "123", "_123", 3],
+  ])("is spread as a paste: %s", (_, index, text, values, focused) => {
+    const code = values.replaceAll("_", "");
+    const events = [`hp-change:${code}`];
+    if (code.length === 4) events.push(`hp-complete:${code}`);
+    expect(write(index, text)).toEqual({ values, events, focused });
+  });
+
+  it("is not one when a character replaces another, or in a composition", () => {
+    expect(write(1, "29", "123").values).toBe("193_");
+    expect(write(0, "1234", "", { isComposing: true }).values).toBe("4___");
+  });
+});
+
 describe("properties that a framework clears", () => {
   let pin: HeadlessPinInput;
   const changes: string[] = [];

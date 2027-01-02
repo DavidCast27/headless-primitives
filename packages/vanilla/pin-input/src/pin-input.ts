@@ -220,6 +220,13 @@ export class HeadlessPinInput extends FormAssociatedElement {
       input.value = filtered;
     }
 
+    // A whole code, as an SMS or a password manager writes it. Two characters can be the old one
+    // and the one that replaces it.
+    if (filtered.length > 2 && !(e as InputEvent).isComposing) {
+      this._writeFrom(idx, filtered);
+      return;
+    }
+
     // Keep only the last character entered (handles paste-via-input on mobile)
     if (input.value.length > 1) {
       input.value = input.value.slice(-1);
@@ -290,7 +297,11 @@ export class HeadlessPinInput extends FormAssociatedElement {
     if (idx === -1) return;
 
     const raw = e.clipboardData?.getData("text") ?? "";
-    const filtered = this._filterValue(raw);
+    this._writeFrom(idx, this._filterValue(raw));
+  };
+
+  /** Writes what the user gives at once in this box and the next ones, and reports it. */
+  private _writeFrom(idx: number, filtered: string) {
     const chars = filtered.slice(0, this._length - idx).split("");
 
     for (let i = 0; i < chars.length; i++) {
@@ -308,7 +319,7 @@ export class HeadlessPinInput extends FormAssociatedElement {
       this.emit("change", { value: currentValue });
     });
     this._reportComplete(currentValue);
-  };
+  }
 
   private _slotIndex(input: HTMLInputElement): number {
     return this._slots.indexOf(input);
