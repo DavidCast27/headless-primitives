@@ -26,23 +26,6 @@ export const partsFailures: Record<string, Record<string, string>> = {
     "M6 before the trigger": "it takes the input and the list of the one inside",
   },
 
-  "dropdown-menu": {
-    "M4 at rest": "a copy repeats the ids, and its parts refer to those of the original",
-    "M4 in use": "a copy repeats the ids, and its parts refer to those of the original",
-  },
-
-  "context-menu": {
-    "M4 at rest": "a copy repeats the ids",
-    "M4 in use": "a copy repeats the ids",
-  },
-
-  menubar: {
-    "M4 at rest": "a copy repeats the ids, and its parts refer to those of the original",
-    "M4 in use": "a copy repeats the ids, and its parts refer to those of the original",
-    "M6 after the trigger": "it takes the triggers of the one inside",
-    "M6 before the trigger": "it takes the triggers of the one inside",
-  },
-
   "navigation-menu": {
     "M2 content": "the trigger refers to the panel that is gone",
     "M4 at rest": "a copy repeats the ids, and its parts refer to those of the original",

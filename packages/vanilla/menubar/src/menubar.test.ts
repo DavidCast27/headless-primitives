@@ -2290,7 +2290,7 @@ describe("hp-menubar", () => {
       // innerHTML connects the parents while their children still wait for their upgrade.
       it.each(["hp-menubar-sub", "hp-menubar-sub-trigger", "hp-menubar-sub-content"])(
         "ignores a %s that is not upgraded yet",
-        (tag) => {
+        async (tag) => {
           const menubar = mount(NESTED);
           menubar.value = "file";
           const element = menubar.querySelector<HeadlessMenubarSub>(tag)!;
@@ -2299,6 +2299,7 @@ describe("hp-menubar", () => {
           expect(() => menubar.refresh()).not.toThrow();
           Object.setPrototypeOf(element, upgraded);
           element.connectedCallback();
+          await settle();
           subOf("Share").open = true;
           subOf("Social").open = true;
           expect(openSubs()).toEqual(["Share", "Social"]);

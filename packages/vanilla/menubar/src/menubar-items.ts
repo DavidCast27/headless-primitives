@@ -75,7 +75,7 @@ abstract class MenubarItemBase extends HeadlessElement {
     // From an item that was removed from its panel, the event did not reach the menu.
     if (wasRemoved) events.push(panel["emit"]("select", detail));
     if (keepOpen) return;
-    // Read now, because a handler that replaces the trigger replaces the controller with it.
+    // Read now, because a handler that takes out the trigger or the panel changes the controller.
     const controller = menu?.content?.controller;
     // A handler may have moved focus elsewhere or closed the menu. Focus that is nowhere was on
     // the trigger when a handler removed it. In a shadow root, `activeElement` is also null while
