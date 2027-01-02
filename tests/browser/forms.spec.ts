@@ -15,12 +15,21 @@ const select = (attributes = `name="x" value="a"`) => `
     </hp-select-content>
   </hp-select>`;
 
-/** Shows `markup` and counts the events of the select. */
+const picker = (attributes = `name="x" value="#ff0000"`) => `
+  <hp-color-picker id="picker" ${attributes} style="display: block; width: 200px; padding: 20px">
+    <hp-color-slider id="hue" channel="hue"></hp-color-slider>
+    <hp-color-swatch id="green" selectable value="#00ff00">Green</hp-color-swatch>
+    <hp-color-swatch id="preview"></hp-color-swatch>
+    <hp-color-input id="text"></hp-color-input>
+  </hp-color-picker>
+  <style>[data-hp-color-slider-track], #green { display: block; height: 20px; }</style>`;
+
+/** Shows `markup` and counts the events of the components. */
 async function load(page: Page, markup: string, packages = ["select"]) {
   await loadPage(page, markup, packages);
   await page.evaluate(() => {
     const events: string[] = [];
-    for (const name of ["hp-open", "hp-close", "hp-change"]) {
+    for (const name of ["hp-open", "hp-close", "hp-input", "hp-change"]) {
       document.addEventListener(name, () => events.push(name));
     }
     Object.assign(window, { events });
@@ -151,5 +160,110 @@ for (const [tag, packages] of [
     await page.keyboard.press("Enter");
     expect(await events(page)).toEqual(["hp-open", "hp-close"]);
     await expect(page.locator("#select")).toHaveJSProperty("disabled", false);
+  });
+}
+
+const TRACK = "[data-hp-color-slider-track]";
+
+const color = (page: Page) =>
+  page.locator("#picker").evaluate((element) => (element as HTMLInputElement).value);
+
+/** The host element of the part that has the focus. */
+const focusedPart = (page: Page) =>
+  page.evaluate(() => document.activeElement?.closest("[id]")?.id ?? "");
+
+test("hp-color-picker sends one entry, which follows the user", async ({ page }) => {
+  await load(page, `<form>${picker()}</form>`, ["color-picker"]);
+  expect(await sent(page)).toBe("x=%23ff0000");
+  await press(page, TRACK);
+  expect(await sent(page)).toBe("x=%2300ffff");
+  await press(page, "#green");
+  expect(await sent(page)).toBe("x=%2300ff00");
+  await page.locator("#text input").fill("rgb(0 0 255)");
+  await page.keyboard.press("Enter");
+  expect(await sent(page)).toBe("x=%230000ff");
+  await set(page, "#picker", { format: "rgb" });
+  expect(await sent(page)).toBe("x=rgb%280+0+255%29");
+  await set(page, "#picker", { disabled: true });
+  expect(await sent(page)).toBe("");
+});
+
+test("hp-color-picker goes back to the color of the markup on a reset, with no event", async ({
+  page,
+}) => {
+  const markup = `<form>${picker()}<button type="reset" id="reset">Reset</button></form>`;
+  await load(page, markup, ["color-picker"]);
+  await set(page, "#picker", { value: "#0000ff" });
+  await page.locator("#text input").fill("nope");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#text input")).toHaveAttribute("aria-invalid", "true");
+  await press(page, "#reset");
+  expect(await sent(page)).toBe("x=%23ff0000");
+  await expect(page.locator("#text input")).toHaveValue("#ff0000");
+  await expect(page.locator("#text input")).not.toHaveAttribute("aria-invalid");
+  await expect(page.locator("#hue input")).toHaveValue("0");
+  await expect(page.locator("#preview")).toHaveCSS("--hp-color-value", "#ff0000");
+  expect(await events(page)).toEqual([]);
+});
+
+test("hp-color-picker sends one entry from a clone, and from outside of the form", async ({
+  page,
+}) => {
+  await load(page, `<form id="form">${picker()}</form>`, ["color-picker"]);
+  await page.locator("#picker").evaluate((element) => element.replaceWith(element.cloneNode(true)));
+  expect(await sent(page)).toBe("x=%23ff0000");
+  await page.locator("#picker").evaluate((element) => {
+    element.setAttribute("form", "form");
+    document.body.append(element);
+  });
+  expect(await sent(page)).toBe("x=%23ff0000");
+});
+
+for (const [name, markup] of [
+  ["around it", `<label><span id="label">Brand</span>${picker()}</label>`],
+  ["with for", `<label for="picker" id="label">Brand</label>${picker()}`],
+]) {
+  test(`a <label> ${name} focuses the first control of hp-color-picker`, async ({ page }) => {
+    await load(page, `<form>${markup}</form>`, ["color-picker"]);
+    await press(page, "#label");
+    expect(await focusedPart(page)).toBe("hue");
+    expect(await events(page)).toEqual([]);
+
+    // A part that is pressed keeps the focus, and the background takes none.
+    await press(page, "#text input");
+    expect(await focusedPart(page)).toBe("text");
+    await page.locator("#picker").click({ position: { x: 5, y: 5 } });
+    expect(await focusedPart(page)).toBe("");
+    expect(await color(page)).toBe("#ff0000");
+  });
+}
+
+for (const tag of ["fieldset", "hp-fieldset"]) {
+  test(`hp-color-picker is disabled in a <${tag}>`, async ({ page }) => {
+    const markup = `<form>
+      <button type="button" id="before" tabindex="0">Before</button>
+      <${tag} id="fieldset" disabled>${picker()}</${tag}>
+      <button type="button" id="after" tabindex="0">After</button>
+    </form>`;
+    await load(page, markup, ["color-picker", "fieldset"]);
+    expect(await sent(page)).toBe("");
+    for (const part of [TRACK, "#green", "#text input"]) await press(page, part);
+    await page.keyboard.type("#00ff00");
+    await page.keyboard.press("Enter");
+    expect([await color(page), await events(page)]).toEqual(["#ff0000", []]);
+    await page.locator("#before").focus();
+    await pressTab(page);
+    expect(await focusedId(page)).toBe("after");
+
+    await set(page, "#fieldset", { disabled: false });
+    expect(await sent(page)).toBe("x=%23ff0000");
+    await page.locator("#before").focus();
+    await pressTab(page);
+    expect(await focusedPart(page)).toBe("hue");
+    await page.keyboard.press("End");
+    expect(await events(page)).toEqual(["hp-input", "hp-change"]);
+    await press(page, "#green");
+    expect(await sent(page)).toBe("x=%2300ff00");
+    await expect(page.locator("#picker")).toHaveJSProperty("disabled", false);
   });
 }
