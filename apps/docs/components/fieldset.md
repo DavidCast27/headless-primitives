@@ -188,7 +188,7 @@ Contenedor raíz con `role="group"` y propagación de `disabled`.
 - `role="group"` — Asignado si no se especifica.
 - `aria-disabled` — Sincronizado con `disabled`.
 - `data-state` — `"disabled"` | `"enabled"`.
-- `aria-labelledby` — Asignado por `hp-fieldset-legend` si no se especifica. También reemplaza una referencia a un `id` con la forma de los que genera la librería.
+- `aria-labelledby` — Apunta a la primera `hp-fieldset-legend` si no se especifica, y cambia cuando esa leyenda se quita o se reemplaza. También reemplaza una referencia a un `id` con la forma de los que genera la librería.
 
 ### `hp-fieldset-legend`
 

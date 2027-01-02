@@ -212,8 +212,16 @@ test("a label inside or around the hp-field-label acts once", async ({ page }) =
   );
   for (const name of ["First", "Second", "Third"]) {
     await page.getByText(name).click();
-    await expect(page.getByRole("checkbox", { name })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name, exact: true })).toBeChecked();
   }
+});
+
+test("a native fieldset keeps the name of its legend", async ({ page }) => {
+  const fieldset = `<fieldset><legend>Billing</legend>${options("radio")}</fieldset>`;
+  await loadPage(page, fieldWith(fieldset), ["field"]);
+  const group = page.getByRole("group", { name: "Billing", exact: true });
+  await expect(group).toHaveAccessibleDescription("Once a month Choose one");
+  await expect(group.getByRole("radio", { name: "A", exact: true })).toHaveCount(1);
 });
 
 test("a fieldset is named by the legend that it has now", async ({ page }) => {
