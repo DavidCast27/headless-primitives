@@ -150,13 +150,13 @@ Contenedor que controla el estado.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad           | Tipo                 | Por Defecto | Descripción                                                                                                |
-| ------------------------------ | -------------------- | ----------- | ---------------------------------------------------------------------------------------------------------- |
-| `open`                         | `boolean`            | `false`     | Estado de la tarjeta. Se refleja como atributo.                                                            |
-| `default-open` / `defaultOpen` | `boolean`            | `false`     | Abre la tarjeta al crearse. Solo cuenta hasta el primer renderizado y un `open` asignado por ti gana.      |
-| `open-delay` / `openDelay`     | `number`             | `700`       | Milisegundos de puntero o foco sobre el trigger antes de abrir.                                            |
-| `close-delay` / `closeDelay`   | `number`             | `300`       | Milisegundos sin puntero ni foco antes de cerrar. Con `0` el puntero no llega a cruzar hasta el contenido. |
-| `align`                        | `"start"` \| `"end"` | `"start"`   | Borde del trigger con el que se alinea el contenido.                                                       |
+| Atributo / Propiedad           | Tipo                 | Por Defecto | Descripción                                                                                                                  |
+| ------------------------------ | -------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `open`                         | `boolean`            | `false`     | Estado de la tarjeta. Se refleja como atributo.                                                                              |
+| `default-open` / `defaultOpen` | `boolean`            | `false`     | Abre la tarjeta al crearse. Solo cuenta hasta el primer renderizado y un `open` asignado por ti gana.                        |
+| `open-delay` / `openDelay`     | `number`             | `700`       | Milisegundos de puntero o foco sobre el trigger antes de abrir.                                                              |
+| `close-delay` / `closeDelay`   | `number`             | `300`       | Milisegundos sin puntero ni foco antes de cerrar. Con `0` el puntero no llega a cruzar hasta el contenido.                   |
+| `align`                        | `"start"` \| `"end"` | `"start"`   | Borde del trigger con el que se alinea el contenido, según la dirección del texto. Con `dir="rtl"`, `"start"` es el derecho. |
 
 #### Eventos
 
@@ -219,22 +219,25 @@ Panel flotante con contenido enriquecido. No tiene `role` ni `aria-modal`.
 
 #### Separación y ancho
 
-El componente calcula `top` y `left`, así que un `margin` no mueve el contenido. Para separarlo más usa `translate`, con el valor opuesto cuando se abre hacia arriba. El pseudo-elemento `::before` del contenido cubre los 8px de separación, para que un puntero lento no cierre la tarjeta al cruzarlos: no lo uses para otra cosa. Si separas más, sube también `close-delay`, porque el espacio añadido queda sin cubrir.
+El contenido se abre a 8px del trigger. Un `margin` se suma a esa distancia: `margin-top` cuando está debajo y `margin-bottom` cuando está encima. Los laterales lo separan del borde con el que se alinea. El pseudo-elemento `::before` del contenido cubre los 8px de separación, para que un puntero lento no cierre la tarjeta al cruzarlos: no lo uses para otra cosa. Si separas más, sube también `close-delay`, porque el espacio añadido queda sin cubrir.
 
 Si el contenido recorta su desbordamiento (`overflow: hidden`, `auto` o `scroll`), ese puente se pierde y, abierto hacia arriba, puede aparecer una barra de desplazamiento de 8px. Pon el `overflow` en un elemento interior.
 
 ```css
 hp-hover-card-content {
-  translate: 0 4px;
-}
-hp-hover-card-content[data-side="top"] {
-  translate: 0 -4px;
+  margin-block: 4px;
 }
 ```
 
-`base.css` le da el ancho de su contenido, hasta `100vw - 16px`. Limítalo con `max-width`, no con `width: auto`.
+`base.css` le da el ancho de su contenido, hasta `100vw - 16px`. Limítalo con `max-width`.
 
 Si tu CSS está dentro de un `@layer`, como las utilidades de Tailwind v4, `base.css` tiene prioridad porque no usa capas. En ese caso necesitas `!important`: por ejemplo, `w-80!` o `max-w-sm!`.
+
+#### Cuando no cabe
+
+La tarjeta se queda a 8px de los lados de la ventana y se abre hacia arriba si no cabe debajo. Dentro de un contenedor con `transform` que recorta, como un `hp-dialog` con scroll, se queda en la parte visible del contenedor.
+
+Si cabe en la ventana, pero ni debajo ni encima del trigger, se desplaza y puede cubrirlo. Durante el primer medio segundo, un clic donde está el trigger cubierto no pulsa nada de la tarjeta, así que quien iba a pulsar el enlace no abre otro. Después pulsa lo que hay encima: para que el enlace del trigger quede siempre a mano, usa tarjetas bajas. Si es más alta que la parte visible, se queda junto al trigger.
 
 ## Accesibilidad
 

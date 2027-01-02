@@ -161,9 +161,9 @@ Contenedor principal que coordina trigger y content con posicionamiento computad
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo                 | Por Defecto | Descripción                                              |
-| -------------------- | -------------------- | ----------- | -------------------------------------------------------- |
-| `align`              | `"start"` \| `"end"` | `"start"`   | Alineamiento horizontal del content respecto al trigger. |
+| Atributo / Propiedad | Tipo                 | Por Defecto | Descripción                                                                                                                |
+| -------------------- | -------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `align`              | `"start"` \| `"end"` | `"start"`   | Borde del trigger con el que se alinea el content, según la dirección del texto. Con `dir="rtl"`, `"start"` es el derecho. |
 
 #### Eventos
 
@@ -219,20 +219,27 @@ Contenido flotante no modal con posicionamiento computado. No tiene focus trap: 
 
 #### Separación y ancho
 
-El componente calcula `top` y `left`, así que un `margin` no mueve el content. Para separarlo más del trigger usa `translate`, con el valor opuesto cuando se abre hacia arriba. También puedes usar `transform`. Con cualquiera de los dos, el backdrop de un modal abierto dentro del content, como un `hp-dialog`, cubre solo el content y no la ventana.
+El content se abre a 8px del trigger. Un `margin` se suma a esa distancia: `margin-top` cuando está debajo y `margin-bottom` cuando está encima. Los laterales lo separan del borde con el que se alinea.
 
 ```css
 hp-popover-content {
-  translate: 0 4px;
-}
-hp-popover-content[data-side="top"] {
-  translate: 0 -4px;
+  margin-block: 4px;
 }
 ```
 
-`base.css` le da el ancho de su texto, hasta `100vw - 16px`. Cámbialo con `width` o `max-width`, pero no con `width: auto`: el texto cambiaría de líneas al reubicarse.
+`translate` y `transform` también lo mueven, pero con ellos el backdrop de un modal abierto dentro del content, como un `hp-dialog`, cubre solo el content y no la ventana.
+
+`base.css` le da el ancho de su texto, hasta `100vw - 16px`. Cámbialo con `width` o `max-width`.
 
 Si tu CSS está dentro de un `@layer`, como las utilidades de Tailwind v4, `base.css` tiene prioridad porque no usa capas. En ese caso necesitas `!important`: por ejemplo, `w-80!` o `max-w-sm!`.
+
+#### Cuando no cabe
+
+El content se queda a 8px de los lados de la ventana y se abre hacia arriba si no cabe debajo. Dentro de un contenedor con `transform` que recorta, como un `hp-dialog` con scroll, se queda en la parte visible del contenedor.
+
+Si cabe en la ventana, pero ni debajo ni encima del trigger, se desplaza y puede cubrirlo. Se cierra con `Escape` o con un clic fuera. Durante el primer medio segundo, un clic donde está el trigger cubierto no pulsa nada del content, así que un doble clic no activa un botón sin querer. Después pulsa lo que hay encima.
+
+Si es más alto que la parte visible, se queda junto al trigger. Con `overflow-y: auto` en `hp-popover-content`, en cambio, se acorta al lado con más espacio, tiene scroll y no cubre el trigger. Ese `overflow` recorta los paneles que se abren dentro, como el de un `hp-select`.
 
 ## Accesibilidad
 
