@@ -102,8 +102,8 @@ export class HeadlessPinInput extends FormAssociatedElement {
     this._write("");
   }
 
-  formStateRestoreCallback(state: string) {
-    this._write(state);
+  formStateRestoreCallback(state: string | null) {
+    this._write(state ?? "");
   }
 
   /** Writes each character in its box. A space, or no character, leaves the box empty. */
@@ -216,6 +216,8 @@ export class HeadlessPinInput extends FormAssociatedElement {
   };
 
   private _onKeydown = (e: KeyboardEvent) => {
+    // A disabled box keeps the focus, and gets keys, until the browser renders it.
+    if (this.isDisabled) return;
     const input = e.target as HTMLInputElement;
     const idx = this._slotIndex(input);
     if (idx === -1) return;

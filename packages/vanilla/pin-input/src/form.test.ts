@@ -173,10 +173,10 @@ describe("form of the boxes of hp-pin-input", () => {
     const { pin, boxes } = await mount();
     expect(formsOf(boxes)).toEqual(new Set([null]));
     pin.setAttribute("form", "other");
-    pin.formAssociatedCallback();
+    await settle();
     expect(formsOf(boxes)).toEqual(new Set(["other"]));
     pin.removeAttribute("form");
-    pin.formAssociatedCallback();
+    await settle();
     expect(formsOf(boxes)).toEqual(new Set([null]));
   });
 });
@@ -205,7 +205,7 @@ describe("reset of the form around hp-pin-input", () => {
 });
 
 describe("hp-pin-input restored by the browser", () => {
-  const restored = (pin: HeadlessPinInput, state: string) => {
+  const restored = (pin: HeadlessPinInput, state: string | null) => {
     const events = eventsOf(pin);
     pin.formStateRestoreCallback(state);
     expect(events).toEqual([]);
@@ -233,6 +233,12 @@ describe("hp-pin-input restored by the browser", () => {
   it("takes only what fits, if the page changed", async () => {
     const { pin } = await mount();
     expect(restored(pin, "1a34567")).toEqual(["1", "", "3", "4"]);
+  });
+
+  it("is empty after a code that was not saved", async () => {
+    const { pin, boxes } = await mount();
+    type(boxes, "12");
+    expect(restored(pin, null)).toEqual(["", "", "", ""]);
   });
 
   // The browser does not save these two when they are native.
@@ -279,6 +285,11 @@ describe.each(["fieldset", "hp-fieldset"])("hp-pin-input in a disabled %s", (tag
     expect(isBlocked()).toBe(true);
     expect(entries(form)).toEqual([]);
     expect([pin.disabled, pin.hasAttribute("disabled")]).toEqual([false, false]);
+
+    const events = eventsOf(pin);
+    // Not cancelled: the key keeps what it does in the page.
+    expect(press(boxes[1], "Backspace")).toBe(true);
+    expect([pin.value, events]).toEqual(["12", []]);
 
     // A box that arrives meanwhile is disabled too, and all of them are enabled with it.
     pin.length = 5;
