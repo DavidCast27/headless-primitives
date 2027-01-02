@@ -119,14 +119,7 @@ export const knownFailures: Record<string, KnownFailures> = {
 
   tooltip: {},
 
-  tabs: {
-    "K2 inert": "the keys do not get past it",
-    K3: "#286",
-    K5: "it cancels them",
-    K8: "#290",
-    K9: "the focus goes to <body>, and #290",
-    K10: "#290",
-  },
+  tabs: {},
 
   stepper: {
     K2: "the keys do not get past it",
