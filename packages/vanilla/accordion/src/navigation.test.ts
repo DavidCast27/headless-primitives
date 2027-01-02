@@ -197,6 +197,17 @@ describe("when the focused trigger of hp-accordion leaves", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it("the focus does not come to an accordion that was out of the page", async () => {
+    const group = await mount(item("a") + item("b"));
+    get("a").focus();
+    group.remove();
+    document.body.append(group);
+    get("a-item").remove();
+    await settle();
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("an accordion in a panel moves the focus alone", async () => {
     const inner = `<hp-accordion>${item("i1") + item("i2")}</hp-accordion>`;
     await mount(item("a", { item: "open", panel: inner }) + item("b"));
