@@ -49,6 +49,69 @@ describe("HpPopover", () => {
     expect(content.style.top).toBe("193px");
   });
 
+  it("is placed once more when it closes, unless the page moved it", () => {
+    let top = 150;
+    trigger.getBoundingClientRect = () => new DOMRect(250, top, 80, 35);
+    const px = (value: string) => parseFloat(value) || 0;
+    content.getBoundingClientRect = () =>
+      new DOMRect(px(content.style.left), px(content.style.top), 200, 50);
+    Object.defineProperty(content, "offsetWidth", { value: 200 });
+    Object.defineProperty(content, "offsetHeight", { value: 50 });
+    popover.open();
+    top = 250;
+    popover.close();
+    expect(content.style.top).toBe("293px");
+    popover.open();
+    top = 350;
+    window.dispatchEvent(new Event("resize"));
+    expect(content.getAttribute("data-state")).toBe("closed");
+    expect(content.style.top).toBe("293px");
+  });
+
+  it("gives its content no click that was for the trigger under it", () => {
+    trigger.getBoundingClientRect = () => new DOMRect(250, 150, 80, 35);
+    const button = document.createElement("button");
+    const onClick = vi.fn();
+    button.addEventListener("click", onClick);
+    content.append(button);
+    const click = (clientY: number) => {
+      const init = { bubbles: true, cancelable: true, detail: 1, clientX: 260, clientY };
+      button.dispatchEvent(new MouseEvent("click", init));
+    };
+    popover.open();
+    click(160);
+    expect(onClick).not.toHaveBeenCalled();
+    expect(content.getAttribute("data-state")).toBe("open");
+    click(200);
+    button.click();
+    expect(onClick).toHaveBeenCalledTimes(2);
+  });
+
+  it("counts the time for that click from each opening", () => {
+    vi.useFakeTimers();
+    try {
+      trigger.getBoundingClientRect = () => new DOMRect(250, 150, 80, 35);
+      const onClick = vi.fn();
+      content.addEventListener("click", onClick);
+      const click = () => {
+        const init = { bubbles: true, cancelable: true, detail: 1, clientX: 260, clientY: 160 };
+        content.dispatchEvent(new MouseEvent("click", init));
+      };
+      popover.open();
+      vi.advanceTimersByTime(501);
+      // It is open already.
+      popover.open();
+      click();
+      expect(onClick).toHaveBeenCalledTimes(1);
+      popover.close();
+      popover.open();
+      click();
+      expect(onClick).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("abre el popover al hacer click en el trigger", () => {
     trigger.dispatchEvent(new MouseEvent("click"));
     expect(content.getAttribute("data-state")).toBe("open");

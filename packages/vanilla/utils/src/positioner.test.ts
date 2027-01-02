@@ -625,6 +625,118 @@ describe("Positioner", () => {
     });
   });
 
+  describe("with `goesByWindow`", () => {
+    const keeps = { goesByWindow: true, gap: 8 } satisfies Partial<PositionOptions>;
+    const end = { ...keeps, align: () => "end" } satisfies Partial<PositionOptions>;
+
+    it.each<[string, PositionAnchor, Partial<PositionOptions>, number, string]>([
+      ["lines up with it where there is room", at(300, 200), keeps, 300, "start"],
+      ["moves, and does not line up with the other one", at(900, 200), keeps, 792, "start"],
+      ["moves from the end edge too", at(20, 200), end, 8, "end"],
+      ["leaves the gap to the window also where it fits with less", at(3, 200), keeps, 8, "start"],
+      ["leaves it at the other side", at(717, 200), keeps, 717, "start"],
+      ["does not go out of view to the side with its anchor", at(-500, 200), keeps, 8, "start"],
+    ])("%s", (_, anchor, options, left, align) => {
+      const panel = panelWith(size);
+      place(panel, anchor, options);
+      expect(placeOf(panel)).toEqual([left, 228, "bottom", align]);
+      nextFrame();
+      expect(placeOf(panel)).toEqual([left, 228, "bottom", align]);
+    });
+
+    it("leaves no more gap than there is", () => {
+      const panel = panelWith({ width: 994, height: 100 });
+      place(panel, at(500, 200), keeps);
+      expect(placeOf(panel)[0]).toBe(3);
+    });
+
+    it("leaves no gap to a container, where its anchor can be at the edge", () => {
+      const panel = panelWith({ ...size, ...inBox() });
+      place(panel, at(101, 100), keeps);
+      expect(placeOf(panel)).toEqual([101, 128, "bottom", "start"]);
+    });
+
+    it("starts at the right edge from right to left, and moves", () => {
+      const panel = panelWith(size);
+      panel.style.direction = "rtl";
+      let left = 300;
+      const positioner = place(panel, () => at(left, 200), keeps);
+      expect(placeOf(panel)).toEqual([180, 228, "bottom", "start"]);
+      left = 20;
+      positioner.update();
+      expect(placeOf(panel)).toEqual([8, 228, "bottom", "start"]);
+    });
+
+    it("still goes to the other side", () => {
+      const panel = panelWith(size);
+      place(panel, at(900, 600), keeps);
+      expect(placeOf(panel)).toEqual([792, 492, "top", "start"]);
+    });
+
+    // The container goes from 50 to 350, and the window to 400.
+    it.each([
+      ["below if the window has room there", 60, 310, 88, "bottom"],
+      ["above if it has room only there", 330, 310, 12, "top"],
+      ["below if it has room on no side", 330, 390, 358, "bottom"],
+    ] as const)("is %s when it is taller than its container", (_, top, height, expected, side) => {
+      vi.stubGlobal("innerHeight", 400);
+      const panel = panelWith({ width: 200, height, overflow: "visible", ...inBox() });
+      place(panel, at(200, top), keeps);
+      expect(placeOf(panel).slice(1, 3)).toEqual([expected, side]);
+    });
+
+    it("does not leave its side when the window has room on both", () => {
+      const panel = panelWith({ width: 200, height: 310, overflow: "visible", ...inBox() });
+      place(panel, at(200, 330), keeps);
+      expect(placeOf(panel).slice(1, 3)).toEqual([358, "bottom"]);
+    });
+
+    it("shows a part of it when its anchor is below the window", () => {
+      const panel = panelWith({ width: 200, height: 600, overflow: "visible" });
+      place(panel, at(300, 720), keeps);
+      expect(placeOf(panel)).toEqual([300, 112, "top", "start"]);
+    });
+  });
+
+  describe("with `neverCovers`", () => {
+    const card = {
+      goesByWindow: true,
+      neverCovers: true,
+      gap: 8,
+    } satisfies Partial<PositionOptions>;
+    const tall: PanelLayout = { width: 200, height: 450, overflow: "visible" };
+
+    it.each([
+      ["below", 300, 328],
+      ["below, also with more room above", 400, 428],
+    ])("stays %s, with its end out of view", (_, top, expected) => {
+      const panel = panelWith(tall);
+      place(panel, at(300, top), card);
+      expect(placeOf(panel)).toEqual([300, expected, "bottom", "start"]);
+    });
+
+    it("still opens above where it fits, and moves along the window", () => {
+      const panel = panelWith(tall);
+      place(panel, at(900, 500), card);
+      expect(placeOf(panel)).toEqual([792, 42, "top", "start"]);
+    });
+
+    it("goes back below when it does not fit above any more", () => {
+      const panel = panelWith(tall);
+      let top = 500;
+      const positioner = place(panel, () => at(300, top), card);
+      top = 400;
+      positioner.update();
+      expect(placeOf(panel)).toEqual([300, 428, "bottom", "start"]);
+    });
+
+    it("does it beside the anchor too", () => {
+      const panel = panelWith({ width: 600, height: 100, overflow: "visible" });
+      place(panel, at(500, 200), { ...beside, neverCovers: true });
+      expect(placeOf(panel)).toEqual([580, 200, "inline-end", "start"]);
+    });
+  });
+
   describe("without room on either side", () => {
     const tall = { width: 200, height: 900 };
 
@@ -1133,6 +1245,17 @@ describe("Positioner", () => {
       const isShort = panelWith({ ...size, own });
       place(isShort, at(300, 581));
       expect(isShort.getAttribute("data-side")).toBe("top");
+    });
+
+    it("knows the scale of an ancestor while its own one is 0", () => {
+      const parent = el();
+      compute(parent, { transform: "matrix(0.5, 0, 0, 0.5, 0, 0)" });
+      const own = { css: { scale: "0", transformOrigin: "100px 50px" }, scale: 0, x: 100, y: 50 };
+      const panel = panelWith({ ...size, parent, scale: 0.5, own });
+      // It has room for the 50px that it is going to have, and not for 100.
+      place(panel, at(300, 600));
+      expect([panel.style.left, panel.style.top]).toEqual(["600px", "1240px"]);
+      expect(panel.getAttribute("data-side")).toBe("bottom");
     });
 
     it("takes an anchor of its width up to the edge of the window for room", () => {

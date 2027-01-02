@@ -3,7 +3,7 @@
  *
  * Non-modal preview that opens while the pointer or the keyboard focus rests on a trigger.
  * Visibility is driven by data-state + base.css [data-hp-overlay-content], which also makes
- * the content position: fixed. Only top/left are written as inline styles.
+ * the content position: fixed. While it is open, Positioner writes its place as inline styles.
  *
  * The root delegates the events of its parts, so parts that arrive or are replaced later
  * work without being wired up.
@@ -11,13 +11,12 @@
 import {
   HeadlessElement,
   Layer,
+  Positioner,
   canTakeFocus,
   customElement,
   hasFocusRing,
   isComposing,
-  positionOverlay,
-  startPositionLoop,
-  type OverlayAnchor,
+  type PositionAnchor,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { HoverCardAlign } from "./types.js";
@@ -87,7 +86,17 @@ export class HeadlessHoverCard extends HeadlessElement {
   private _pressedInside = false;
   /** Document listeners, held while the card is open or about to open. */
   private _watcher: AbortController | null = null;
-  private _positioner: AbortController | null = null;
+  /** Stops the positioner. */
+  private _positioning: AbortController | null = null;
+  private _positioner = new Positioner({
+    panel: () => this._part("hp-hover-card-content"),
+    anchor: () => this._anchor(),
+    align: () => this._align,
+    gap: 8,
+    goesByWindow: true,
+    // The user opens it on the way to a click on the link, and no scroll closes it.
+    neverCovers: true,
+  });
   private _layer: Layer = new Layer({
     root: this,
     // Open before its content arrives, it still closes with an Escape or a press outside.
@@ -226,7 +235,6 @@ export class HeadlessHoverCard extends HeadlessElement {
     if (this._open && this.isConnected) {
       this._watch();
       // Before showing it, so that the entry animation knows the side.
-      this._position();
       this._startPositioning();
     } else {
       this._stopPositioning();
@@ -491,14 +499,19 @@ export class HeadlessHoverCard extends HeadlessElement {
   }
 
   private _startPositioning() {
-    if (this._positioner) return;
-    this._positioner = new AbortController();
-    startPositionLoop(() => this._position(), this._positioner.signal);
+    if (this._positioning) {
+      this._positioner.update();
+      return;
+    }
+    this._positioning = new AbortController();
+    this._positioner.start(this._positioning.signal);
   }
 
   private _stopPositioning() {
-    this._positioner?.abort();
-    this._positioner = null;
+    // Its content can have changed since the last frame, and it fades out in this place.
+    this._positioner.update();
+    this._positioning?.abort();
+    this._positioning = null;
   }
 
   /** Lines of the trigger. An inline one around a block also has empty fragments. */
@@ -518,17 +531,13 @@ export class HeadlessHoverCard extends HeadlessElement {
     return Math.max(0, distances.indexOf(Math.min(...distances)));
   }
 
-  private _position() {
+  private _anchor(): PositionAnchor | null {
     const trigger = this._part("hp-hover-card-trigger");
-    const content = this._part("hp-hover-card-content");
-    if (!trigger || !content) return;
+    if (!trigger) return null;
     // The bounding rect of a wrapped link spans both lines and is next to neither.
     const lines = this._lines(trigger);
     const line = lines[Math.min(this._line, lines.length - 1)];
-    const anchor: OverlayAnchor = line
-      ? { getClientRects: () => [line], getBoundingClientRect: () => line }
-      : trigger;
-    positionOverlay({ anchor, content, align: this._align, gap: 8 });
+    return line ? { getClientRects: () => [line], getBoundingClientRect: () => line } : trigger;
   }
 }
 

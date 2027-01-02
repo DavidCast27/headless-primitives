@@ -1299,6 +1299,23 @@ describe("position", () => {
     expect(isOpen()).toBe(true);
   });
 
+  it("is placed once more when it closes", () => {
+    openByHover();
+    const moved = [new DOMRect(300, 60, 80, 20)];
+    trigger.getClientRects = () => moved as unknown as DOMRectList;
+    card.open = false;
+    expect(at()).toEqual(["300px", "88px"]);
+  });
+
+  it("stays below the trigger when it has room on no side", () => {
+    vi.stubGlobal("innerHeight", 110);
+    const line = [new DOMRect(300, 40, 80, 20)];
+    trigger.getClientRects = () => line as unknown as DOMRectList;
+    openByHover();
+    expect(at()).toEqual(["300px", "68px"]);
+    expect(content.getAttribute("data-side")).toBe("bottom");
+  });
+
   it("stays open when the page scrolls or the window is resized", () => {
     openByHover();
     document.dispatchEvent(new Event("scroll"));

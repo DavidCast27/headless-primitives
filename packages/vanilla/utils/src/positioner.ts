@@ -6,7 +6,7 @@ export interface PositionAnchor {
   getClientRects?(): ArrayLike<DOMRect>;
 }
 
-/** Everything but `gap` is read on each use, because it can change while the panel is open. */
+/** What is a function is read on each use, because it can change while the panel is open. */
 export interface PositionOptions {
   /** Must be `position: absolute` or `fixed`. */
   panel(): HTMLElement | null;
@@ -20,6 +20,18 @@ export interface PositionOptions {
   align?(): "start" | "end";
   /** The distance to the anchor in px. Defaults to 0. */
   gap?: number;
+  /**
+   * For a panel with any content, that the user does not scroll to see the rest of. Without room from
+   * its edge of the anchor, it only moves, and it always stays `gap` away from the edges of the
+   * window on that axis. One that is taller than its container goes to the side where the window has
+   * room for it, and not always to the one that it asks for.
+   */
+  goesByWindow?: boolean;
+  /**
+   * For a panel whose anchor the user still has to reach, such as a link. Without room on either
+   * side, it stays next to its anchor, with its end out of view, and does not move over it.
+   */
+  neverCovers?: boolean;
 }
 
 type Side = "top" | "bottom" | "inline-start" | "inline-end";
@@ -37,9 +49,10 @@ const ENTRY_ANIMATION_PX = 16;
  *
  * - Without room at its side, it goes to the opposite one. It keeps the side while it fits there.
  * - Without room on any of the two, a panel that can scroll gets a `max-height`, and does not cover
- *   its anchor. One with `overflow: visible` keeps its size, and covers it.
+ *   its anchor. One with `overflow: visible` keeps its size, and covers it, unless it has
+ *   `neverCovers`.
  * - Without room from its edge of the anchor, it lines up with the other one, or else moves as far
- *   as it needs.
+ *   as it needs. With `goesByWindow` it only moves.
  * - Two panels go with their anchor when the page scrolls, also out of view: one that is still
  *   taller than all that can be seen, and one whose anchor is out of view.
  *
@@ -92,7 +105,7 @@ export class Positioner {
   /** Places the panel now, and not in the next frame. Does nothing if it is not started. */
   update(): void {
     if (!this._signal) return;
-    const { gap = 0 } = this._options;
+    const { gap = 0, goesByWindow = false, neverCovers = false } = this._options;
     const panel = this._options.panel();
     const anchor = this._options.anchor();
     if (!this._signal) return;
@@ -109,7 +122,8 @@ export class Positioner {
     const style = getComputedStyle(panel);
     // The page shows it in the flow, for example in a narrow window: it has no place to look for.
     if (style.position === "static") return;
-    const area = clipArea(windowArea(), panel);
+    const view = windowArea();
+    const area = clipArea({ ...view }, panel);
     this._visibleArea = area;
     // `auto` is not always resolved, and then it is not known what to correct.
     if (Number.isNaN(parseFloat(style.left))) panel.style.left = "0px";
@@ -120,8 +134,8 @@ export class Positioner {
     const isRtl = style.direction === "rtl";
     const canScroll = style.overflowY !== "visible";
     const isAtPoint = !around.width && !around.height;
-    const scale = scaleAround(panel, style);
     const map = mapAround(panel);
+    const scale = scaleAround(panel, style, map);
     /** The `left` and `top` that put it there. It is corrected by how far it is now. */
     const insetsAt = (left: number, top: number) => {
       const rect = panel.getBoundingClientRect();
@@ -220,9 +234,9 @@ export class Positioner {
     }
     const chooseAlign = () => {
       const size = crossSize();
-      return this._align.choose(askedAlign, OPPOSITE_ALIGN[askedAlign], (align) =>
-        fits(startOfEdge(align, size), size, cross),
-      );
+      const fitsFrom = (align: Align) => fits(startOfEdge(align, size), size, cross);
+      const doesFit = goesByWindow ? () => true : fitsFrom;
+      return this._align.choose(askedAlign, OPPOSITE_ALIGN[askedAlign], doesFit);
     };
     // Its height depends on its width.
     if (!isBeside && !isAtPoint) {
@@ -242,16 +256,27 @@ export class Positioner {
     const staysInY = staysInX && !isTooTall;
     this._isInView = staysInX && staysInY;
     let size = mainSize();
+    const hasRoomInWindow = (side: Side) => {
+      const { min, max } = rangeOf(view, isBeside);
+      const start = startOfSide(side, size);
+      return isAfter(side) ? start + size < max + 0.5 : start > min - 0.5;
+    };
+    const movesIntoView = !neverCovers && (isBeside ? staysInX : staysInY);
+    const isOtherBetter =
+      goesByWindow && !movesIntoView
+        ? !hasRoomInWindow(askedSide) && hasRoomInWindow(other)
+        : isOtherLarger && !isTooTall;
     const chosenSide =
       this._side.choose(askedSide, other, (side) => fits(startOfSide(side, size), size, main)) ??
-      (isOtherLarger && !isTooTall ? other : askedSide);
+      (isOtherBetter ? other : askedSide);
     let along = startOfSide(chosenSide, size);
-    if (isBeside ? staysInX : staysInY) along = clamp(along, size, main);
+    if (movesIntoView) along = clamp(along, size, main);
 
     const chosenAlign = chooseAlign() ?? askedAlign;
     size = crossSize();
     let across = startOfEdge(chosenAlign, size);
     if (isBeside ? staysInY : staysInX) across = clamp(across, size, cross, gap);
+    if (goesByWindow) across = moveInside(across, size, rangeOf(view, !isBeside), gap);
 
     const [left, top] = isBeside ? insetsAt(along, across) : insetsAt(across, along);
     setInset(panel, "left", left);
@@ -434,6 +459,10 @@ interface Range {
   max: number;
 }
 
+function rangeOf({ left, top, right, bottom }: Area, isHorizontal: boolean): Range {
+  return isHorizontal ? { min: left, max: right } : { min: top, max: bottom };
+}
+
 /**
  * On one axis, where a panel starts or ends next to an anchor. The margins that the page gives to
  * the panel are more distance to the anchor, or to the edge that it lines up with.
@@ -463,9 +492,13 @@ function canFit(size: number, { min, max }: Range): boolean {
   return size < max - min + 1;
 }
 
+/** Moves only what does not fit. That one is then `distance` away from the end. */
+function clamp(start: number, size: number, range: Range, distance = 0): number {
+  return fits(start, size, range) ? start : moveInside(start, size, range, distance);
+}
+
 /** The nearest start where it is inside, and that far from the ends if there is so much room. */
-function clamp(start: number, size: number, { min, max }: Range, distance = 0): number {
-  if (fits(start, size, { min, max })) return start;
+function moveInside(start: number, size: number, { min, max }: Range, distance: number): number {
   const margin = Math.max(0, Math.min(distance, (max - min - size) / 2));
   return Math.max(min + margin, Math.min(start, max - margin - size));
 }
@@ -548,12 +581,14 @@ function setAttribute(el: HTMLElement, name: string, value: string) {
 }
 
 /** The scale that the ancestors give to `el`, without the one of its own entry animation. */
-function scaleAround(el: HTMLElement, style: CSSStyleDeclaration) {
+function scaleAround(el: HTMLElement, style: CSSStyleDeclaration, map: DOMMatrix | null) {
   const rect = el.getBoundingClientRect();
-  const own = ownTransform(el, style);
+  const { scaleX, scaleY } = ownTransform(el, style);
+  const { a = 1, b = 0, c = 0, d = 1 } = map ?? {};
+  // A closed panel can have a scale of 0, and then no size to measure.
   return {
-    x: scaleOf(rect.width, el.offsetWidth * own.scaleX),
-    y: scaleOf(rect.height, el.offsetHeight * own.scaleY),
+    x: scaleX ? scaleOf(rect.width, el.offsetWidth * scaleX) : Math.hypot(a, b),
+    y: scaleY ? scaleOf(rect.height, el.offsetHeight * scaleY) : Math.hypot(c, d),
   };
 }
 

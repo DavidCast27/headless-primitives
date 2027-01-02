@@ -21,6 +21,11 @@ export interface PanelSubject {
    * does not scroll would only lose its last items.
    */
   canScroll: boolean;
+  /**
+   * Why it stays next to its anchor when it fits on no side, and its end can be out of the window.
+   * The others that do not scroll move into view, over the anchor.
+   */
+  neverCovers?: string;
   /** Rules that say nothing about it, with the reason. */
   skip: Record<string, string>;
 }
@@ -46,6 +51,7 @@ const hoverCard: PanelSubject = {
   opens: "below",
   // It would cut the bridge that the pointer crosses between the trigger and the card.
   canScroll: false,
+  neverCovers: "the pointer opens it on its way to click the link, and a scroll does not close it",
   skip: { P7: NO_ITEMS },
 };
 
