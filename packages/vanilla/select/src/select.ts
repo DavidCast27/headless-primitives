@@ -2,11 +2,15 @@ import {
   HeadlessElement,
   Layer,
   customElement,
+  positionOverlay,
   startPositionLoop,
   syncTriggerTabindex,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { SelectChangeDetail, SelectHighlightDetail } from "./types.js";
+
+/** Distance in px between the trigger and the list. */
+const GAP = 6;
 
 /** The keys that move the highlight in an open list. */
 const HIGHLIGHT_KEYS = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"];
@@ -225,15 +229,59 @@ export class HeadlessSelect extends HeadlessElement {
   }
 
   private _computePosition() {
-    if (!this._trigger || !this._content) return;
-    const gap = 6;
-    const rootRect = this.getBoundingClientRect();
-    const triggerRect = this._trigger.getBoundingClientRect();
+    const trigger = this._trigger;
+    const content = this._content;
+    if (!trigger || !content) return;
+    // The list may leave the window as far as its field does, and no further. Moved more than that,
+    // it would have more room in `hp-select` and its text would make it wider in each frame.
+    const field = this.getBoundingClientRect();
+    const edge = Math.min(0, field.left, document.documentElement.clientWidth - field.right);
+    positionOverlay({
+      anchor: {
+        getClientRects: () => trigger.getClientRects(),
+        getBoundingClientRect: () => this._rectWithGap(trigger, content, edge),
+      },
+      content,
+      align: "start",
+      gap: edge,
+    });
+  }
 
-    const left = triggerRect.left - rootRect.left;
-    const top = triggerRect.top - rootRect.top + triggerRect.height + gap;
-    this._content.style.left = `${left}px`;
-    this._content.style.top = `${top}px`;
+  /**
+   * The rect of the trigger with the gap and the margins of the list around it. They are here
+   * because the gap of `positionOverlay` is also the distance to the sides of the window, where a
+   * list as wide as its field needs none.
+   */
+  private _rectWithGap(trigger: HTMLElement, content: HTMLElement, edge: number): DOMRect {
+    const rect = trigger.getBoundingClientRect();
+    const margin = getComputedStyle(content);
+    const left = rect.left + (parseFloat(margin.marginLeft) || 0);
+    const below = rect.bottom + GAP + (parseFloat(margin.marginTop) || 0);
+    const above = rect.top - GAP - (parseFloat(margin.marginBottom) || 0);
+    const height = content.offsetHeight;
+    const isCutAbove =
+      window.innerHeight - below < height && above - height < this._clipTop(content);
+    // `positionOverlay` adds `edge` as its gap. Where the list would be cut above, it gets no room
+    // there, and the list stays below.
+    const top = isCutAbove ? edge : above + edge;
+    const bottom = below - edge;
+    return new DOMRect(left, top, rect.width, bottom - top);
+  }
+
+  /**
+   * The highest point where the containers around the list let it be seen. What is above
+   * the start of a container cannot be reached by scrolling it either.
+   */
+  private _clipTop(content: HTMLElement): number {
+    let top = 0;
+    let node: Node | null = content;
+    while ((node = (node as Element).assignedSlot ?? node.parentNode)) {
+      if (node instanceof ShadowRoot) node = node.host;
+      if (!(node instanceof Element) || node === document.body) break;
+      if (!/auto|scroll|hidden|clip|overlay/.test(getComputedStyle(node).overflowY)) continue;
+      top = Math.max(top, node.getBoundingClientRect().top + node.clientTop);
+    }
+    return top;
   }
 
   /** Whether the select or its trigger is disabled. */
@@ -635,6 +683,8 @@ export class HeadlessSelect extends HeadlessElement {
       const startIndex = selected
         ? this._items.indexOf(selected)
         : this._items.findIndex((i) => !i.disabled);
+      // Where an earlier opening moved it changes the room that its text has.
+      if (this._content) this._content.style.left = "0px";
       // Before the highlight, which scrolls to where its item is.
       this._computePosition();
       if (startIndex >= 0) this._setActiveIndex(startIndex);

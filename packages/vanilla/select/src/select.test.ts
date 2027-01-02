@@ -2945,7 +2945,7 @@ describe("what closes the list", () => {
 
     it("computes its position once in each frame, and only while it is open and connected", async () => {
       const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-      const measure = vi.spyOn(trigger, "getBoundingClientRect");
+      const measure = vi.spyOn(trigger, "getClientRects");
       const countInOneFrame = async () => {
         await nextFrame();
         await nextFrame();
@@ -3007,5 +3007,113 @@ describe("what closes the list", () => {
       press(trigger, "Escape");
       expect(select.open).toBe(false);
     });
+  });
+});
+
+// happy-dom has no layout: the sizes are given here. A browser checks the rest.
+describe("place of the list", () => {
+  const LIST_HEIGHT = 200;
+  let box: HTMLElement;
+  let select: HeadlessSelect;
+  let content: HTMLElement;
+
+  /** Opens it in a window of 1000 x 700. */
+  function open(field: DOMRect, { listWidth = field.width } = {}) {
+    const trigger = select.querySelector<HTMLElement>("hp-select-trigger")!;
+    for (const element of [select, trigger]) element.getBoundingClientRect = () => field;
+    content.getBoundingClientRect = () => {
+      const { left, top } = content.style;
+      const [x, y] = [left, top].map((inset) => parseFloat(inset) || 0) as [number, number];
+      return new DOMRect(field.x + x, field.y + y, listWidth, LIST_HEIGHT);
+    };
+    Object.defineProperty(content, "offsetWidth", { value: listWidth });
+    Object.defineProperty(content, "offsetHeight", { value: LIST_HEIGHT });
+    select.open = true;
+  }
+
+  const place = () => {
+    const { left, top } = content.style;
+    return { left, top, side: content.dataset.side, align: content.dataset.align };
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal("innerHeight", 700);
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1000);
+    document.body.innerHTML = `
+      <div>
+        <hp-select>
+          <hp-select-trigger></hp-select-trigger>
+          <hp-select-content><hp-select-item value="a">A</hp-select-item></hp-select-content>
+        </hp-select>
+      </div>`;
+    box = document.body.querySelector("div")!;
+    select = document.body.querySelector("hp-select")!;
+    content = document.body.querySelector("hp-select-content")!;
+  });
+
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("is 6px below the trigger, with its margins", () => {
+    content.style.margin = "5px 0 0 7px";
+    open(new DOMRect(100, 100, 220, 40));
+    expect(place()).toEqual({ left: "7px", top: "51px", side: "bottom", align: "start" });
+  });
+
+  it("is above when only that side has room", () => {
+    content.style.marginBottom = "9px";
+    open(new DOMRect(100, 600, 220, 40));
+    expect(place()).toEqual({ left: "0px", top: "-215px", side: "top", align: "start" });
+  });
+
+  it("stays below when no side has room", () => {
+    vi.stubGlobal("innerHeight", 300);
+    open(new DOMRect(100, 150, 220, 40));
+    expect(place()).toMatchObject({ top: "46px", side: "bottom" });
+  });
+
+  it("has the same rules when the window cuts its field by more than the height of the list", () => {
+    open(new DOMRect(-250, 600, 400, 40));
+    expect(place()).toMatchObject({ left: "0px", top: "-206px", side: "top" });
+  });
+
+  it("stays below with such a field when a container cuts it above", () => {
+    box.style.overflowY = "auto";
+    box.getBoundingClientRect = () => new DOMRect(0, 500, 1000, 200);
+    open(new DOMRect(-250, 600, 400, 40));
+    expect(place()).toMatchObject({ left: "0px", top: "46px", side: "bottom" });
+  });
+
+  it.each(["auto", "hidden"])(
+    "stays below when a container with overflow %s cuts it above",
+    (o) => {
+      box.style.overflowY = o;
+      box.getBoundingClientRect = () => new DOMRect(0, 500, 1000, 200);
+      open(new DOMRect(100, 600, 220, 40));
+      expect(place()).toMatchObject({ top: "46px", side: "bottom" });
+    },
+  );
+
+  it("is above in a container with room there", () => {
+    box.style.overflowY = "auto";
+    box.getBoundingClientRect = () => new DOMRect(0, 300, 1000, 400);
+    open(new DOMRect(100, 600, 220, 40));
+    expect(place()).toMatchObject({ top: "-206px", side: "top" });
+  });
+
+  it("moves to the left when it is wider than its field and does not fit", () => {
+    open(new DOMRect(850, 100, 140, 40), { listWidth: 400 });
+    expect(place().left).toBe("-250px");
+  });
+
+  it.each([
+    ["the left", -40],
+    ["the right", 900],
+  ])("goes with a field that %s edge of the window cuts", (_edge, x) => {
+    open(new DOMRect(x, 100, 220, 40));
+    expect(place().left).toBe("0px");
   });
 });

@@ -25,16 +25,11 @@ export const knownFailures: Record<string, KnownFailures> = {
   },
 
   select: {
-    P1: "#269",
     P2: "#269",
     P3: "the container cuts it, as in #267",
     "P4 right to left": "it opens from the left edge",
-    "P5 left to right": "#269",
-    "P5 wide": "#269",
     "P7 in a container": "the container scrolls to the item, as in #267",
     "P7 with a smooth scroll": "the container scrolls to the item, as in #267",
-    "P8 scaled": "its place is wrong by the scale",
-    P10: "#269",
   },
 
   combobox: {
