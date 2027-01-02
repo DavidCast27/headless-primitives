@@ -474,6 +474,27 @@ describe("Positioner", () => {
       expect(placeOf(panel)).toEqual([300, 100, "bottom", "start"]);
     });
 
+    // The user scrolls the page to see the rest. The same place in the window would never show it.
+    it("leaves one that is taller than the window next to its anchor", () => {
+      const panel = panelWith({ width: 200, height: 701, overflow: "visible" });
+      let top = 500;
+      const positioner = place(panel, () => at(300, top), { gap: 8 });
+      expect(placeOf(panel)).toEqual([300, 528, "bottom", "start"]);
+      top = 100;
+      positioner.update();
+      expect(placeOf(panel)).toEqual([300, 128, "bottom", "start"]);
+
+      const submenu = panelWith({ width: 200, height: 701, overflow: "visible" });
+      place(submenu, at(900, 500), beside);
+      expect(placeOf(submenu)).toEqual([700, 500, "inline-start", "start"]);
+    });
+
+    it("keeps one of the height of the window in it", () => {
+      const panel = panelWith({ width: 200, height: 700, overflow: "visible" });
+      place(panel, at(300, 500));
+      expect(placeOf(panel)[1]).toBe(0);
+    });
+
     it("moves one at a point away from it, and limits it to the window", () => {
       const panel = panelWith(tall);
       place(panel, at(300, 200, 0, 0), beside);
@@ -710,6 +731,30 @@ describe("Positioner", () => {
       layout.width = 90;
       nextFrame();
       expect(placeOf(panel)).toEqual([890, 220, "bottom", "end"]);
+    });
+
+    it("goes out of view with its anchor", () => {
+      const panel = panelWith(size);
+      let [left, top] = [300, 200];
+      const positioner = place(panel, () => at(left, top));
+      top = -500;
+      positioner.update();
+      expect(placeOf(panel)).toEqual([300, -480, "bottom", "start"]);
+      top = 1500;
+      positioner.update();
+      expect(placeOf(panel)).toEqual([300, 1400, "top", "start"]);
+      [left, top] = [1500, 200];
+      positioner.update();
+      expect(placeOf(panel).slice(0, 2)).toEqual([1500, 220]);
+    });
+
+    it("leaves one that the page has in the flow as it is", () => {
+      const panel = panelWith({ ...size, height: 900 });
+      compute(panel, { position: "static" });
+      const positioner = place(panel, at(300, 200));
+      expect(panel.style.cssText).not.toMatch(/left|top|margin|max/);
+      expect(panel.hasAttribute("data-side")).toBe(false);
+      expect(positioner.scrollTo(el())).toBe(false);
     });
 
     it("leaves one that is not rendered where it is", () => {

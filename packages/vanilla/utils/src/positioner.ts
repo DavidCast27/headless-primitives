@@ -40,6 +40,8 @@ const ENTRY_ANIMATION_PX = 16;
  *   its anchor. One with `overflow: visible` keeps its size, and covers it.
  * - Without room from its edge of the anchor, it lines up with the other one, or else moves as far
  *   as it needs.
+ * - Two panels go with their anchor when the page scrolls, also out of view: one that is still
+ *   taller than all that can be seen, and one whose anchor is out of view.
  *
  * It writes `data-side` and `data-align`, and these inline styles: `left` and `top`; `max-width`
  * and `max-height` when it needs them; and `right` and `margin-right`, which keep the automatic
@@ -97,14 +99,16 @@ export class Positioner {
       return;
     }
 
-    const area = clipArea(windowArea(), panel);
-    this._visibleArea = area;
     const around = anchor.getBoundingClientRect();
     const askedSide = this._options.side?.() ?? "bottom";
     const askedAlign = this._options.align?.() ?? "start";
     const isBeside = askedSide === "inline-end";
 
     const style = getComputedStyle(panel);
+    // The page shows it in the flow, for example in a narrow window: it has no place to look for.
+    if (style.position === "static") return;
+    const area = clipArea(windowArea(), panel);
+    this._visibleArea = area;
     // `auto` is not always resolved, and then it is not known what to correct.
     if (Number.isNaN(parseFloat(style.left))) panel.style.left = "0px";
     if (Number.isNaN(parseFloat(style.top))) panel.style.top = "0px";
@@ -192,18 +196,25 @@ export class Positioner {
       const height = largest > 0 ? largest : area.bottom - area.top;
       limitSize(panel, style, "max-height", height / scale.y);
     }
+    // Otherwise it goes with its anchor when the page scrolls. The user sees the rest of a panel
+    // that is too tall like that, and one without its anchor would stay alone over the page.
+    const staysInX = isAtPoint || overlaps(around, area);
+    const isTooTall = !isAtPoint && !canFit(heightOf(), y);
+    const staysInY = staysInX && !isTooTall;
     let size = mainSize();
     const chosenSide =
       this._side.choose(askedSide, other, (side) => fits(startOfSide(side, size), size, main)) ??
-      (isOtherLarger ? other : askedSide);
-    const along = clamp(startOfSide(chosenSide, size), size, main);
+      (isOtherLarger && !isTooTall ? other : askedSide);
+    let along = startOfSide(chosenSide, size);
+    if (isBeside ? staysInX : staysInY) along = clamp(along, size, main);
 
     size = crossSize();
     const chosenAlign =
       this._align.choose(askedAlign, OPPOSITE_ALIGN[askedAlign], (align) =>
         fits(startOfEdge(align, size), size, cross),
       ) ?? askedAlign;
-    const across = clamp(startOfEdge(chosenAlign, size), size, cross, gap);
+    let across = startOfEdge(chosenAlign, size);
+    if (isBeside ? staysInY : staysInX) across = clamp(across, size, cross, gap);
 
     const [left, top] = isBeside ? insetsAt(along, across) : insetsAt(across, along);
     setInset(panel, "left", left);
@@ -392,6 +403,17 @@ function placesNextTo(start: number, end: number, marginStart: number, marginEnd
 /** Less than a pixel out of it comes from rounding. */
 function fits(start: number, size: number, { min, max }: Range): boolean {
   return start > min - 0.5 && start + size < max + 0.5;
+}
+
+/** Whether a part of `rect` is in `area`. */
+function overlaps(rect: Area, area: Area): boolean {
+  const { left, top, right, bottom } = rect;
+  return right > area.left && left < area.right && bottom > area.top && top < area.bottom;
+}
+
+/** Whether there is a start where it fits. */
+function canFit(size: number, { min, max }: Range): boolean {
+  return size < max - min + 1;
 }
 
 /** The nearest start where it is inside, and that far from the ends if there is so much room. */
