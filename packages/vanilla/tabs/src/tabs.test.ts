@@ -95,14 +95,16 @@ describe("Tab Components", () => {
     const root = createTabs("tab1");
     await waitForUpdate(root);
 
-    const tabList = root.querySelector("hp-tab-list")!;
-    const tabs = root.querySelectorAll("hp-tab");
+    const tabs = root.querySelectorAll<HTMLElement>("hp-tab");
+    const press = (key: string) =>
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
 
-    tabList.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    tabs[0].focus();
+    press("ArrowRight");
     await waitForUpdate(root);
     expect(tabs[1].getAttribute("aria-selected")).toBe("true");
 
-    tabList.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    press("ArrowLeft");
     await waitForUpdate(root);
     expect(tabs[0].getAttribute("aria-selected")).toBe("true");
   });

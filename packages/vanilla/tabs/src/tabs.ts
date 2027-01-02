@@ -1,11 +1,14 @@
 import {
   HeadlessElement,
+  ListFocus,
+  ListNavigation,
   Parts,
   customElement,
   ensureId,
   ownParts,
   reportPart,
   setReference,
+  type ListOptions,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
@@ -45,6 +48,12 @@ function partDisconnected(el: HTMLElement) {
 /** The property is ahead of the attribute here too. */
 function isDisabled(el: HTMLElement): boolean {
   return Boolean((el as TabTrigger).disabled ?? el.hasAttribute("disabled"));
+}
+
+/** Enter or Space with nothing else, and that the page has not cancelled. */
+function isSelectKey(event: KeyboardEvent): boolean {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return false;
+  return event.key === "Enter" || event.key === " ";
 }
 
 /** What a root reads from a tab or panel to link it. */
@@ -159,7 +168,10 @@ export class Tabs extends HeadlessElement {
         const isSelected = getItemValue(trigger) === this._value;
         trigger.setAttribute("data-state", isSelected ? "selected" : "unselected");
         trigger.setAttribute("aria-selected", String(isSelected));
-        trigger.setAttribute("tabindex", isSelected ? "0" : "-1");
+        // A tab that is in no list, where only the mouse works, still needs its tab stop.
+        if (!trigger.closest("hp-tab-list")) {
+          trigger.setAttribute("tabindex", isSelected ? "0" : "-1");
+        }
       }
 
       for (const panel of panels) {
@@ -181,6 +193,9 @@ export class Tabs extends HeadlessElement {
       for (const panel of panels) {
         setReference(panel, "aria-labelledby", triggerByValue.get(getItemValue(panel)));
       }
+
+      // The tab stop of a list is on the selected tab.
+      for (const list of ownParts<TabList>(this, "hp-tab-list")) list["_focus"]?.sync();
 
       this._synced = new Map([...triggers, ...panels].map((part) => [part, partState(part)]));
     } catch {
@@ -211,62 +226,68 @@ export class Tabs extends HeadlessElement {
 
 @customElement("hp-tab-list")
 export class TabList extends HeadlessElement {
-  private _boundHandleKeyDown = this._handleKeyDown.bind(this);
+  private _list: ListOptions = {
+    root: this,
+    items: () => this._tabs,
+    // Up and Down too: nothing tells that the tabs are in a column.
+    orientation: () => "both",
+    isDisabled,
+  };
+  private _navigation = new ListNavigation(this._list);
+  private _focus = new ListFocus({
+    list: this._list,
+    mode: () => "tab-stop",
+    entry: () => {
+      const value = this._root?.value;
+      const selected = this._tabs.filter((tab) => getItemValue(tab) === value);
+      return selected.find((tab) => this._navigation.isUsable(tab)) ?? selected[0];
+    },
+    itemValue: getItemValue,
+  });
 
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("role", "tablist");
     this.setAttribute("data-hp-component", "tab-list");
     this.setAttribute("data-hp-tabs-list", "");
-    this.addEventListener("keydown", this._boundHandleKeyDown);
+    this.addEventListener("keydown", this._handleKeyDown, { signal: this.signal });
+    this._focus.connect();
+    this._focus.sync();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this.removeEventListener("keydown", this._boundHandleKeyDown);
+    this._focus.disconnect();
   }
 
-  private _handleKeyDown(event: KeyboardEvent) {
-    // A tab that is not visible cannot take the focus, so it is skipped like a disabled one.
-    const tabs = Array.from(this.querySelectorAll<HTMLElement>("hp-tab")).filter(
-      (t) =>
-        !t.hasAttribute("disabled") && (t.checkVisibility?.({ checkVisibilityCSS: true }) ?? true),
-    );
-    const active = tabs.find((t) => t.getAttribute("aria-selected") === "true");
-    const currentIndex = active ? tabs.indexOf(active) : 0;
-    let nextIndex = currentIndex;
+  private get _root() {
+    return this.closest<Tabs>("hp-tabs");
+  }
 
-    switch (event.key) {
-      case "ArrowLeft":
-      case "ArrowUp":
-        event.preventDefault();
-        nextIndex = currentIndex > 0 ? currentIndex - 1 : tabs.length - 1;
-        break;
-      case "ArrowRight":
-      case "ArrowDown":
-        event.preventDefault();
-        nextIndex = currentIndex < tabs.length - 1 ? currentIndex + 1 : 0;
-        break;
-      case "Home":
-        event.preventDefault();
-        nextIndex = 0;
-        break;
-      case "End":
-        event.preventDefault();
-        nextIndex = tabs.length - 1;
-        break;
-      default:
-        return;
-    }
+  private get _tabs() {
+    return ownParts<TabTrigger>(this, "hp-tab");
+  }
 
-    if (nextIndex !== currentIndex) {
-      const nextTab = tabs[nextIndex];
-      const root = this.closest<Tabs>("hp-tabs");
-      if (root && nextTab && typeof root.activateByValue === "function") {
-        root.activateByValue(getItemValue(nextTab));
-        nextTab.focus();
-      }
-    }
+  private _handleKeyDown = (event: KeyboardEvent) => {
+    const current = this._focus.itemOf(event);
+    if (!current) return;
+    // The focus can be on a tab that is not selected, and a key of a button in the tab is its own.
+    const selects = event.target === current && isSelectKey(event) && !isDisabled(current);
+    const next = selects ? current : this._navigation.next(event, current);
+    if (next === undefined) return;
+    event.preventDefault();
+    if (next) this._select(next);
+  };
+
+  /** Selects the tab and gives it the focus, which is all that a tab with no value gets. */
+  private _select(tab: HTMLElement) {
+    const value = getItemValue(tab);
+    if (value) this._root?.activateByValue(value);
+    // The page can render the tabs again in hp-change.
+    const rendered = tab.isConnected
+      ? tab
+      : this._tabs.find((each) => getItemValue(each) === value);
+    if (rendered) this._focus.move(rendered);
   }
 }
 
@@ -312,7 +333,12 @@ export class TabTrigger extends HeadlessElement {
     this.setAttribute("data-hp-component", "tab");
     this.setAttribute("data-hp-tabs-trigger", "");
     this.addEventListener("click", this._boundHandleClick);
-    if (!this.hasAttribute("tabindex")) this.setAttribute("tabindex", "-1");
+    if (!this.hasAttribute("tabindex")) {
+      // The list corrects it when all its tabs have connected. Until then the page can already look
+      // for what takes the focus, as a dialog that opens does.
+      const isSelected = this.closest<Tabs>("hp-tabs")?.value === this._value;
+      this.setAttribute("tabindex", isSelected && !isDisabled(this) ? "0" : "-1");
+    }
     this._sync();
     requestAnimationFrame(() => this._sync());
     partConnected(this);
@@ -329,6 +355,10 @@ export class TabTrigger extends HeadlessElement {
       "aria-disabled",
       this._disabled || this.hasAttribute("disabled") ? "true" : "false",
     );
+    // The list would remove it, and a tab that is disabled from the start has "-1".
+    if (isDisabled(this) && this.getAttribute("tabindex") === "0") {
+      this.setAttribute("tabindex", "-1");
+    }
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
