@@ -399,6 +399,7 @@ for (const [name, markup] of [
   ["<label> around it", `<label><span id="text">Code</span>${pin()}</label>`],
   ["<label> with for", `<label for="pin" id="text">Code</label>${pin()}`],
   ["<hp-label> with for", `<hp-label for="pin" id="text">Code</hp-label>${pin()}`],
+  ["<hp-label> around it", `<hp-label for="pin"><span id="text">Code</span>${pin()}</hp-label>`],
 ]) {
   test(`a ${name} focuses the first box of hp-pin-input`, async ({ page }) => {
     await load(page, `<form>${markup}</form>`, ["pin-input", "label"]);
@@ -415,10 +416,47 @@ for (const [name, markup] of [
     const second = (await box(page, 1).boundingBox())!;
     const gap = Math.round((first.x + first.width + second.x) / 2);
     await page.mouse.click(gap, Math.round(first.y + first.height / 2));
-    await expect(page.locator("#pin :focus")).toHaveCount(name.includes("around") ? 1 : 0);
+    await expect(page.locator("#pin :focus")).toHaveCount(
+      name.startsWith("<label> around") ? 1 : 0,
+    );
     expect([await sent(page), await events(page)]).toEqual(["x=12", before]);
   });
 }
+
+test("a box of hp-pin-input that is pressed in an <hp-label> is the one that is written", async ({
+  page,
+}) => {
+  const markup = `<form><hp-label for="pin">Code ${pin()}</hp-label></form>`;
+  await load(page, markup, ["pin-input", "label"]);
+  await typeCode(page, "1234");
+  await box(page, 2).click();
+  await page.keyboard.type("9");
+  expect(await sent(page)).toBe("x=1294");
+});
+
+// The click that hp-label sends has no place in the page, and reads as the corner.
+test("an <hp-label> focuses hp-pin-input also in the corner of the page", async ({ page }) => {
+  const markup = `${pin(`style="position: fixed; top: 0; left: 0; padding: 20px"`)}
+    <hp-label for="pin" id="text" style="position: fixed; top: 200px">Code</hp-label>`;
+  await load(page, markup, ["pin-input", "label"]);
+  await press(page, "#text");
+  await expect(box(page, 0)).toBeFocused();
+});
+
+test("hp-pin-input in a shadow root knows a press between its boxes and its focus", async ({
+  page,
+}) => {
+  await load(page, `<div id="host"></div>`, ["pin-input"]);
+  await page.locator("#host").evaluate((host, markup) => {
+    host.attachShadow({ mode: "open" }).innerHTML = markup;
+  }, pin(`style="display: block; padding: 20px"`));
+  await page.locator("#pin").click({ position: { x: 5, y: 5 } });
+  await expect(page.locator("#pin :focus")).toHaveCount(0);
+
+  await box(page, 2).click();
+  await page.locator("#pin").evaluate((element) => (element as HTMLElement).click());
+  await expect(box(page, 2)).toBeFocused();
+});
 
 for (const [tag, packages] of [
   ["fieldset", ["pin-input"]],

@@ -13,4 +13,5 @@ What changes for a page that already uses it:
 - In Chromium, mouse clicks inside a disabled pin input do not reach the page, as with any disabled form control.
 - A click on a `<label>` or `hp-label` with `for` focuses the first box. A `<label>` around the pin input still does.
 - In an `hp-change` listener, `data-state` is already the new one.
+- A disabled pin input ignores a paste. Before, one that was pasted into a box that was disabled while it had the focus was written.
 - The entry needs Chrome 77, Firefox 98 or Safari 16.4. In an older browser the pin input works and sends nothing. The forms guide of the docs has an optional polyfill.

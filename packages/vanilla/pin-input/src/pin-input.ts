@@ -9,6 +9,8 @@ import type { PinInputType } from "./types.js";
 
 const DEFAULT_LENGTH = 4;
 const DEFAULT_PLACEHOLDER = "○";
+/** Marks a box whose `form` attribute is ours, and not the author's. Also works in a copy. */
+const FORM_MARKER = "data-hp-auto-form";
 
 /** Vue clears a number with 0, and no boxes is not a length: below 1 it is the default. */
 function toLength(value: unknown): number {
@@ -74,8 +76,10 @@ export class HeadlessPinInput extends FormAssociatedElement {
   /** Clear all slots and reset focus to the first one */
   clear() {
     this._write("");
-    this.emit("change", { value: "" });
-    this._slots[0]?.focus();
+    this._report(() => {
+      this.emit("change", { value: "" });
+      this._slots[0]?.focus();
+    });
   }
 
   connectedCallback() {
@@ -171,13 +175,32 @@ export class HeadlessPinInput extends FormAssociatedElement {
     if (e.target !== this || this.isDisabled) return;
     // A press between the boxes is not one on a label, unless the label is around them.
     if (this._isOnBackground(e) && !this.closest("label")) return;
-    this._slots[0].focus();
+    // An hp-label around the boxes also sends the click on one of them.
+    if (this.contains(this._root.activeElement)) return;
+    this._slots[0]?.focus();
   };
 
   /** Whether the user pressed the component itself. The click of a label has the point of the label. */
   private _isOnBackground({ isTrusted, clientX, clientY }: MouseEvent): boolean {
-    const root = this.getRootNode() as Document | ShadowRoot;
-    return isTrusted && this.contains(root.elementFromPoint(clientX, clientY));
+    return isTrusted && this.contains(this._root.elementFromPoint(clientX, clientY));
+  }
+
+  private get _root(): Document | ShadowRoot {
+    return this.getRootNode() as Document | ShadowRoot;
+  }
+
+  /**
+   * Runs what tells the page about a change. Its listeners find the new state, and can write in
+   * the boxes.
+   */
+  private _report(tell: () => void) {
+    this._sync();
+    tell();
+    this._sync();
+  }
+
+  private _reportComplete(value: string) {
+    if (this._isComplete()) this._report(() => this.emit("complete", { value }));
   }
 
   private _onFocus = (e: Event) => {
@@ -202,17 +225,14 @@ export class HeadlessPinInput extends FormAssociatedElement {
       input.value = input.value.slice(-1);
     }
 
-    this._sync();
     const currentValue = this.value;
-    this.emit("change", { value: currentValue });
-
-    if (input.value.length === 1 && idx < this._slots.length - 1) {
-      this._slots[idx + 1].focus();
-    }
-
-    if (this._isComplete()) {
-      this.emit("complete", { value: currentValue });
-    }
+    this._report(() => {
+      this.emit("change", { value: currentValue });
+      if (input.value.length === 1 && idx < this._slots.length - 1) {
+        this._slots[idx + 1].focus();
+      }
+    });
+    this._reportComplete(currentValue);
   };
 
   private _onKeydown = (e: KeyboardEvent) => {
@@ -225,14 +245,14 @@ export class HeadlessPinInput extends FormAssociatedElement {
     if (e.key === "Backspace") {
       if (input.value.length > 0) {
         input.value = "";
-        this._sync();
-        this.emit("change", { value: this.value });
+        this._report(() => this.emit("change", { value: this.value }));
       } else if (idx > 0) {
         const prev = this._slots[idx - 1];
         prev.value = "";
-        this._sync();
-        prev.focus();
-        this.emit("change", { value: this.value });
+        this._report(() => {
+          prev.focus();
+          this.emit("change", { value: this.value });
+        });
       }
       e.preventDefault();
       return;
@@ -263,6 +283,7 @@ export class HeadlessPinInput extends FormAssociatedElement {
   };
 
   private _onPaste = (e: ClipboardEvent) => {
+    if (this.isDisabled) return;
     e.preventDefault();
     const input = e.target as HTMLInputElement;
     const idx = this._slotIndex(input);
@@ -277,22 +298,16 @@ export class HeadlessPinInput extends FormAssociatedElement {
         this._slots[idx + i].value = chars[i];
       }
     }
-    this._sync();
 
-    // Move focus to next empty slot or last filled
-    const nextEmpty = this._slots.findIndex((s, i) => i >= idx && s.value === "");
-    if (nextEmpty !== -1) {
-      this._slots[nextEmpty].focus();
-    } else {
-      this._slots[this._slots.length - 1].focus();
-    }
-
-    const currentValue = this.value;
-    this.emit("change", { value: currentValue });
-
-    if (this._isComplete()) {
-      this.emit("complete", { value: currentValue });
-    }
+    let currentValue = "";
+    this._report(() => {
+      // Move focus to next empty slot or last filled
+      const nextEmpty = this._slots.find((s, i) => i >= idx && s.value === "");
+      (nextEmpty ?? this._slots.at(-1)!).focus();
+      currentValue = this.value;
+      this.emit("change", { value: currentValue });
+    });
+    this._reportComplete(currentValue);
   };
 
   private _slotIndex(input: HTMLInputElement): number {
@@ -312,19 +327,25 @@ export class HeadlessPinInput extends FormAssociatedElement {
 
   private _sync() {
     const { isDisabled } = this;
-    const form = this.getAttribute("form");
     for (const slot of this._slots) {
       slot.inputMode = this._type === "numeric" ? "numeric" : "text";
       slot.placeholder = this._placeholder.charAt(0);
       slot.disabled = isDisabled;
-      // Enter in a box submits the form of the box, and its reset empties it.
-      mirrorAttribute(slot, "form", form);
+      this._syncForm(slot);
     }
 
     this.setAttribute("aria-disabled", String(isDisabled));
     this.setAttribute("data-state", this._isComplete() ? "complete" : "incomplete");
     this.setAttribute("data-type", this._type);
     this.setFormValue(isDisabled ? null : this.value, this._stateToRestore);
+  }
+
+  /** Enter in a box submits the form of the box, and its reset empties it. */
+  private _syncForm(slot: HTMLInputElement) {
+    if (slot.hasAttribute("form") && !slot.hasAttribute(FORM_MARKER)) return;
+    const form = this.getAttribute("form");
+    mirrorAttribute(slot, "form", form);
+    slot.toggleAttribute(FORM_MARKER, form !== null);
   }
 
   /** What _write() takes, or `null` if the browser would not save a native input like the boxes. */

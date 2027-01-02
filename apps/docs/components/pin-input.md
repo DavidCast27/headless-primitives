@@ -198,7 +198,7 @@ La entrada sigue los cambios de `name`, `length` y `disabled`, los del usuario y
 
 `Enter` en un campo envía el formulario. Necesita un botón de envío: sin él, HTML no envía con `Enter` un formulario que tiene varios campos de texto. Con el atributo `form="id"`, los campos también pertenecen a ese formulario.
 
-Si tu código escribe directamente en los campos, lanza un evento `input` en cada uno. Sin ese evento, el formulario sigue enviando el valor anterior.
+Para corregir lo que escribe el usuario, por ejemplo para pasarlo a mayúsculas, cambia los campos en un listener de `hp-change` o de `hp-complete`: el formulario envía el resultado, sin hacer nada más. Si tu código escribe en los campos en otro momento, lanza después un evento `input` en cada uno. Sin él, el formulario sigue enviando el valor anterior.
 
 El envío usa `ElementInternals`, disponible desde Chrome 77, Firefox 98 y Safari 16.4. En un navegador sin esa API, el componente funciona, pero no envía nada. La [guía de formularios](/guide/forms) explica cómo añadir un polyfill.
 

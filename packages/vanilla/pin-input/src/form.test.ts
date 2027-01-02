@@ -128,6 +128,45 @@ describe("entry of hp-pin-input in the FormData of its form", () => {
     expect(seen).toEqual(["focusin 34", "hp-change 34", "hp-complete 34"]);
   });
 
+  // The listener runs before the component knows what it writes.
+  it.each<[string, string, (elements: ReturnType<typeof parts>) => void]>([
+    ["a character", "ABX", ({ boxes }) => type(boxes, "  x")],
+    ["Backspace", "A", ({ boxes }) => press(boxes[1], "Backspace")],
+    ["Backspace in an empty box", "A", ({ boxes }) => press(boxes[2], "Backspace")],
+    ["a paste", "AXYZ", ({ boxes }) => paste(boxes[1], "xyz")],
+  ])("has what a listener of hp-change writes after %s", async (_, value, act) => {
+    const elements = await mount(`name="x" type="alphanumeric"`);
+    const { form, pin, boxes } = elements;
+    type(boxes, "ab");
+    pin.addEventListener("hp-change", () => {
+      for (const box of boxes) box.value = box.value.toUpperCase();
+    });
+    act(elements);
+    expect([pin.value, entries(form)]).toEqual([value, [["x", value]]]);
+  });
+
+  it.each([
+    ["hp-change", (boxes: HTMLInputElement[]) => type(boxes, "1230")],
+    ["hp-change", (boxes: HTMLInputElement[]) => paste(boxes[0], "1230")],
+    ["hp-complete", (boxes: HTMLInputElement[]) => type(boxes, "1230")],
+    ["hp-complete", (boxes: HTMLInputElement[]) => paste(boxes[0], "1230")],
+  ])("is not complete after a listener of %s empties a box", async (name, write) => {
+    const { form, pin, boxes } = await mount();
+    pin.addEventListener(name, () => {
+      if (boxes[3].value === "0") boxes[3].value = "";
+    });
+    write(boxes);
+    expect(pin.getAttribute("data-state")).toBe("incomplete");
+    expect(entries(form)).toEqual([["x", "123"]]);
+  });
+
+  it("has what a listener of hp-change writes after clear()", async () => {
+    const { form, pin, boxes } = await mount();
+    pin.addEventListener("hp-change", () => (boxes[0].value = "1"));
+    pin.clear();
+    expect(entries(form)).toEqual([["x", "1"]]);
+  });
+
   it("goes with the component to another form, with its boxes", async () => {
     const { form, other, pin, boxes } = await mount();
     type(boxes, "12");
@@ -179,6 +218,24 @@ describe("form of the boxes of hp-pin-input", () => {
     await settle();
     expect(formsOf(boxes)).toEqual(new Set([null]));
   });
+});
+
+it("a form that the author wrote on a box of hp-pin-input stays, also in a copy", async () => {
+  const { form, pin, boxes } = await mount();
+  boxes[0].setAttribute("form", "mine");
+  const formsOf = (element: Element) =>
+    Array.from(element.querySelectorAll("input"), (box) => box.getAttribute("form"));
+  type(boxes, "1");
+  expect(formsOf(pin)).toEqual(["mine", null, null, null]);
+
+  pin.setAttribute("form", "other");
+  await settle();
+  expect(formsOf(pin)).toEqual(["mine", "other", "other", "other"]);
+  // The copy has the attributes that the component wrote, and it is for another form.
+  const copy = pin.cloneNode(true) as HeadlessPinInput;
+  copy.removeAttribute("form");
+  form.append(copy);
+  expect(formsOf(copy)).toEqual(["mine", null, null, null]);
 });
 
 describe("reset of the form around hp-pin-input", () => {
@@ -289,6 +346,7 @@ describe.each(["fieldset", "hp-fieldset"])("hp-pin-input in a disabled %s", (tag
     const events = eventsOf(pin);
     // Not cancelled: the key keeps what it does in the page.
     expect(press(boxes[1], "Backspace")).toBe(true);
+    expect(paste(boxes[1], "34")).toBe(true);
     expect([pin.value, events]).toEqual(["12", []]);
 
     // A box that arrives meanwhile is disabled too, and all of them are enabled with it.
@@ -339,9 +397,32 @@ describe("a click that a label sends to hp-pin-input", () => {
     const { pin, boxes } = await mount();
     type(boxes, "12");
     const events = eventsOf(pin);
+    // A press on a label takes the focus out of the boxes first.
+    (document.activeElement as HTMLElement).blur();
     pin.click();
     expect(document.activeElement).toBe(boxes[0]);
     expect([pin.value, events]).toEqual(["12", []]);
+  });
+
+  // An hp-label around it also sends the click on a box.
+  it("leaves the focus in the box that has it", async () => {
+    const { pin, boxes } = await mount();
+    boxes[2].focus();
+    pin.click();
+    expect(document.activeElement).toBe(boxes[2]);
+  });
+
+  it("does nothing before it connects", () => {
+    const pin = document.createElement("hp-pin-input");
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener("error", onError);
+    try {
+      expect(() => pin.click()).not.toThrow();
+    } finally {
+      window.removeEventListener("error", onError);
+    }
+    expect(errors).toEqual([]);
   });
 
   it("is not the one on a box, and does nothing while it is disabled", async () => {
