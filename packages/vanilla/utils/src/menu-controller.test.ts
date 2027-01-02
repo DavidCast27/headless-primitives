@@ -959,6 +959,19 @@ describe("MenuController", () => {
         expect(controller.isOpen).toBe(false);
       });
 
+      // A smooth one goes on after the frame whose scroll is ignored.
+      it("does not leave the scroll to the browser, which can be smooth", () => {
+        const { controller, items } = createMenu(["A"], { scroll: "close" });
+        outOfView(items[0]);
+        const scroll = vi.spyOn(items[0], "scrollIntoView");
+        const focus = vi.spyOn(items[0], "focus");
+        controller.open("first");
+        expect(scroll).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ behavior: "instant" }),
+        );
+        expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+      });
+
       it("stays open when the page moves the focus", () => {
         const { controller, items } = createMenu(["A", "B"], { scroll: "close" });
         controller.open("first");

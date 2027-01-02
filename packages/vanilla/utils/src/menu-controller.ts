@@ -497,8 +497,16 @@ export class MenuController {
     // The items can have changed since the last frame.
     this._positioner.update();
     const isInView = this._positioner.scrollTo(item);
+    // A smooth scroll of the browser goes on for many frames, and would close this menu.
+    const { scroll, anchor } = this._options;
+    const isJump = !isInView && scroll === "close" && !anchor;
+    if (isJump) {
+      this._layer.ignoreScroll(() =>
+        item.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" }),
+      );
+    }
     this._isFocusInView = isInView;
-    item.focus({ preventScroll: isInView });
+    item.focus({ preventScroll: isInView || isJump });
     this._isFocusInView = false;
   }
 
