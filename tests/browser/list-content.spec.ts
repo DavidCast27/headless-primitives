@@ -8,6 +8,7 @@ import { loadPage } from "./lib/page.js";
 
 /** Safari needs it for `Tab` to focus a button. */
 const button = (id: string) => `<button id="${id}" tabindex="0">${id}</button>`;
+const FRAME = `<iframe id="frame" title="Notes" srcdoc="<textarea></textarea>"></iframe>`;
 const CHECKBOX = `<input id="check" type="checkbox" aria-label="Use it" checked tabindex="0">`;
 
 /** Each list has the items a, b and c, and the checkbox in the first one. */
@@ -21,6 +22,7 @@ const LISTS = [
       </hp-accordion-item>`,
     markup: (items: string) => `<hp-accordion>${items}</hp-accordion>`,
     disabled: "#a-item",
+    pressed: "",
   },
   {
     name: "tabs",
@@ -28,6 +30,8 @@ const LISTS = [
     markup: (items: string) =>
       `<hp-tabs value="a"><hp-tab-list aria-label="Files">${items}</hp-tab-list></hp-tabs>`,
     disabled: "#a",
+    // A disabled tab keeps its tabindex, and the browser focuses it.
+    pressed: "a",
   },
 ];
 
@@ -39,11 +43,11 @@ const settle = (page: Page) =>
 
 const focused = (page: Page) => page.evaluate(() => document.activeElement!.id);
 
-for (const { name, item, markup, disabled } of LISTS) {
+for (const { name, item, markup, disabled, pressed } of LISTS) {
   test.describe(`${name}: a checkbox in an item that enables it`, () => {
     test.beforeEach(async ({ page }) => {
       const items = item("a", CHECKBOX) + item("b", "") + item("c", "");
-      await loadPage(page, button("before") + markup(items) + button("after"), [name]);
+      await loadPage(page, button("before") + markup(items) + button("after") + FRAME, [name]);
       await page.locator("#check").evaluate((check: HTMLInputElement, selector) => {
         // Its keys and its clicks are not for the item.
         for (const type of ["click", "keydown"]) {
@@ -78,6 +82,39 @@ for (const { name, item, markup, disabled } of LISTS) {
       await pressTab(page, "Shift+Tab");
       expect(await focused(page)).toBe("check");
     });
+
+    test("does not give it to the next item when the user presses the text", async ({ page }) => {
+      await page.keyboard.press("Space");
+      await settle(page);
+      const { x, y } = await page.locator("#a").evaluate((header) => {
+        const range = document.createRange();
+        range.selectNodeContents(document.evaluate("text()", header).iterateNext()!);
+        const box = range.getBoundingClientRect();
+        return { x: box.x + 2, y: box.y + box.height / 2 };
+      });
+      await page.mouse.click(x, y);
+      await settle(page);
+      expect(await focused(page)).toBe(pressed);
+    });
+
+    for (const isRemoved of [false, true]) {
+      const when = isRemoved ? ", also if the page then removes the item" : "";
+      test(`does not take it from a frame that the user presses${when}`, async ({ page }) => {
+        await page.keyboard.press("Space");
+        await settle(page);
+        if (isRemoved) {
+          await page.locator(disabled).evaluate((element) => {
+            document.querySelector("#check")!.addEventListener("blur", () => element.remove());
+          });
+        }
+        const field = page.frameLocator("#frame").locator("textarea");
+        await field.click();
+        await settle(page);
+        expect(await focused(page)).toBe("frame");
+        await page.keyboard.type("hi");
+        await expect(field).toHaveValue("hi");
+      });
+    }
 
     test("gives it to the next item when its item is removed", async ({ page }) => {
       await page.keyboard.press("Space");
