@@ -307,6 +307,13 @@ Indicador de posición dentro del scrollbar. Su tamaño y posición se calculan 
 
 Esquina donde se intersectan los dos scrollbars. Solo visible cuando ambos están activos (`data-state="visible"`).
 
+## Áreas anidadas
+
+Un `hp-scroll-area` puede contener otro. Cada viewport actualiza solo los scrollbars, los thumbs y la esquina de su propia área, en cualquier orden de las partes. Dos detalles que debes tener en cuenta:
+
+- `hp-scroll` se propaga: un listener en el área exterior también recibe el evento de la interior. Comprueba `event.target` si solo te interesa una.
+- Si el scrollbar exterior está escrito antes del viewport, un área interior que llegue hasta ese borde puede taparlo. Escríbelo después, como en la [anatomía](#anatomia), o dale un `z-index`.
+
 ## Texto de derecha a izquierda
 
 El área usa la dirección del viewport, que viene de `dir` o de la propiedad CSS `direction`, y la lee en cada scroll. No observa sus cambios: si cambias la dirección de la página, del área o de una de sus partes, llama después a `syncScrollbars()` del viewport. Sin eso, el thumb y los atributos pueden quedar mal hasta el siguiente scroll. Con `dir="rtl"`:

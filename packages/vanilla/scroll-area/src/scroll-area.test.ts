@@ -538,4 +538,151 @@ describe("HeadlessScrollArea", () => {
       expect(parts.hThumb.style.transform).toBe(`translateX(${expected}px)`);
     });
   });
+
+  describe("nested areas", () => {
+    type Orientation = "vertical" | "horizontal";
+
+    const area = (id: string, orientation: Orientation, isScrollbarFirst: boolean, inside = "") => {
+      const viewport = `
+        <hp-scroll-area-viewport id="${id}-viewport">
+          <hp-scroll-area-content>${inside}</hp-scroll-area-content>
+        </hp-scroll-area-viewport>`;
+      const scrollbar = `
+        <hp-scroll-area-corner id="${id}-corner"></hp-scroll-area-corner>
+        <hp-scroll-area-scrollbar id="${id}-scrollbar" orientation="${orientation}">
+          <hp-scroll-area-thumb id="${id}-thumb"></hp-scroll-area-thumb>
+        </hp-scroll-area-scrollbar>`;
+      const parts = isScrollbarFirst ? scrollbar + viewport : viewport + scrollbar;
+      return `<hp-scroll-area id="${id}">${parts}</hp-scroll-area>`;
+    };
+
+    const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+    /** happy-dom has no layout. An area scrolls 300px, and its thumb is half of a 100px track. */
+    function setSizes() {
+      for (const element of document.querySelectorAll("[id$=-viewport], [id$=-scrollbar]")) {
+        const isViewport = element.id.endsWith("-viewport");
+        const client = isViewport ? 300 : 100;
+        for (const [name, value] of Object.entries({
+          clientHeight: client,
+          clientWidth: client,
+          scrollHeight: 600,
+          scrollWidth: 600,
+        })) {
+          Object.defineProperty(element, name, { configurable: true, value });
+        }
+      }
+    }
+
+    function scroll(id: string, orientation: Orientation, distance: number) {
+      const viewport = get(`${id}-viewport`);
+      viewport[orientation === "vertical" ? "scrollTop" : "scrollLeft"] = distance;
+      viewport.dispatchEvent(new Event("scroll"));
+    }
+
+    function stateOf(id: string) {
+      const { height, width, transform } = get(`${id}-thumb`).style;
+      return {
+        length: height || width,
+        place: transform.replace(/translate[XY]/, ""),
+        now: get(`${id}-scrollbar`).getAttribute("aria-valuenow"),
+        controls: get(`${id}-scrollbar`).getAttribute("aria-controls"),
+        corner: get(`${id}-corner`).getAttribute("data-state"),
+      };
+    }
+
+    const at = (id: string, distance: number) => ({
+      length: "50px",
+      place: `(${distance / 6}px)`,
+      now: String(distance),
+      controls: `${id}-viewport`,
+      corner: "visible",
+    });
+
+    const CASES = (["vertical", "horizontal"] as const).flatMap((orientation) =>
+      [false, true].flatMap((outerFirst) =>
+        [false, true].map((innerFirst) => ({ orientation, outerFirst, innerFirst })),
+      ),
+    );
+
+    describe.each(CASES)(
+      "$orientation, scrollbar first: outer $outerFirst, inner $innerFirst",
+      ({ orientation, outerFirst, innerFirst }) => {
+        const inner = area("inner", orientation, innerFirst);
+
+        it("updates only the parts of the area that scrolls", async () => {
+          document.body.innerHTML = area("outer", orientation, outerFirst, inner);
+          setSizes();
+          await raf();
+          expect(stateOf("outer")).toEqual(at("outer", 0));
+          expect(stateOf("inner")).toEqual(at("inner", 0));
+
+          scroll("outer", orientation, 150);
+          expect(stateOf("outer")).toEqual(at("outer", 150));
+          expect(stateOf("inner")).toEqual(at("inner", 0));
+
+          scroll("inner", orientation, 60);
+          expect(stateOf("outer")).toEqual(at("outer", 150));
+          expect(stateOf("inner")).toEqual(at("inner", 60));
+        });
+
+        it("does so with an area that arrives later, and with the one that replaces it", async () => {
+          document.body.innerHTML = area("outer", orientation, outerFirst);
+          const content = get("outer").querySelector("hp-scroll-area-content")!;
+          setSizes();
+          await raf();
+          for (const distance of [150, 90]) {
+            content.innerHTML = inner;
+            setSizes();
+            await raf();
+            scroll("outer", orientation, distance);
+            expect(stateOf("outer")).toEqual(at("outer", distance));
+            expect(stateOf("inner")).toEqual(at("inner", 0));
+          }
+        });
+      },
+    );
+
+    it("keeps an area apart when it moves into another one, and out of it", async () => {
+      document.body.innerHTML = area("a", "vertical", false) + area("b", "vertical", false);
+      setSizes();
+      for (const place of [get("a").querySelector("hp-scroll-area-content")!, document.body]) {
+        place.append(get("b"));
+        await raf();
+        for (const [a, b] of [
+          [150, 0],
+          [150, 60],
+          [0, 60],
+        ]) {
+          scroll("a", "vertical", a);
+          scroll("b", "vertical", b);
+          expect(stateOf("a")).toEqual(at("a", a));
+          expect(stateOf("b")).toEqual(at("b", b));
+        }
+      }
+    });
+
+    // An area beside the viewport of another one, as in a header, comes before that viewport.
+    it("moves the viewport of its own area", async () => {
+      document.body.innerHTML = area("outer", "vertical", false);
+      get("outer").insertAdjacentHTML("afterbegin", area("header", "vertical", false));
+      setSizes();
+      await raf();
+      expect(stateOf("outer").controls).toBe("outer-viewport");
+
+      const scrollbar = get<HeadlessScrollAreaScrollbar>("outer-scrollbar");
+      scrollbar.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+      expect(get("outer-viewport").scrollTop).toBe(40);
+
+      const pointer = (target: EventTarget, type: string, clientY: number) =>
+        target.dispatchEvent(
+          new PointerEvent(type, { clientY, pointerId: 1, bubbles: true, cancelable: true }),
+        );
+      pointer(get("outer-thumb"), "pointerdown", 0);
+      pointer(document, "pointermove", 10);
+      pointer(document, "pointerup", 10);
+      expect(get("outer-viewport").scrollTop).toBe(100);
+      expect(get("header-viewport").scrollTop).toBe(0);
+    });
+  });
 });
