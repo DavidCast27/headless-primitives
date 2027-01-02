@@ -37,9 +37,7 @@ export const partsFailures: Record<string, Record<string, string>> = {
 
   combobox: {
     "M1 one by one": "late parts do nothing",
-    "M1 together": "late parts do nothing",
     "M2 content": "the options of a new list do nothing",
-    "M2 trigger": "a new input does nothing",
     "M4 at rest": "a copy repeats the ids, and its parts refer to those of the original",
     "M4 in use": "a copy repeats the ids, and its parts refer to those of the original",
     "M6 after the trigger": "a choice in the one inside is also a choice in the outer one",

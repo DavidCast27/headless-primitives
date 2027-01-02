@@ -209,6 +209,14 @@ Si el combobox está en un panel propio de la aplicación y un clic que empezó 
 
 Wrapper del input nativo. Gestiona la vinculación ARIA con el listbox.
 
+#### Qué `<input>` usa
+
+El campo es el primer `<input>` de texto que haya dentro: sin `type`, o con `text`, `search`, `email`, `tel` o `url`. Un `type` que el navegador no conoce también cuenta, porque lo trata como `text`.
+
+Los demás tipos, como `checkbox`, `hidden`, `password` o `number`, no son el campo y se quedan como están. Si no hay ninguno de texto, el componente añade un `<input type="text">` al final.
+
+Puedes añadir o reemplazar el `<input>` después: el componente usa el nuevo y retira el que había añadido. Para no añadir uno de más, espera a que termine el código que crea el elemento o, mientras el navegador lee el HTML de la página, al evento `DOMContentLoaded`. Hasta entonces, la propiedad `nativeInput` de `hp-combobox-input` es `null`.
+
 #### Atributos ARIA gestionados automáticamente (en el `<input>` interno)
 
 - `role="combobox"` — Identifica el elemento como un combobox.
