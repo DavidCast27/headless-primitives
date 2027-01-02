@@ -15,12 +15,12 @@ const select = (attributes = `name="x" value="a"`) => `
     </hp-select-content>
   </hp-select>`;
 
-/** Shows `markup` and counts the events of the select. */
+/** Shows `markup` and counts the events of the components. */
 async function load(page: Page, markup: string, packages = ["select"]) {
   await loadPage(page, markup, packages);
   await page.evaluate(() => {
     const events: string[] = [];
-    for (const name of ["hp-open", "hp-close", "hp-change"]) {
+    for (const name of ["hp-open", "hp-close", "hp-input", "hp-change"]) {
       document.addEventListener(name, () => events.push(name));
     }
     Object.assign(window, { events });
@@ -45,6 +45,146 @@ const focusedId = (page: Page) => page.evaluate(() => document.activeElement?.id
 async function press(page: Page, selector: string) {
   const box = (await page.locator(selector).boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+const slider = (attributes = `name="x" value="40"`) =>
+  `<hp-slider id="slider" ${attributes} style="width: 200px; padding: 10px"></hp-slider>`;
+
+const THUMB = "#slider [role=slider]";
+
+/** Presses the track of hp-slider at a part of its width, and moves to another with the button down. */
+async function dragSlider(page: Page, from: number, to: number) {
+  const box = (await page.locator("#slider [data-hp-slider-track]").boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width * from, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * to, y);
+}
+
+test("hp-slider always sends its value, except while it is disabled", async ({ page }) => {
+  await load(page, `<form>${slider(`name="x" min="10" max="110"`)}</form>`, ["slider"]);
+  expect(await sent(page)).toBe("x=10");
+  await dragSlider(page, 0.2, 0.5);
+  expect(await sent(page)).toBe("x=60");
+  await page.mouse.up();
+  await page.keyboard.press("ArrowRight");
+  expect(await sent(page)).toBe("x=61");
+  await set(page, "#slider", { max: 50 });
+  expect(await sent(page)).toBe("x=50");
+  await set(page, "#slider", { value: 0.5, min: 0, step: 0.1 });
+  expect(await sent(page)).toBe("x=0.5");
+  await set(page, "#slider", { disabled: true });
+  expect(await sent(page)).toBe("");
+});
+
+test("hp-slider goes back to the value of the markup on a reset, with no event", async ({
+  page,
+}) => {
+  const markup = `<form>${slider()}<button type="reset" id="undo">Reset</button></form>`;
+  await load(page, markup, ["slider"]);
+  await set(page, "#slider", { value: 70 });
+  await press(page, "#undo");
+  expect(await sent(page)).toBe("x=40");
+  await expect(page.locator(THUMB)).toHaveAttribute("aria-valuenow", "40");
+  expect(await events(page)).toEqual([]);
+
+  await dragSlider(page, 0.7, 0.7);
+  expect(await events(page)).toEqual(["hp-input"]);
+  await page.evaluate(() => document.querySelector("form")!.reset());
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+  expect(await sent(page)).toBe("x=40");
+  expect(await events(page)).toEqual(["hp-input"]);
+});
+
+test("hp-slider sends one entry from a clone, and from outside of the form", async ({ page }) => {
+  await load(page, `<form id="form">${slider()}</form>`, ["slider"]);
+  await page.locator("#slider").evaluate((element) => element.replaceWith(element.cloneNode(true)));
+  expect(await sent(page)).toBe("x=40");
+  await page.locator("#slider").evaluate((element) => {
+    element.setAttribute("form", "form");
+    document.body.append(element);
+  });
+  expect(await sent(page)).toBe("x=40");
+});
+
+for (const [name, markup] of [
+  ["<label> around it", `<label><span id="text">Volume</span>${slider()}</label>`],
+  ["<label> with for", `<label for="slider" id="text">Volume</label>${slider()}`],
+  ["<hp-label> with for", `<hp-label for="slider" id="text">Volume</hp-label>${slider()}`],
+]) {
+  test(`a ${name} focuses the thumb of hp-slider, as in a native range`, async ({ page }) => {
+    await load(page, `<form>${markup}<input id="next" /></form>`, ["slider", "label"]);
+    await press(page, "#text");
+    await expect(page.locator(THUMB)).toBeFocused();
+    expect(await sent(page)).toBe("x=40");
+    expect(await events(page)).toEqual([]);
+
+    // The click that ends a drag does not take the focus back.
+    await page.locator("#slider").evaluate((element) => {
+      const next = document.getElementById("next")!;
+      element.addEventListener("hp-change", () => next.focus(), { once: true });
+    });
+    await dragSlider(page, 0.2, 0.7);
+    await page.mouse.up();
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(await focusedId(page)).toBe("next");
+    expect(await sent(page)).toBe("x=70");
+    expect(await events(page)).toEqual(["hp-input", "hp-input", "hp-change"]);
+  });
+}
+
+for (const [tag, packages] of [
+  ["fieldset", ["slider"]],
+  ["hp-fieldset", ["slider", "fieldset"]],
+  ["hp-fieldset", ["fieldset", "slider"]],
+] as const) {
+  test(`hp-slider is disabled in a <${tag}>, loaded as ${packages.join(", ")}`, async ({
+    page,
+  }) => {
+    const markup = `<form>
+      <button type="button" id="before" tabindex="0">Before</button>
+      <${tag} id="fieldset" disabled>${slider()}</${tag}>
+      <button type="button" id="after" tabindex="0">After</button>
+    </form>`;
+    await load(page, markup, [...packages]);
+    const host = page.locator("#slider");
+    const thumb = page.locator(THUMB);
+
+    await expect(host).toHaveAttribute("aria-disabled", "true");
+    expect(await sent(page)).toBe("");
+    await dragSlider(page, 0.2, 0.7);
+    await page.mouse.up();
+    await thumb.focus();
+    await page.keyboard.press("End");
+    await expect(host).toHaveJSProperty("value", 40);
+    expect(await events(page)).toEqual([]);
+    await page.locator("#before").focus();
+    await pressTab(page);
+    expect(await focusedId(page)).toBe("after");
+
+    await set(page, "#fieldset", { disabled: false });
+    await expect(host).not.toHaveAttribute("aria-disabled");
+    await expect(thumb).not.toHaveAttribute("aria-disabled");
+    expect(await sent(page)).toBe("x=40");
+    await page.locator("#before").focus();
+    await pressTab(page);
+    await expect(thumb).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    expect(await sent(page)).toBe("x=41");
+    expect(await events(page)).toEqual(["hp-input", "hp-change"]);
+
+    // In the middle of a drag, it ends there.
+    await dragSlider(page, 0.2, 0.7);
+    await set(page, "#fieldset", { disabled: true });
+    await expect(host).toHaveAttribute("aria-disabled", "true");
+    await set(page, "#fieldset", { disabled: false });
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+    expect(await sent(page)).toBe("x=70");
+    expect((await events(page)).slice(2)).toEqual(["hp-input", "hp-input", "hp-change"]);
+    await expect(host).toHaveJSProperty("disabled", false);
+  });
 }
 
 test("hp-select sends its value, and nothing without one or while it is disabled", async ({

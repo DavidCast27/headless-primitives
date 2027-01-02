@@ -159,6 +159,7 @@ bun add @headless-primitives/slider
 - 🎨 Sin estilos visuales (Headless) — genera la estructura interna (track, range, thumb).
 - 📐 Orientación configurable (`horizontal` / `vertical`).
 - 🏷️ Label y output integrados opcionales (`label`, `show-value`, `value-suffix`).
+- 📝 Envía su valor con el formulario, con `name`.
 
 ## Anatomía
 
@@ -171,23 +172,80 @@ bun add @headless-primitives/slider
 </hp-slider>
 ```
 
+## Formularios
+
+Con `name`, el slider participa en su formulario como un `<input type="range">`: siempre envía una entrada, su `name` con su `value`.
+
+::: code-group
+
+```html [index.html]
+<form id="player">
+  <hp-slider name="volume" value="40" label="Volumen" show-value></hp-slider>
+  <button type="submit">Guardar</button>
+</form>
+```
+
+```js [main.js]
+const form = document.querySelector("#player");
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  new FormData(form).get("volume"); // "40"
+});
+```
+
+:::
+
+Sin `value` se envía el valor que muestra el thumb: `0`, o el extremo más cercano si `0` está fuera del rango. Un `<input type="range">` empieza en cambio en la mitad del rango.
+
+La entrada sigue los cambios de `name`, `value`, `min`, `max` y `disabled`, también los que hace el código y los de un arrastre en curso. No se envía nada cuando el slider:
+
+- no tiene `name`;
+- está deshabilitado, por su propio `disabled` o por un `<fieldset disabled>` o un `hp-fieldset` deshabilitado que lo contiene.
+
+El envío usa `ElementInternals`, disponible desde Chrome 77, Firefox 98 y Safari 16.4. En un navegador sin esa API, el slider funciona, pero no envía nada. La [guía de formularios](/guide/forms) explica cómo añadir un polyfill.
+
+### Etiquetas
+
+Un clic en un `<label>` nativo, con `for` o alrededor del slider, lleva el foco al thumb y no cambia el valor, como en un `<input type="range">`. `hp-label` con `for` hace lo mismo. Un `<label>` que rodea también otro control pertenece solo al primero.
+
+Ninguno de los dos le da nombre accesible al thumb, que es el elemento que se anuncia. Usa `label` en el slider.
+
+### Restablecer el formulario
+
+`form.reset()` devuelve el slider al valor que tenía cuando se añadió al documento por primera vez, aunque no tenga `name`, y termina un arrastre en curso. Al volver atrás en el historial, el navegador restaura el último valor. Ninguno de los dos casos emite eventos: si guardas el valor en tu aplicación, actualízalo en un `setTimeout` dentro del evento `reset` del formulario, porque durante el evento, `slider.value` todavía es el anterior. Una microtarea no basta: con un clic en el botón de restablecer, se ejecuta antes del cambio. React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
+
+Cambiar después el atributo `value` cambia el valor actual, pero no el inicial.
+
+### Slider deshabilitado
+
+Dentro de un fieldset deshabilitado, el slider queda deshabilitado igual que con `disabled`: no responde al mouse, al tacto ni al teclado, sale del orden de `Tab` y se anuncia como deshabilitado. Su propiedad `disabled` no cambia.
+
+Para el navegador, es un control de formulario deshabilitado: coincide con `:disabled` y, en Chromium, los eventos `click`, `dblclick`, `mousedown` y `mouseup` del mouse que ocurren dentro no llegan al slider ni al resto de la página.
+
+### Hidratación
+
+El slider crea su track y su thumb al cargarse, y no están en el HTML del servidor. Si el componente se carga antes de la hidratación, React 19 vuelve a crear el árbol en el cliente, con o sin `name`. Para evitarlo, cárgalo después, por ejemplo con `import()` en un `useEffect`.
+
 ## API Reference
 
 ### `hp-slider`
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo                           | Por Defecto    | Descripción                       |
-| -------------------- | ------------------------------ | -------------- | --------------------------------- |
-| `value`              | `number`                       | `0`            | Valor actual.                     |
-| `min`                | `number`                       | `0`            | Valor mínimo.                     |
-| `max`                | `number`                       | `100`          | Valor máximo.                     |
-| `step`               | `number`                       | `1`            | Incremento por paso.              |
-| `orientation`        | `"horizontal"` \| `"vertical"` | `"horizontal"` | Orientación del slider.           |
-| `disabled`           | `boolean`                      | `false`        | Deshabilita el slider.            |
-| `label`              | `string`                       | `""`           | Texto del label integrado.        |
-| `show-value`         | `boolean`                      | `false`        | Muestra el valor actual.          |
-| `value-suffix`       | `string`                       | `""`           | Sufijo del valor (ej: `%`, `°C`). |
+| Atributo / Propiedad | Tipo                           | Por Defecto    | Descripción                                                                                         |
+| -------------------- | ------------------------------ | -------------- | --------------------------------------------------------------------------------------------------- |
+| `value`              | `number`                       | `0`            | Valor actual, y lo que se envía con el formulario.                                                  |
+| `min`                | `number`                       | `0`            | Valor mínimo.                                                                                       |
+| `max`                | `number`                       | `100`          | Valor máximo.                                                                                       |
+| `step`               | `number`                       | `1`            | Incremento por paso.                                                                                |
+| `orientation`        | `"horizontal"` \| `"vertical"` | `"horizontal"` | Orientación del slider.                                                                             |
+| `disabled`           | `boolean`                      | `false`        | Deshabilita el slider y lo quita del orden de `Tab`. No se envía nada.                              |
+| `name`               | `string`                       | `""`           | Nombre con el que se envía el valor. Sin `name`, no se envía nada. Ver [Formularios](#formularios). |
+| `form`               | `HTMLFormElement \| null`      | `null`         | Formulario del slider. El atributo `form="id"` elige uno que no lo contiene.                        |
+| `label`              | `string`                       | `""`           | Texto del label integrado.                                                                          |
+| `show-value`         | `boolean`                      | `false`        | Muestra el valor actual.                                                                            |
+| `value-suffix`       | `string`                       | `""`           | Sufijo del valor (ej: `%`, `°C`).                                                                   |
 
 Un valor que no es un número (`null`, `undefined`, `""`, `NaN`) restaura el valor por defecto, y un `step` que no es mayor que 0 equivale a `1`. En `value`, `Infinity` y `-Infinity` equivalen al extremo del rango (`max` o `min`); en `min`, `max` y `step`, un número infinito restaura el valor por defecto. `value` se mantiene dentro del rango sin perder el valor asignado: si el rango cambia y vuelve a contenerlo, `value` lo recupera. El valor que elige el usuario con el puntero o el teclado pasa a ser el valor asignado. El atributo `max` sigue a su propiedad: al asignarla se escribe el atributo y al vaciarla se quita.
 
@@ -201,10 +259,10 @@ Al mover el slider a otro lugar del documento, o al quitarlo y volver a insertar
 
 #### Eventos
 
-| Evento      | Detalle             | Descripción                                                                                           |
-| ----------- | ------------------- | ----------------------------------------------------------------------------------------------------- |
-| `hp-input`  | `{ value: number }` | Emitido continuamente mientras se arrastra.                                                           |
-| `hp-change` | `{ value: number }` | Emitido al soltar el thumb, al usar el teclado o cuando el slider se deshabilita durante un arrastre. |
+| Evento      | Detalle             | Descripción                                                                                                                           |
+| ----------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `hp-input`  | `{ value: number }` | Emitido continuamente mientras se arrastra.                                                                                           |
+| `hp-change` | `{ value: number }` | Emitido al soltar el thumb, al usar el teclado o cuando el slider, o un fieldset que lo contiene, se deshabilita durante un arrastre. |
 
 #### Variables CSS
 

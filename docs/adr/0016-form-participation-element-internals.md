@@ -23,7 +23,7 @@ Un componente que guarda un valor que un formulario puede enviar participa media
 | `disabled`      | También de la clase base. El componente lee `isDisabled`, que suma los fieldsets, y se actualiza en `formDisabledCallback()` |
 | Valor           | De cada componente, con su tipo y su valor inicial. Llama a `setFormValue()` cuando cambia el valor o `isDisabled`           |
 | Nada que enviar | `setFormValue(null)`. Sin valor no hay entrada: un `hp-select` sin valor no envía `name=`                                    |
-| Reset           | Vuelve al valor que tenía al conectarse por primera vez, si el atributo sigue al valor actual                                |
+| Reset           | Vuelve al valor que tenía al conectarse por primera vez                                                                      |
 | Fieldset        | `<fieldset disabled>` y `hp-fieldset` deshabilitado cuentan igual, sin cambiar el `disabled` del autor                       |
 | `required`      | Solo escribe `aria-required`, hasta que se decida si debe bloquear el envío                                                  |
 | Sin la API      | El componente funciona y no envía nada. La librería no incluye ni importa un polyfill                                        |

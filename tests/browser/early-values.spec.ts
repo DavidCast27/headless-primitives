@@ -84,6 +84,7 @@ const CONTROLS = [
     `<hp-select name="n" value="a"><hp-select-trigger></hp-select-trigger></hp-select>`,
     "n=a",
   ],
+  ["slider", `<hp-slider name="n" value="30"></hp-slider>`, "n=30"],
 ] as const;
 
 for (const [name, markup, data] of CONTROLS) {
