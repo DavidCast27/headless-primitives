@@ -181,6 +181,19 @@ test.describe("the direction", () => {
     expect(await stateOf(page)).toEqual(ltr.end);
   });
 
+  test("can change around a viewport that has its own, with syncScrollbars()", async ({ page }) => {
+    await show(page, WIDE.replace('id="viewport"', 'id="viewport" dir="ltr"'));
+    await scrollTo(page, 400);
+    await page.evaluate(() => {
+      document.body.dir = "rtl";
+      const viewport = document.getElementById("viewport") as HTMLElement & {
+        syncScrollbars(): void;
+      };
+      viewport.syncScrollbars();
+    });
+    expect(await stateOf(page)).toEqual(DIRECTIONS.ltr.middle);
+  });
+
   test("keeps the value inside the range with fractional sizes", async ({ page }) => {
     const fractional = WIDE.replace("width: 400px", "width: 301.37px").replace(
       "1200px",
@@ -375,3 +388,225 @@ for (const orientation of ["vertical", "horizontal"]) {
     });
   }
 }
+
+/** What the scrolls and the size of an area say, in its attributes and for its CSS. */
+const overflowOf = (page: Page, id: string) =>
+  page.evaluate((id) => {
+    const [area, viewport, scrollbar, thumb] = ["", "-viewport", "-scrollbar", "-thumb"].map(
+      (part) => document.getElementById(id + part),
+    );
+    return {
+      attributes: area!
+        .getAttributeNames()
+        .filter((name) => name.includes("overflow"))
+        .sort(),
+      start: getComputedStyle(viewport!).getPropertyValue("--scroll-area-overflow-y-start"),
+      end: getComputedStyle(viewport!).getPropertyValue("--scroll-area-overflow-y-end"),
+      now: scrollbar?.getAttribute("aria-valuenow"),
+      state: scrollbar?.getAttribute("data-state"),
+      thumb: Math.round(thumb?.getBoundingClientRect().height ?? 0),
+    };
+  }, id);
+
+/** An area of 300px, which scrolls 300px, at `now`. */
+const scrolledTo = (now: number) => ({
+  attributes: [
+    "data-has-overflow-y",
+    "data-overflow-y-end",
+    ...(now ? ["data-overflow-y-start"] : []),
+  ],
+  start: `${now}px`,
+  end: `${300 - now}px`,
+  now: String(now),
+  state: "visible",
+  thumb: 150,
+});
+
+test.describe("the state before the first scroll", () => {
+  const AREA = nestable("area", "vertical", {});
+  const SCROLLBAR = `
+    <hp-scroll-area-scrollbar id="area-scrollbar" orientation="vertical">
+      <hp-scroll-area-thumb id="area-thumb"></hp-scroll-area-thumb>
+    </hp-scroll-area-scrollbar>`;
+
+  test("is there in the first frame, without a scroll", async ({ page }) => {
+    await loadPage(page, `<style>${STYLES}</style><main></main>`, ["scroll-area"]);
+    const inFirstFrame = await page.evaluate(async (html) => {
+      document.querySelector("main")!.innerHTML = html;
+      await new Promise(requestAnimationFrame);
+      return document.getElementById("area")!.hasAttribute("data-overflow-y-end");
+    }, AREA);
+    expect(inFirstFrame).toBe(true);
+    expect(await overflowOf(page, "area")).toEqual(scrolledTo(0));
+  });
+
+  test("counts a scroll from before the element is defined", async ({ page }) => {
+    await loadPage(page, `<style>${STYLES}</style>${AREA}`, []);
+    await page.locator("#area-viewport").evaluate((viewport) => (viewport.scrollTop = 100));
+    await nextFrames(page);
+    await page.addScriptTag({ path: join(PACKAGES, "scroll-area/dist/index.umd.cjs") });
+    await nextFrames(page);
+    expect(await overflowOf(page, "area")).toEqual(scrolledTo(100));
+  });
+
+  test("is the one of the new place when the area moves", async ({ page }) => {
+    await show(page, `${AREA}<main></main>`);
+    await page.locator("#area-viewport").evaluate((viewport) => (viewport.scrollTop = 100));
+    await nextFrames(page);
+    expect(await overflowOf(page, "area")).toEqual(scrolledTo(100));
+    await page.evaluate(() =>
+      document.querySelector("main")!.append(document.getElementById("area")!),
+    );
+    await nextFrames(page);
+    // The browser takes it back to its start.
+    const now = await page.locator("#area-viewport").evaluate((viewport) => viewport.scrollTop);
+    expect(await overflowOf(page, "area")).toEqual(scrolledTo(now));
+  });
+
+  test("reaches a scrollbar and a thumb that arrive later", async ({ page }) => {
+    await show(page, AREA);
+    await page.evaluate((html) => {
+      document.getElementById("area-scrollbar")!.remove();
+      document.getElementById("area-viewport")!.insertAdjacentHTML("afterend", html);
+    }, SCROLLBAR);
+    await nextFrames(page);
+    expect(await overflowOf(page, "area")).toEqual(scrolledTo(0));
+
+    await page.evaluate(() => {
+      const thumb = document.createElement("hp-scroll-area-thumb");
+      thumb.id = "area-thumb";
+      document.getElementById("area-thumb")!.replaceWith(thumb);
+    });
+    await nextFrames(page);
+    expect(await overflowOf(page, "area")).toEqual(scrolledTo(0));
+  });
+
+  test("points the scrollbar at a viewport that replaces another one", async ({ page }) => {
+    await show(page, AREA);
+    const ids = await page.evaluate(async () => {
+      const viewport = document.getElementById("area-viewport")!;
+      const other = viewport.cloneNode(true) as HTMLElement;
+      other.id = "other";
+      viewport.replaceWith(other);
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return document.getElementById("area-scrollbar")!.getAttribute("aria-controls");
+    });
+    expect(ids).toBe("other");
+  });
+
+  test("is written when the content arrives after the other parts", async ({ page }) => {
+    await show(page, AREA);
+    await page.locator("#area hp-scroll-area-content").evaluate(async (content) => {
+      const viewport = content.parentElement!;
+      content.remove();
+      document.getElementById("area")!.append(document.getElementById("area-scrollbar")!);
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      viewport.append(content);
+    });
+    await nextFrames(page);
+    expect(await overflowOf(page, "area")).toEqual(scrolledTo(0));
+  });
+
+  test.describe("in an area without a box", () => {
+    const setDisplay = (page: Page, display: string) =>
+      page.evaluate((value) => (document.getElementById("area")!.style.display = value), display);
+
+    test("stays as it was when a part connects", async ({ page }) => {
+      await show(page, AREA);
+      await page.locator("#area-viewport").evaluate((viewport) => (viewport.scrollTop = 100));
+      await nextFrames(page);
+      await setDisplay(page, "none");
+      await page.evaluate(() => {
+        const area = document.getElementById("area")!;
+        area.append(document.createElement("hp-scroll-area-corner"));
+        area.append(document.getElementById("area-scrollbar")!);
+      });
+      await nextFrames(page);
+      // Still hidden: when it is shown, some browsers take it back to its start.
+      expect(await overflowOf(page, "area")).toEqual({ ...scrolledTo(100), thumb: 0 });
+    });
+
+    test("is right with syncScrollbars() once the area is shown", async ({ page }) => {
+      await show(page, AREA.replace('style="', 'style="display: none; '));
+      const scrollbar = page.locator("#area-scrollbar");
+      await expect(scrollbar).toHaveAttribute("aria-controls", "area-viewport");
+      await expect(scrollbar).toHaveAttribute("aria-valuenow", "0");
+      await expect(scrollbar).toHaveAttribute("aria-valuemax", "0");
+      expect((await overflowOf(page, "area")).attributes).toEqual([]);
+
+      await setDisplay(page, "");
+      await page.evaluate(() => {
+        const viewport = document.getElementById("area-viewport") as HTMLElement & {
+          syncScrollbars(): void;
+        };
+        viewport.syncScrollbars();
+      });
+      expect(await overflowOf(page, "area")).toEqual(scrolledTo(0));
+    });
+
+    // The scrollbar has nothing to show yet, and is over the edge of the content.
+    for (const orientation of ["vertical", "horizontal"]) {
+      test(`lets the ${orientation} edge be pressed once it is shown`, async ({ page }) => {
+        const button = `<button id="button" style="display: block; width: 100%; height: 250px">Save</button>`;
+        const markup = nestable("area", orientation, { inside: button });
+        await show(page, markup.replace('style="', 'style="display: none; '));
+        await setDisplay(page, "");
+        await nextFrames(page);
+        await page.locator("#button").evaluate((button) => {
+          button.addEventListener("click", () => (button.textContent = "Saved"));
+        });
+
+        const { x, y, width, height } = await boxOf(page, "#area");
+        if (orientation === "vertical") await page.mouse.click(x + width - 4, y + 100);
+        else await page.mouse.click(x + 100, y + height - 4);
+        await expect(page.locator("#button")).toHaveText("Saved");
+        const scrolled = await page
+          .locator("#area-viewport")
+          .evaluate(({ scrollTop, scrollLeft }) => [scrollTop, scrollLeft]);
+        expect(scrolled).toEqual([0, 0]);
+      });
+    }
+
+    test("is not confused with one of zero size", async ({ page }) => {
+      await show(page, AREA.replace("height: 300px", "height: 0px"));
+      expect(await overflowOf(page, "area")).toMatchObject({
+        attributes: ["data-has-overflow-y", "data-overflow-y-end"],
+        end: "600px",
+        state: "visible",
+      });
+    });
+  });
+
+  test("is not the one of the outer area in an inner one", async ({ page }) => {
+    const inner = nestable("inner", "vertical", { size: 120 });
+    await show(page, nestable("outer", "vertical", { inside: inner }));
+    await page.locator("#outer-viewport").evaluate((viewport) => (viewport.scrollTop = 100));
+    await nextFrames(page);
+    expect(await overflowOf(page, "outer")).toEqual(scrolledTo(100));
+    expect(await overflowOf(page, "inner")).toMatchObject({ start: "0px", end: "480px", now: "0" });
+  });
+
+  // To write between two reads makes the browser do the layout again for each area.
+  test("is read for all the areas before it is written", async ({ page }) => {
+    await show(page, "<main></main>");
+    const layouts = async () => {
+      const session = await page.context().newCDPSession(page);
+      await session.send("Performance.enable");
+      const { metrics } = await session.send("Performance.getMetrics");
+      return metrics.find(({ name }) => name === "LayoutCount")!.value;
+    };
+    test.skip(
+      page.context().browser()!.browserType().name() !== "chromium",
+      "only Chromium counts",
+    );
+    const many = Array.from({ length: 50 }, (_, i) => nestable(`area${i}`, "vertical", {}));
+    const before = await layouts();
+    await page.evaluate(
+      (html) => (document.querySelector("main")!.innerHTML = html),
+      many.join(""),
+    );
+    await nextFrames(page);
+    expect(await overflowOf(page, "area49")).toEqual(scrolledTo(0));
+    expect((await layouts()) - before).toBeLessThan(10);
+  });
+});
