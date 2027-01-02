@@ -2,10 +2,11 @@
 "@headless-primitives/menubar": minor
 ---
 
-The panels of `hp-menubar` and its submenus look for room in the part that the user can see, also inside a container with `overflow: auto`.
+The panels of `hp-menubar` and its submenus stay where the user can see them, also inside a container with `overflow: auto`.
 
-- A panel that fits on neither side of its trigger still opens below it, and the user scrolls to see the rest. It does not get shorter, because it has no `overflow`. A submenu moves up or down as far as it needs.
+- A panel that fits in the window or the container, but on neither side of its trigger, moves into view and can cover the trigger. It does not get shorter, because it has no `overflow`. Escape, Tab and a click outside still close it, and the left and right arrow keys go to the next menu. One that is taller than all that can be seen stays next to its trigger, and the user scrolls the page to see the rest.
+- The arrow keys no longer scroll the page or the container to an item that is already in view.
 - They are next to their triggers inside an ancestor with a scale.
 - The attributes `data-side` and `data-align` say where each panel is, so that CSS can follow it.
 
-**What can look different:** above its trigger, a panel is at 4px plus its own `margin-bottom`, and its `margin-top` no longer moves it towards the trigger. In the same way, a submenu on the other side counts its `margin-right` and not its `margin-left`.
+**What can look different:** a panel can cover its trigger, as said above, and then a second click there does not close it. Above its trigger, a panel is at 4px plus its own `margin-bottom`, and its `margin-top` no longer moves it towards the trigger. In the same way, a submenu on the other side counts its `margin-right` and not its `margin-left`.

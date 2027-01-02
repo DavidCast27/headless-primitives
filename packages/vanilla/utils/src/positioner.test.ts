@@ -638,25 +638,12 @@ describe("Positioner", () => {
       expect(placeOf(above)).toEqual([300, 0, "top", "start"]);
     });
 
-    // The user scrolls the page to see the rest of it, and the anchor is never covered.
-    it("leaves one that cannot scroll at the side that was asked for", () => {
+    it("does not limit one that cannot scroll, which only stays in the window", () => {
       const panel = panelWith({ width: 200, height: 600, overflow: "visible" });
-      let top = 500;
-      const positioner = place(panel, () => at(300, top));
-      expect(placeOf(panel)).toEqual([300, 520, "bottom", "start"]);
+      place(panel, at(300, 300), { gap: 8 });
       expect(panel.style.maxHeight).toBe("");
-      top = 300;
-      positioner.update();
-      expect(placeOf(panel)).toEqual([300, 320, "bottom", "start"]);
-      top = 650;
-      positioner.update();
-      expect(placeOf(panel)).toEqual([300, 50, "top", "start"]);
-    });
-
-    it("moves one beside its anchor, which it does not cover there", () => {
-      const panel = panelWith({ width: 200, height: 600, overflow: "visible" });
-      place(panel, at(300, 400), beside);
-      expect(placeOf(panel)).toEqual([380, 100, "inline-end", "start"]);
+      expect(panel.style.maxWidth).toBe("");
+      expect(placeOf(panel)).toEqual([300, 100, "bottom", "start"]);
     });
 
     // The user scrolls the page to see the rest. The same place in the window would never show it.
@@ -685,7 +672,7 @@ describe("Positioner", () => {
 
     it("keeps one of the height of the window in it", () => {
       const panel = panelWith({ width: 200, height: 700, overflow: "visible" });
-      place(panel, at(300, 500), beside);
+      place(panel, at(300, 500));
       expect(placeOf(panel)[1]).toBe(0);
     });
 
@@ -1364,7 +1351,9 @@ describe("Positioner", () => {
     });
 
     it("does not count the little that an entry animation moves the others", () => {
-      const { panel, items, positioner } = openList(10, { overflow: "visible" });
+      const { panel, items } = openList(10);
+      // Nothing of this anchor is seen, and the panel is at 3px from the top.
+      const positioner = place(panel, at(300, -25), { gap: 8 });
       panel.getAnimations = () => [{} as Animation];
       panel.style.top = "-10px";
       expect(positioner.scrollTo(items[0]!)).toBe(true);

@@ -67,12 +67,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     "K9 disabled": "the next item is the first one",
   },
 
-  // Its panels have no overflow. Without room on both sides they stay next to their trigger.
   menubar: {
-    P2: "a part of it is out of the window: the user scrolls the page",
-    "P3 without room": "the container cuts it: the user scrolls the container",
-    "P7 in a container": "the container scrolls to the item",
-    "P7 with a smooth scroll": "the container scrolls to the item",
     "K2 invisible": "the keys do not get past it",
     "K2 inert": "the keys do not get past it",
     "K9 hidden": "the focus goes to <body>",

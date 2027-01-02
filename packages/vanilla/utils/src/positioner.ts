@@ -36,13 +36,12 @@ const ENTRY_ANIMATION_PX = 16;
  * container that clips it.
  *
  * - Without room at its side, it goes to the opposite one. It keeps the side while it fits there.
- * - Without room on any of the two, a panel that can scroll gets a `max-height`. One with
- *   `overflow: visible` keeps its size at the side that was asked for, and its end is out of view.
- *   None of them covers its anchor.
+ * - Without room on any of the two, a panel that can scroll gets a `max-height`, and does not cover
+ *   its anchor. One with `overflow: visible` keeps its size, and covers it.
  * - Without room from its edge of the anchor, it lines up with the other one, or else moves as far
  *   as it needs.
- * - Without that room, or with its anchor out of view, it goes with the anchor when the page
- *   scrolls.
+ * - Two panels go with their anchor when the page scrolls, also out of view: one that is still
+ *   taller than all that can be seen, and one whose anchor is out of view.
  *
  * It writes `data-side` and `data-align`, and these inline styles: `left` and `top`; `max-width`
  * and `max-height` when it needs them; and `right` and `margin-right`, which keep the automatic
@@ -236,17 +235,16 @@ export class Positioner {
       const height = largest > 0 ? largest : area.bottom - area.top;
       limitSize(panel, style, "max-height", heightOf() / scale.y, height / scale.y);
     }
-    let size = mainSize();
-    const side = this._side.choose(askedSide, other, (side) =>
-      fits(startOfSide(side, size), size, main),
-    );
-    // Without room it goes with its anchor, and the user scrolls the page to see the rest. One whose
-    // anchor is out of view would stay alone over the page.
+    // Otherwise it goes with its anchor when the page scrolls. The user sees the rest of a panel
+    // that is too tall like that, and one without its anchor would stay alone over the page.
     const staysInX = isAtPoint || overlaps(around, area);
-    const hasRoom = canFit(heightOf(), y) && (side !== null || isBeside || canScroll);
-    const staysInY = staysInX && (isAtPoint || hasRoom);
+    const isTooTall = !isAtPoint && !canFit(heightOf(), y);
+    const staysInY = staysInX && !isTooTall;
     this._isInView = staysInX && staysInY;
-    const chosenSide = side ?? (isOtherLarger && hasRoom ? other : askedSide);
+    let size = mainSize();
+    const chosenSide =
+      this._side.choose(askedSide, other, (side) => fits(startOfSide(side, size), size, main)) ??
+      (isOtherLarger && !isTooTall ? other : askedSide);
     let along = startOfSide(chosenSide, size);
     if (isBeside ? staysInX : staysInY) along = clamp(along, size, main);
 

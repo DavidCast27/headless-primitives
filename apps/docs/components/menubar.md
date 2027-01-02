@@ -294,7 +294,7 @@ La hoja reserva el espacio de las marcas en los paneles con ítems marcables. Es
 - ⌨️ Teclado completo según el patrón Menubar, con búsqueda por tecleo y soporte de derecha a izquierda.
 - 🗂️ Submenús anidados que se abren con teclado, clic o hover.
 - ☑️ Ítems de tipo checkbox y grupos de opciones excluyentes.
-- 📐 Paneles posicionados automáticamente, que buscan sitio dentro de la ventana y del contenedor.
+- 📐 Paneles posicionados automáticamente, que cambian de lado o se desplazan para quedar dentro de la ventana y del contenedor.
 - 🎨 Sin estilos visuales (Headless).
 
 ## Anatomía
@@ -507,9 +507,9 @@ Coloca el menubar junto a un `hp-toolbar`, no dentro: el toolbar se queda con la
 
 `base.css` no lo define a propósito. Si lo añades a un panel, sus submenús anidados quedan recortados.
 
-Por eso un panel nunca se acorta. Si no cabe ni debajo ni encima de su trigger, se queda debajo, y para ver el resto hay que desplazar la página o el contenedor: el menú sigue abierto. Un submenú se desplaza hacia arriba o hacia abajo para quedar a la vista.
+Por eso un panel nunca se acorta. Si no cabe ni debajo ni encima de su trigger, se desplaza y puede cubrirlo: se cierra con `Escape`, con `Tab` o con un clic fuera. Si es más alto que la parte visible, se queda junto a su trigger, y para ver el resto hay que desplazar la página o el contenedor.
 
-Un contenedor que recorta limita el espacio de los paneles. La hoja opcional de diálogo pone `overflow-y: auto` en `hp-dialog-content`, así que un menú que no cabe en la caja de `hp-dialog` se recorta, y hay que desplazar la caja para ver el resto.
+Un contenedor que recorta limita el espacio de los paneles. La hoja opcional de diálogo pone `overflow-y: auto` en `hp-dialog-content`, así que los menús abiertos dentro de `hp-dialog` se quedan dentro de la caja, y cubren el trigger si no caben a su lado.
 
 Si el contenido del diálogo **siempre cabe en la ventana**, puedes quitar el recorte:
 
