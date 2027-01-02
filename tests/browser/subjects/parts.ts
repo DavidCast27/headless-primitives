@@ -42,6 +42,8 @@ export interface PartsSubject {
    * the browser: its steps do the same without the component.
    */
   atRest?: string;
+  /** The pointer over it is what keeps it open. */
+  isOpenedByPointer?: true;
   /** It closes when it is moved, by design. */
   isClosedByMove?: true;
   /** It makes its trigger itself, always after what is inside. So M6 has only that way. */
@@ -167,6 +169,7 @@ const tooltip: PartsSubject = {
     { act: hover("trigger"), shows: isOpen },
     { act: leave, shows: isClosed },
   ],
+  isOpenedByPointer: true,
   isClosedByMove: true,
   skip: {},
 };
@@ -183,6 +186,7 @@ const hoverCard: PartsSubject = {
     { act: hover("trigger"), shows: isOpen },
     { act: leave, shows: isClosed },
   ],
+  isOpenedByPointer: true,
   isCopiedInUse: true,
   skip: {},
 };
