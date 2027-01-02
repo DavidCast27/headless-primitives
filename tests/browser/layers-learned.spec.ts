@@ -151,7 +151,10 @@ for (const subject of layersOf("X2").filter(
 for (const subject of layersOf("X3").filter(closesWithPress)) {
   const press = async (layer: LayerOnPage, from: "inside" | "outside") => {
     const { mouse } = layer.page;
+    // The text of a drawer that slides in starts outside of the window, where a press proves nothing.
+    await layer.finishMoving();
     const box = (await layer.part("text").boundingBox())!;
+    expect(box.x, "its text is in the window").toBeGreaterThanOrEqual(0);
     const inside: [number, number] = [box.x + box.width / 2, box.y + box.height / 2];
     const outside = await quietPoint(layer);
     const [start, end] = from === "inside" ? [inside, outside] : [outside, inside];
