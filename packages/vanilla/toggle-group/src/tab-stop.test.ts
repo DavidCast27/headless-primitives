@@ -31,8 +31,11 @@ const toggle = (id: string, attrs = "") =>
   `<hp-toggle id="${id}" value="${id}" ${attrs}></hp-toggle>`;
 const ABC = toggle("a") + toggle("b") + toggle("c");
 const stops = () => Array.from(document.querySelectorAll("[tabindex='0']"), (el) => el.id);
-const press = (key: string, target: HTMLElement = document.body) =>
-  target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+/** Returns whether nothing canceled the key. */
+const press = (key: string, target: HTMLElement = document.body, init: KeyboardEventInit = {}) =>
+  target.dispatchEvent(
+    new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
+  );
 
 /** Mounts a group with the given attributes and content, next to a button. */
 async function mount(attrs = "", content = ABC): Promise<HeadlessToggleGroup> {
@@ -130,6 +133,36 @@ describe("hp-toggle-group tab stop: changes", () => {
     await mount(`type="multiple" value="a"`);
     get("c").click();
     expect(stops()).toEqual(["c"]);
+  });
+
+  // As an assistive technology does
+  it.each([
+    ["multiple", 1],
+    ["single", 2],
+  ])("follows a click that leaves the focus on another toggle (%s)", async (type, clicks) => {
+    await mount(`type="${type}"`);
+    get("b").focus();
+    for (let click = 0; click < clicks; click++) get("c").click();
+    await settle();
+    expect(stops()).toEqual(["b"]);
+    get("outside").focus();
+    expect(stops()).toEqual(["c"]);
+  });
+
+  it("is gone as soon as the group is disabled from code", async () => {
+    const group = await mount();
+    group.disabled = true;
+    press("Tab");
+    expect(stops()).toEqual([]);
+  });
+
+  // With it, a click would focus the toggle
+  it("does not stay on a disabled toggle where the page writes it", async () => {
+    await mount("", toggle("a", "disabled") + toggle("b"));
+    get("a").setAttribute("tabindex", "0");
+    await settle();
+    expect(stops()).toEqual(["b"]);
+    expect(get("a").hasAttribute("tabindex")).toBe(false);
   });
 
   it.each([
@@ -254,11 +287,34 @@ describe("hp-toggle-group keys", () => {
   it.each(["altKey", "ctrlKey", "metaKey"])("an arrow with %s is for the browser", async (key) => {
     await mount();
     get("a").focus();
-    const init = { key: "ArrowRight", [key]: true, bubbles: true, cancelable: true };
-    const event = new KeyboardEvent("keydown", init);
-    get("a").dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(false);
+    expect(press("ArrowRight", get("a"), { [key]: true })).toBe(true);
     expect(document.activeElement?.id).toBe("a");
+  });
+
+  it.each([
+    ["horizontal", "ArrowRight", "ArrowDown"],
+    ["vertical", "ArrowDown", "ArrowRight"],
+  ])(
+    "%s: cancels its arrows, and leaves the others to the page",
+    async (orientation, own, other) => {
+      await mount(`orientation="${orientation}"`);
+      get("a").focus();
+      expect(press(other, get("a"))).toBe(true);
+      expect(document.activeElement?.id).toBe("a");
+      expect(press(own, get("a"))).toBe(false);
+      expect(document.activeElement?.id).toBe("b");
+    },
+  );
+
+  it("leaves the keys of a control inside a toggle to it", async () => {
+    const inner = `<hp-toggle id="a" value="a"><button id="inner"></button></hp-toggle>`;
+    const group = await mount("", inner + toggle("b"));
+    get("inner").focus();
+    for (const key of ["ArrowRight", "End", " ", "Enter"]) {
+      expect(press(key, get("inner"))).toBe(true);
+    }
+    expect(document.activeElement?.id).toBe("inner");
+    expect(group.value).toEqual([]);
   });
 });
 
