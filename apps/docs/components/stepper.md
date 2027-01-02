@@ -163,7 +163,7 @@ Siempre hay un paso activo. Un `value` que no es el índice de un paso (negativo
 - **Pasos que llegan después**: se puede asignar `value` antes de que existan los pasos. El stepper espera a que llegue el paso con ese índice; entonces lo activa y emite `hp-change`. Mientras tanto hay otro paso activo. Si antes se cambia de paso, deja de esperar. También espera, sin emitir `hp-change`, cuando se quitan todos los pasos y vuelven uno a uno, o cuando `steps` ya contaba los que faltan.
 - **Pasos que se quitan**: si `value` queda fuera de rango, se activa el último paso y se emite `hp-change`. Si se quitan todos y vuelven menos, también queda activo el último, pero sin `hp-change`: el stepper no sabe si faltan más.
 - **Pasos que cambian de lugar**: si se inserta o se quita un paso antes del activo, o se reordenan, `value` no cambia y queda activo el paso que ahora tiene ese índice. Para mantener el mismo paso, actualiza `value`.
-- **Steppers anidados**: un stepper dentro de un panel tiene sus propios pasos. El de fuera no los cuenta ni los cambia.
+- **Steppers anidados**: un stepper dentro de un panel tiene sus propios pasos. El de fuera no los cuenta ni los cambia. Sus eventos sí suben hasta el de fuera: en `hp-change` y `hp-complete`, comprueba `e.target`.
 - **Sin valor**: `null`, `undefined`, un texto vacío o un texto que no es un número vuelven al primer paso.
 
 Si solo usas paneles, sin `hp-stepper-item`, indica la cantidad con `steps`. Sin ella el stepper no puede comprobar `value` y no emite `hp-change`.
