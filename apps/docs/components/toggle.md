@@ -167,6 +167,10 @@ Los ejemplos con imports usan el nombre del paquete, así que necesitan un bundl
 
 Mientras el grupo está deshabilitado, `toggle.disabled` vale `true` en todos sus toggles. Al habilitarlo, solo siguen deshabilitados los que deshabilitaste tú.
 
+Un `<fieldset disabled>` o un [`hp-fieldset`](/components/fieldset#controles-deshabilitados) deshabilitado también deshabilita los toggles que contiene, solos o en un grupo, salvo los de su primera leyenda. En ese caso ni la propiedad ni el atributo `disabled` del toggle cambian, como en un control nativo.
+
+Mientras un toggle está deshabilitado, los clics no llegan a sus listeners de `click` ni a los de los elementos que lo contienen. Solo se ejecutan los listeners de la fase de captura de esos contenedores, y los que se añadieron al propio toggle con captura antes de que el elemento quedara definido (el paquete se cargó después, o el elemento viene de un `<template>` y aún no estaba en el documento).
+
 `setPressed(valor)` cambia el estado sin emitir eventos en ambos modos; dentro de un grupo, la siguiente sincronización del grupo lo sobrescribe. Al pasar de suelto a un grupo, un toggle descarta su estado y toma el de `group.value`; al salir, conserva el estado visible.
 
 Un toggle que se añade por primera vez a un grupo ya activo no toma `group.value` en ese momento: se sincroniza cuando `group.value` cambia, igual que en `toggle-group` 1.1.0. Hasta entonces, si se crea con `createElement`, la propiedad y el atributo `pressed` asignados antes de insertarlo se ignoran y queda sin presionar; si llega como HTML (por ejemplo con `insertAdjacentHTML`), se respeta el atributo `pressed` del marcado. El estado fijado con `setPressed()` o `toggle()` antes de la inserción sí se conserva.
@@ -187,10 +191,10 @@ Botón presionable con `role="button"` y estado `aria-pressed`. Activable con cl
 
 #### Métodos
 
-| Método              | Descripción                                                  |
-| ------------------- | ------------------------------------------------------------ |
-| `toggle()`          | Alterna `pressed` si no está `disabled` y emite `hp-change`. |
-| `setPressed(valor)` | Cambia el estado sin emitir eventos.                         |
+| Método              | Descripción                                                     |
+| ------------------- | --------------------------------------------------------------- |
+| `toggle()`          | Alterna `pressed` si no está deshabilitado y emite `hp-change`. |
+| `setPressed(valor)` | Cambia el estado sin emitir eventos.                            |
 
 #### Eventos
 
@@ -203,7 +207,7 @@ Botón presionable con `role="button"` y estado `aria-pressed`. Activable con cl
 
 - `role="button"` — Asignado si no se especifica.
 - `aria-pressed` — Sincronizado con `pressed` (`"true"` / `"false"`).
-- `aria-disabled` — Sincronizado con `disabled`.
+- `aria-disabled` — Presente con `disabled` o dentro de un fieldset deshabilitado.
 - `tabindex="0"` — Valor por defecto cuando no hay otro. Un `tabindex` propio o gestionado por un contenedor (por ejemplo `hp-toolbar`) no se sobrescribe; al deshabilitar solo se retira el valor `0`. Dentro de `hp-toolbar` el valor por defecto es `-1`: la toolbar elige su tab stop.
 - `data-state` — `"on"` | `"off"`.
 
