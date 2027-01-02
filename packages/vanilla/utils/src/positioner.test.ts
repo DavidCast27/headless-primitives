@@ -44,14 +44,19 @@ function panelWith(layout: PanelLayout): HTMLElement {
   // An inline value wins over the one of the style sheet.
   const height = () => Math.min(layout.height, px("max-height") || layout.cssMaxHeight || Infinity);
   let scrollTop = 0;
+  /** What is scrolled out changes with the height, as soon as something reads the layout. */
+  const layOut = () => {
+    scrollTop = Math.max(0, Math.min(scrollTop, layout.height - height()));
+    return height();
+  };
   Object.defineProperties(panel, {
     offsetParent: { value: "offsetParent" in layout ? null : parent },
     offsetWidth: { get: width },
-    offsetHeight: { get: height },
+    offsetHeight: { get: layOut },
     clientHeight: { get: height },
     scrollHeight: { get: () => Math.max(layout.height, height()) },
     scrollTop: {
-      get: () => (scrollTop = Math.max(0, Math.min(scrollTop, layout.height - height()))),
+      get: () => (layOut(), scrollTop),
       set: (value: number) => (scrollTop = value),
     },
   });
