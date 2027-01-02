@@ -230,8 +230,10 @@ Contenedor raíz que agrupa todas las partes del scroll area.
 | `data-has-overflow-x`   | Presente cuando el contenido es más ancho que el viewport. |
 | `data-overflow-y-start` | Presente cuando hay overflow por encima del scroll actual. |
 | `data-overflow-y-end`   | Presente cuando hay overflow por debajo del scroll actual. |
-| `data-overflow-x-start` | Presente cuando hay overflow a la izquierda del scroll.    |
-| `data-overflow-x-end`   | Presente cuando hay overflow a la derecha del scroll.      |
+| `data-overflow-x-start` | Presente cuando hay overflow hacia el inicio del texto.    |
+| `data-overflow-x-end`   | Presente cuando hay overflow hacia el final del texto.     |
+
+El inicio del texto es la izquierda, o la derecha con `dir="rtl"`. Consulta [Texto de derecha a izquierda](#texto-de-derecha-a-izquierda).
 
 ### `hp-scroll-area-viewport`
 
@@ -246,12 +248,12 @@ El contenedor scrollable real. `base.css` le da `overflow: auto` y lo ajusta al 
 
 #### CSS Custom Properties expuestas
 
-| Variable                         | Descripción                                           |
-| :------------------------------- | :---------------------------------------------------- |
-| `--scroll-area-overflow-y-start` | Píxeles de overflow por encima del scroll actual.     |
-| `--scroll-area-overflow-y-end`   | Píxeles de overflow por debajo del scroll actual.     |
-| `--scroll-area-overflow-x-start` | Píxeles de overflow a la izquierda del scroll actual. |
-| `--scroll-area-overflow-x-end`   | Píxeles de overflow a la derecha del scroll actual.   |
+| Variable                         | Descripción                                       |
+| :------------------------------- | :------------------------------------------------ |
+| `--scroll-area-overflow-y-start` | Píxeles de overflow por encima del scroll actual. |
+| `--scroll-area-overflow-y-end`   | Píxeles de overflow por debajo del scroll actual. |
+| `--scroll-area-overflow-x-start` | Píxeles de overflow hacia el inicio del texto.    |
+| `--scroll-area-overflow-x-end`   | Píxeles de overflow hacia el final del texto.     |
 
 #### Eventos
 
@@ -275,7 +277,7 @@ Scrollbar personalizado. Implementa `role="scrollbar"` con navegación por tecla
 - `aria-orientation` — sincronizado con `orientation`
 - `aria-controls` — referencia al ID del viewport
 - `aria-valuemin="0"` — valor mínimo de scroll
-- `aria-valuenow` — posición actual de scroll en píxeles
+- `aria-valuenow` — posición actual de scroll en píxeles, contada desde el inicio del texto en el horizontal
 - `aria-valuemax` — máximo de scroll en píxeles
 
 #### Data attributes gestionados
@@ -295,6 +297,8 @@ Scrollbar personalizado. Implementa `role="scrollbar"` con navegación por tecla
 | `Home`            | Ir al inicio del contenido             |
 | `End`             | Ir al final del contenido              |
 
+`ArrowLeft` y `ArrowRight` van siempre hacia el lado que indican. En el scrollbar horizontal, `PageDown` y `End` avanzan hacia el final del texto, que con `dir="rtl"` está a la izquierda.
+
 ### `hp-scroll-area-thumb`
 
 Indicador de posición dentro del scrollbar. Su tamaño y posición se calculan dinámicamente.
@@ -302,6 +306,14 @@ Indicador de posición dentro del scrollbar. Su tamaño y posición se calculan 
 ### `hp-scroll-area-corner`
 
 Esquina donde se intersectan los dos scrollbars. Solo visible cuando ambos están activos (`data-state="visible"`).
+
+## Texto de derecha a izquierda
+
+El área usa la dirección del viewport, que viene de `dir` o de la propiedad CSS `direction`, y la lee en cada scroll. No observa sus cambios: si cambias la dirección de la página, del área o de una de sus partes, llama después a `syncScrollbars()` del viewport. Sin eso, el thumb y los atributos pueden quedar mal hasta el siguiente scroll. Con `dir="rtl"`:
+
+- El scroll horizontal empieza a la derecha. Los atributos y las variables `x-start` y `x-end` son el inicio y el final del texto: `x-start` es el lado derecho. Un degradado hecho con ellos necesita propiedades lógicas, como `inset-inline-start`, o una regla para cada dirección.
+- El detalle de `hp-scroll` tiene el `scrollLeft` del navegador, que va de 0, en el inicio, a un número negativo.
+- El scrollbar vertical se queda en el lado que le da tu CSS. `@headless-primitives/styles` lo pone a la derecha en las dos direcciones.
 
 ## Accesibilidad
 

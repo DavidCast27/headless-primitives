@@ -1,0 +1,245 @@
+/** Scroll areas with a real layout: the limits of `scrollLeft` and the place of the thumb. */
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { loadPage, PACKAGES } from "./lib/page.js";
+
+/** 400px wide, with 1200px of content: it scrolls 800px. */
+const WIDE = `
+  <hp-scroll-area id="area" style="height: 200px; width: 400px">
+    <hp-scroll-area-viewport id="viewport">
+      <hp-scroll-area-content><div style="width: 1200px; height: 100px">wide</div></hp-scroll-area-content>
+    </hp-scroll-area-viewport>
+    <hp-scroll-area-scrollbar id="scrollbar" orientation="horizontal">
+      <hp-scroll-area-thumb id="thumb"></hp-scroll-area-thumb>
+    </hp-scroll-area-scrollbar>
+  </hp-scroll-area>`;
+
+async function show(page: Page, markup: string) {
+  await loadPage(page, markup, ["scroll-area"]);
+  await page.addStyleTag({ path: join(PACKAGES, "styles/src/scroll-area.css") });
+  await nextFrames(page);
+}
+
+/** A scroll is told in the next frame. */
+const nextFrames = (page: Page) =>
+  page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+
+const boxOf = async (page: Page, selector: string) => (await page.locator(selector).boundingBox())!;
+
+async function scrollTo(page: Page, left: number) {
+  await page.locator("#viewport").evaluate((viewport, x) => (viewport.scrollLeft = x), left);
+  await nextFrames(page);
+}
+
+async function stateOf(page: Page) {
+  await nextFrames(page);
+  return page.evaluate(() => {
+    const [area, viewport, scrollbar, thumb] = ["area", "viewport", "scrollbar", "thumb"].map(
+      (id) => document.getElementById(id)!,
+    );
+    const pixels = (name: string) => Math.round(parseFloat(viewport.style.getPropertyValue(name)));
+    const track = scrollbar.getBoundingClientRect();
+    const box = thumb.getBoundingClientRect();
+    return {
+      scrollLeft: Math.round(viewport.scrollLeft),
+      now: Number(scrollbar.getAttribute("aria-valuenow")),
+      max: Number(scrollbar.getAttribute("aria-valuemax")),
+      before:
+        area.hasAttribute("data-overflow-x-start") && pixels("--scroll-area-overflow-x-start"),
+      after: area.hasAttribute("data-overflow-x-end") && pixels("--scroll-area-overflow-x-end"),
+      /** From 0, at the left of the track, to 1. */
+      thumb: Number(((box.left - track.left) / (track.width - box.width)).toFixed(2)),
+    };
+  });
+}
+
+// What each direction has at the start, in the middle and at the end of the text.
+const DIRECTIONS = {
+  ltr: {
+    start: { scrollLeft: 0, now: 0, max: 800, before: false, after: 800, thumb: 0 },
+    middle: { scrollLeft: 400, now: 400, max: 800, before: 400, after: 400, thumb: 0.5 },
+    end: { scrollLeft: 800, now: 800, max: 800, before: 800, after: false, thumb: 1 },
+  },
+  rtl: {
+    start: { scrollLeft: 0, now: 0, max: 800, before: false, after: 800, thumb: 1 },
+    middle: { scrollLeft: -400, now: 400, max: 800, before: 400, after: 400, thumb: 0.5 },
+    end: { scrollLeft: -800, now: 800, max: 800, before: 800, after: false, thumb: 0 },
+  },
+};
+
+for (const [dir, { start, middle, end }] of Object.entries(DIRECTIONS)) {
+  test.describe(`a horizontal scrollbar in ${dir}`, () => {
+    /** The place on the page of a part of the track, from 0 at its start to 1. */
+    async function onTrack(page: Page, part: number) {
+      const { x, y, width, height } = await boxOf(page, "#scrollbar");
+      const fromLeft = dir === "rtl" ? 1 - part : part;
+      return { x: x + fromLeft * width, y: y + height / 2 };
+    }
+
+    test.beforeEach(({ page }) => show(page, `<div dir="${dir}">${WIDE}</div>`));
+
+    test("says where it is", async ({ page }) => {
+      for (const place of [middle, end, start]) {
+        await scrollTo(page, place.scrollLeft);
+        expect(await stateOf(page)).toEqual(place);
+      }
+    });
+
+    test("goes to the place of the track that is pressed", async ({ page }) => {
+      const centre = await onTrack(page, 0.5);
+      await page.mouse.click(centre.x, centre.y);
+      expect(await stateOf(page)).toEqual(middle);
+
+      await scrollTo(page, 0);
+      const nearEnd = await onTrack(page, 0.99);
+      await page.mouse.click(nearEnd.x, nearEnd.y);
+      const { scrollLeft } = await stateOf(page);
+      expect(Math.abs(scrollLeft - end.scrollLeft)).toBeLessThan(15);
+    });
+
+    test("moves with the keyboard", async ({ page }) => {
+      await page.locator("#scrollbar").focus();
+      for (const [key, expected] of [
+        ["End", end],
+        ["PageDown", end],
+        ["PageUp", middle],
+        ["PageDown", end],
+        ["Home", start],
+        ["PageDown", middle],
+      ] as const) {
+        await page.keyboard.press(key);
+        expect(await stateOf(page), key).toEqual(expected);
+      }
+      // The arrows go to the side that they show.
+      await page.keyboard.press("ArrowLeft");
+      expect((await stateOf(page)).scrollLeft).toBe(middle.scrollLeft - 40);
+      await page.keyboard.press("ArrowRight");
+      expect((await stateOf(page)).scrollLeft).toBe(middle.scrollLeft);
+    });
+
+    test("follows the thumb", async ({ page }) => {
+      // Firefox and WebKit round the pointer to whole pixels. Each one of the thumb scrolls 3px.
+      const thumb = await boxOf(page, "#thumb");
+      const x = Math.round(thumb.x + thumb.width / 2);
+      const y = Math.round(thumb.y + thumb.height / 2);
+      const sign = dir === "rtl" ? -1 : 1;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + sign * 80, y);
+      expect(await stateOf(page)).toEqual({
+        scrollLeft: sign * 240,
+        now: 240,
+        max: 800,
+        before: 240,
+        after: 560,
+        thumb: dir === "rtl" ? 0.7 : 0.3,
+      });
+      // It stops at the end of the track.
+      await page.mouse.move(x + sign * 300, y);
+      await page.mouse.up();
+      expect(await stateOf(page)).toEqual(end);
+    });
+
+    test("follows the wheel", async ({ page }) => {
+      const { x, y } = await boxOf(page, "#viewport");
+      await page.mouse.move(x + 50, y + 50);
+      await page.mouse.wheel(middle.scrollLeft, 0);
+      await expect.poll(() => stateOf(page)).toEqual(middle);
+    });
+  });
+}
+
+test.describe("the direction", () => {
+  test("can change while the area is scrolled, with syncScrollbars()", async ({ page }) => {
+    await show(page, `<div id="around">${WIDE}</div>`);
+    // Not every browser sends a `scroll` when the direction takes the area back to its start.
+    const turn = (dir: string) =>
+      page.evaluate((value) => {
+        document.getElementById("around")!.dir = value;
+        const viewport = document.getElementById("viewport") as HTMLElement & {
+          syncScrollbars(): void;
+        };
+        viewport.syncScrollbars();
+      }, dir);
+    const { ltr, rtl } = DIRECTIONS;
+    await scrollTo(page, 400);
+
+    await turn("rtl");
+    expect(await stateOf(page)).toEqual(rtl.start);
+    await page.locator("#scrollbar").focus();
+    await page.keyboard.press("PageDown");
+    expect(await stateOf(page)).toEqual(rtl.middle);
+
+    await turn("ltr");
+    expect(await stateOf(page)).toEqual(ltr.start);
+    await page.keyboard.press("End");
+    expect(await stateOf(page)).toEqual(ltr.end);
+  });
+
+  test("keeps the value inside the range with fractional sizes", async ({ page }) => {
+    const fractional = WIDE.replace("width: 400px", "width: 301.37px").replace(
+      "1200px",
+      "903.73px",
+    );
+    await show(page, `<div dir="rtl">${fractional}</div>`);
+    await page.locator("#scrollbar").focus();
+    for (const key of ["ArrowLeft", "ArrowRight", "ArrowRight", "ArrowRight"]) {
+      await page.keyboard.press(key);
+      await nextFrames(page);
+    }
+    expect(await stateOf(page)).toMatchObject({ now: 0, before: false });
+    const property = await page
+      .locator("#viewport")
+      .evaluate((viewport) => viewport.style.getPropertyValue("--scroll-area-overflow-x-start"));
+    expect(parseFloat(property)).toBe(0);
+
+    await page.keyboard.press("End");
+    const { now, max, after } = await stateOf(page);
+    expect(now).toBeLessThanOrEqual(max);
+    expect(now).toBeGreaterThan(max - 2);
+    expect(after).toBe(false);
+  });
+
+  // In vertical text, the scroll starts at the side of the first line, in any direction.
+  for (const [mode, dir, side] of [
+    ["vertical-lr", "rtl", "ltr"],
+    ["vertical-lr", "ltr", "ltr"],
+    ["vertical-rl", "ltr", "rtl"],
+    ["vertical-rl", "rtl", "rtl"],
+  ] as const) {
+    test(`does not say where ${mode} text starts, with ${dir}`, async ({ page }) => {
+      await show(page, `<div dir="${dir}" style="writing-mode: ${mode}">${WIDE}</div>`);
+      const { start, middle, end } = DIRECTIONS[side];
+      for (const place of [middle, end, start]) {
+        await scrollTo(page, place.scrollLeft);
+        expect(await stateOf(page)).toEqual(place);
+      }
+      await page.locator("#scrollbar").focus();
+      await page.keyboard.press("End");
+      expect(await stateOf(page)).toEqual(end);
+      await page.keyboard.press("PageUp");
+      expect(await stateOf(page)).toEqual(middle);
+      const { x, y, width, height } = await boxOf(page, "#scrollbar");
+      await scrollTo(page, 0);
+      await page.mouse.click(x + width / 2, y + height / 2);
+      expect(await stateOf(page)).toEqual(middle);
+    });
+  }
+
+  test("can come from the text, with dir=auto", async ({ page }) => {
+    await show(page, `<div dir="auto">${WIDE.replace("wide", "שלום")}</div>`);
+    await scrollTo(page, -400);
+    expect(await stateOf(page)).toEqual(DIRECTIONS.rtl.middle);
+  });
+
+  test("can be another one in the viewport", async ({ page }) => {
+    const around = `<div dir="rtl">${WIDE.replace('id="viewport"', 'id="viewport" dir="ltr"')}</div>`;
+    await show(page, around);
+    for (const place of Object.values(DIRECTIONS.ltr).reverse()) {
+      await scrollTo(page, place.scrollLeft);
+      expect(await stateOf(page)).toEqual(place);
+    }
+  });
+});

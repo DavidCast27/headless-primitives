@@ -424,4 +424,118 @@ describe("HeadlessScrollArea", () => {
       expect(vScrollbar.hasAttribute("data-dragging")).toBe(false);
     });
   });
+
+  describe("right to left", () => {
+    let parts: ReturnType<typeof createScrollArea>;
+
+    // `scrollLeft` goes from 0, at the right, to -800. happy-dom has no layout and does not limit
+    // it, so the real limits are checked in a browser.
+    beforeEach(async () => {
+      parts = createScrollArea("horizontal");
+      parts.root.style.direction = "rtl";
+      await raf();
+      const sizes: [Element, Record<string, number>][] = [
+        [parts.viewport, { clientWidth: 400, scrollWidth: 1200 }],
+        [parts.hScrollbar, { clientWidth: 300 }],
+      ];
+      for (const [element, values] of sizes) {
+        for (const [name, value] of Object.entries(values)) {
+          Object.defineProperty(element, name, { configurable: true, value });
+        }
+      }
+      vi.spyOn(parts.hScrollbar, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(100, 0, 300, 8),
+      );
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    function scrollTo(left: number) {
+      parts.viewport.scrollLeft = left;
+      parts.viewport.dispatchEvent(new Event("scroll"));
+    }
+
+    function press(key: string) {
+      parts.hScrollbar.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      return parts.viewport.scrollLeft;
+    }
+
+    it.each([
+      ["right end", 400, 0],
+      ["middle", 250, -400],
+      ["left end", 100, -800],
+    ])("scrolls to the place of the track that is pressed: %s", (_, clientX, expected) => {
+      parts.hScrollbar.dispatchEvent(new MouseEvent("mousedown", { clientX, bubbles: true }));
+      expect(parts.viewport.scrollLeft).toBeCloseTo(expected);
+    });
+
+    it.each([
+      ["PageDown", -800],
+      ["PageUp", 0],
+      ["Home", 0],
+      ["End", -1200], // the browser stops at -800
+      ["ArrowLeft", -440],
+      ["ArrowRight", -360],
+    ])("%s goes from the middle to %d", (key, expected) => {
+      scrollTo(-400);
+      expect(press(key)).toBe(expected);
+    });
+
+    it.each([
+      [0, { now: "0", hasStart: false, hasEnd: true, start: "0px", end: "800px" }],
+      [-200, { now: "200", hasStart: true, hasEnd: true, start: "200px", end: "600px" }],
+      [-800, { now: "800", hasStart: true, hasEnd: false, start: "800px", end: "0px" }],
+    ])("counts from the right at %d", (left, expected) => {
+      scrollTo(left);
+      const { root, viewport, hScrollbar } = parts;
+      expect({
+        now: hScrollbar.getAttribute("aria-valuenow"),
+        hasStart: root.hasAttribute("data-overflow-x-start"),
+        hasEnd: root.hasAttribute("data-overflow-x-end"),
+        start: viewport.style.getPropertyValue("--scroll-area-overflow-x-start"),
+        end: viewport.style.getPropertyValue("--scroll-area-overflow-x-end"),
+      }).toEqual(expected);
+    });
+
+    // With fractional sizes, a browser goes a little over both ends.
+    it.each([
+      [1, { now: "0", hasStart: false, start: "0px", end: "800px", thumb: 0 }],
+      [-801, { now: "800", hasStart: true, start: "800px", end: "0px", thumb: -200 }],
+    ])("stays inside the range at %d", (left, expected) => {
+      scrollTo(left);
+      const { root, viewport, hScrollbar, hThumb } = parts;
+      expect({
+        now: hScrollbar.getAttribute("aria-valuenow"),
+        hasStart: root.hasAttribute("data-overflow-x-start"),
+        start: viewport.style.getPropertyValue("--scroll-area-overflow-x-start"),
+        end: viewport.style.getPropertyValue("--scroll-area-overflow-x-end"),
+        thumb: parseFloat(hThumb.style.transform.slice("translateX(".length)),
+      }).toEqual(expected);
+    });
+
+    it("follows a change of direction", () => {
+      scrollTo(-400);
+      parts.root.style.direction = "ltr";
+      scrollTo(0);
+      expect(press("PageDown")).toBe(400);
+      scrollTo(400);
+      expect(parts.hScrollbar.getAttribute("aria-valuenow")).toBe("400");
+    });
+
+    // The thumb is 100px long in a track of 300px. Without a transform it is at the side where the
+    // direction of the scrollbar starts.
+    it.each([
+      ["the whole area", "rtl", "rtl", -200, -50],
+      ["the viewport alone", "rtl", "ltr", -200, 150],
+      ["all but the viewport", "ltr", "rtl", 200, -150],
+      ["nothing", "ltr", "ltr", 200, 50],
+    ])("places the thumb when %s is right to left", (_, viewport, scrollbar, left, expected) => {
+      parts.viewport.style.direction = viewport;
+      parts.hScrollbar.style.direction = scrollbar;
+      scrollTo(left);
+      expect(parts.hThumb.style.transform).toBe(`translateX(${expected}px)`);
+    });
+  });
 });
