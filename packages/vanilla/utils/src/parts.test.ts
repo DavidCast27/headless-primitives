@@ -10,7 +10,8 @@ let other: Copy;
 
 /**
  * A component with its parts. `names` are `x-trigger` and `x-item`, which report, and the plain
- * elements that it observes are `<button>` and `<old-part>`.
+ * elements that it observes are `<button>` and `<old-part>`. It also observes `x-entry`, which
+ * reports.
  */
 class Root extends HTMLElement {
   copy: Copy = current;
@@ -23,7 +24,7 @@ class Root extends HTMLElement {
     this.parts ??= new this.copy.Parts({
       root: this,
       names: ["x-trigger", "x-item"],
-      observed: this.hasAttribute("observes") ? ["button", "old-part"] : [],
+      observed: this.hasAttribute("observes") ? ["button", "old-part", "x-entry"] : [],
       onChange: () => {
         this.changes++;
         this.write?.();
@@ -70,6 +71,7 @@ beforeAll(async () => {
   customElements.define("x-group", class extends Root {});
   customElements.define("x-trigger", Part);
   customElements.define("x-item", class extends Part {});
+  customElements.define("x-entry", class extends Part {});
   customElements.define("x-title", class extends HeadlessElement {});
   vi.resetModules();
   other = await import("./parts.js");
@@ -392,6 +394,52 @@ describe("Parts, with parts that report", () => {
     expect(root.take()).toBe(0);
   });
 
+  it("reads the whole root a few times, and not for each part that arrives or leaves", async () => {
+    const root = await mount(`<x-root id="root"></x-root>`);
+    const items = Array.from({ length: 200 }, () => create("x-item"));
+    const queries = vi.spyOn(root, "querySelectorAll");
+    const checks = vi.spyOn(Element.prototype, "closest");
+    for (const item of items) root.append(item);
+    expect(root.take()).toBe(200);
+    for (const item of items.slice(0, 100)) item.remove();
+    for (const item of items.slice(100).reverse()) item.remove();
+    expect(root.take()).toBe(200);
+    expect(queries.mock.calls.length).toBeLessThan(10);
+    expect(checks.mock.calls.length).toBeLessThan(200 * 10);
+  });
+
+  it("tells once of many that leave together, also if they came in the opposite order", async () => {
+    const root = await mount(`<x-root id="root"><div id="list"></div></x-root>`);
+    const list = byId("list");
+    for (let count = 0; count < 5; count++) list.prepend(create("x-item"));
+    root.take();
+    list.remove();
+    expect(root.take()).toBe(1);
+  });
+
+  it("tells every root that the part left or reached, also when one of them throws", async () => {
+    const first = await mount(
+      `<x-root id="first"><x-item id="a"></x-item></x-root><x-root id="second"></x-root>`,
+      "first",
+    );
+    const second = byId<Root>("second");
+    const part = byId("a");
+    Object.assign(part, { copy: { reportPart() {} } });
+    second.append(part);
+    first.write = () => {
+      throw new Error("of the first");
+    };
+    expect(() => reportPart(part)).toThrow("of the first");
+    expect([first.take(), second.take()]).toEqual([1, 1]);
+
+    first.append(part);
+    second.write = () => {
+      throw new Error("of the second");
+    };
+    expect(() => reportPart(part)).toThrow(AggregateError);
+    expect([first.take(), second.take()]).toEqual([1, 1]);
+  });
+
   it("says nothing of the parts that it has when it connects: the component reads them", async () => {
     const root = create<Root>("x-root");
     root.innerHTML = `<x-trigger></x-trigger><x-item></x-item>`;
@@ -409,17 +457,6 @@ describe("Parts, with parts that report", () => {
     for (const item of ownParts(root, "x-item")) reportPart(item);
     expect(root.changes).toBe(0);
     await Promise.resolve();
-    expect(root.take()).toBe(1);
-    await settle();
-    expect(root.changes).toBe(0);
-  });
-
-  it("tells at once with flush() what waits for the microtask, and only once", async () => {
-    const root = await mount(`<x-root id="root"><x-item id="a"></x-item></x-root>`);
-    root.parts!.flush();
-    expect(root.changes).toBe(0);
-    reportPart(byId("a"));
-    root.parts!.flush();
     expect(root.take()).toBe(1);
     await settle();
     expect(root.changes).toBe(0);
@@ -578,13 +615,51 @@ describe("Parts, with plain elements that it observes", () => {
     expect(root.take()).toBe(1);
   });
 
-  it("tells at once with flush()", async () => {
-    const root = await mount(HTML);
-    root.append(create("button"));
-    root.parts!.flush();
-    expect(root.take()).toBe(1);
+  // Each part of a long list would be one call, and each call reads the whole list.
+  describe.each([
+    ["this copy", () => current],
+    ["another copy", () => other],
+  ])("that report, from %s", (_name, copy) => {
+    const entries = (count: number) =>
+      Array.from({ length: count }, () => Object.assign(create<Part>("x-entry"), { copy: copy() }));
+    async function calls(root: Root) {
+      const atOnce = root.take();
+      await settle();
+      return [atOnce, root.take()];
+    }
+
+    it("tells once for each batch, in a microtask", async () => {
+      const root = await mount(HTML);
+      const list = entries(20);
+      root.append(...list);
+      expect(await calls(root)).toEqual([0, 1]);
+      root.append(...list.slice(0, 5));
+      expect(await calls(root)).toEqual([0, 1]);
+      for (const entry of list) reportPart(entry);
+      expect(await calls(root)).toEqual([0, 1]);
+      for (const entry of list) entry.remove();
+      expect(await calls(root)).toEqual([0, 1]);
+    });
+
+    it("tells once when they go to another root", async () => {
+      const root = await mount(`${HTML}<x-root id="to" observes></x-root>`);
+      const list = entries(20);
+      root.append(...list);
+      await calls(root);
+      const to = byId<Root>("to");
+      to.append(...list);
+      expect([root.take(), to.take()]).toEqual([0, 0]);
+      await settle();
+      expect([root.take(), to.take()]).toEqual([1, 1]);
+    });
+  });
+
+  it("tells once of markup that has many that report", async () => {
+    document.body.innerHTML = `<x-root id="root" observes>${"<x-entry></x-entry>".repeat(50)}</x-root>`;
+    const root = byId<Root>("root");
+    expect(root.take()).toBe(0);
     await settle();
-    expect(root.changes).toBe(0);
+    expect(root.take()).toBe(1);
   });
 
   it("tells of a part of an older package, which does not report", async () => {
@@ -615,21 +690,6 @@ describe("Parts, with plain elements that it observes", () => {
     await settle();
     expect(outer.changes).toBe(0);
     expect(inner.changes).toBe(1);
-  });
-
-  it("does not start again when the component calls flush() meanwhile", async () => {
-    const root = await mount(HTML);
-    const counts: number[] = [];
-    root.write = () => {
-      counts.push(ownParts(root, "button").length);
-      if (counts.length > 1) return;
-      root.append(create("button"));
-      root.parts!.flush();
-      counts.push(0);
-    };
-    root.append(create("button"));
-    await settle();
-    expect(counts).toEqual([2, 0, 3]);
   });
 
   it("is not called again for what the component writes", async () => {
@@ -684,7 +744,6 @@ describe("Parts, out of the document", () => {
     root.remove();
     root.append(create("x-item"), create("button"));
     root.querySelector("#a")!.remove();
-    root.parts!.flush();
     await settle();
     expect(root.changes).toBe(0);
 
@@ -729,6 +788,14 @@ describe("Parts, out of the document", () => {
     root.remove();
     expect(held(part)).toEqual([]);
     expect(held(root)).toEqual([]);
+  });
+
+  // The page can keep a part for longer than the component.
+  it("does not keep a root in memory from a part", async () => {
+    await mount(`<x-root id="root"><x-item id="a"></x-item></x-root>`);
+    const key = Symbol.for("headless-primitives.partOf");
+    const [held] = (byId("a") as unknown as Record<symbol, unknown[]>)[key];
+    expect(held).toBeInstanceOf(WeakRef);
   });
 
   it("connects and disconnects once, however many times it is asked", async () => {
