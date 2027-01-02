@@ -684,4 +684,97 @@ describe("HeadlessScrollArea", () => {
       expect(get("header-viewport").scrollTop).toBe(0);
     });
   });
+
+  describe("the state before the first scroll", () => {
+    // happy-dom has no layout: each area is 200px of 800px.
+    const SIZES = { clientHeight: 200, scrollHeight: 800, clientWidth: 200, scrollWidth: 200 };
+
+    function mount() {
+      const parts = createScrollArea();
+      for (const [name, value] of Object.entries(SIZES)) {
+        for (const element of [parts.viewport, parts.vScrollbar]) {
+          Object.defineProperty(element, name, { configurable: true, value });
+        }
+      }
+      return parts;
+    }
+
+    it("has the overflow attributes and properties", async () => {
+      const { root, viewport, vScrollbar, corner } = mount();
+      await raf();
+      expect(root.hasAttribute("data-has-overflow-y")).toBe(true);
+      expect(root.hasAttribute("data-overflow-y-start")).toBe(false);
+      expect(root.hasAttribute("data-overflow-y-end")).toBe(true);
+      expect(root.hasAttribute("data-has-overflow-x")).toBe(false);
+      expect(viewport.style.getPropertyValue("--scroll-area-overflow-y-start")).toBe("0px");
+      expect(viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("600px");
+      expect(vScrollbar.getAttribute("aria-valuemax")).toBe("600");
+      expect(corner.getAttribute("data-state")).toBe("hidden");
+    });
+
+    it("counts a scroll from before", async () => {
+      const { viewport, vScrollbar } = mount();
+      viewport.scrollTop = 150;
+      await raf();
+      expect(vScrollbar.getAttribute("aria-valuenow")).toBe("150");
+    });
+
+    it("is written again when the area moves", async () => {
+      const { root, viewport, vScrollbar } = mount();
+      viewport.scrollTop = 150;
+      await raf();
+      expect(root.hasAttribute("data-overflow-y-start")).toBe(true);
+      viewport.scrollTop = 0; // a browser does it
+      document.body.append(document.createElement("main"));
+      document.querySelector("main")!.append(root);
+      await raf();
+      expect(root.hasAttribute("data-overflow-y-start")).toBe(false);
+      expect(vScrollbar.getAttribute("aria-valuenow")).toBe("0");
+    });
+
+    it("reaches a thumb, a scrollbar and a corner that arrive later", async () => {
+      const { root, viewport, vScrollbar, vThumb, corner } = mount();
+      for (const part of [vScrollbar, vThumb, corner]) part.remove();
+      await raf();
+      root.append(vScrollbar, corner);
+      await raf();
+      expect(vScrollbar.getAttribute("data-state")).toBe("visible");
+      expect(vScrollbar.getAttribute("aria-controls")).toBe(viewport.id);
+      expect(corner.getAttribute("data-state")).toBe("hidden");
+      vScrollbar.append(vThumb);
+      await raf();
+      expect(vThumb.style.height).toBe("50px");
+    });
+
+    it("points at the viewport that replaces another one, also if it is a copy", async () => {
+      const { viewport, vScrollbar, hScrollbar } = mount();
+      await raf();
+      const other = viewport.cloneNode(true) as HTMLElement;
+      viewport.replaceWith(other);
+      await raf();
+      expect(other.id).not.toBe(viewport.id);
+      expect(vScrollbar.getAttribute("aria-controls")).toBe(other.id);
+      expect(hScrollbar.getAttribute("aria-controls")).toBe(other.id);
+    });
+
+    it("reads all the areas before it writes one", async () => {
+      const areas = [mount(), mount()];
+      const steps: string[] = [];
+      for (const { root, viewport } of areas) {
+        Object.defineProperty(viewport, "scrollHeight", {
+          configurable: true,
+          get: () => (steps.push("read"), 800),
+        });
+        const toggle = root.toggleAttribute.bind(root);
+        vi.spyOn(root, "toggleAttribute").mockImplementation((...args) => {
+          steps.push("write");
+          return toggle(...args);
+        });
+      }
+      await raf();
+      expect(steps).toContain("write");
+      expect(steps.lastIndexOf("read")).toBeLessThan(steps.indexOf("write"));
+      vi.restoreAllMocks();
+    });
+  });
 });

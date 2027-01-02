@@ -235,6 +235,8 @@ Contenedor raíz que agrupa todas las partes del scroll area.
 
 El inicio del texto es la izquierda, o la derecha con `dir="rtl"`. Consulta [Texto de derecha a izquierda](#texto-de-derecha-a-izquierda).
 
+Estos atributos, y las variables CSS del viewport, están desde antes del primer scroll: se escriben cuando el área o una de sus partes llega a la página, y en cada scroll. El componente no observa el tamaño: si el contenido o el área cambian de tamaño sin un scroll, llama a `syncScrollbars()` del viewport.
+
 ### `hp-scroll-area-viewport`
 
 El contenedor scrollable real. `base.css` le da `overflow: auto` y lo ajusta al `height` o al `max-height` de `hp-scroll-area`. También puedes dar el alto al propio viewport.
