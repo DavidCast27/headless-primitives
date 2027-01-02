@@ -50,9 +50,14 @@ HP_CHROMIUM="/ruta/al/ejecutable/de/chromium" pnpm run test:browser
 
 `HP_CHROMIUM` es la ruta del ejecutable de un Chromium o Chrome que ya tengas instalado: no hace falta descargar otro. Sin esa variable, Playwright busca el navegador que descarga `playwright install`, que es lo que hace la CI. No escribas tu ruta en un archivo del repositorio.
 
-Las reglas de cierre (Escape, clic fuera, `Tab`, devolución del foco...) son las mismas para todos los componentes que se abren sobre la página, y están en `layers.spec.ts`. `layers-nested.spec.ts` tiene las de un componente abierto dentro de otro. `layers-learned.spec.ts` tiene las que otras bibliotecas aprendieron de sus errores. Los tests no nombran ningún componente:
+Las reglas de cierre (Escape, clic fuera, `Tab`, devolución del foco...) son las mismas para todos los componentes que se abren sobre la página, y están en `layers.spec.ts`. `layers-nested.spec.ts` tiene las de un componente abierto dentro de otro. `layers-learned.spec.ts` tiene las que otras bibliotecas aprendieron de sus errores.
+
+Las reglas de posición de los paneles que se colocan con código (si no cabe se abre por el otro lado, no sale de la ventana, sigue a su trigger, respeta la dirección del texto...) están en `placement.spec.ts`. Comprueban con `elementFromPoint()` lo que se ve, no solo los rectángulos.
+
+Los tests no nombran ningún componente:
 
 - **`subjects/layers.ts`** describe cada uno: su HTML, cómo se abre y las diferencias que son una decisión de diseño. Un paquete nuevo se añade ahí, a `layers` o a `notLayers` con el motivo. Si no está, falla `coverage.spec.ts`. `expects.contains` dice si dentro puede ir cualquier otro; si no, `holds` nombra los pocos que sí y el motivo.
+- **`subjects/panels.ts`** describe cada panel: junto a qué se coloca, hacia dónde se abre y si puede tener scroll. Un paquete nuevo que se abre sobre la página se añade también ahí, a `panels` o a `notPanels` con el motivo. Los que están en `notLayers` porque son parte de la página ya cuentan.
 - **`known-failures.ts`** lista lo que falla hoy, con su issue o su motivo. Un test de la lista tiene que fallar: si tu cambio lo arregla, la CI falla hasta que borres su línea. No añadas una línea para algo que antes funcionaba.
 
 Si un test falla en la CI, el job `Browser Tests` guarda el informe en el artefacto `playwright-report`.

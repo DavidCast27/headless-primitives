@@ -17,9 +17,9 @@ import {
   watchKeys,
 } from "./lib/layer.js";
 import { PACKAGES } from "./lib/page.js";
-import { layers, type LayerSubject } from "./subjects/layers.js";
+import { allLayers, layers, type LayerSubject } from "./subjects/layers.js";
 
-const { layersOf, cell, checkLists } = ruleGroup("X");
+const { layersOf, cell, checkLists } = ruleGroup("X", allLayers);
 
 // Playwright hides the scrollbars of Chromium, and X4 presses one.
 test.use({

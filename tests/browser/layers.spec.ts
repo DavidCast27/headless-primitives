@@ -12,9 +12,9 @@ import {
   pressTab,
   watchKeys,
 } from "./lib/layer.js";
-import { layers, type LayerSubject } from "./subjects/layers.js";
+import { allLayers, layers, type LayerSubject } from "./subjects/layers.js";
 
-const { layersOf, cell, checkLists } = ruleGroup("S");
+const { layersOf, cell, checkLists } = ruleGroup("S", allLayers);
 
 async function show(page: Page, subject: LayerSubject, options?: { withField?: boolean }) {
   await loadStage(page, layerMarkup(subject, "layer", options), [subject.package]);

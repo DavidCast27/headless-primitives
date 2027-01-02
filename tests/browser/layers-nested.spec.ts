@@ -9,9 +9,9 @@ import {
   pressPage,
   turnWheel,
 } from "./lib/layer.js";
-import { layersInside, type LayerSubject } from "./subjects/layers.js";
+import { allLayers, layersInside, type LayerSubject } from "./subjects/layers.js";
 
-const { layersOf, cell, checkLists } = ruleGroup("N");
+const { layersOf, cell, checkLists } = ruleGroup("N", allLayers);
 
 interface Pair {
   outer: LayerOnPage;

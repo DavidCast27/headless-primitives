@@ -1,0 +1,352 @@
+/** The rules that every panel placed by code keeps, so that the user can see it and use it. */
+import { expect, test, type Page } from "@playwright/test";
+import { ruleGroup } from "./lib/cells.js";
+import { isFieldWithList } from "./lib/layer.js";
+import { showPanel, watchFrames, WINDOW, type PanelScene, type PanelView } from "./lib/panel.js";
+import { panels, type PanelSubject } from "./subjects/panels.js";
+
+const { layersOf: panelsOf, cell, checkLists } = ruleGroup("P", panels);
+
+test.use({ viewport: WINDOW });
+
+/** All of it can be seen, with its whole height, and nothing scrolled for that. */
+const IN_VIEW = {
+  unseen: [],
+  shrunkBy: 0,
+  scrolled: { page: [0, 0], box: [0, 0] },
+} satisfies Partial<PanelView>;
+
+/** It is also where the user expects it: close to the anchor, and from its start edge. */
+const IN_PLACE = { ...IN_VIEW, isNear: true, offset: 0 } satisfies Partial<PanelView>;
+
+/** Room for the panel on every side. */
+const MIDDLE = "left: 330px; top: 200px";
+
+/** Where it opens, or where it goes if there is no room there. */
+function sideOf({ opens }: PanelSubject, { dir = "ltr", flips = false } = {}): PanelView["side"] {
+  if (opens === "below") return flips ? "above" : "below";
+  return (dir === "ltr") === flips ? "left" : "right";
+}
+
+async function open(page: Page, subject: PanelSubject, scene: PanelScene) {
+  const panel = await showPanel(page, subject, scene);
+  await panel.open();
+  return panel;
+}
+
+/** Whether it gets shorter when it fits on no side, and so does not cover its anchor. */
+const getsShorter = ({ canScroll, opens }: PanelSubject) => canScroll && opens === "below";
+
+const report = ({ rects }: PanelView) => `where it is: ${rects}`;
+
+/**
+ * What a panel that gets shorter leaves free of the `room` that it has, at most: its gap and a few
+ * px. One that gets much shorter than that is also in view, but shows too little.
+ */
+const MARGIN = 15;
+
+/** Checks that `view` is as `expected`, for a panel that has only `room` px for its height. */
+function checkShorter(check: typeof expect, view: PanelView, expected: object, room: number) {
+  // How much it loses depends on its gap.
+  check(view, report(view)).toMatchObject({ ...expected, shrunkBy: view.shrunkBy });
+  check(view.height, "it uses the room that there is").toBeGreaterThanOrEqual(room - MARGIN);
+}
+
+// P1: it has no room below.
+for (const subject of panelsOf("P1")) {
+  const isBelow = subject.opens === "below";
+  const title = isBelow ? "without room below, it opens above" : "without room below, it moves up";
+  test(
+    ...cell(subject, "P1", "", title, async ({ page, judge }) => {
+      const panel = await open(page, subject, { place: "left: 300px; top: 520px" });
+      const view = await panel.view();
+      judge()(view, report(view)).toMatchObject(
+        isBelow ? { ...IN_PLACE, side: "above" } : { ...IN_VIEW, side: "right", isNear: true },
+      );
+    }),
+  );
+}
+
+// P2: it has no room below nor above. One that can scroll gets shorter, and does not cover what
+// the user opened it from. There is more room above.
+for (const subject of panelsOf("P2")) {
+  const title = getsShorter(subject)
+    ? "without room on either side, it gets shorter on the larger one"
+    : "without room on either side, it stays in the window";
+  test(
+    ...cell(subject, "P2", "", title, async ({ page, judge }) => {
+      const panel = await open(page, subject, { place: "left: 300px; top: 290px", rows: 17 });
+      const view = await panel.view();
+      const check = judge();
+      if (getsShorter(subject)) checkShorter(check, view, { ...IN_PLACE, side: "above" }, 300);
+      else check(view, report(view)).toMatchObject(IN_VIEW);
+    }),
+  );
+}
+
+// P3: the anchor is in a container that scrolls, and that cuts what is outside of it. Every item
+// is in view or the user gets to it by scrolling the panel: a scroll of the page closes most.
+const BOX = "left: 100px; top: 150px; width: 600px; height: 300px";
+/** Too many for either side of the anchor in BOX. All of them fit in it only if nothing can scroll. */
+const rowsForBox = ({ canScroll }: PanelSubject) => (canScroll ? 15 : 9);
+/** What BOX has above the anchor. A menu at the pointer has no side, and uses all of it. */
+const roomInBox = ({ opens }: PanelSubject) => (opens === "below" ? 210 : 300);
+for (const subject of panelsOf("P3")) {
+  for (const [way, rows, hasRoom] of [
+    ["with room above", 5, true],
+    ["without room", rowsForBox(subject), false],
+  ] as const) {
+    const title = "in a container that scrolls, every item can be seen";
+    test(
+      ...cell(subject, "P3", way, title, async ({ page, judge }) => {
+        const place = "left: 30px; top: 200px";
+        const panel = await open(page, subject, { box: BOX, place, rows });
+        const view = await panel.view();
+        const check = judge();
+        const isNear = hasRoom || getsShorter(subject);
+        const expected = { ...IN_VIEW, ...(isNear && { isNear }) };
+        if (hasRoom || !subject.canScroll) check(view, report(view)).toMatchObject(expected);
+        else checkShorter(check, view, expected, roomInBox(subject));
+      }),
+    );
+  }
+}
+
+// P4: it starts where the text starts.
+for (const subject of panelsOf("P4")) {
+  for (const [way, dir] of [
+    ["left to right", "ltr"],
+    ["right to left", "rtl"],
+  ] as const) {
+    test(
+      ...cell(subject, "P4", way, "it opens from the start edge", async ({ page, judge }) => {
+        const panel = await open(page, subject, { place: MIDDLE, dir });
+        const view = await panel.view();
+        judge()(view, report(view)).toMatchObject({ ...IN_PLACE, side: sideOf(subject, { dir }) });
+      }),
+    );
+  }
+}
+
+// P5: it has no room at the side where the text goes, or at any of the two.
+for (const subject of panelsOf("P5")) {
+  for (const [way, scene] of [
+    ["left to right", { place: "left: 690px; top: 200px" }],
+    ["right to left", { place: "left: 10px; top: 200px", dir: "rtl" }],
+    ["wide", { place: MIDDLE, width: 560 }],
+  ] satisfies [string, PanelScene][]) {
+    const title = "without room at the side, it stays in the window";
+    test(
+      ...cell(subject, "P5", way, title, async ({ page, judge }) => {
+        const panel = await open(page, subject, scene);
+        const view = await panel.view();
+        // One that opens at the side has no place there when it is wide.
+        const isBeside = subject.opens === "below" || way !== "wide";
+        judge()(view, report(view)).toMatchObject({
+          ...IN_VIEW,
+          ...(isBeside && { isNear: true }),
+        });
+      }),
+    );
+  }
+  // The container cuts what is outside of it, and no scroll gets to what is before its start. The
+  // panel is wider than the container: its end can be out of view, as it is out of the window.
+  const title = "moved by the window, it does not go out of its container";
+  test(
+    ...cell(subject, "P5", "in a container", title, async ({ page, judge }) => {
+      const box = "right: 0; top: 100px; width: 240px; height: 400px";
+      const panel = await open(page, subject, { box, place: "left: 60px; top: 20px", width: 300 });
+      const view = await panel.view();
+      const unseen = view.unseen.filter((part) => part !== "right edge");
+      judge()(unseen, report(view)).toEqual([]);
+    }),
+  );
+}
+
+// P6: something moves the anchor, and the panel stays open.
+for (const subject of panelsOf("P6")) {
+  const title = "it goes with its anchor";
+  test(
+    ...cell(subject, "P6", "the page changes", title, async ({ page, judge }) => {
+      const panel = await open(page, subject, { place: MIDDLE });
+      await page.locator("#stage").evaluate((stage) => {
+        stage.style.top = "300px";
+        stage.style.left = "350px";
+      });
+      const view = await panel.view();
+      const check = judge();
+      check(view, report(view)).toMatchObject({ ...IN_PLACE, side: sideOf(subject) });
+      await check(panel.content).toHaveAttribute("data-state", "open");
+    }),
+  );
+
+  if (subject.layer.expects.scroll === "close") continue;
+  const isBelow = subject.opens === "below";
+
+  test(
+    ...cell(subject, "P6", "scroll", title, async ({ page, judge }) => {
+      const panel = await showPanel(page, subject, { place: "left: 300px; top: 590px" });
+      await page.evaluate(() => window.scrollTo(0, 300));
+      await panel.open();
+      // To where there is no room below, or for a submenu to where there is more.
+      await page.evaluate((y) => window.scrollTo(0, y), isBelow ? 60 : 500);
+      const view = await panel.view();
+      judge()(view, report(view)).toMatchObject({
+        ...IN_PLACE,
+        scrolled: view.scrolled,
+        side: sideOf(subject, { flips: isBelow }),
+      });
+    }),
+  );
+
+  test(
+    ...cell(subject, "P6", "resize", title, async ({ page, judge }) => {
+      const panel = await open(page, subject, { place: "right: 350px; top: 290px" });
+      // The anchor goes to the left, and has no room below.
+      await page.setViewportSize({ width: 700, height: 400 });
+      await page.waitForFunction(() => window.innerWidth === 700 && window.innerHeight === 400);
+      const view = await panel.view();
+      judge()(view, report(view)).toMatchObject({
+        ...IN_PLACE,
+        side: sideOf(subject, { flips: isBelow }),
+      });
+    }),
+  );
+}
+
+// P7: the arrow keys go through the items. A scroll of anything around the panel would move it,
+// and closes most of them.
+for (const subject of panelsOf("P7")) {
+  const box = { box: BOX, place: "left: 30px; top: 10px", rows: rowsForBox(subject) };
+  for (const [way, scene] of [
+    ["in the page", { place: "left: 300px; top: 10px", rows: 15 }],
+    ["in a container", box],
+    ["with a smooth scroll", { ...box, css: "* { scroll-behavior: smooth; }" }],
+  ] satisfies [string, PanelScene][]) {
+    const title = "the highlighted item is in view, and only the panel scrolls";
+    test(
+      ...cell(subject, "P7", way, title, async ({ page, judge }) => {
+        const panel = await open(page, subject, scene);
+        // An item that scrolls to where the pointer is would get the highlight.
+        await page.mouse.move(WINDOW.width - 5, WINDOW.height - 5);
+        const { text: first } = await panel.highlighted();
+        const visited = new Set(first ? [first] : []);
+        const unseen: string[] = [];
+        const items = scene.rows - 1;
+        for (let press = 0; press < items; press++) {
+          await page.keyboard.press("ArrowDown");
+          const { text, isSeen } = await panel.highlighted();
+          if (!text) break;
+          visited.add(text);
+          if (!isSeen) unseen.push(text);
+        }
+        judge()({
+          state: await panel.content.getAttribute("data-state"),
+          visited: visited.size,
+          unseen,
+          scrolled: await panel.scrolled(),
+        }).toEqual({
+          state: "open",
+          visited: items,
+          unseen: IN_VIEW.unseen,
+          scrolled: IN_VIEW.scrolled,
+        });
+      }),
+    );
+  }
+}
+
+// P8: the block around it has a transform. It changes what the coordinates of the panel mean, and
+// with a scale also their size.
+for (const subject of panelsOf("P8")) {
+  for (const [way, transform] of [
+    ["moved", "translate(40px, 30px)"],
+    ["scaled", "scale(0.75)"],
+  ] as const) {
+    test(
+      ...cell(subject, "P8", way, "it is next to its anchor", async ({ page, judge }) => {
+        const place = `${MIDDLE}; transform: ${transform}`;
+        const panel = await open(page, subject, { place });
+        const view = await panel.view();
+        judge()(view, report(view)).toMatchObject({ ...IN_PLACE, side: sideOf(subject) });
+      }),
+    );
+  }
+}
+
+// P9: what places it in every frame ends with it.
+for (const subject of panelsOf("P9")) {
+  const title = "it asks for no more frames";
+  test(
+    ...cell(subject, "P9", "closed", title, async ({ page, judge }) => {
+      const panel = await showPanel(page, subject, { place: MIDDLE });
+      const countFrames = await watchFrames(page);
+      await panel.open();
+      await page.keyboard.press("Escape");
+      await expect(panel.content).toHaveAttribute("data-state", "closed");
+      await panel.closeAround();
+      judge()(await countFrames()).toBe(0);
+    }),
+  );
+
+  test(
+    ...cell(subject, "P9", "removed while open", title, async ({ page, judge }) => {
+      const panel = await showPanel(page, subject, { place: MIDDLE });
+      const countFrames = await watchFrames(page);
+      await panel.open();
+      // Each character changes the list, and with it the place.
+      if (isFieldWithList(subject.layer)) await page.keyboard.type("a");
+      await panel.expectOpen();
+      await panel.root.evaluate((root) => root.remove());
+      await panel.closeAround();
+      judge()(await countFrames()).toBe(0);
+    }),
+  );
+}
+
+// P10: the page can style it by its place, such as an arrow or the origin of an animation.
+for (const subject of panelsOf("P10")) {
+  const isBelow = subject.opens === "below";
+  for (const [way, flips] of [
+    ["with room", false],
+    ["without room", true],
+  ] as const) {
+    test(
+      ...cell(subject, "P10", way, "its attributes say where it is", async ({ page, judge }) => {
+        const noRoom = isBelow ? "left: 300px; top: 520px" : "left: 690px; top: 200px";
+        const panel = await open(page, subject, { place: flips ? noRoom : MIDDLE });
+        await panel.finishMoving();
+        const [side, otherSide] = isBelow ? ["bottom", "top"] : ["inline-end", "inline-start"];
+        judge()(await panel.placeAttributes()).toEqual({
+          side: flips ? otherSide : side,
+          align: "start",
+        });
+      }),
+    );
+  }
+}
+
+// P11: the component writes inline styles to make it fit, over the ones of the page.
+for (const subject of panelsOf("P11")) {
+  const title = "once closed, it has the inline styles of the page";
+  test(
+    ...cell(subject, "P11", "", title, async ({ page, judge }) => {
+      // Where some need a limit to fit.
+      const scene = { place: "left: 300px; top: 290px", rows: 17 };
+      const panel = await showPanel(page, subject, scene);
+      await panel.content.evaluate((content) => {
+        content.style.cssText += "; min-width: 120px; max-height: 400px; margin-right: 3px";
+      });
+      const ofThePage = await panel.inlineStyles();
+      await panel.open();
+      await panel.finishMoving();
+      await page.keyboard.press("Escape");
+      await expect(panel.content).toHaveAttribute("data-state", "closed");
+      await judge()
+        .poll(() => panel.inlineStyles())
+        .toEqual(ofThePage);
+    }),
+  );
+}
+
+checkLists();
