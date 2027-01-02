@@ -1,10 +1,12 @@
 import {
+  FormAssociatedElement,
   HeadlessElement,
   Layer,
   customElement,
   isComposing,
   positionOverlay,
   startPositionLoop,
+  uid,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { ComboboxChangeDetail, ComboboxHighlightDetail } from "./types.js";
@@ -15,7 +17,7 @@ const GAP = 6;
 const HIGHLIGHT_KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
 const CONTROLS = "a[href], button, input, select, textarea, label";
 /** What takes its own press inside the field: also what the page makes focusable. */
-const PRESSABLE = `${CONTROLS}, summary, [tabindex], [contenteditable]`;
+const PRESSABLE = `${CONTROLS}, summary, [tabindex], [contenteditable], [role="button"]`;
 
 /** The inputs in which the user writes text. The browser says "text" for a type that is not valid. */
 const TEXT_TYPES = ["text", "search", "email", "tel", "url"];
@@ -29,6 +31,9 @@ const WRITTEN = [
   "aria-activedescendant",
   "aria-disabled",
 ];
+
+/** Holds the `aria-labelledby` that the component wrote in the input. A copy has it too. */
+const LABELS_MARK = "data-hp-combobox-labels";
 
 const CUTS = /auto|scroll|hidden|clip|overlay/;
 
@@ -72,6 +77,28 @@ function pressedIn(event: MouseEvent, around: Element): Element[] {
 /** Whether a press inside `option` is on a control in it. */
 function isOnControl(event: MouseEvent, option: Element): boolean {
   return pressedIn(event, option).some((element) => element.matches(CONTROLS));
+}
+
+const LABEL_ID = "hp-combobox-label";
+const labelsWithId = new WeakSet<Element>();
+
+/** The id of a label of the page: its own, or a new one. A copy comes with the one of the original. */
+function idOfLabel(label: Element): string {
+  const isCopied = label.id.startsWith(`${LABEL_ID}-`) && !labelsWithId.has(label);
+  if (!label.id || isCopied) {
+    label.id = uid(LABEL_ID);
+    labelsWithId.add(label);
+  }
+  return label.id;
+}
+
+/** Leaves the `aria-labelledby` that the page wrote. */
+function removeLabels(input: HTMLInputElement) {
+  const ids = input.getAttribute(LABELS_MARK);
+  if (ids !== null && ids === input.getAttribute("aria-labelledby")) {
+    input.removeAttribute("aria-labelledby");
+  }
+  input.removeAttribute(LABELS_MARK);
 }
 
 @customElement("hp-combobox-input")
@@ -176,7 +203,7 @@ export class HeadlessComboboxOption extends HeadlessElement {
 }
 
 @customElement("hp-combobox")
-export class HeadlessCombobox extends HeadlessElement {
+export class HeadlessCombobox extends FormAssociatedElement {
   private _inputControl: HeadlessComboboxInput | null = null;
   private _inputElement: HTMLInputElement | null = null;
   private _content: HeadlessComboboxContent | null = null;
@@ -184,9 +211,30 @@ export class HeadlessCombobox extends HeadlessElement {
   private _filteredOptions: HeadlessComboboxOption[] = [];
   private _open = false;
   private _value: string | null = null;
+  /** The value when it first connects. `undefined` until then. */
+  private _defaultValue: string | null | undefined;
   private _inputValue = "";
+  /** Whether the text has to change to the one of `value`, whose option has not arrived. */
+  private _awaitsOption = false;
+  /** Whether the user wrote the text, and has not chosen an option since. */
+  private _isTyped = false;
+  /** Whether the text filters the list: only one that the user wrote or chose. */
+  private _isFilter = true;
+  /** Looks for that option, once a frame: the parser adds the options one by one. */
+  private _optionObserver: MutationObserver = new MutationObserver(() => {
+    this._frame ??= requestAnimationFrame(() => {
+      this._frame = null;
+      if (this._awaitsOption && this.isConnected) this._syncParts();
+    });
+  });
+  private _frame: number | null = null;
   private _highlightedIndex = -1;
   private _highlighted: HeadlessComboboxOption | null = null;
+  /**
+   * The option that the keys or `openCombobox()` reached, also while the list is closed. Null once
+   * something else decides the highlight: see `_restingIndex()`.
+   */
+  private _reached: HeadlessComboboxOption | null = null;
   /** The option that the keys highlighted, while the list is open and the text is the same. */
   private _keyChoice: HeadlessComboboxOption | null = null;
   /** Stops the position loop, while there is one. */
@@ -233,18 +281,8 @@ export class HeadlessCombobox extends HeadlessElement {
     },
   });
 
-  private _disabled = false;
+  private _wasDisabled = false;
   private _placeholder = "";
-
-  @property({ type: Boolean, reflect: true })
-  get disabled(): boolean {
-    return this._disabled;
-  }
-  set disabled(v: boolean) {
-    const wasDisabled = this._disabled;
-    this._disabled = Boolean(v);
-    this._syncDisabled(wasDisabled);
-  }
 
   @property({ type: String, reflect: true, useDefault: true })
   get placeholder(): string {
@@ -275,13 +313,16 @@ export class HeadlessCombobox extends HeadlessElement {
     return this._value;
   }
   set value(v: string | null) {
-    this._value = v;
-    if (v !== null) {
-      const item = this._options.find((option) => option.value === v);
-      if (item) {
-        this._inputValue = item.textContent?.trim() || "";
-      }
+    // React clears a property with null or undefined.
+    const value = v ?? null;
+    // The same one again, as Vue writes on each render, leaves the list and what the user wrote.
+    if (value !== null && value !== this._value) {
+      this._isFilter = false;
+      this._isTyped = false;
+      this._reached = null;
     }
+    if (value !== this._value || !this._isTyped) this._awaitsOption = value !== null;
+    this._value = value;
     this._sync();
   }
 
@@ -293,12 +334,17 @@ export class HeadlessCombobox extends HeadlessElement {
     window.addEventListener("focus", this._onWindowFocus);
     window.addEventListener("keydown", this._onWindowKeyDown, { capture: true });
     this.addEventListener("mousedown", this._onMouseDown);
+    this.addEventListener("click", this._onLabelClick);
+    this.addEventListener("input", this._onInputCapture, { capture: true });
+    this.getRootNode().addEventListener("reset", this._onReset, { signal: this.signal });
     this.setAttribute("data-hp-component", "combobox");
-    this._setupRefs();
-    this._bind();
+    // The attribute follows the value, so it does not keep the default.
+    if (this._defaultValue === undefined) this._defaultValue = this._value;
     // Moved, or removed and added again, while open: it stays open.
     this._layer.reconnect();
-    this._sync();
+    this._syncParts();
+    // A fieldset can disable it from the start, or where it is moved to.
+    this.formDisabledCallback();
     requestAnimationFrame(() => this._syncParts());
   }
 
@@ -313,7 +359,49 @@ export class HeadlessCombobox extends HeadlessElement {
     this._pressPath = null;
     this._layer.disconnect();
     this._stopPositioning();
+    this._optionObserver.disconnect();
   }
+
+  override formDisabledCallback() {
+    const wasDisabled = this._wasDisabled;
+    this._wasDisabled = this.isDisabled;
+    this._syncFormValue();
+    this._syncDisabled(wasDisabled);
+  }
+
+  // As with a native control, neither of these reports a change. The browser has already put the
+  // default text of the input in it.
+  formResetCallback() {
+    this._show(this._defaultValue ?? null, null);
+  }
+
+  formStateRestoreCallback(state: string, mode?: "restore" | "autocomplete") {
+    const [value, text] = mode === "autocomplete" ? [state, null] : JSON.parse(state);
+    this._show(value, text);
+  }
+
+  /** Without a text, it is the one of the option. */
+  private _show(value: string | null, text: string | null) {
+    this._inputValue = text ?? "";
+    this._keyChoice = null;
+    this._reached = null;
+    this._isTyped = false;
+    this.value = value;
+    this._isFilter = false;
+    if (text !== null) {
+      this._awaitsOption = false;
+      this._isTyped = true;
+      this._inputValue = text;
+    }
+    this._sync();
+  }
+
+  // The input can be in another form than the combobox, with `form="id"`. The reset of that one
+  // leaves the input empty, and the value as it is.
+  private _onReset = (event: Event) => {
+    if (event.target === this.form || event.target !== this._inputElement?.form) return;
+    setTimeout(() => this._writeText());
+  };
 
   private _setupRefs() {
     this._inputControl = this.querySelector("hp-combobox-input");
@@ -329,6 +417,25 @@ export class HeadlessCombobox extends HeadlessElement {
     this._setupRefs();
     this._bind();
     this._sync();
+    this._syncLabel();
+  }
+
+  // A `<label>` around the combobox, or with its id, is the one of the combobox for the browser,
+  // and what the user reaches is the input.
+  private _syncLabel() {
+    const input = this._inputElement;
+    if (!input) return;
+    const current = input.getAttribute("aria-labelledby");
+    const isOwn = current === input.getAttribute(LABELS_MARK);
+    const isNamed = !isOwn || input.hasAttribute("aria-label") || !!input.labels?.length;
+    const labels = isNamed ? [] : Array.from(this.internals?.labels ?? []);
+    const ids = labels.map((label) => idOfLabel(label as Element)).join(" ");
+    if (!ids) {
+      removeLabels(input);
+    } else if (ids !== current) {
+      input.setAttribute("aria-labelledby", ids);
+      input.setAttribute(LABELS_MARK, ids);
+    }
   }
 
   private _bind() {
@@ -339,12 +446,19 @@ export class HeadlessCombobox extends HeadlessElement {
         focus: this._onInputFocus,
         click: this._onInputClick,
       };
+      // The browser would offer its own list over this one.
+      if (this._inputElement && !this._inputElement.hasAttribute("autocomplete")) {
+        this._inputElement.autocomplete = "off";
+      }
       for (const [name, listener] of Object.entries(listeners) as [string, EventListener][]) {
         this._boundInput?.removeEventListener(name, listener);
         this._inputElement?.addEventListener(name, listener);
       }
       // The one of before can stay in the page, for example when its type is no longer one of text.
-      for (const name of WRITTEN) this._boundInput?.removeAttribute(name);
+      if (this._boundInput) {
+        for (const name of WRITTEN) this._boundInput.removeAttribute(name);
+        removeLabels(this._boundInput);
+      }
       this._boundInput = this._inputElement;
     }
 
@@ -462,10 +576,29 @@ export class HeadlessCombobox extends HeadlessElement {
     this._contentObserver.disconnect();
   }
 
+  private _noteText(input: HTMLInputElement) {
+    this._inputValue = input.value;
+    this._awaitsOption = false;
+    this._isTyped = true;
+    this._isFilter = true;
+    this._keyChoice = null;
+    this._reached = null;
+  }
+
+  // A listener of the page on the input can be before the one of the component, and write the value
+  // again, as Vue does when it renders. Without this, that brings the text of before back.
+  private _onInputCapture = (event: Event) => {
+    const input = this._inputElement;
+    if (!input || event.target !== input) return;
+    // That write filters the list too: see `_onInput`.
+    if (this._open) this._layer.ignoreScroll(() => this._noteText(input));
+    else this._noteText(input);
+  };
+
   private _onInput = () => {
     if (!this._inputElement) return;
-    this._inputValue = this._inputElement.value;
-    this._keyChoice = null;
+    // Again, as a listener of the page can change it.
+    this._noteText(this._inputElement);
     if (!this._open && !this._isEscaping) {
       this.open = true;
     } else {
@@ -475,7 +608,9 @@ export class HeadlessCombobox extends HeadlessElement {
   };
 
   private _onInputFocus = (event: FocusEvent) => {
-    if (this.disabled || this._suppressFocusOpen || this._isWindowAway) return;
+    // The page can add a label later, and the browser does not tell.
+    this._syncLabel();
+    if (this.isDisabled || this._suppressFocusOpen || this._isWindowAway) return;
     if (this._isGivenBack(event)) return;
     this.open = true;
   };
@@ -490,7 +625,7 @@ export class HeadlessCombobox extends HeadlessElement {
   private _onMouseDown = (event: MouseEvent) => {
     const field = this._inputControl;
     const input = this._inputElement;
-    if (event.defaultPrevented || this._isDisabled) return;
+    if (event.defaultPrevented || this._isBlocked) return;
     if (!field || !input || !event.composedPath().includes(field)) return;
     const isOnOther = pressedIn(event, field).some(
       (element) =>
@@ -499,11 +634,28 @@ export class HeadlessCombobox extends HeadlessElement {
     );
     if (isOnOther) return;
     event.preventDefault();
+    this._pressInput(input, event.button);
+  };
+
+  // The browser and hp-label send the click on a label to the combobox itself.
+  private _onLabelClick = (event: MouseEvent) => {
+    const input = this._inputElement;
+    if (event.target !== this || !input || this._isBlocked || this._isOnBackground(event)) return;
+    this._pressInput(input);
+  };
+
+  /** Whether the user clicked the combobox itself. The click of a label has the point of the label. */
+  private _isOnBackground({ isTrusted, clientX, clientY }: MouseEvent): boolean {
+    const root = this.getRootNode() as Document | ShadowRoot;
+    return isTrusted && this.contains(root.elementFromPoint(clientX, clientY));
+  }
+
+  private _pressInput(input: HTMLInputElement, button = 0) {
     input.focus({ preventScroll: true });
     // As with a click on the input, which opens the list also when it has the focus already.
     const { activeElement } = this.getRootNode() as Document | ShadowRoot;
-    if (event.button === 0 && activeElement === input && !this._open) this.open = true;
-  };
+    if (button === 0 && activeElement === input && !this._open) this.open = true;
+  }
 
   // The browser sends `focus` to the input again when the user comes back to the window, right
   // after the one of the window.
@@ -543,7 +695,7 @@ export class HeadlessCombobox extends HeadlessElement {
     // The browser removes the text of a search input with Escape, and sends `input` in this task.
     this._isEscaping = event.key === "Escape";
     if (this._isEscaping) setTimeout(() => (this._isEscaping = false));
-    if (this.disabled || isComposing(event)) return;
+    if (this.isDisabled || isComposing(event)) return;
     const key = event.key;
     if (key === "ArrowDown") {
       event.preventDefault();
@@ -567,8 +719,10 @@ export class HeadlessCombobox extends HeadlessElement {
       this._moveToEdge("last");
     } else if (key === "Enter") {
       if (this._open && this._highlightedIndex >= 0) {
-        event.preventDefault();
         const option = this._filteredOptions[this._highlightedIndex];
+        // It has the value already, and can not be chosen: as with no highlight, it is for the form.
+        if (option?.disabled && option.value === this._value) return;
+        event.preventDefault();
         if (option && !option.disabled) {
           this._selectOption(option);
         }
@@ -609,7 +763,7 @@ export class HeadlessCombobox extends HeadlessElement {
     const target = (event.target as HTMLElement).closest(
       "hp-combobox-option",
     ) as HeadlessComboboxOption | null;
-    if (!target || target.disabled || this._isDisabled) return;
+    if (!target || target.disabled || this._isBlocked) return;
     // A label around the combobox would click the input, and that opens the list again. The
     // browser does not do it for a click on a control, which needs its click.
     if (this.closest("label") && !isOnControl(event, target)) event.preventDefault();
@@ -639,12 +793,51 @@ export class HeadlessCombobox extends HeadlessElement {
     if (isOnDisabled) event.preventDefault();
   };
 
+  /** Gives the input the text of `value`, if its option is there and has one. */
+  private _showOption() {
+    if (this._awaitsOption) {
+      const option = this._options.find((option) => option.value === this._value);
+      const text = option?.textContent?.trim();
+      if (text !== undefined) this._inputValue = text;
+      // The parser adds the option before its text.
+      this._awaitsOption = !text;
+    }
+    if (!this._awaitsOption || !this.isConnected) this._optionObserver.disconnect();
+    else
+      this._optionObserver.observe(this, { childList: true, characterData: true, subtree: true });
+  }
+
   private _filterOptions() {
-    const search = this._inputValue.trim().toLowerCase();
+    const search = this._isFilter ? this._inputValue.trim().toLowerCase() : "";
     this._filteredOptions = this._options.filter((option) => {
       const label = option.textContent?.trim().toLowerCase() || "";
       return search.length === 0 || label.includes(search);
     });
+  }
+
+  /**
+   * Where the highlight is while the list is open. The only place that decides it, at every sync,
+   * from options and never from a position that the list had before:
+   *
+   * 1. At the option that the user reached, or the one that is in its place if it has gone.
+   * 2. With a text that the user wrote, at the first match.
+   * 3. At the option of the value, so that Enter keeps it. At none if the value has no option.
+   * 4. With no value and no text, at the first option.
+   */
+  private _restingIndex(): number {
+    const options = this._filteredOptions;
+    const isWritten = this._isTyped && this._isFilter;
+    const hasValue = !isWritten && Boolean(this._value || this._inputValue);
+    // To open the list again is to start again from the value.
+    if (!this._prevOpen && hasValue) this._reached = null;
+    if (this._reached) {
+      const index = options.indexOf(this._reached);
+      return index < 0 ? Math.min(this._highlightedIndex, options.length - 1) : index;
+    }
+    const first = options.length > 0 ? 0 : -1;
+    if (isWritten) return first;
+    const index = options.findIndex((option) => option.value === this._value);
+    return index < 0 && !hasValue ? first : index;
   }
 
   private _syncOptions() {
@@ -661,16 +854,16 @@ export class HeadlessCombobox extends HeadlessElement {
       // After the filter, which gives the list its size, and before the highlight, which scrolls to
       // where its option is.
       this._resetPosition();
-      if (this._filteredOptions.length === 0) {
-        this._highlightedIndex = -1;
-      } else if (
-        this._highlightedIndex < 0 ||
-        this._highlightedIndex >= this._filteredOptions.length
-      ) {
-        this._setActiveIndex(0);
-      } else if (!this._prevOpen) {
-        // It keeps the highlight of the last time, and the list is back at its start.
-        this._scrollToHighlighted(this._filteredOptions[this._highlightedIndex]!);
+      const index = this._restingIndex();
+      const option = this._filteredOptions[index] ?? null;
+      if (this._reached) this._reached = option;
+      if (index !== this._highlightedIndex && option !== this._highlighted) {
+        this._setActiveIndex(index);
+      } else {
+        // The same option, in another place, or in a list that is back at its start.
+        const isMoved = index !== this._highlightedIndex || !this._prevOpen;
+        this._highlightedIndex = index;
+        if (option && isMoved) this._scrollToHighlighted(option);
       }
     }
     this._syncHighlighted();
@@ -721,23 +914,28 @@ export class HeadlessCombobox extends HeadlessElement {
   }
 
   private _moveActive(delta: number) {
-    if (this._filteredOptions.length === 0) return;
-    const nextIndex =
-      (this._highlightedIndex + delta + this._filteredOptions.length) %
-      this._filteredOptions.length;
-    this._setActiveIndex(nextIndex);
+    const { length } = this._filteredOptions;
+    if (length === 0) return;
+    // With no highlight, the last one is the one before the first.
+    const from = this._highlightedIndex < 0 && delta < 0 ? 0 : this._highlightedIndex;
+    this._setActiveIndex((from + delta + length) % length);
+    this._reached = this._filteredOptions[this._highlightedIndex] ?? null;
   }
 
   private _moveToEdge(edge: "first" | "last") {
     if (this._filteredOptions.length === 0) return;
     const index = edge === "first" ? 0 : this._filteredOptions.length - 1;
     this._setActiveIndex(index);
+    this._reached = this._filteredOptions[index] ?? null;
   }
 
   private _selectOption(option: HeadlessComboboxOption) {
     const label = option.textContent?.trim() || "";
     this._value = option.value;
     this._inputValue = label;
+    this._awaitsOption = false;
+    this._isTyped = false;
+    this._isFilter = true;
     this._syncSelection();
     this._isSelecting = true;
     this._emitChange();
@@ -751,6 +949,16 @@ export class HeadlessCombobox extends HeadlessElement {
     }
 
     this._writeText();
+    this._syncFormValue();
+  }
+
+  private _syncFormValue() {
+    // An empty value is the one of an option, such as "None", or what the page writes to clear it.
+    const isEmpty = this._value === "" && !this._options.some((option) => option.value === "");
+    const entry = this.isDisabled || isEmpty ? null : this._value;
+    // The text too: it can be another one than that of the value, which the user has not changed.
+    const text = this._awaitsOption ? null : this._inputValue;
+    this.setFormValue(entry, JSON.stringify([this._value, text]));
   }
 
   // Not the text that is already there: an email or a URL gives its text without the space that
@@ -760,19 +968,20 @@ export class HeadlessCombobox extends HeadlessElement {
     if (input && input.value !== this._inputValue) input.value = this._inputValue;
   }
 
-  private get _isDisabled(): boolean {
-    return this._disabled || Boolean(this._inputControl?.disabled);
+  /** Whether the user can not use it: the combobox or its field is disabled. */
+  private get _isBlocked(): boolean {
+    return this.isDisabled || Boolean(this._inputControl?.disabled);
   }
 
   // Called by hp-combobox-input too. The page can write again the value that it had.
   private _syncDisabled(wasDisabled: boolean) {
     this._syncInputProps();
-    if (this._open && this._isDisabled && !wasDisabled) this.open = false;
+    if (this._open && this._isBlocked && !wasDisabled) this.open = false;
   }
 
   private _syncInputProps() {
     if (!this._inputElement) return;
-    const disabled = this._isDisabled;
+    const disabled = this._isBlocked;
     this._inputElement.disabled = disabled;
     this._inputElement.placeholder = this._placeholder;
     this._inputElement.setAttribute("aria-disabled", String(disabled));
@@ -780,6 +989,8 @@ export class HeadlessCombobox extends HeadlessElement {
 
   private _sync() {
     this._setupRefs();
+    this._showOption();
+    this._syncFormValue();
     this._filterOptions();
 
     if (this._inputElement) {
@@ -856,7 +1067,7 @@ export class HeadlessCombobox extends HeadlessElement {
   }
 
   openCombobox(edge?: "first" | "last") {
-    if (this.disabled) return;
+    if (this.isDisabled) return;
     this.open = true;
     if (edge) this._moveToEdge(edge);
   }
@@ -905,6 +1116,7 @@ export class HeadlessCombobox extends HeadlessElement {
   clear() {
     this._value = null;
     this._inputValue = "";
+    this._awaitsOption = false;
     this._syncSelection();
     this._emitChange();
   }

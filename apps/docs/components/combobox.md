@@ -135,6 +135,7 @@ bun add @headless-primitives/combobox
 ## Features
 
 - ⌨️ Soporte completo de navegación por teclado (flechas, Enter, Escape, Home, End).
+- 📋 Participa en formularios HTML mediante `name` y `value`, sin añadir elementos a la página.
 - ♿️ Accesibilidad WAI-ARIA incorporada (`role="combobox"`, `aria-autocomplete`, `aria-activedescendant`).
 - 🎨 Sin estilos visuales (Headless) — posicionamiento computado automático.
 - 🔍 Filtrado en tiempo real basado en el input del usuario.
@@ -154,6 +155,95 @@ bun add @headless-primitives/combobox
 </hp-combobox>
 ```
 
+## Formularios
+
+Con `name`, el combobox participa en su formulario: se envía su `name` con su `value`, que es el de la última opción elegida.
+
+::: code-group
+
+```html [index.html]
+<form id="order">
+  <label for="fruit">Fruta</label>
+  <hp-combobox id="fruit" name="fruit" value="apple">
+    <hp-combobox-input>
+      <input type="text" />
+    </hp-combobox-input>
+    <hp-combobox-content>
+      <hp-combobox-option value="apple">Manzana</hp-combobox-option>
+      <hp-combobox-option value="banana">Plátano</hp-combobox-option>
+    </hp-combobox-content>
+  </hp-combobox>
+  <button type="submit">Guardar</button>
+</form>
+```
+
+```js [main.js]
+const form = document.querySelector("#order");
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  new FormData(form).get("fruit"); // "apple"
+});
+```
+
+:::
+
+La entrada sigue los cambios de `name`, `value` y `disabled`, también los que hace el código. No se envía nada cuando el combobox:
+
+- no tiene `name`;
+- no tiene valor: `value` es `null`, o es `""` y ninguna opción tiene ese valor;
+- está deshabilitado, por su propio `disabled` o por un `<fieldset disabled>` o un `hp-fieldset` deshabilitado que lo contiene.
+
+**Escribir no cambia el valor.** Si el usuario elige «Manzana» y después escribe otra cosa, o borra el texto, sin elegir otra opción, se sigue enviando `apple`. Para quitar el valor, llama a `clear()`.
+
+Para enviar también el texto, pon un `name` al `<input>`. Es un campo más del formulario, con su propia entrada. Usa un nombre distinto al del combobox: con el mismo, el formulario envía las dos.
+
+`Enter` elige la opción destacada mientras la lista está abierta. Con la lista cerrada, sin ninguna opción destacada, o si la destacada es la del `value` y está deshabilitada, envía el formulario, como en cualquier `<input>`.
+
+El envío usa `ElementInternals`, disponible desde Chrome 77, Firefox 98 y Safari 16.4. En un navegador sin esa API, el combobox funciona, pero no envía nada. La [guía de formularios](/guide/forms) explica cómo añadir un polyfill.
+
+### Texto del valor
+
+El `<input>` muestra el texto de la opción que tiene el `value`, también al cargar la página. Si esa opción se añade después, por ejemplo al recibir los datos de un servidor, el texto aparece con ella, salvo que el usuario ya haya escrito. El `value` se envía aunque su opción no exista todavía.
+
+Ese texto no filtra la lista, ni tampoco el que vuelve con `form.reset()` o con el historial, o el de un `value` que cambias desde código: al abrirla están todas las opciones, hasta que el usuario escribe o elige una. La opción del `value` aparece destacada, así que `Enter` conserva el valor. Si el `value` no tiene opción, o la que tiene está deshabilitada, `Enter` no elige nada y envía el formulario.
+
+Mientras el usuario escribe, la opción destacada es la primera que coincide. Si la aplicación añade o quita otras opciones con la lista abierta, la destacada sigue siendo la misma.
+
+Si la aplicación quita la opción destacada, el cambio se aplica la próxima vez que el combobox se actualiza, por ejemplo cuando el usuario escribe o cuando tu código asigna `value`, no en el momento de quitarla. Al asignar otra vez el mismo `value`, si el usuario había llegado a esa opción con el teclado, se destaca la que ocupa su lugar; si era la del `value`, no se destaca ninguna.
+
+Escribir otra vez el mismo `value`, como hace Vue en cada renderizado, no cambia el texto que el usuario está escribiendo.
+
+Si el `<input>` no tiene `autocomplete`, el componente le pone `autocomplete="off"`, para que el navegador no muestre sus sugerencias encima de la lista.
+
+### Etiquetas
+
+Un `<label>` nativo, con el `id` del combobox en `for` o alrededor de él, le da su nombre accesible al `<input>`. Un clic en la etiqueta equivale a uno en el `<input>`: le da el foco y abre la lista. También puedes apuntar al `id` del `<input>`.
+
+Si añades el `<label>` después del combobox, el `<input>` recibe el nombre cuando toma el foco. Con el `id` del `<input>` en `for`, lo recibe al momento.
+
+Un `<label>` que rodea también otro control pertenece solo al primero. Un `aria-label` o un `aria-labelledby` en el `<input>` tienen prioridad.
+
+Con `hp-label`, usa el `id` del `<input>`. Con el del combobox, el clic funciona, pero el `<input>` no recibe el nombre.
+
+### Restablecer el formulario
+
+`form.reset()` devuelve el combobox al valor que tenía cuando se añadió al documento por primera vez, aunque no tenga `name`, y el `<input>` al texto de esa opción. Sin valor inicial, el `<input>` queda vacío, aunque tenga su propio atributo `value`. Al volver atrás en el historial, el navegador restaura el último valor y el último texto. Ninguno de los dos casos emite eventos: si guardas el valor en tu aplicación, actualízalo en un `setTimeout` dentro del evento `reset` del formulario, porque durante el evento, `combobox.value` todavía es el anterior. Una microtarea no basta: con un clic en el botón de restablecer, se ejecuta antes del cambio. React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
+
+Cambiar después el atributo `value` no cambia el valor inicial, y una copia hecha con `cloneNode()` toma como valor inicial el que tenía el combobox al copiarlo.
+
+### Combobox deshabilitado
+
+Un fieldset deshabilitado lo deshabilita igual que `disabled`: el `<input>` sale del orden de `Tab` y la lista se cierra si está abierta. La propiedad `disabled` del combobox no cambia.
+
+Para el navegador, es un control de formulario deshabilitado: coincide con `:disabled` y, en Chromium, los eventos `click`, `dblclick`, `mousedown` y `mouseup` del ratón que ocurren dentro no llegan al combobox ni al resto de la página. Por eso, un clic ahí no cierra otro popup abierto.
+
+`disabled` en `hp-combobox-input` bloquea el campo, pero el `value` se envía.
+
+### Hidratación
+
+Escribe el `<input>` en el HTML del servidor. Si falta y los componentes se cargan antes de la hidratación, el combobox crea el suyo, y React 19 encuentra un elemento que no está en el HTML y vuelve a crear el árbol en el cliente.
+
 ## API Reference
 
 ### `hp-combobox`
@@ -162,12 +252,14 @@ Contenedor raíz con filtrado y gestión de estado.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo             | Por Defecto | Descripción                                                   |
-| -------------------- | ---------------- | ----------- | ------------------------------------------------------------- |
-| `value`              | `string \| null` | `null`      | Valor seleccionado.                                           |
-| `open`               | `boolean`        | `false`     | Estado abierto/cerrado.                                       |
-| `disabled`           | `boolean`        | `false`     | Deshabilita el combobox. Si la lista está abierta, la cierra. |
-| `placeholder`        | `string`         | `""`        | Placeholder del input.                                        |
+| Atributo / Propiedad | Tipo                      | Por Defecto | Descripción                                                                                            |
+| -------------------- | ------------------------- | ----------- | ------------------------------------------------------------------------------------------------------ |
+| `value`              | `string \| null`          | `null`      | Valor de la opción elegida. El `<input>` muestra [su texto](#texto-del-valor).                         |
+| `name`               | `string`                  | `""`        | Nombre con el que se envía el combobox. Sin `name`, no se envía nada. Ver [Formularios](#formularios). |
+| `form`               | `HTMLFormElement \| null` | `null`      | Formulario del combobox. El atributo `form="id"` elige uno que no lo contiene.                         |
+| `open`               | `boolean`                 | `false`     | Estado abierto/cerrado.                                                                                |
+| `disabled`           | `boolean`                 | `false`     | Deshabilita el combobox. Si la lista está abierta, la cierra. No se envía nada.                        |
+| `placeholder`        | `string`                  | `""`        | Placeholder del input.                                                                                 |
 
 #### Métodos
 
@@ -194,7 +286,7 @@ Contenedor raíz con filtrado y gestión de estado.
 - **El foco que sale del combobox**, con `Tab`, con `Shift+Tab` o desde código. Una lista que se abrió desde código y nunca tuvo el foco sigue abierta. Ir a otra ventana y volver la deja como estaba.
 - **Un clic fuera**, después de los manejadores de ese clic. La pulsación tiene que empezar y terminar fuera: si arrastras para seleccionar el texto del input y sueltas el botón fuera, la lista sigue abierta. `stopPropagation()` en ese clic no la mantiene abierta.
 - **El scroll** de la página o de un contenedor del input, y un cambio de tamaño de la ventana. El scroll dentro de la lista no la cierra.
-- **`disabled`** en `hp-combobox` o en `hp-combobox-input`.
+- **`disabled`** en `hp-combobox` o en `hp-combobox-input`, o en un fieldset que lo contiene.
 - **El componente que la contiene**, por ejemplo un `hp-popover`, cuando se cierra.
 
 El clic que abre la lista no la cierra, así que un botón fuera del combobox puede llamar a `openCombobox()` o a `toggle()`.
@@ -221,7 +313,7 @@ Puedes añadir o reemplazar el `<input>` después: el componente usa el nuevo y 
 
 Pulsar cualquier parte de `hp-combobox-input`, como su relleno o un icono, equivale a pulsar el `<input>`: le da el foco y abre la lista. Funciona con cualquier CSS, con ratón, pantalla táctil o lápiz. Si el `<input>` ya tiene el foco, lo conserva, con el cursor donde estaba.
 
-Los controles que pongas dentro, como un botón para limpiar, un enlace, otro `<input>`, el `<label>` de otro control o un elemento con `tabindex`, reciben su propia pulsación. Para que otro elemento no dé el foco al `<input>`, cancela su `mousedown` con `preventDefault()`. Con el combobox deshabilitado, pulsar el campo no hace nada.
+Los controles que pongas dentro, como un botón para limpiar, un enlace, otro `<input>`, el `<label>` de otro control o un elemento con `tabindex` o con `role="button"`, también un `hp-button` deshabilitado, reciben su propia pulsación. Para que otro elemento no dé el foco al `<input>`, cancela su `mousedown` con `preventDefault()`. Con el combobox deshabilitado, pulsar el campo no hace nada.
 
 #### Atributos ARIA gestionados automáticamente (en el `<input>` interno)
 

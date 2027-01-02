@@ -35,7 +35,7 @@ Un input en el que el usuario escribe es otro caso. Si el valor es el texto de e
 Si el valor no es el texto de un solo input, pertenece al componente y se aplica la regla general:
 
 - `hp-pin-input` reparte el código en un input por carácter. Envía lo que está escrito, también si está incompleto, y `name=` si está vacío, como un input de texto. Sus inputs no tienen `name`, y el componente les copia su atributo `form`: `Enter` envía el formulario del input, y su reset lo vacía.
-- `hp-combobox` guarda el `value` de la opción, y todavía no lo envía. Un `name` en su input de texto envía el texto, no ese valor.
+- `hp-combobox` envía el `value` de la última opción elegida, que no cambia al escribir. Un `name` en su input de texto envía además el texto, en otra entrada.
 
 ## Consequences
 
@@ -51,7 +51,7 @@ Si el valor no es el texto de un solo input, pertenece al componente y se aplica
 - ❌ El elemento pasa a ser etiquetable: un clic en su `<label>` nativo también genera un `click` en el componente.
 - ❌ `disabled` pasa a significar algo para el navegador: el elemento coincide con `:disabled` y, en Chromium, los `click`, `dblclick`, `mousedown` y `mouseup` del ratón que ocurren dentro no llegan al elemento ni a la página. Un `hp-select` abierto no se cierra con un clic ahí, igual que con un `<button disabled>`.
 - ❌ happy-dom no tiene `attachInternals`: los tests usan `packages/vanilla/utils/test/fake-internals.ts`, y el comportamiento real se comprueba en un navegador.
-- ❌ El control es el componente y no la parte que recibe el foco. Un `<label>` le da nombre a `hp-select`, no a su trigger, y su clic llega al componente, que mueve el foco al trigger. Un `<label>` alrededor de `hp-color-picker` tampoco nombra ya a su campo de texto.
+- ❌ El control es el componente y no la parte que recibe el foco. Un `<label>` le da nombre a `hp-select`, no a su trigger, y su clic llega al componente, que mueve el foco al trigger. Un `<label>` alrededor de `hp-color-picker` tampoco nombra ya a su campo de texto. `hp-combobox` lo resuelve: escribe en su input un `aria-labelledby` con sus etiquetas.
 
 ## Alternatives Considered
 

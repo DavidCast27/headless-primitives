@@ -237,6 +237,153 @@ for (const [name, markup] of [
   });
 }
 
+// The user who goes to the field of a form that is filled, and sends it with Enter.
+for (const [how, go] of [
+  ["a click", (page: Page) => page.locator("#input").click()],
+  ["Tab", (page: Page) => pressTab(page)],
+] as const) {
+  test(`Enter after ${how} keeps the value that the page set`, async ({ page }) => {
+    const options = Array.from({ length: 40 }, (_, index) => `option-${index}`)
+      .map((value) => `<hp-combobox-option value="${value}">${value}</hp-combobox-option>`)
+      .join("");
+    const markup = `<form><button type="button" id="before" tabindex="0">Before</button>
+      <hp-combobox id="combobox" name="x" style="display: block; width: 320px">
+        <hp-combobox-input id="field"><input id="input"></hp-combobox-input>
+        <hp-combobox-content style="max-height: 120px; overflow: auto">${options}</hp-combobox-content>
+      </hp-combobox></form>`;
+    await loadPage(page, markup, ["combobox"]);
+    await page.locator("#combobox").evaluate((element) => {
+      (element as unknown as { value: string }).value = "option-30";
+    });
+    await page.locator("#before").focus();
+    await go(page);
+    const highlighted = page.locator("[data-highlighted]");
+    await expect(highlighted).toHaveText("option-30");
+    await expect(highlighted).toBeInViewport({ ratio: 1 });
+    expect(await visibleOptions(page)).toHaveLength(40);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#combobox")).toHaveJSProperty("value", "option-30");
+    await expect(page.locator("#input")).toHaveValue("option-30");
+    expect(await isOpen(page)).toBe(false);
+  });
+}
+
+// v1 is the first match, and v5 was the sixth option.
+test("Enter after typing chooses the first match, and not the place of the value", async ({
+  page,
+}) => {
+  const options = Array.from({ length: 40 }, (_, index) => `v${index}`)
+    .map((value) => `<hp-combobox-option value="${value}">${value}</hp-combobox-option>`)
+    .join("");
+  const markup = `<hp-combobox id="combobox" value="v5" style="display: block; width: 320px">
+      <hp-combobox-input id="field"><input id="input"></hp-combobox-input>
+      <hp-combobox-content style="max-height: 120px; overflow: auto">${options}</hp-combobox-content>
+    </hp-combobox>`;
+  await loadPage(page, markup, ["combobox"]);
+  await page.locator("#input").click();
+  await expect(page.locator("[data-highlighted]")).toHaveText("v5");
+  await page.locator("#input").selectText();
+  await page.keyboard.type("v1");
+  await expect(page.locator("[data-highlighted]")).toHaveText("v1");
+  await expect(page.locator("[data-highlighted]")).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#combobox")).toHaveJSProperty("value", "v1");
+});
+
+test("Enter keeps the value when an option is added before it", async ({ page }) => {
+  await loadPage(page, combobox(`<input id="input">`, `value="banana"`), ["combobox"]);
+  await page.locator("#input").click();
+  // As Vue renders: the options, and the value again.
+  await page.locator("#combobox").evaluate((element) => {
+    element
+      .querySelector("hp-combobox-content")!
+      .insertAdjacentHTML("afterbegin", `<hp-combobox-option value="new">New</hp-combobox-option>`);
+    (element as unknown as { value: string }).value = "banana";
+  });
+  await expect(page.locator("[data-highlighted]")).toHaveText("Banana");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#combobox")).toHaveJSProperty("value", "banana");
+});
+
+// Vue adds its listener to the input first, and renders in a microtask, before the one of the component.
+test("the user types in an input that renders the page on each key", async ({ page, context }) => {
+  await loadPage(page, "", ["combobox"]);
+  await page.evaluate(
+    (html) => {
+      const root = document.createElement("div");
+      root.innerHTML = html;
+      const element = root.querySelector("hp-combobox") as unknown as { value: string };
+      root.querySelector("input")!.addEventListener("input", () => {
+        queueMicrotask(() => (element.value = "banana"));
+      });
+      document.body.append(root);
+    },
+    combobox(`<input id="input">`, `value="banana"`),
+  );
+  const input = page.locator("#input");
+  await expect(input).toHaveValue("Banana");
+  await input.click();
+  await input.selectText();
+  await page.keyboard.type("app");
+  await expect(input).toHaveValue("app");
+  expect(await visibleOptions(page)).toEqual(["Apple"]);
+
+  await input.selectText();
+  // Only Chromium can write with an input method from a test.
+  if (context.browser()?.browserType().name() === "chromium") {
+    const session = await context.newCDPSession(page);
+    for (const text of ["b", "ba", "ban"]) {
+      await session.send("Input.imeSetComposition", { text, selectionStart: 3, selectionEnd: 3 });
+      await expect(input).toHaveValue(text);
+    }
+    await session.send("Input.insertText", { text: "ban" });
+  } else {
+    await page.keyboard.type("ban");
+  }
+  await expect(input).toHaveValue("ban");
+  expect(await visibleOptions(page)).toEqual(["Banana"]);
+});
+
+test("the highlighted option stays in view when others arrive before it", async ({ page }) => {
+  const markup = combobox(`<input id="input">`, `value="banana"`).replace(
+    "<hp-combobox-content>",
+    `<hp-combobox-content style="max-height: 120px; overflow: auto">`,
+  );
+  await loadPage(page, markup, ["combobox"]);
+  await page.locator("#input").click();
+  await page.locator("#combobox").evaluate((element) => {
+    const options = Array.from({ length: 30 }, (_, index) => {
+      return `<hp-combobox-option value="new-${index}">New ${index}</hp-combobox-option>`;
+    });
+    const content = element.querySelector("hp-combobox-content")!;
+    content.insertAdjacentHTML("afterbegin", options.join(""));
+    (element as unknown as { value: string }).value = "banana";
+  });
+  await expect(page.locator("[data-highlighted]")).toHaveText("Banana");
+  await expect(page.locator("[data-highlighted]")).toBeInViewport({ ratio: 1 });
+  expect(await isOpen(page)).toBe(true);
+});
+
+test("a click on the combobox around its field does not open the list", async ({ page }) => {
+  const markup = combobox(`<input id="input">`).replace("width: 320px", "padding: 40px");
+  await loadPage(page, markup, ["combobox"]);
+  await page.mouse.click(...(await pointAt(page, "#combobox", 10, 10)));
+  await expect(page.locator("#input")).not.toBeFocused();
+  expect(await isOpen(page)).toBe(false);
+});
+
+test("a label that arrives later names the input when it has the focus", async ({ page }) => {
+  await loadPage(page, combobox(`<input id="input">`), ["combobox"]);
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  await page.evaluate(() =>
+    document.body.insertAdjacentHTML("afterbegin", `<label for="combobox">Fruit</label>`),
+  );
+  await page.locator("#input").focus();
+  await expect(page.getByRole("combobox", { name: "Fruit" })).toBeFocused();
+});
+
 test.describe("on a touch screen", () => {
   test.use({ hasTouch: true });
 

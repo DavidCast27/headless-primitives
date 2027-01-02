@@ -68,6 +68,11 @@ const pressEscape = (parts: PartsOnPage) => parts.page.keyboard.press("Escape");
 /** Gives it the focus first: what is moved loses it. */
 const press = (key: string, part: string) => (parts: PartsOnPage) => parts.part(part).press(key);
 const write = (text: string, part: string) => (parts: PartsOnPage) => parts.part(part).fill(text);
+/** For a field that starts with the text of its value, and has none after the last step. */
+const clickAndEmpty = (part: string) => async (parts: PartsOnPage) => {
+  await click(part)(parts);
+  await write("", part)(parts);
+};
 const hover = (part: string) => (parts: PartsOnPage) => parts.part(part).hover();
 /**
  * Goes to the trigger first, because a copy that is open never had the pointer. The one inside is
@@ -235,7 +240,7 @@ const combobox: PartsSubject = {
   // Its list cuts off what does not fit, and then the list of the one inside is out of reach.
   css: `hp-combobox-content { overflow: visible; max-height: none; }`,
   steps: [
-    { act: click("field"), shows: isOpen },
+    { act: clickAndEmpty("field"), shows: isOpen },
     { act: click("banana"), shows: isClosed },
     { act: write("app", "field"), shows: isOpen },
     { act: click("apple"), shows: isClosed },

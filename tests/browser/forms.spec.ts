@@ -2,9 +2,10 @@
  * The components that send a value with a form, in a real one: happy-dom has no `ElementInternals`,
  * sends no click from a label and has no Tab order.
  */
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { pressTab } from "./lib/layer.js";
-import { loadPage } from "./lib/page.js";
+import { loadPage, PACKAGES } from "./lib/page.js";
 
 const select = (attributes = `name="x" value="a"`) => `
   <hp-select id="select" ${attributes}>
@@ -221,6 +222,255 @@ for (const [tag, packages] of [
     expect(await sent(page)).toBe("x=70");
     expect((await events(page)).slice(2)).toEqual(["hp-input", "hp-input", "hp-change"]);
     await expect(host).toHaveJSProperty("disabled", false);
+  });
+}
+
+const combobox = (attributes = `name="x" value="a"`, input = `<input id="input">`) => `
+  <hp-combobox id="combobox" ${attributes} style="display: block; width: 320px">
+    <hp-combobox-input id="field">${input}</hp-combobox-input>
+    <hp-combobox-content>
+      <hp-combobox-option value="a">Apple</hp-combobox-option>
+      <hp-combobox-option value="b">Banana</hp-combobox-option>
+    </hp-combobox-content>
+  </hp-combobox>`;
+
+/** Replaces the text of the input, which has the focus. */
+async function write(page: Page, text: string) {
+  await page.locator("#input").selectText();
+  await page.keyboard.type(text);
+}
+
+const isComboboxOpen = (page: Page) =>
+  page.locator("#combobox").evaluate((element) => element.hasAttribute("open"));
+
+test("hp-combobox sends the last option that was chosen", async ({ page }) => {
+  await load(page, `<form>${combobox()}</form>`, ["combobox"]);
+  await expect(page.locator("#input")).toHaveValue("Apple");
+  expect(await sent(page)).toBe("x=a");
+  await press(page, "#input");
+  await write(page, "ban");
+  expect(await sent(page)).toBe("x=a");
+  await page.keyboard.press("Enter");
+  expect(await sent(page)).toBe("x=b");
+  await write(page, "app");
+  await press(page, 'hp-combobox-option[value="a"]');
+  expect(await sent(page)).toBe("x=a");
+  await set(page, "#combobox", { disabled: true });
+  expect(await sent(page)).toBe("");
+  await set(page, "#combobox", { disabled: false, value: null });
+  expect(await sent(page)).toBe("");
+  await expect(page.locator("#combobox input")).toHaveCount(1);
+});
+
+test("the initial text of hp-combobox does not hide the other options", async ({ page }) => {
+  await load(page, `<form>${combobox()}</form>`, ["combobox"]);
+  await expect(page.locator("#input")).toHaveValue("Apple");
+  await press(page, "#input");
+  await press(page, 'hp-combobox-option[value="b"]');
+  expect(await sent(page)).toBe("x=b");
+  await expect(page.locator("#input")).toHaveValue("Banana");
+});
+
+test("the input of hp-combobox sends its text too, when it has a name", async ({ page }) => {
+  await load(page, `<form>${combobox(undefined, `<input id="input" name="text">`)}</form>`, [
+    "combobox",
+  ]);
+  expect(await sent(page)).toBe("x=a&text=Apple");
+  await press(page, "#input");
+  await write(page, "free");
+  expect(await sent(page)).toBe("x=a&text=free");
+  await set(page, "#combobox", { disabled: true });
+  expect(await sent(page)).toBe("");
+});
+
+for (const [name, attributes, text, data] of [
+  ["the value", `name="x" value="a"`, "Apple", "x=a"],
+  ["no value", `name="x"`, "", ""],
+] as const) {
+  // The browser puts the default text of the input in it: the one of its attribute.
+  test(`a reset brings ${name} of hp-combobox back, with its text`, async ({ page }) => {
+    const markup = `<form>${combobox(attributes, `<input id="input" value="default">`)}
+      <button type="reset" id="undo">Reset</button></form>`;
+    await load(page, markup, ["combobox"]);
+    await press(page, "#input");
+    await write(page, "ban");
+    await page.keyboard.press("Enter");
+    expect(await sent(page)).toBe("x=b");
+    await write(page, "something else");
+    const before = await events(page);
+    await press(page, "#undo");
+    await expect(page.locator("#input")).toHaveValue(text);
+    expect(await sent(page)).toBe(data);
+    // The press on the button closes the list, after every listener of its click.
+    await expect.poll(() => events(page)).toEqual([...before, "hp-close"]);
+
+    // From code, at once.
+    await set(page, "#combobox", { value: "b" });
+    const now = await page.evaluate(() => {
+      document.querySelector("form")!.reset();
+      return document.querySelector<HTMLInputElement>("#input")!.value;
+    });
+    expect(now).toBe(text);
+    expect(await events(page)).toHaveLength(before.length + 1);
+  });
+}
+
+test("hp-combobox sends one entry from a clone, and from outside of the form", async ({ page }) => {
+  await load(page, `<form id="form">${combobox()}</form>`, ["combobox"]);
+  await page
+    .locator("#combobox")
+    .evaluate((element) => element.replaceWith(element.cloneNode(true)));
+  expect(await sent(page)).toBe("x=a");
+  await expect(page.locator("#input")).toHaveValue("Apple");
+  await page.locator("#combobox").evaluate((element) => {
+    element.setAttribute("form", "form");
+    document.body.append(element);
+  });
+  expect(await sent(page)).toBe("x=a");
+});
+
+test("the reset of another form around hp-combobox leaves its text", async ({ page }) => {
+  const markup = `<form id="mine"></form><form id="around">${combobox(`name="x" value="a" form="mine"`)}</form>`;
+  await load(page, markup, ["combobox"]);
+  await set(page, "#combobox", { value: "b" });
+  await page.evaluate(() => (document.getElementById("around") as HTMLFormElement).reset());
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  await expect(page.locator("#input")).toHaveValue("Banana");
+  expect(await sent(page)).toBe("x=b");
+  await page.evaluate(() => (document.getElementById("mine") as HTMLFormElement).reset());
+  await expect(page.locator("#input")).toHaveValue("Apple");
+  expect(await sent(page)).toBe("x=a");
+});
+
+test("Enter in hp-combobox chooses an option, and sends the form when the list is closed", async ({
+  page,
+}) => {
+  await load(page, `<form>${combobox()}<button>Send</button></form>`, ["combobox"]);
+  await page.evaluate(() => {
+    const all: string[] = [];
+    document.querySelector("form")!.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const data = new FormData(event.target as HTMLFormElement);
+      all.push(new URLSearchParams(data as unknown as Record<string, string>).toString());
+    });
+    Object.assign(window, { all });
+  });
+  const submitted = () => page.evaluate(() => (window as unknown as { all: string[] }).all);
+  await press(page, "#input");
+  await write(page, "ban");
+  await page.keyboard.press("Enter");
+  expect(await submitted()).toEqual([]);
+  await page.keyboard.press("Enter");
+  expect(await submitted()).toEqual(["x=b"]);
+});
+
+test("hp-combobox comes back with its value and its text from the history", async ({ page }) => {
+  const markup = `<form>${combobox()}${combobox(`name="y"`, `<input id="second">`).replace(`id="combobox"`, "")}</form>`;
+  await page.route("http://test.local/**", (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/combobox.js") {
+      return route.fulfill({ path: join(PACKAGES, "combobox/dist/index.umd.cjs") });
+    }
+    const isForm = pathname === "/form";
+    const script = `<script src="/combobox.js"></script>`;
+    // Without this, the browser can keep the whole page, and restores nothing.
+    const headers = { "cache-control": "no-store" };
+    const body = `<!doctype html><title>Test</title>${isForm ? script + markup : "Next"}`;
+    return route.fulfill({ contentType: "text/html", headers, body });
+  });
+  await page.goto("http://test.local/form");
+  await expect(page.locator("#input")).toHaveValue("Apple");
+  await page.locator("#input").focus();
+  await write(page, "ban");
+  await page.keyboard.press("Enter");
+  await page.locator("#second").focus();
+  await page.keyboard.type("free");
+  await page.goto("http://test.local/next");
+  await page.goBack();
+  await expect(page.locator("#input")).toHaveValue("Banana");
+  await expect(page.locator("#second")).toHaveValue("free");
+  expect(await sent(page)).toBe("x=b");
+  await page.evaluate(() => document.querySelector("form")!.reset());
+  await expect(page.locator("#input")).toHaveValue("Apple");
+  await expect(page.locator("#second")).toHaveValue("");
+});
+
+for (const [name, markup] of [
+  ["<label> around it", `<label><span id="text">Fruit</span>${combobox()}</label>`],
+  ["<label> with for", `<label for="combobox" id="text">Fruit</label>${combobox()}`],
+  ["<label> for the input", `<label for="input" id="text">Fruit</label>${combobox()}`],
+]) {
+  test(`a ${name} names the input of hp-combobox, and is a click on it`, async ({ page }) => {
+    await load(page, `<form>${markup}</form>`, ["combobox"]);
+    const input = page.getByRole("combobox", { name: /^Fruit/ });
+    await expect(input).toHaveCount(1);
+    await press(page, "#text");
+    expect(await focusedId(page)).toBe("input");
+    expect(await events(page)).toEqual(["hp-open"]);
+
+    await write(page, "ban");
+    await press(page, 'hp-combobox-option[value="b"]');
+    // A click that reopens it would come right after.
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(await events(page)).toEqual(["hp-open", "hp-change", "hp-close"]);
+    expect(await sent(page)).toBe("x=b");
+    expect(await focusedId(page)).toBe("input");
+  });
+}
+
+test("<hp-label> focuses the input of hp-combobox", async ({ page }) => {
+  const markup = `<form><hp-label for="combobox" id="text">Fruit</hp-label>${combobox()}</form>`;
+  await load(page, markup, ["combobox", "label"]);
+  await press(page, "#text");
+  expect(await focusedId(page)).toBe("input");
+});
+
+for (const [tag, packages] of [
+  ["fieldset", ["combobox"]],
+  ["hp-fieldset", ["combobox", "fieldset"]],
+  ["hp-fieldset", ["fieldset", "combobox"]],
+] as const) {
+  test(`hp-combobox is disabled in a <${tag}>, loaded as ${packages.join(", ")}`, async ({
+    page,
+  }) => {
+    const markup = `<form>
+      <button type="button" id="before" tabindex="0">Before</button>
+      <${tag} id="fieldset" disabled>${combobox()}</${tag}>
+      <button type="button" id="after" tabindex="0">After</button>
+    </form>`;
+    await load(page, markup, [...packages]);
+    const input = page.locator("#input");
+
+    await expect(input).toBeDisabled();
+    expect(await sent(page)).toBe("");
+    await press(page, "#input");
+    expect(await events(page)).toEqual([]);
+    await page.locator("#before").focus();
+    await pressTab(page);
+    expect(await focusedId(page)).toBe("after");
+
+    await set(page, "#fieldset", { disabled: false });
+    await expect(input).toBeEnabled();
+    await expect(input).toHaveAttribute("aria-disabled", "false");
+    expect(await sent(page)).toBe("x=a");
+    await page.locator("#before").focus();
+    await pressTab(page);
+    expect(await focusedId(page)).toBe("input");
+    expect(await events(page)).toEqual(["hp-open"]);
+
+    await set(page, "#fieldset", { disabled: true });
+    await expect(input).toBeDisabled();
+    await expect.poll(() => isComboboxOpen(page)).toBe(false);
+    expect(await events(page)).toEqual(["hp-open", "hp-close"]);
+    expect(await sent(page)).toBe("");
+    await expect(page.locator("#combobox")).toHaveJSProperty("disabled", false);
+
+    await set(page, "#fieldset", { disabled: false });
+    await expect(input).toBeEnabled();
+    await press(page, "#input");
+    await write(page, "ban");
+    await page.keyboard.press("Enter");
+    expect(await sent(page)).toBe("x=b");
   });
 }
 
