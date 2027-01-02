@@ -111,8 +111,27 @@ export class Positioner {
     const canScroll = style.overflowY !== "visible";
     const scale = scaleAround(panel, style);
 
-    const x = { start: around.left, end: around.right, min: area.left, max: area.right };
-    const y = { start: around.top, end: around.bottom, min: area.top, max: area.bottom };
+    const marginOf = (value: string, scale: number) => toNumber(value) * scale;
+    const x = {
+      ...placesNextTo(
+        around.left,
+        around.right,
+        marginOf(style.marginLeft, scale.x),
+        marginOf(pageStyleOf(panel, style, "margin-right"), scale.x),
+      ),
+      min: area.left,
+      max: area.right,
+    };
+    const y = {
+      ...placesNextTo(
+        around.top,
+        around.bottom,
+        marginOf(style.marginTop, scale.y),
+        marginOf(style.marginBottom, scale.y),
+      ),
+      min: area.top,
+      max: area.bottom,
+    };
     const [main, cross] = isBeside ? [x, y] : [y, x];
     const widthOf = () => panel.offsetWidth * scale.x;
     const heightOf = () => panel.offsetHeight * scale.y;
@@ -123,13 +142,13 @@ export class Positioner {
       isBeside ? (side === "inline-end") !== isRtl : side === "bottom";
     const isAtEnd = (align: Align) => (align === "end") !== (isRtl && !isBeside);
     const startOfSide = (side: Side, size: number) =>
-      isAfter(side) ? main.end + gap : main.start - gap - size;
+      isAfter(side) ? main.after + gap : main.before - gap - size;
     const startOfEdge = (align: Align, size: number) =>
       isAtEnd(align) ? cross.end - size : cross.start;
     const roomAt = (side: Side) =>
       isAfter(side)
-        ? main.max - Math.max(main.min, main.end + gap)
-        : Math.min(main.max, main.start - gap) - main.min;
+        ? main.max - Math.max(main.min, main.after + gap)
+        : Math.min(main.max, main.before - gap) - main.min;
 
     const other = OPPOSITE_SIDE[askedSide];
     const isOtherLarger = !isBeside && roomAt(other) > roomAt(askedSide);
@@ -339,6 +358,19 @@ type Area = Record<"left" | "top" | "right" | "bottom", number>;
 interface Range {
   min: number;
   max: number;
+}
+
+/**
+ * On one axis, where a panel starts or ends next to an anchor. The margins that the page gives to
+ * the panel are more distance to the anchor, or to the edge that it lines up with.
+ */
+function placesNextTo(start: number, end: number, marginStart: number, marginEnd: number) {
+  return {
+    start: start + marginStart,
+    end: end - marginEnd,
+    before: start - marginEnd,
+    after: end + marginStart,
+  };
 }
 
 function fits(start: number, size: number, { min, max }: Range): boolean {

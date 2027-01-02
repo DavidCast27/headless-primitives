@@ -23,6 +23,8 @@ interface PanelLayout extends Box {
   isMirrored?: true;
   /** The `max-height` of the style sheet. */
   cssMaxHeight?: number;
+  /** The margins of the style sheet: top, right, bottom and left. */
+  margin?: [number, number, number, number];
   /** Above and below, with `box-sizing: content-box`. */
   padding?: number;
   /** The largest height that it has had since the test reset it. */
@@ -71,7 +73,12 @@ function panelWith(layout: PanelLayout): HTMLElement {
     layout.tallest = Math.max(layout.tallest ?? 0, height());
     return height();
   };
+  const [marginTop, marginRight, marginBottom, marginLeft] = layout.margin ?? [0, 0, 0, 0];
   compute(panel, {
+    marginTop: `${marginTop}px`,
+    marginBottom: `${marginBottom}px`,
+    marginLeft: `${marginLeft}px`,
+    marginRight: () => panel.style.marginRight || `${marginRight}px`,
     maxHeight: () => (maxHeight() === Infinity ? "none" : `${maxHeight()}px`),
     height: () => `${layOut() - padding}px`,
   });
@@ -91,10 +98,10 @@ function panelWith(layout: PanelLayout): HTMLElement {
   }) as typeof panel.scrollTo;
   panel.getBoundingClientRect = () => {
     const { scale = 1, isMirrored } = layout;
-    const left = px("left") || 0;
+    const left = marginLeft + (px("left") || 0);
     return new DOMRect(
       origin.x + scale * (isMirrored ? -left - width() : left),
-      origin.y + scale * (px("top") || 0),
+      origin.y + scale * (marginTop + (px("top") || 0)),
       width() * scale,
       height() * scale,
     );
@@ -221,6 +228,44 @@ describe("Positioner", () => {
       const panel = panelWith(size);
       place(panel, at(300, 200, 0, 0), beside);
       expect(placeOf(panel)).toEqual([300, 200, "inline-end", "start"]);
+    });
+  });
+
+  describe("with a margin of the page", () => {
+    const margin: PanelLayout["margin"] = [1, 2, 3, 4];
+
+    it.each<[string, PositionAnchor, Partial<PositionOptions>, (number | string)[]]>([
+      ["below", at(300, 200), {}, [304, 229, "bottom", "start"]],
+      ["above", at(300, 600), {}, [304, 489, "top", "start"]],
+      ["at the end edge", at(300, 200), { align: () => "end" }, [178, 229, "bottom", "end"]],
+      ["at the right", at(300, 200), beside, [392, 201, "inline-end", "start"]],
+      ["at the left", at(800, 200), beside, [590, 201, "inline-start", "start"]],
+      ["from the bottom", at(300, 650), beside, [392, 567, "inline-end", "end"]],
+    ])("keeps that distance %s", (_, anchor, options, expected) => {
+      const panel = panelWith({ ...size, margin });
+      place(panel, anchor, { gap: 8, ...options });
+      expect(placeOf(panel)).toEqual(expected);
+      nextFrame();
+      expect(placeOf(panel)).toEqual(expected);
+    });
+
+    it("counts it in what fits, and in the limit", () => {
+      // It needs 100px and 1 of margin below.
+      const fits = panelWith({ ...size, margin });
+      place(fits, at(300, 579));
+      expect(placeOf(fits)).toEqual([304, 600, "bottom", "start"]);
+      const isShort = panelWith({ ...size, margin });
+      place(isShort, at(300, 580));
+      expect(placeOf(isShort)).toEqual([304, 477, "top", "start"]);
+      const tall = panelWith({ width: 200, height: 900, margin });
+      place(tall, at(300, 200));
+      expect(tall.style.maxHeight).toBe("479px");
+    });
+
+    it("scales it with an ancestor", () => {
+      const panel = panelWith({ ...size, margin: [10, 0, 0, 20], scale: 0.5 });
+      place(panel, at(300, 200));
+      expect(placeOf(panel)).toEqual([310, 225, "bottom", "start"]);
     });
   });
 
