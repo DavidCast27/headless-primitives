@@ -19,10 +19,7 @@ export const knownFailures: Record<string, KnownFailures> = {
 
   "drawer without a backdrop": {},
 
-  popover: {
-    P2: "a part of it is out of the window",
-    "P4 right to left": "it opens from the left edge",
-  },
+  popover: {},
 
   select: {
     P2: "#269",
@@ -85,10 +82,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     K9: "the focus goes to <body>",
   },
 
-  "hover-card": {
-    P2: "a part of it is out of the window",
-    "P4 right to left": "it opens from the left edge",
-  },
+  "hover-card": {},
 
   tooltip: {},
 

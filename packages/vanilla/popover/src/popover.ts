@@ -5,21 +5,22 @@
  * Uses HeadlessElement (LitElement light DOM) + @customElement + @property decorators.
  * Visibility is driven by data-state + base.css [data-hp-overlay-content],
  * which also makes the content position: fixed.
- * Only top/left coordinates are set as inline styles (computed anchor position).
+ * While it is open, Positioner writes its coordinates as inline styles.
  */
 import {
   HeadlessElement,
   Layer,
+  Positioner,
   customElement,
-  positionOverlay,
-  startPositionLoop,
+  ignorePressesForTrigger,
   syncTriggerTabindex,
+  type LayerCloseReason,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
 @customElement("hp-popover")
 export class HeadlessPopover extends HeadlessElement {
-  /** Horizontal alignment relative to trigger. "start" = left edge, "end" = right edge. */
+  /** Edges of the trigger and the content that line up, in the direction of the text. */
   @property({ type: String, reflect: true, useDefault: true }) align: "start" | "end" = "start";
 
   private _trigger: HTMLElement | null = null;
@@ -27,8 +28,16 @@ export class HeadlessPopover extends HeadlessElement {
   private _isOpen = false;
   /** Element inside the trigger that had focus when the popover opened. */
   private _opener: HTMLElement | null = null;
-  /** Stops the position loop. */
+  private _openedAt = 0;
+  /** Stops the positioner. */
   private _positioning: AbortController | null = null;
+  private _positioner = new Positioner({
+    panel: () => this._content,
+    anchor: () => this._trigger,
+    align: () => (this.align === "end" ? "end" : "start"),
+    gap: 8,
+    keepsAlign: true,
+  });
   private _layer: Layer = new Layer({
     root: this,
     // Open before its content arrives, it still closes with an Escape or a scroll.
@@ -36,7 +45,7 @@ export class HeadlessPopover extends HeadlessElement {
     trigger: () => this._trigger,
     focusOut: "ignore",
     returnFocus: () => this._returnFocus(),
-    onClose: () => this._close(),
+    onClose: (reason) => this._close(reason),
   });
 
   connectedCallback() {
@@ -46,6 +55,15 @@ export class HeadlessPopover extends HeadlessElement {
     this._content = this.querySelector("hp-popover-content");
     this._setupTrigger();
     this._setupContent();
+    ignorePressesForTrigger(
+      this,
+      {
+        panel: () => this._content,
+        trigger: () => this._trigger,
+        openedAt: () => this._openedAt,
+      },
+      this.signal,
+    );
     // Moved, or removed and added again, while open: it stays open.
     this._layer.reconnect();
     if (this._isOpen) this._showOpen();
@@ -99,17 +117,6 @@ export class HeadlessPopover extends HeadlessElement {
     this.style.position = "relative";
   }
 
-  private _computePosition() {
-    if (!this._trigger || !this._content) return;
-
-    positionOverlay({
-      anchor: this._trigger,
-      content: this._content,
-      align: this.align || "start",
-      gap: 8,
-    });
-  }
-
   private _handleTriggerClick = (event: Event) => {
     if ((event.currentTarget as HeadlessPopoverTrigger).disabled) return;
     event.stopPropagation();
@@ -129,6 +136,7 @@ export class HeadlessPopover extends HeadlessElement {
     this._layer.open();
     if (this._isOpen) return;
     this._isOpen = true;
+    this._openedAt = performance.now();
     const active = this._activeElement();
     this._opener = active && this._trigger?.contains(active) ? active : null;
 
@@ -142,8 +150,6 @@ export class HeadlessPopover extends HeadlessElement {
       this._content.setAttribute("aria-hidden", "false");
     }
 
-    this._computePosition();
-
     if (this._trigger && this._content) {
       this._trigger.setAttribute("aria-expanded", "true");
       this._trigger.setAttribute("aria-controls", this._content.id || "");
@@ -152,15 +158,18 @@ export class HeadlessPopover extends HeadlessElement {
     this._positioning?.abort();
     if (!this.isConnected) return;
     this._positioning = new AbortController();
-    startPositionLoop(() => this._computePosition(), this._positioning.signal);
+    this._positioner.start(this._positioning.signal);
   }
 
-  private _close() {
+  private _close(reason?: LayerCloseReason) {
     // Closes the layers inside and gives the focus back, so it goes before the state changes.
     // A listener of the page that runs then can close the popover, and open it again.
     this._layer.close();
     if (!this._isOpen || this._layer.isOpen) return;
     this._isOpen = false;
+    // Its content can have changed since the last frame, and it keeps this place while it fades
+    // out. One that the page moved goes on with the page.
+    if (reason !== "scroll" && reason !== "resize") this._positioner.update();
     this._positioning?.abort();
 
     if (this._content) {
