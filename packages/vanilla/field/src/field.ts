@@ -22,6 +22,9 @@ interface Links {
   details: string[];
 }
 
+const idsOf = (element: Element, attribute: string) =>
+  element.getAttribute(attribute)?.split(/\s+/).filter(Boolean) ?? [];
+
 /**
  * Puts `ids` first, and keeps the ones of the author and of the component that has the control.
  *
@@ -35,14 +38,13 @@ function writeIds(
   before?: string[],
   repeated: string[] = [],
 ) {
-  const current = control.getAttribute(attribute) ?? "";
   // The first time there can be some of another field: it is a copy, or it comes from there.
   const isOld = (id: string) => (before ? before.includes(id) : isGenerated(id));
-  const others = current
-    .split(/\s+/)
-    .filter((id) => id && !ids.includes(id) && !isOld(id) && !repeated.includes(id));
+  const others = idsOf(control, attribute).filter(
+    (id) => !ids.includes(id) && !isOld(id) && !repeated.includes(id),
+  );
   const next = [...ids, ...others].join(" ");
-  if (next === current) return;
+  if (next === (control.getAttribute(attribute) ?? "")) return;
   if (next) control.setAttribute(attribute, next);
   else control.removeAttribute(attribute);
 }
@@ -117,12 +119,17 @@ export class HeadlessField extends HeadlessElement {
   private _link(control: HTMLElement, links: Links) {
     const before = this._links.get(control);
     giveRole(control);
-    // An hp-label in the label of the field also names the control.
-    const [label] = ownParts(this, "hp-field-label");
-    const repeated = Array.from(label?.querySelectorAll("[id]") ?? [], ({ id }) => id);
+    const repeated = idsOf(control, "aria-labelledby").filter((id) => this._isInName(id));
     writeIds(control, "aria-labelledby", links.names, before?.names, repeated);
     writeIds(control, "aria-describedby", links.details, before?.details);
     this._links.set(control, links);
+  }
+
+  /** Whether the element is in the label of the field or around it, so its text is there already. */
+  private _isInName(id: string): boolean {
+    const [label] = ownParts(this, "hp-field-label");
+    const named = (this.getRootNode() as Document).getElementById?.(id);
+    return Boolean(label && named && (label.contains(named) || named.contains(label)));
   }
 
   /** It is not the control any more, and can be in another field. */

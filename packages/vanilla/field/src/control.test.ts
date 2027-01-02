@@ -292,6 +292,11 @@ describe("the texts of an hp-field", () => {
     expectControl(get("#a"));
   });
 
+  it("does not say twice its label when a label around the field names the control", async () => {
+    await mount(`<label id="around">${field(`<input aria-labelledby="around">`)}</label>`);
+    expectControl(get("input"));
+  });
+
   it("works with no label, and keeps the name that the page gives", async () => {
     const control = `<input id="a" aria-labelledby="title">`;
     document.body.innerHTML = `<p id="title">Title</p><hp-field>
