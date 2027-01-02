@@ -1225,3 +1225,234 @@ describe("properties that a framework clears", () => {
     }
   });
 });
+
+describe("items that change after the tree connects", () => {
+  const microtask = () => new Promise<void>((resolve) => queueMicrotask(resolve));
+  const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+  const create = (value: string, ...children: HeadlessTreeItem[]) => {
+    const item = document.createElement("hp-tree-item") as HeadlessTreeItem;
+    item.id = item.value = value;
+    if (children.length > 0) {
+      const group = document.createElement("hp-tree-group");
+      group.append(...children);
+      item.append(group);
+    }
+    return item;
+  };
+
+  const byId = (id: string) => document.getElementById(id) as HeadlessTreeItem;
+  const idsWith = (selector: string) =>
+    Array.from(document.querySelectorAll(`hp-tree-item${selector}`), ({ id }) => id);
+  const stops = () => idsWith('[tabindex="0"]');
+  const selected = () => idsWith('[aria-selected="true"]');
+  const places = (...ids: string[]) =>
+    ids.map((id) =>
+      ["level", "posinset", "setsize"].map((name) => byId(id).getAttribute(`aria-${name}`)).join(),
+    );
+
+  /** Mounts a tree with these items and waits until it is at rest. */
+  const mount = async (items: HeadlessTreeItem[] = [], attributes: Record<string, string> = {}) => {
+    const tree = document.createElement("hp-tree") as HeadlessTree;
+    for (const [name, value] of Object.entries(attributes)) tree.setAttribute(name, value);
+    tree.append(...items);
+    document.body.replaceChildren(tree);
+    await frame();
+    await frame();
+    const events: string[] = [];
+    for (const type of ["hp-select", "hp-expand", "hp-collapse"]) {
+      tree.addEventListener(type, () => events.push(type));
+    }
+    return { tree, events };
+  };
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it.each(["together", "one by one"])("has one tab stop with items that come %s", async (way) => {
+    const { tree, events } = await mount();
+    for (const item of [create("a"), create("b"), create("c")]) {
+      tree.append(item);
+      if (way === "one by one") await frame();
+    }
+    await microtask();
+    expect(stops()).toEqual(["a"]);
+    expect(places("a", "b", "c")).toEqual(["1,1,3", "1,2,3", "1,3,3"]);
+    expect(events).toEqual([]);
+  });
+
+  it("gives the tab stop to the first item when the one that has it leaves", async () => {
+    await mount([create("a"), create("b"), create("c")]);
+    byId("a").focus();
+    byId("a").remove();
+    await microtask();
+    expect(stops()).toEqual(["b"]);
+    expect(places("b", "c")).toEqual(["1,1,2", "1,2,2"]);
+
+    byId("b").replaceWith(create("d"));
+    await microtask();
+    expect(stops()).toEqual(["d"]);
+  });
+
+  it("keeps the tab stop where it is when other items come and go", async () => {
+    const { tree } = await mount([create("a"), create("p", create("p1"))]);
+    byId("p").expanded = true;
+    byId("p1").click();
+    byId("p").expanded = false;
+    expect(stops()).toEqual(["p"]);
+
+    tree.prepend(create("z"));
+    byId("a").remove();
+    await microtask();
+    expect(stops()).toEqual(["p"]);
+  });
+
+  it("selects the item of `selected` when it arrives, and gives it the tab stop", async () => {
+    const { tree, events } = await mount([create("a")], { selected: "b" });
+    expect(stops()).toEqual(["a"]);
+    tree.append(create("b"));
+    await microtask();
+    expect([selected(), stops()]).toEqual([["b"], ["b"]]);
+
+    // And one that takes its place, as when a framework makes it again
+    byId("b").replaceWith(create("b"));
+    await microtask();
+    expect([selected(), stops()]).toEqual([["b"], ["b"]]);
+    expect(Array.from(tree.getSelectedValues())).toEqual(["b"]);
+    expect(events).toEqual([]);
+  });
+
+  it("selects an item that arrives in a closed group, and reaches it when it opens", async () => {
+    await mount([create("p", create("x"))], { selected: "p1" });
+    byId("p").getGroup()!.append(create("p1"));
+    await microtask();
+    expect([selected(), stops()]).toEqual([["p1"], ["p"]]);
+    byId("p").expanded = true;
+    expect(stops()).toEqual(["p1"]);
+  });
+
+  it("has a tab stop when `selected` names an item in a closed group", async () => {
+    const { tree } = await mount([create("a"), create("p", create("p1"))]);
+    tree.selected = "p1";
+    expect([selected(), stops()]).toEqual([["p1"], ["a"]]);
+    tree.selected = "";
+    expect([selected(), stops()]).toEqual([[], ["a"]]);
+  });
+
+  it("leaves one item selected when a selected one comes from another tree", async () => {
+    const { tree } = await mount([create("a"), create("b")], { selected: "a" });
+    const other = create("c");
+    other.selected = true;
+    tree.append(other);
+    await microtask();
+    expect([selected(), stops()]).toEqual([["a"], ["a"]]);
+  });
+
+  it("keeps the item that the user chose of two with the same value", async () => {
+    const { tree } = await mount([create("a"), create("b")]);
+    byId("b").value = "a";
+    byId("b").click();
+    tree.append(create("c"));
+    await microtask();
+    expect([selected(), stops()]).toEqual([["b"], ["b"]]);
+  });
+
+  it("keeps what the markup selects when `selected` names no item", async () => {
+    const item = create("a");
+    item.selected = true;
+    const { tree } = await mount([item]);
+    tree.append(create("b"));
+    await microtask();
+    expect(selected()).toEqual(["a"]);
+  });
+
+  it("with multi-select, an item that comes back is selected as it was", async () => {
+    const { tree, events } = await mount([create("a"), create("b"), create("c")], {
+      "multi-select": "",
+    });
+    byId("b").click();
+    byId("c").click();
+    byId("c").replaceWith(create("c"));
+    await microtask();
+    expect([selected(), stops()]).toEqual([["b", "c"], ["a"]]);
+    expect(Array.from(tree.getSelectedValues())).toEqual(["b", "c"]);
+    expect(events).toEqual(["hp-select", "hp-select"]);
+  });
+
+  it("an item can open when its group arrives, and not when it leaves", async () => {
+    const open = create("a");
+    open.expanded = true;
+    await mount([open, create("b")]);
+    expect(open.getAttribute("data-state")).toBe("leaf");
+
+    const group = document.createElement("hp-tree-group");
+    group.append(create("a1"));
+    for (const _ of [1, 2]) {
+      open.append(group);
+      await microtask();
+      expect(open.getAttribute("aria-expanded")).toBe("true");
+      expect(open.getAttribute("data-state")).toBe("open");
+      expect(places("a", "a1", "b")).toEqual(["1,1,2", "2,1,1", "1,2,2"]);
+
+      group.remove();
+      await microtask();
+      expect(open.hasAttribute("aria-expanded")).toBe(false);
+      expect(open.getAttribute("data-state")).toBe("leaf");
+    }
+  });
+
+  it("tells the new level and place of the items that move, with their state", async () => {
+    const { tree, events } = await mount([create("a", create("a1", create("a2"))), create("b")]);
+    byId("a1").expanded = true;
+    byId("a2").click();
+    events.length = 0;
+    tree.prepend(byId("a1"));
+    await microtask();
+    expect(places("a1", "a2", "a", "b")).toEqual(["1,1,3", "2,1,1", "1,2,3", "1,3,3"]);
+    expect(byId("a1").getAttribute("aria-expanded")).toBe("true");
+    expect([selected(), stops()]).toEqual([["a2"], ["a2"]]);
+    expect(events).toEqual([]);
+  });
+
+  it("leaves the items of a tree inside an item to that tree", async () => {
+    const inner = document.createElement("hp-tree") as HeadlessTree;
+    const holder = create("holder");
+    holder.append(inner);
+    const { tree } = await mount([create("a"), holder], { selected: "same" });
+    inner.append(create("i"), create("same"));
+    await microtask();
+    await microtask();
+    expect(selected()).toEqual([]);
+    expect(stops()).toEqual(["a", "i"]);
+    expect(places("holder", "i", "same")).toEqual(["1,2,2", "1,1,2", "1,2,2"]);
+    expect(holder.getAttribute("data-state")).toBe("leaf");
+    expect(tree.getSelectedValues().size).toBe(0);
+  });
+
+  it("waits for a frame while the page is parsed, where each item is a change", async () => {
+    const { tree } = await mount();
+    const readyState = vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
+    const requestFrame = vi.spyOn(window, "requestAnimationFrame");
+    tree.append(create("a"));
+    await microtask();
+    tree.append(create("b"));
+    await microtask();
+    expect(stops()).toEqual([]);
+    // One of the tree, and one of each item
+    expect(requestFrame).toHaveBeenCalledTimes(3);
+    await frame();
+    expect(stops()).toEqual(["a"]);
+    expect(places("a", "b")).toEqual(["1,1,2", "1,2,2"]);
+    requestFrame.mockRestore();
+    readyState.mockRestore();
+  });
+
+  it("does not write on an item before it connects", async () => {
+    const item = create("b");
+    document.body.innerHTML = `<hp-tree></hp-tree>`;
+    document.querySelector("hp-tree")!.append(item);
+    const names = item.getAttributeNames();
+    expect(names.indexOf("data-hp-component")).toBeLessThan(names.indexOf("tabindex"));
+  });
+});

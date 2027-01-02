@@ -1,4 +1,10 @@
-import { HeadlessElement, customElement, removeFalse } from "@headless-primitives/utils";
+import {
+  HeadlessElement,
+  Parts,
+  customElement,
+  ownParts,
+  removeFalse,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import { HeadlessTreeItem, _getVisibleTreeItems, _hasValue } from "./tree-item.js";
 
@@ -32,18 +38,34 @@ export class HeadlessTree extends HeadlessElement {
   /** Tracks selected values when multiSelect is enabled */
   private _selectedValues = new Set<string>();
 
+  private _parts = new Parts({
+    root: this,
+    names: [],
+    // They report too. Observed, a thousand that arrive one by one are one change.
+    observed: ["hp-tree-item", "hp-tree-group"],
+    onChange: () => {
+      // While the browser parses the page, each item is a change of its own: one sync for all the
+      // ones of a frame.
+      if (document.readyState !== "loading") this._sync();
+      else this._frame ??= requestAnimationFrame(() => this._syncInFrame());
+    },
+  });
+  private _frame: number | null = null;
+
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "tree");
     if (!this.hasAttribute("role")) this.setAttribute("role", "tree");
     this.addEventListener("hp-item-select", this._handleItemSelect as EventListener);
+    this._parts.connect();
     this._sync();
-    requestAnimationFrame(() => this._sync());
+    this._frame ??= requestAnimationFrame(() => this._syncInFrame());
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener("hp-item-select", this._handleItemSelect as EventListener);
+    this._parts.disconnect();
   }
 
   // Vue writes the text "false" in an attribute with a dash.
@@ -80,13 +102,10 @@ export class HeadlessTree extends HeadlessElement {
     }
   };
 
-  /** All the items, also the hidden ones, without those of a tree inside an item. */
+  /** All the items, also the hidden ones. One that is not upgraded yet reports when it is. */
   private _getItems(): HeadlessTreeItem[] {
-    const items = Array.from(this.querySelectorAll<HeadlessTreeItem>("hp-tree-item"));
-    return items.filter((item) => {
-      const tree = item.closest("hp-tree");
-      return !tree || tree.contains(this);
-    });
+    const items = ownParts<HeadlessTreeItem>(this, "hp-tree-item");
+    return items.filter((item) => item instanceof HeadlessTreeItem);
   }
 
   private _selectByValue(value: string) {
@@ -117,16 +136,11 @@ export class HeadlessTree extends HeadlessElement {
     });
   }
 
-  private _updateTabindex(activeItem: HeadlessTreeItem | null) {
-    const visibleItems = _getVisibleTreeItems(this);
-
-    visibleItems.forEach((item) => {
-      item.setAttribute("tabindex", item === activeItem ? "0" : "-1");
-    });
-
-    if (!activeItem && visibleItems.length > 0) {
-      visibleItems[0].setAttribute("tabindex", "0");
-    }
+  /** The tab stop is the first of `candidates` that is visible. Without one, the first item. */
+  private _updateTabindex(...candidates: (HeadlessTreeItem | null | undefined)[]) {
+    const items = _getVisibleTreeItems(this).filter((item) => item instanceof HeadlessTreeItem);
+    const stop = candidates.find((item) => item && items.includes(item)) ?? items[0];
+    for (const item of items) item.setAttribute("tabindex", item === stop ? "0" : "-1");
   }
 
   // Set aria-multiselectable when in multi-select mode
@@ -138,23 +152,45 @@ export class HeadlessTree extends HeadlessElement {
     }
   }
 
+  private _syncInFrame() {
+    this._frame = null;
+    this._sync();
+  }
+
   private _sync() {
     this._syncMultiselectable();
+    const items = this._getItems();
+    this._syncPlaces(items);
 
-    const visibleItems = _getVisibleTreeItems(this);
-    if (visibleItems.length === 0) return;
+    // Two items can have the same value: the one that the user chose stays.
+    const matches =
+      this._selected === "" ? [] : items.filter((item) => _hasValue(item, this._selected));
+    const selected = matches.find((item) => item.selected) ?? matches[0];
+    const current = items.find((item) => item.getAttribute("tabindex") === "0");
 
-    const selectedItem = visibleItems.find((i) => _hasValue(i, this.selected)) ?? null;
-    this._updateTabindex(selectedItem ?? visibleItems[0]);
+    if (this._multiSelect) {
+      // One that comes back, or that a framework made again, is selected as it was.
+      for (const item of items) if (this._selectedValues.has(item.value)) item.selected = true;
+      this._updateTabindex(current, selected);
+      return;
+    }
+    if (selected) {
+      for (const item of items) item.selected = item === selected;
+      this._selectedValues = new Set([selected.value]);
+    }
+    this._updateTabindex(selected, current);
+  }
 
-    // Apply pre-selected value from attribute
-    if (this.selected !== "" && !this.multiSelect) {
-      const target = visibleItems.find((i) => _hasValue(i, this.selected));
-      if (target) {
-        target.selected = true;
-        target.setAttribute("aria-selected", "true");
-        this._selectedValues.add(target.value);
-      }
+  /** Tells each item its place among its siblings, which it does not see come and go. */
+  private _syncPlaces(items: HeadlessTreeItem[]) {
+    const lists = new Map<Element | null, HeadlessTreeItem[]>();
+    for (const item of items) {
+      const list = lists.get(item.parentElement);
+      if (list) list.push(item);
+      else lists.set(item.parentElement, [item]);
+    }
+    for (const list of lists.values()) {
+      list.forEach((item, index) => item._syncPlace(index + 1, list.length));
     }
   }
 }

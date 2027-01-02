@@ -170,6 +170,8 @@ Contenedor raíz del árbol.
 | `selected`           | `string`  | `""`        | Valor(es) seleccionado(s). En multi-select, separados por coma.                                                                  |
 | `multi-select`       | `boolean` | `false`     | Habilita selección múltiple. `multi-select="false"`, que es lo que escribe Vue con `:multi-select="false"`, cuenta como `false`. |
 
+Los nodos pueden llegar después, moverse o reemplazar a otros, por ejemplo cuando los hijos se cargan al abrir un nodo. El árbol actualiza su nivel, su posición y el `tabindex`. Si `selected` nombra un nodo que todavía no existe, lo selecciona cuando llega, sin emitir `hp-select`. Si se quita el nodo seleccionado, `selected` no cambia.
+
 #### Métodos
 
 | Método                | Descripción                                             |
@@ -224,7 +226,8 @@ Al borrar `value` con `null`, `undefined`, `""` o quitando el atributo, el nodo 
 - `aria-selected` — `"true"` | `"false"`.
 - `aria-disabled` — Sincronizado con `disabled`.
 - `data-state` — `"open"` | `"closed"` | `"leaf"`.
-- `tabindex` — Roving: `0` para seleccionado, `-1` para los demás. Si un nodo se cierra y oculta al que tiene `0`, lo recibe él. En selección simple, al abrirse vuelve al seleccionado.
+- `aria-level`, `aria-posinset` y `aria-setsize` — Nivel y posición entre sus hermanos. Los escribe el árbol.
+- `tabindex` — Roving: `0` para seleccionado, `-1` para los demás. Si no hay ninguno seleccionado y visible, lo tiene el primero, y también si se quita el que lo tenía. Si un nodo se cierra y oculta al que tiene `0`, lo recibe él. En selección simple, al abrirse vuelve al seleccionado.
 
 ### `hp-tree-group`
 

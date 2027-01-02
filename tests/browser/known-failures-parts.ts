@@ -110,12 +110,6 @@ export const partsFailures: Record<string, Record<string, string>> = {
     "M4 in use": "a copy repeats the id of the legend, and refers to the one of the original",
   },
 
-  tree: {
-    "M1 one by one": "with late items, none of them is a tab stop",
-    "M1 together": "with late items, none of them is a tab stop",
-    "M2 trigger": "with a new first item, none of them is a tab stop",
-  },
-
   toolbar: {
     "M1 one by one": "each late item is a tab stop until the first key",
     "M1 together": "each late item is a tab stop until the first key",
