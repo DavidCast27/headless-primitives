@@ -16,6 +16,7 @@ export * from "./property-values.js";
 export * from "./layer.js";
 export * from "./keyboard.js";
 export * from "./parts.js";
+export * from "./modal.js";
 
 /**
  * Handles roving tabindex for a group of elements.
