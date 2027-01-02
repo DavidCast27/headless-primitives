@@ -5,6 +5,7 @@ import { failuresByBrowser } from "./known-failures-by-browser.js";
 import { knownFailures } from "./known-failures.js";
 import { PACKAGES } from "./lib/page.js";
 import { allLayers, layers, notLayers } from "./subjects/layers.js";
+import { lists, notLists } from "./subjects/lists.js";
 import { notPanels, panels } from "./subjects/panels.js";
 
 const packages = readdirSync(PACKAGES).filter((name) =>
@@ -21,8 +22,13 @@ test("every package has a panel in subjects/panels.ts, or says there why it has 
   expect([...new Set(listed)].sort()).toEqual(packages.sort());
 });
 
+test("every package has a list in subjects/lists.ts, or says there why it has none", () => {
+  const listed = [...lists.map((list) => list.package), ...Object.keys(notLists)];
+  expect([...new Set(listed)].sort()).toEqual(packages.sort());
+});
+
 test("known-failures.ts has one block for each subject", () => {
-  const names = new Set([...allLayers, ...panels].map(({ name }) => name));
+  const names = new Set([...allLayers, ...panels, ...lists].map(({ name }) => name));
   expect(Object.keys(knownFailures).sort()).toEqual([...names].sort());
 });
 
