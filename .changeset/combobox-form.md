@@ -1,0 +1,19 @@
+---
+"@headless-primitives/combobox": minor
+---
+
+`hp-combobox` takes part in forms. With a `name`, `new FormData(form)` holds its `value`, the one of the last option that was chosen: typing does not change it. Without a value there is no entry. `form.reset()`, `form="id"` and `<label>` work, and the browser restores the value and the text when the user goes back.
+
+A `value` that is there before its option now shows the text of the option as soon as that arrives, unless the user has typed. Before, `<hp-combobox value="medium">` started with an empty input.
+
+What changes for a page that already uses it:
+
+- A combobox that already has a `name` is now sent with its form. Before, the attribute did nothing. A `name` on the text input still sends the text, in its own entry.
+- With an initial `value`, the input starts with the text of the option, so the list opens filtered by it, as after the user chooses one.
+- `form.reset()` brings back the value that the combobox had when it was added to the page, and the text of that option, with no event, also without a `name`. Before, it kept the value and emptied the text.
+- Inside a disabled `<fieldset>` or `hp-fieldset` it has `aria-disabled="true"`, and a list that is open closes.
+- In Chromium, mouse clicks inside a disabled combobox do not reach the page, as with any disabled form control.
+- A `<label>` can point to the `id` of the combobox. It names the input, and a click on it is a click on the input. A `<label>` around the combobox now belongs to it, and the input gets its name through `aria-labelledby`.
+- An input without `autocomplete` gets `autocomplete="off"`.
+- `value = undefined` is read back as `null`.
+- The entry needs Chrome 77, Firefox 98 or Safari 16.4. In an older browser the combobox works and sends nothing. The forms guide of the docs has an optional polyfill.

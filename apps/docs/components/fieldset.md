@@ -208,6 +208,7 @@ Un `hp-fieldset` deshabilita:
   - `hp-button`
   - `hp-checkbox`
   - `hp-color-picker`
+  - `hp-combobox`
   - `hp-radio-group`
   - `hp-select`
   - `hp-slider`
