@@ -501,16 +501,17 @@ describe("HeadlessScrollArea", () => {
 
     // With fractional sizes, a browser goes a little over both ends.
     it.each([
-      [1, { now: "0", hasStart: false, start: "0px", end: "800px" }],
-      [-801, { now: "800", hasStart: true, start: "800px", end: "0px" }],
+      [1, { now: "0", hasStart: false, start: "0px", end: "800px", thumb: 0 }],
+      [-801, { now: "800", hasStart: true, start: "800px", end: "0px", thumb: -200 }],
     ])("stays inside the range at %d", (left, expected) => {
       scrollTo(left);
-      const { root, viewport, hScrollbar } = parts;
+      const { root, viewport, hScrollbar, hThumb } = parts;
       expect({
         now: hScrollbar.getAttribute("aria-valuenow"),
         hasStart: root.hasAttribute("data-overflow-x-start"),
         start: viewport.style.getPropertyValue("--scroll-area-overflow-x-start"),
         end: viewport.style.getPropertyValue("--scroll-area-overflow-x-end"),
+        thumb: parseFloat(hThumb.style.transform.slice("translateX(".length)),
       }).toEqual(expected);
     });
 

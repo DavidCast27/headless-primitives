@@ -41,7 +41,7 @@ function readArea(root: HTMLElement): () => void {
   const viewport = ownPart(root, "hp-scroll-area-viewport");
   if (!viewport) return () => {};
 
-  const { scrollTop, scrollHeight, clientHeight, scrollLeft, scrollWidth, clientWidth } = viewport;
+  const { scrollTop, scrollHeight, clientHeight, scrollWidth, clientWidth } = viewport;
   const maxY = scrollHeight - clientHeight;
   const maxX = scrollWidth - clientWidth;
   // `place` goes from 0 to 1, from the top or from the left.
@@ -51,10 +51,11 @@ function readArea(root: HTMLElement): () => void {
     place: scrollTop / maxY,
     seen: clientHeight / scrollHeight,
   };
+  const fromStart = scrollFromStart(viewport);
   const x = {
     max: maxX,
-    now: scrollFromStart(viewport),
-    place: scrollLeft / maxX + Number(startsAtRight(viewport)),
+    now: fromStart,
+    place: startsAtRight(viewport) ? 1 - fromStart / maxX : fromStart / maxX,
     seen: clientWidth / scrollWidth,
   };
 
@@ -206,7 +207,7 @@ export class HeadlessScrollAreaViewport extends HeadlessElement {
     });
   };
 
-  /** Updates the area now. Call it if the size of the content changes, which nothing tells. */
+  /** Updates the area now. Call it after a change of size or of direction, which nothing tells. */
   syncScrollbars() {
     const root = this.closest<HTMLElement>("hp-scroll-area");
     if (root) readArea(root)();

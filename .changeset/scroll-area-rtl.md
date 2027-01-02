@@ -11,4 +11,6 @@ The horizontal scrollbar works from right to left, as with `dir="rtl"`. There, `
 
 - Vertical text that starts at the right, as with `writing-mode: vertical-rl`, gets the same.
 
-With fractional sizes, `aria-valuenow` and the `x` properties no longer go up to 1px out of their range, in any direction. Nothing else changes from left to right.
+`aria-valuenow`, the `x` properties and the thumb no longer go out of their range, as they did by up to 1px with fractional sizes, in any direction. Nothing else changes from left to right.
+
+If you change the direction of the page or of a mounted area, call `syncScrollbars()` of its viewport afterwards: the component does not watch the direction.

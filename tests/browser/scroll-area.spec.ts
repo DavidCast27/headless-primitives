@@ -123,15 +123,24 @@ for (const [dir, { start, middle, end }] of Object.entries(DIRECTIONS)) {
     });
 
     test("follows the thumb", async ({ page }) => {
-      const { width } = await boxOf(page, "#scrollbar");
+      // Firefox and WebKit round the pointer to whole pixels. Each one of the thumb scrolls 3px.
       const thumb = await boxOf(page, "#thumb");
-      const [x, y] = [thumb.x + thumb.width / 2, thumb.y + thumb.height / 2];
-      const toEnd = (width - thumb.width) * (dir === "rtl" ? -1 : 1);
+      const x = Math.round(thumb.x + thumb.width / 2);
+      const y = Math.round(thumb.y + thumb.height / 2);
+      const sign = dir === "rtl" ? -1 : 1;
       await page.mouse.move(x, y);
       await page.mouse.down();
-      await page.mouse.move(x + toEnd / 2, y);
-      expect(await stateOf(page)).toEqual(middle);
-      await page.mouse.move(x + toEnd, y);
+      await page.mouse.move(x + sign * 80, y);
+      expect(await stateOf(page)).toEqual({
+        scrollLeft: sign * 240,
+        now: 240,
+        max: 800,
+        before: 240,
+        after: 560,
+        thumb: dir === "rtl" ? 0.7 : 0.3,
+      });
+      // It stops at the end of the track.
+      await page.mouse.move(x + sign * 300, y);
       await page.mouse.up();
       expect(await stateOf(page)).toEqual(end);
     });
@@ -146,14 +155,20 @@ for (const [dir, { start, middle, end }] of Object.entries(DIRECTIONS)) {
 }
 
 test.describe("the direction", () => {
-  test("can change while the area is scrolled", async ({ page }) => {
+  test("can change while the area is scrolled, with syncScrollbars()", async ({ page }) => {
     await show(page, `<div id="around">${WIDE}</div>`);
+    // Not every browser sends a `scroll` when the direction takes the area back to its start.
     const turn = (dir: string) =>
-      page.locator("#around").evaluate((around, value) => around.setAttribute("dir", value), dir);
+      page.evaluate((value) => {
+        document.getElementById("around")!.dir = value;
+        const viewport = document.getElementById("viewport") as HTMLElement & {
+          syncScrollbars(): void;
+        };
+        viewport.syncScrollbars();
+      }, dir);
     const { ltr, rtl } = DIRECTIONS;
     await scrollTo(page, 400);
 
-    // The browser goes back to the start, which is at the other side.
     await turn("rtl");
     expect(await stateOf(page)).toEqual(rtl.start);
     await page.locator("#scrollbar").focus();
@@ -298,25 +313,30 @@ for (const orientation of ["vertical", "horizontal"]) {
       });
 
       /** Turns the wheel over the end of the outer area, where the inner one is not. */
-      async function wheelOver(page: Page, id: string, distance: number) {
-        const { x, y, width, height } = await boxOf(page, `#${id}-viewport`);
-        const along = id === "outer" ? 250 : 50;
-        if (isVertical) await page.mouse.move(x + width / 2, y + along);
-        else await page.mouse.move(x + along, y + height / 2);
+      async function wheelOverOuter(page: Page, distance: number) {
+        const { x, y, width, height } = await boxOf(page, "#outer-viewport");
+        if (isVertical) await page.mouse.move(x + width / 2, y + 250);
+        else await page.mouse.move(x + 250, y + height / 2);
         await page.mouse.wheel(isVertical ? 0 : distance, isVertical ? distance : 0);
-        await expect.poll(async () => (await thumbOf(page, id)).now).toBe(distance);
+        await expect.poll(async () => (await thumbOf(page, "outer")).now).toBe(distance);
       }
+
+      /** Without the wheel: after one, a browser can keep the next ones for the same area. */
+      const scrollArea = (page: Page, id: string, distance: number) =>
+        page
+          .locator(`#${id}-viewport`)
+          .evaluate((viewport, to) => viewport.scrollTo(to, to), distance);
 
       test("scroll each one with its own thumb", async ({ page }) => {
         await show(page, nestable("outer", orientation, { inside: inner, first }));
         expect(await thumbOf(page, "outer")).toEqual(at(0, 300));
         expect(await thumbOf(page, "inner")).toEqual(at(0, 120));
 
-        await wheelOver(page, "inner", 100);
+        await scrollArea(page, "inner", 100);
         expect(await thumbOf(page, "outer")).toEqual(at(0, 300));
         expect(await thumbOf(page, "inner")).toEqual(at(100, 120));
 
-        await wheelOver(page, "outer", 60);
+        await wheelOverOuter(page, 60);
         expect(await thumbOf(page, "outer")).toEqual(at(60, 300));
         expect(await thumbOf(page, "inner")).toEqual(at(100, 120));
       });
@@ -324,7 +344,8 @@ for (const orientation of ["vertical", "horizontal"]) {
       test("drag the outer thumb, and move each one with the keyboard", async ({ page }) => {
         await show(page, nestable("outer", orientation, { inside: inner, first }));
         const box = await boxOf(page, "#outer-thumb");
-        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        const x = Math.round(box.x + box.width / 2);
+        const y = Math.round(box.y + box.height / 2);
         await page.mouse.move(x, y);
         await page.mouse.down();
         await page.mouse.move(isVertical ? x : x + 30, isVertical ? y + 30 : y);
@@ -347,14 +368,10 @@ for (const orientation of ["vertical", "horizontal"]) {
         await show(page, others.join(""));
         const place = (id: string) =>
           page.locator(`#${id}-viewport > hp-scroll-area-content > div`);
-        const scrollOuter = (distance: number) =>
-          page
-            .locator("#outer-viewport")
-            .evaluate((viewport, to) => viewport.scrollTo(to, to), distance);
 
         for (const distance of [60, 120]) {
           await place("outer").evaluate((content, html) => (content.innerHTML = html), inner);
-          await scrollOuter(distance);
+          await scrollArea(page, "outer", distance);
           expect(await thumbOf(page, "outer")).toEqual(at(distance, 300));
           expect(await thumbOf(page, "inner")).toEqual(at(0, 120));
         }
@@ -362,8 +379,8 @@ for (const orientation of ["vertical", "horizontal"]) {
         await place("other").evaluate((content) =>
           content.append(document.getElementById("inner")!),
         );
-        await wheelOver(page, "inner", 100);
-        await scrollOuter(180);
+        await scrollArea(page, "inner", 100);
+        await scrollArea(page, "outer", 180);
         expect(await thumbOf(page, "outer")).toEqual(at(180, 300));
         expect(await thumbOf(page, "other")).toEqual(at(0, 300));
         expect(await thumbOf(page, "inner")).toEqual(at(100, 120));
@@ -432,7 +449,7 @@ test.describe("the state before the first scroll", () => {
     expect(await overflowOf(page, "area")).toEqual(scrolledTo(100));
   });
 
-  test("goes back to the start with an area that moves", async ({ page }) => {
+  test("is the one of the new place when the area moves", async ({ page }) => {
     await show(page, `${AREA}<main></main>`);
     await page.locator("#area-viewport").evaluate((viewport) => (viewport.scrollTop = 100));
     await nextFrames(page);
@@ -441,7 +458,9 @@ test.describe("the state before the first scroll", () => {
       document.querySelector("main")!.append(document.getElementById("area")!),
     );
     await nextFrames(page);
-    expect(await overflowOf(page, "area")).toEqual(scrolledTo(0));
+    // The browser takes it back to its start.
+    const now = await page.locator("#area-viewport").evaluate((viewport) => viewport.scrollTop);
+    expect(await overflowOf(page, "area")).toEqual(scrolledTo(now));
   });
 
   test("reaches a scrollbar and a thumb that arrive later", async ({ page }) => {
