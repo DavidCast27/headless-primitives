@@ -64,12 +64,14 @@ describe("hp-toggle-group tab stop: entry point", () => {
     expect(stops()).toEqual(["b"]);
   });
 
+  it("skips a pressed toggle in a disabled fieldset", async () => {
+    await mount(`value="b"`, `${toggle("a")}<fieldset disabled>${toggle("b")}</fieldset>`);
+    expect(stops()).toEqual(["a"]);
+  });
+
   // These still react to the mouse, so they have to work with the keyboard too
-  it.each([
-    ["fieldset", "<fieldset disabled>", "</fieldset>"],
-    ["element with aria-disabled", "<div>", "</div>"],
-  ])("keeps toggles that a disabled %s does not block", async (_, open, close) => {
-    await mount(`value="b"`, toggle("a") + open + toggle("b") + toggle("c") + close);
+  it("keeps toggles that have only aria-disabled", async () => {
+    await mount(`value="b"`);
     get("b").setAttribute("aria-disabled", "true");
     get("c").setAttribute("aria-disabled", "true");
     await settle();

@@ -1,8 +1,15 @@
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import {
+  HeadlessElement,
+  customElement,
+  isDisabledByFieldset,
+  syncTriggerTabindex,
+  watchFieldsets,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
 @customElement("hp-button")
 export class HeadlessButton extends HeadlessElement {
+  /** The state of the button itself. A disabled fieldset around it does not change it. */
   @property({ type: Boolean, reflect: true })
   get disabled(): boolean {
     return this._disabled;
@@ -15,6 +22,17 @@ export class HeadlessButton extends HeadlessElement {
   }
 
   private _disabled = false;
+  private _wasDisabled = false;
+
+  private get _isDisabled(): boolean {
+    return Boolean(this._disabled) || isDisabledByFieldset(this);
+  }
+
+  constructor() {
+    super();
+    // Here, and in the capture phase, to run before the listeners that the page adds.
+    this.addEventListener("click", this._blockClick, true);
+  }
 
   connectedCallback() {
     super.connectedCallback();
@@ -22,8 +40,9 @@ export class HeadlessButton extends HeadlessElement {
     if (!this.hasAttribute("role")) this.setAttribute("role", "button");
     this.addEventListener("click", this._onClick);
     this.addEventListener("keydown", this._onKeyDown);
-    this._sync();
-    requestAnimationFrame(() => this._sync());
+    watchFieldsets(this, this._onFieldsetChange, this.signal);
+    this._setUp();
+    requestAnimationFrame(() => this._setUp());
   }
 
   // Handle direct setAttribute calls (HTML attribute → property reflection)
@@ -38,24 +57,31 @@ export class HeadlessButton extends HeadlessElement {
     this.removeEventListener("keydown", this._onKeyDown);
   }
 
-  private _sync() {
-    if (this._disabled) {
-      this.removeAttribute("tabindex");
-      this.setAttribute("aria-disabled", "true");
-    } else {
-      this.setAttribute("tabindex", "0");
-      this.removeAttribute("aria-disabled");
-    }
+  private _setUp() {
+    this._sync();
+    if (!this._wasDisabled) this.setAttribute("tabindex", "0");
   }
 
-  private _onClick = (e: MouseEvent) => {
-    if (this._disabled) {
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
-    this._togglePressed();
+  private _sync() {
+    const isDisabled = this._isDisabled;
+    // Only on a change: while it is enabled, the tabindex belongs to the author or a container.
+    if (isDisabled !== this._wasDisabled) syncTriggerTabindex(this, isDisabled);
+    this._wasDisabled = isDisabled;
+    if (isDisabled) this.setAttribute("aria-disabled", "true");
+    else this.removeAttribute("aria-disabled");
+  }
+
+  private _onFieldsetChange = () => {
+    if (this._isDisabled !== this._wasDisabled) this._sync();
   };
+
+  private _blockClick = (e: MouseEvent) => {
+    if (!this._isDisabled) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+
+  private _onClick = () => this._togglePressed();
 
   private _onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter" || e.key === " ") {
