@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/breadcrumb.css";
+import "@demo-styles/breadcrumb.css";
 
 export const breadcrumbDemo: ComponentDemo = {
   title: "Breadcrumb primitive",
