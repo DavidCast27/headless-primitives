@@ -142,7 +142,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     K3: "left and right are reversed, as in #286",
     K5: "it cancels them",
     "K6 without the ends": "the keys do not leave the item",
-    K8: "Tab cannot enter it, and #292",
+    K8: "Tab cannot enter it if its selected step is hidden or inert",
     K9: "the focus goes to <body>",
     K10: "it counts from the selected step, as in #290",
   },
