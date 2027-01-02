@@ -222,19 +222,16 @@ export class NavigationMenuItem extends HeadlessElement {
     requestAnimationFrame(() => this._sync());
     // Moved, or removed and added again, while open: it stays open.
     this._layer.reconnect();
-    reportPart(this);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._layer.disconnect();
-    if (this._layer.isOpen) {
-      // It may come back right away, also in another menu
-      const menu = this._menu;
-      const value = this._openValue;
-      queueMicrotask(() => menu?.["_closeWithoutItem"](value));
-    }
-    reportPart(this);
+    if (!this._layer.isOpen) return;
+    // It may come back right away, also in another menu
+    const menu = this._menu;
+    const value = this._openValue;
+    queueMicrotask(() => menu?.["_closeWithoutItem"](value));
   }
 
   private _sync() {
@@ -263,12 +260,6 @@ export class NavigationMenuList extends HeadlessElement {
     this.setAttribute("data-hp-component", "navigation-menu-list");
     this.setAttribute("role", "menubar");
     this.setAttribute("aria-orientation", "horizontal");
-    reportPart(this);
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    reportPart(this);
   }
 }
 
@@ -289,9 +280,8 @@ export class NavigationMenu extends HeadlessElement {
   private _indicator: HTMLElement | null = null;
   private _parts = new Parts({
     root: this,
-    names: ["list", "item", "trigger", "content", "indicator"].map(
-      (name) => `hp-navigation-menu-${name}`,
-    ),
+    // A list or an item has nothing to set up until these arrive in it.
+    names: ["trigger", "content", "indicator"].map((name) => `hp-navigation-menu-${name}`),
     onChange: () => {
       if (this.isConnected) this._sync();
     },
@@ -588,12 +578,13 @@ export class NavigationMenu extends HeadlessElement {
       const isOpen = openItems.includes(item);
 
       if (trigger) {
-        trigger.setExpanded(isOpen);
+        // One whose element is not defined yet reports when it is.
+        trigger.setExpanded?.(isOpen);
         setReference(trigger, "aria-controls", content);
       }
 
       if (content) {
-        content.setOpen(isOpen);
+        content.setOpen?.(isOpen);
       }
 
       if (isOpen) {

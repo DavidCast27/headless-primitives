@@ -180,12 +180,12 @@ Contenedor raíz.
 
 #### Eventos
 
-| Evento         | Detalle                  | Descripción                                                                                                                                                                     |
-| -------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hp-select`    | `{ value, label, item }` | Cuando se activa un item. El foco ya está en el trigger; si el handler lo mueve, se queda donde lo dejó.                                                                        |
-| `hp-highlight` | `{ value, label, item }` | Cuando un item se destaca: al abrir el menú, al navegar con el teclado, al pasar el puntero o cuando un cambio en los items mueve el destacado (como máximo una vez por tarea). |
-| `hp-open`      | —                        | El menú se abre.                                                                                                                                                                |
-| `hp-close`     | —                        | El menú se cierra.                                                                                                                                                              |
+| Evento         | Detalle                  | Descripción                                                                                                                                                                                                                      |
+| -------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hp-select`    | `{ value, label, item }` | Cuando se activa un item. El foco ya está en el trigger; si el handler lo mueve, se queda donde lo dejó. Si al terminar no lo tiene ningún elemento, por ejemplo porque el handler reemplazó el trigger, pasa al trigger actual. |
+| `hp-highlight` | `{ value, label, item }` | Cuando un item se destaca: al abrir el menú, al navegar con el teclado, al pasar el puntero o cuando un cambio en los items mueve el destacado (como máximo una vez por tarea).                                                  |
+| `hp-open`      | —                        | El menú se abre.                                                                                                                                                                                                                 |
+| `hp-close`     | —                        | El menú se cierra.                                                                                                                                                                                                               |
 
 #### Abrir y cerrar desde un botón de fuera
 
