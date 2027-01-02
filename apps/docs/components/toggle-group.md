@@ -213,7 +213,7 @@ Toggle individual. El elemento lo define [`@headless-primitives/toggle`](/compon
 
 - `role="button"` — Asignado si no se especifica.
 - `aria-pressed` — `"true"` | `"false"`.
-- `aria-disabled` — Sincronizado con `disabled`.
+- `aria-disabled` — Presente con `disabled`, en un grupo deshabilitado o dentro de un fieldset deshabilitado.
 - `data-state` — `"on"` | `"off"`.
 - `tabindex` — `0` en un solo toggle del grupo, `-1` en los demás (roving). Lo gestiona el grupo o, dentro de `hp-toolbar`, la toolbar.
 
