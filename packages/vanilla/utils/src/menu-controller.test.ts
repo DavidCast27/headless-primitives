@@ -2030,14 +2030,14 @@ describe("MenuController", () => {
     });
 
     /** happy-dom does not know every property, nor resolves a transform to a matrix. */
-    function computeStyle(elements: Element[], values: Record<string, string>) {
+    function computeStyle(elements: Element[], values: Record<string, string | undefined>) {
       const getStyle = window.getComputedStyle.bind(window);
       vi.spyOn(window, "getComputedStyle").mockImplementation((target) => {
         const style = getStyle(target);
         if (!elements.includes(target)) return style;
         return new Proxy(style, {
           get: (_, key) => {
-            const value = values[String(key)] ?? Reflect.get(style, key);
+            const value: unknown = values[String(key)] ?? Reflect.get(style, key);
             return typeof value === "function" ? value.bind(style) : value;
           },
         });
