@@ -28,11 +28,16 @@ export class HeadlessButton extends HeadlessElement {
     return Boolean(this._disabled) || isDisabledByFieldset(this);
   }
 
+  constructor() {
+    super();
+    // Here, and in the capture phase, to run before the listeners that the page adds.
+    this.addEventListener("click", this._blockClick, true);
+  }
+
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "button");
     if (!this.hasAttribute("role")) this.setAttribute("role", "button");
-    this.addEventListener("click", this._blockClick, true);
     this.addEventListener("click", this._onClick);
     this.addEventListener("keydown", this._onKeyDown);
     watchFieldsets(this, this._onFieldsetChange, this.signal);
@@ -48,7 +53,6 @@ export class HeadlessButton extends HeadlessElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this.removeEventListener("click", this._blockClick, true);
     this.removeEventListener("click", this._onClick);
     this.removeEventListener("keydown", this._onKeyDown);
   }
@@ -71,7 +75,6 @@ export class HeadlessButton extends HeadlessElement {
     if (this._isDisabled !== this._wasDisabled) this._sync();
   };
 
-  // In the capture phase, to run before the listeners that the page added to the button.
   private _blockClick = (e: MouseEvent) => {
     if (!this._isDisabled) return;
     e.preventDefault();

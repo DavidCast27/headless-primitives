@@ -167,9 +167,9 @@ Los ejemplos con imports usan el nombre del paquete, así que necesitan un bundl
 
 Mientras el grupo está deshabilitado, `toggle.disabled` vale `true` en todos sus toggles. Al habilitarlo, solo siguen deshabilitados los que deshabilitaste tú.
 
-Un `<fieldset disabled>` o un [`hp-fieldset`](/components/fieldset#controles-deshabilitados) deshabilitado también deshabilita los toggles que contiene, solos o en un grupo, salvo los de su primera leyenda. En ese caso `toggle.disabled` no cambia, como en un control nativo. Dentro de un grupo, el toggle tiene además el atributo `disabled` mientras dura, porque el grupo lo lee para saber qué toggles se pueden usar.
+Un `<fieldset disabled>` o un [`hp-fieldset`](/components/fieldset#controles-deshabilitados) deshabilitado también deshabilita los toggles que contiene, solos o en un grupo, salvo los de su primera leyenda. En ese caso ni la propiedad ni el atributo `disabled` del toggle cambian, como en un control nativo.
 
-Mientras un toggle está deshabilitado, los clics no llegan a sus listeners de `click` ni a los de los elementos que lo contienen. Un listener de la fase de captura en un contenedor sí los recibe.
+Mientras un toggle está deshabilitado, los clics no llegan a sus listeners de `click` ni a los de los elementos que lo contienen. Solo se ejecutan los listeners de la fase de captura de esos contenedores, y los que se añadieron al propio toggle con captura antes de que se cargara el paquete.
 
 `setPressed(valor)` cambia el estado sin emitir eventos en ambos modos; dentro de un grupo, la siguiente sincronización del grupo lo sobrescribe. Al pasar de suelto a un grupo, un toggle descarta su estado y toma el de `group.value`; al salir, conserva el estado visible.
 

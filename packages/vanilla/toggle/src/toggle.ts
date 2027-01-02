@@ -20,13 +20,14 @@ class ToggleElement extends HeadlessElement {
   // Without what a disabled group adds, which goes to `_inheritedDisabled`.
   private _disabled = false;
   private _inheritedDisabled = false;
+  private _wasInFieldset = false;
   // Mode at the last connection, to detect moves into or out of a group.
   private _grouped?: boolean;
   // `pressed` written while detached. Only a standalone toggle adopts it: in a
   // group the group's value wins.
   private _detachedPressed?: boolean;
   private _reflecting = false;
-  // Who wrote the `disabled` attribute, apart from a disabled group or fieldset.
+  // Who wrote the `disabled` attribute, apart from a disabled group.
   private _disabledAttribute: "consumer" | "toggle" | null = null;
 
   @property({ type: Boolean })
@@ -54,7 +55,7 @@ class ToggleElement extends HeadlessElement {
     if (this._group) {
       if (!this._disabled && this._disabledAttribute === "toggle") {
         this._disabledAttribute = null;
-        this._reflect("disabled", this._isDisabledAround);
+        this._reflect("disabled", this._inheritedDisabled);
       }
       return;
     }
@@ -69,14 +70,19 @@ class ToggleElement extends HeadlessElement {
     return this.disabled || isDisabledByFieldset(this);
   }
 
-  // Whether something other than the toggle puts the `disabled` attribute on it. In a group
-  // a fieldset does too: the group reads the attribute to know which toggles can be used.
-  private get _isDisabledAround(): boolean {
-    return this._inheritedDisabled || (this._group !== null && isDisabledByFieldset(this));
+  // hp-toggle-group reads it too, to know which toggles it has to skip.
+  private get _isDisabledInGroup(): boolean {
+    return this.hasAttribute("disabled") || isDisabledByFieldset(this);
   }
 
   private get _group(): (Element & { value?: string[] }) | null {
     return this.closest("hp-toggle-group");
+  }
+
+  constructor() {
+    super();
+    // Here, and in the capture phase, to run before the listeners that the page adds.
+    this.addEventListener("click", this._blockClick, true);
   }
 
   connectedCallback() {
@@ -101,7 +107,6 @@ class ToggleElement extends HeadlessElement {
       this._reflectOwnDisabled();
     }
     watchFieldsets(this, this._handleFieldsetChange, this.signal);
-    this.addEventListener("click", this._blockClick, true);
     this.addEventListener("click", this._handleClick);
     this.addEventListener("keydown", this._handleKeyDown);
     this._sync();
@@ -112,7 +117,6 @@ class ToggleElement extends HeadlessElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this.removeEventListener("click", this._blockClick, true);
     this.removeEventListener("click", this._handleClick);
     this.removeEventListener("keydown", this._handleKeyDown);
   }
@@ -129,7 +133,7 @@ class ToggleElement extends HeadlessElement {
       // in a group, and writing the attribute again must restore it.
       this._disabled = next !== null;
       this._disabledAttribute = next !== null ? "consumer" : null;
-      if (this._isDisabledAround) this._reflect("disabled", true);
+      if (this._inheritedDisabled) this._reflect("disabled", true);
     }
     if (old === next) return;
     if (name === "pressed") {
@@ -179,13 +183,11 @@ class ToggleElement extends HeadlessElement {
   // group also disables the toggles of the groups nested in it.
   private _syncInheritedDisabled() {
     this._inheritedDisabled = this.closest("hp-toggle-group[disabled]") !== null;
-    this._reflect("disabled", this._isDisabledAround || this._disabledAttribute !== null);
+    this._reflect("disabled", this._inheritedDisabled || this._disabledAttribute !== null);
   }
 
   private _handleFieldsetChange = () => {
-    // In a group this writes the attribute, and the change of the attribute updates the rest.
-    if (this._group) this._syncInheritedDisabled();
-    else this._sync();
+    if (isDisabledByFieldset(this) !== this._wasInFieldset) this._sync();
   };
 
   // A press by the user. `hp-toggle-press` follows `hp-change`, so a listener
@@ -209,6 +211,7 @@ class ToggleElement extends HeadlessElement {
   }
 
   private _sync() {
+    this._wasInFieldset = isDisabledByFieldset(this);
     const group = this._group;
     if (group) this._syncGrouped(group);
     else if (this.isConnected) this._syncStandalone();
@@ -227,7 +230,7 @@ class ToggleElement extends HeadlessElement {
       this.removeAttribute("aria-checked");
     }
     this.setAttribute("data-state", this._pressed ? "on" : "off");
-    if (this.hasAttribute("disabled")) {
+    if (this._isDisabledInGroup) {
       this.setAttribute("aria-disabled", "true");
       this.removeAttribute("tabindex");
     } else {
@@ -260,8 +263,7 @@ class ToggleElement extends HeadlessElement {
     }
   }
 
-  // A disabled native button gets no click. In the capture phase, to run before the
-  // listeners that the page added to the toggle.
+  // A disabled native button gets no click.
   private _blockClick = (e: MouseEvent) => {
     if (!this._isDisabled) return;
     e.preventDefault();
@@ -275,8 +277,11 @@ class ToggleElement extends HeadlessElement {
   // In a group, hp-toggle-group handles Space and Enter.
   private _handleKeyDown = (e: KeyboardEvent) => {
     // Keys from focusable content inside the toggle belong to that content.
-    if (this._group || this._isDisabled || e.target !== this) return;
-    if (e.key === " " || e.key === "Enter") {
+    if (e.target !== this || (e.key !== " " && e.key !== "Enter")) return;
+    if (this._group) {
+      // A group of an older version does not know about the fieldset.
+      if (isDisabledByFieldset(this)) e.stopPropagation();
+    } else if (!this._isDisabled) {
       e.preventDefault();
       if (!e.repeat) this._activate();
     }

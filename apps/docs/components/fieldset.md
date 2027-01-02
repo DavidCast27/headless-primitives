@@ -232,7 +232,7 @@ Como en HTML, los controles de la primera leyenda siguen habilitados y el formul
 - Un elemento que solo recibe `aria-disabled` se anuncia como deshabilitado, pero sigue funcionando si su código no lo comprueba. Por ejemplo, `hp-slider` se sigue moviendo con las flechas y `hp-select` se abre con el teclado. Usa también su propio `disabled`.
 - Un componente que no está en la lista y no contiene ninguno de esos controles no se deshabilita con el fieldset. Usa su propio `disabled`.
 - No uses un `MutationObserver` propio para mantener habilitado un control dentro de un fieldset deshabilitado. El fieldset lo vuelve a deshabilitar, los dos se responden sin fin y la página deja de responder.
-- Si clonas un solo control de un fieldset deshabilitado y pones la copia fuera de él, la copia sigue deshabilitada. Clonar el fieldset completo funciona, salvo con un `hp-radio-group` o un `hp-toggle-group` dentro: los radios y los toggles de la copia siguen deshabilitados al habilitarla.
+- Si clonas un solo control de un fieldset deshabilitado y pones la copia fuera de él, la copia sigue deshabilitada. Clonar el fieldset completo funciona, salvo con un `hp-radio-group` dentro: los radios de la copia siguen deshabilitados al habilitarla.
 - Si extiendes `HeadlessFieldset` con otra etiqueta, define el elemento antes de añadir su contenido. Si se define después, los componentes de la lista que ya estaban dentro no siguen su estado, y el formulario envía los que tienen un valor.
 
 ## Accesibilidad

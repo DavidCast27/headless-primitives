@@ -117,6 +117,17 @@ describe.each(["hp-button", "hp-toggle"])("%s", (tag) => {
       expectEnabled(get("button"), "-1");
     });
 
+    it("keeps the aria-disabled of the author where the fieldset does not disable it", async () => {
+      mount(`<${fieldset} id="group"><${legend}>${button}</${legend}></${fieldset}>`);
+      await frame();
+      get("button").setAttribute("aria-disabled", "true");
+      for (const disabled of [true, false]) {
+        get<Group>("group").disabled = disabled;
+        await settle();
+        expect(get("button").getAttribute("aria-disabled")).toBe("true");
+      }
+    });
+
     it.each(["hp-fieldset", "fieldset"])("is disabled by either of two, with %s", async (outer) => {
       mount(`<${outer} id="outer"><${fieldset} id="inner">${button}</${fieldset}></${outer}>`);
       await frame();
@@ -178,10 +189,10 @@ describe.each(["hp-button", "hp-toggle"])("%s", (tag) => {
   });
 
   // As in a native button. A framework can add its listener before the element is connected.
-  it("gives no click to its own listeners while it is disabled", () => {
+  it.each([false, true])("gives no click to its own listeners, capture %s", (capture) => {
     const button = document.createElement(tag) as Button;
     const onClick = vi.fn();
-    button.addEventListener("click", onClick);
+    button.addEventListener("click", onClick, capture);
     button.append(document.createElement("span"));
     document.body.append(button);
 
@@ -200,6 +211,7 @@ describe.each(["hp-button", "hp-toggle"])("%s", (tag) => {
 describe.each(["hp-fieldset", "fieldset"])("hp-toggle of a group in %s", (fieldset) => {
   const toggles = () => [...document.querySelectorAll<Button>("hp-toggle")];
   const tabindexes = () => toggles().map((toggle) => toggle.getAttribute("tabindex"));
+  const isOff = (toggle: Button) => toggle.getAttribute("aria-disabled") === "true";
   const group = () => document.querySelector<Group & { value: string[] }>("hp-toggle-group")!;
 
   async function frames() {
@@ -230,6 +242,12 @@ describe.each(["hp-fieldset", "fieldset"])("hp-toggle of a group in %s", (fields
         expect(toggle.getAttribute("aria-disabled")).toBe("true");
         expect(activations(toggle)).toBe(0);
       }
+      // Only the author writes this one, as in a native fieldset.
+      expect(toggles().map((toggle) => toggle.hasAttribute("disabled"))).toEqual([
+        false,
+        false,
+        true,
+      ]);
       expect(group().value).toEqual(["b"]);
       expect(toggles().map((toggle) => toggle.disabled)).toEqual([false, false, true]);
 
@@ -244,15 +262,24 @@ describe.each(["hp-fieldset", "fieldset"])("hp-toggle of a group in %s", (fields
       expect(group().value).toContain("a");
     });
 
+    // hp-toggle-group handles them, and one of an older version does not look at the fieldset.
+    it("keeps Space and Enter from the group", async () => {
+      await setDisabled(get<Group>("group"), true);
+      const onKeyDown = vi.fn();
+      group().addEventListener("keydown", onKeyDown);
+      activations(toggles()[0]);
+      expect(onKeyDown).not.toHaveBeenCalled();
+    });
+
     it("is disabled by the fieldset or by the group", async () => {
       await setDisabled(get<Group>("group"), true);
       await setDisabled(group(), true);
       await setDisabled(get<Group>("group"), false);
-      expect(toggles().every((toggle) => toggle.hasAttribute("disabled"))).toBe(true);
+      expect(toggles().every(isOff)).toBe(true);
 
       await setDisabled(get<Group>("group"), true);
       await setDisabled(group(), false);
-      expect(toggles().every((toggle) => toggle.hasAttribute("disabled"))).toBe(true);
+      expect(toggles().every(isOff)).toBe(true);
 
       await setDisabled(get<Group>("group"), false);
       expect(tabindexes()).toEqual(["-1", "0", null]);
@@ -263,10 +290,42 @@ describe.each(["hp-fieldset", "fieldset"])("hp-toggle of a group in %s", (fields
       toggles()[0].setAttribute("disabled", "");
       toggles()[2].removeAttribute("disabled");
       await frames();
-      expect(toggles().every((toggle) => toggle.hasAttribute("disabled"))).toBe(true);
+      expect(toggles().every(isOff)).toBe(true);
 
       await setDisabled(get<Group>("group"), false);
       expect(tabindexes()).toEqual([null, "0", "-1"]);
+    });
+
+    // What `?disabled` of Lit does, in a page that disables the fieldset and the toggle for
+    // different reasons.
+    it.each([
+      ["in the render that enables the fieldset", false],
+      ["while the fieldset is disabled", true],
+    ])("keeps a disabled that the page sets %s", async (_, isSetBefore) => {
+      await setDisabled(get<Group>("group"), true);
+      const [first] = toggles();
+      if (isSetBefore) {
+        first.toggleAttribute("disabled", true);
+        await setDisabled(get<Group>("group"), false);
+      } else {
+        get<Group>("group").disabled = false;
+        first.toggleAttribute("disabled", true);
+        await frames();
+      }
+      expect(first.disabled).toBe(true);
+      expect(first.hasAttribute("disabled")).toBe(true);
+      expectDisabled(first);
+      expect(tabindexes()).toEqual([null, "0", null]);
+    });
+
+    it("works in a clone that is enabled", async () => {
+      await setDisabled(get<Group>("group"), true);
+      const clone = get("group").cloneNode(true) as Group;
+      get("group").replaceWith(clone);
+      await frames();
+      expect(toggles().every(isOff)).toBe(true);
+      await setDisabled(clone, false);
+      expect(tabindexes()).toEqual(["-1", "0", null]);
     });
 
     it("leaves the disabled of the fieldset behind when it moves out", async () => {
