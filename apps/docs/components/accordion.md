@@ -253,10 +253,10 @@ Contenedor principal que coordina múltiples paneles de acordeón.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                                                                                                                                                                                           |
-| -------------------- | --------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `single-panel`       | `boolean` | `false`     | Si está presente, solo un panel está abierto: al abrir uno, sea el usuario o el código, se cierra el que estaba abierto. El trigger del panel abierto no lo contrae: ver [Modo de Panel Único](#modo-de-panel-unico). |
-| `disabled`           | `boolean` | `false`     | Si está presente, deshabilita todos los paneles del acordeón.                                                                                                                                                         |
+| Atributo / Propiedad | Tipo      | Por Defecto | Descripción                                                                                                                                                                                                                                                                                                               |
+| -------------------- | --------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `single-panel`       | `boolean` | `false`     | Si está presente, solo un panel está abierto: al abrir uno, sea el usuario o el código, se cierra el que estaba abierto. El trigger del panel abierto no lo contrae: ver [Modo de Panel Único](#modo-de-panel-unico). `single-panel="false"`, que es lo que escribe Vue con `:single-panel="false"`, cuenta como `false`. |
+| `disabled`           | `boolean` | `false`     | Si está presente, deshabilita todos los paneles del acordeón.                                                                                                                                                                                                                                                             |
 
 #### Eventos
 
@@ -277,6 +277,8 @@ Panel individual dentro del acordeón.
 | `value`              | `string`  | auto (UUID) | Identificador único del panel.                 |
 | `open`               | `boolean` | `false`     | Si está presente, el panel está expandido.     |
 | `disabled`           | `boolean` | `false`     | Si está presente, deshabilita solo este panel. |
+
+Al borrar `value` con `null`, `undefined`, `""` o quitando el atributo, el panel vuelve al valor generado que tenía. El valor generado no se escribe en el atributo.
 
 #### Eventos
 
