@@ -164,8 +164,14 @@ export class Stepper extends HeadlessElement {
   // Internal helpers
   // ---------------------------------------------------------------------------
 
+  /** The parts of this stepper, without the ones of a stepper inside a panel. */
+  private _own(selector: string): HTMLElement[] {
+    const parts = Array.from(this.querySelectorAll<HTMLElement>(selector));
+    return parts.filter((part) => part.closest("hp-stepper") === this);
+  }
+
   private _totalSteps(): number {
-    const items = this.querySelectorAll("hp-stepper-item");
+    const items = this._own("hp-stepper-item");
     return items.length > 0 ? items.length : Math.max(0, Math.floor(this._steps));
   }
 
@@ -173,7 +179,7 @@ export class Stepper extends HeadlessElement {
   private _settleValue(): boolean {
     const total = this._totalSteps();
     if (total === 0) return false;
-    const hasItems = this.querySelector("hp-stepper-item") !== null;
+    const hasItems = this._own("hp-stepper-item").length > 0;
     if (this._pending !== null && this._pending < total) {
       this._value = this._pending;
       this._pending = null;
@@ -199,15 +205,7 @@ export class Stepper extends HeadlessElement {
     // They call one by one, so this waits for all of them.
     requestAnimationFrame(() => {
       this._checkScheduled = false;
-      if (this._done) return;
-      const items = Array.from(this.querySelectorAll("hp-stepper-item"));
-      const hasActive = items.some((item) => item.getAttribute("data-state") === "active");
-      const hasMoved = items.some((item, i) => {
-        const index = item.getAttribute("data-index");
-        return index !== null && index !== String(i);
-      });
-      const isWaiting = this._pending !== null || this._value !== this._reported;
-      if (!hasActive || hasMoved || isWaiting) this._sync();
+      if (!this._done) this._sync();
     });
   }
 
@@ -216,12 +214,12 @@ export class Stepper extends HeadlessElement {
     try {
       this.setAttribute("data-orientation", this._orientation);
 
-      const list = this.querySelector("hp-stepper-list");
+      const list = this._own("hp-stepper-list")[0];
       if (list) list.setAttribute("aria-orientation", this._orientation);
 
       const current = this._value;
-      const items = Array.from(this.querySelectorAll<HTMLElement>("hp-stepper-item"));
-      const panels = Array.from(this.querySelectorAll<HTMLElement>("hp-stepper-panel"));
+      const items = this._own("hp-stepper-item");
+      const panels = this._own("hp-stepper-panel");
 
       items.forEach((item, i) => {
         const state: StepState = i < current ? "completed" : i === current ? "active" : "pending";
@@ -258,9 +256,9 @@ export class Stepper extends HeadlessElement {
       }
 
       // Sync prev/next/finish buttons
-      const prevBtns = Array.from(this.querySelectorAll<HTMLElement>("hp-stepper-prev"));
-      const nextBtns = Array.from(this.querySelectorAll<HTMLElement>("hp-stepper-next"));
-      const finishBtns = Array.from(this.querySelectorAll<HTMLElement>("hp-stepper-finish"));
+      const prevBtns = this._own("hp-stepper-prev");
+      const nextBtns = this._own("hp-stepper-next");
+      const finishBtns = this._own("hp-stepper-finish");
       const total = this._totalSteps();
       const isLast = current >= total - 1;
 
@@ -297,10 +295,10 @@ export class Stepper extends HeadlessElement {
     const step = (event.target as Element).closest("hp-stepper-item");
     if (step?.closest("hp-stepper") !== this) return;
 
-    const list = this.querySelector("hp-stepper-list");
+    const list = this._own("hp-stepper-list")[0];
     if (!list) return;
 
-    const items = Array.from(this.querySelectorAll<HTMLElement>("hp-stepper-item")).filter(
+    const items = this._own("hp-stepper-item").filter(
       (item) => item.getAttribute("aria-disabled") !== "true",
     );
 

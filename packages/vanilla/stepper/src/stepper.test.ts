@@ -879,6 +879,85 @@ describe("Stepper Components", () => {
       expect(root.value).toBe(0);
     });
 
+    describe("when the number of steps changes", () => {
+      const isNextDisabled = (root: Stepper) =>
+        root.querySelector("hp-stepper-next")!.hasAttribute("disabled");
+
+      it("disables Next when the steps after the active one are removed", async () => {
+        const root = createStepper(1);
+        await waitForUpdate(root);
+        expect(isNextDisabled(root)).toBe(false);
+
+        removeStep(root, 2);
+        await waitForUpdate(root);
+
+        expectActive(root, 1);
+        expect(isNextDisabled(root)).toBe(true);
+      });
+
+      it("enables Next when a step is added after the last one", async () => {
+        const root = createStepper(2);
+        await waitForUpdate(root);
+        expect(isNextDisabled(root)).toBe(true);
+
+        addSteps(root, 1);
+        await waitForUpdate(root);
+
+        expectActive(root, 2);
+        expect(isNextDisabled(root)).toBe(false);
+      });
+    });
+
+    describe("with a stepper in the active panel", () => {
+      const own = (root: Stepper, selector: string) =>
+        Array.from(root.querySelectorAll(selector)).filter(
+          (el) => el.parentElement!.closest("hp-stepper") === root,
+        );
+      const ownStates = (root: Stepper) =>
+        ["hp-stepper-item", "hp-stepper-panel"].map((selector) =>
+          own(root, selector).map((el) => el.getAttribute("data-state")),
+        );
+      const innerStates = [
+        ["completed", "active", "pending"],
+        ["hidden", "active", "hidden"],
+      ];
+
+      it.each(["first", "last"])("keeps both apart with the outer list %s", async (place) => {
+        const outer = createStepper(0);
+        const inner = createStepper(1);
+        outer.querySelector("hp-stepper-panel")!.replaceChildren(inner);
+        if (place === "last") outer.append(outer.querySelector("hp-stepper-list")!);
+        await waitForUpdate(outer);
+        const list = own(outer, "hp-stepper-list")[0];
+        const first = [
+          ["active", "pending", "pending"],
+          ["active", "hidden", "hidden"],
+        ];
+        expect(ownStates(outer)).toEqual(first);
+        expect(ownStates(inner)).toEqual(innerStates);
+
+        list.append(document.createElement("hp-stepper-item"));
+        await waitForUpdate(outer);
+        expect(ownStates(outer)[0]).toEqual(["active", "pending", "pending", "pending"]);
+        expect(ownStates(inner)).toEqual(innerStates);
+
+        list.lastElementChild!.remove();
+        await waitForUpdate(outer);
+        expect(ownStates(outer)).toEqual(first);
+        expect(ownStates(inner)).toEqual(innerStates);
+
+        outer.value = 3;
+        expect(outer.value).toBe(0);
+        outer.value = 2;
+        expect(ownStates(outer)[0]).toEqual(["completed", "completed", "active"]);
+        expect(ownStates(inner)).toEqual(innerStates);
+        inner.orientation = "vertical";
+        expect(list.getAttribute("aria-orientation")).toBe("horizontal");
+        outer.complete();
+        expect(own(inner, "hp-stepper-prev")[0].hasAttribute("disabled")).toBe(false);
+      });
+    });
+
     describe("when steps are removed", () => {
       it("keeps the active step where `value` says when one before it is removed", async () => {
         const root = createStepper(1);
