@@ -82,7 +82,7 @@ export abstract class ColorRangeElement extends ColorElement {
     this._setDragging(false);
     if (this._editing) {
       this._editing = false;
-      this.owner.cancelUserChange();
+      this.owner.colorState.cancelUserChange();
     }
     super.disconnectedCallback();
   }
@@ -96,14 +96,14 @@ export abstract class ColorRangeElement extends ColorElement {
 
   private _apply(channels: Partial<ColorChannels>): void {
     this._editing = true;
-    this.owner.applyUserChange(channels);
+    this.owner.colorState.applyUserChange(channels);
   }
 
   private _finish(): void {
     this._setDragging(false);
     if (!this._editing) return;
     this._editing = false;
-    this.owner.commitUserChange();
+    this.owner.colorState.commitUserChange();
   }
 
   private _setDragging(dragging: boolean): void {

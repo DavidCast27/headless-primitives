@@ -122,7 +122,9 @@ export class HeadlessColorSwatch extends ColorElement {
     if (this._isCurrent) return;
     // Kept because a listener of the first event may remove this element.
     const { owner } = this;
-    owner.applyUserChange(preserveAchromatic(this._shownChannels, owner.colorState.channels));
-    owner.commitUserChange();
+    owner.colorState.applyUserChange(
+      preserveAchromatic(this._shownChannels, owner.colorState.channels),
+    );
+    owner.colorState.commitUserChange();
   }
 }
