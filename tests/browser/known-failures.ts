@@ -150,19 +150,6 @@ export const knownFailures: Record<string, KnownFailures> = {
     "K11 a field": "it takes the keys of a field in an item",
   },
 
-  "radio-group": {
-    K2: "the keys do not get past it, and select it",
-    K3: "left and right are reversed, as in #286",
-    K5: "it cancels them",
-    "K8 after a change": "Tab cannot enter it if its selected radio is hidden or inert",
-    K9: "the focus goes to <body>",
-  },
-
-  "radio-group in a toolbar": {
-    K4: "up and down change its value",
-    K7: "the arrows change its value",
-  },
-
   accordion: {
     "K1 disabled": "the keys do not get past it",
     K2: "the keys do not get past it",

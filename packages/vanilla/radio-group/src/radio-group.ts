@@ -1,5 +1,21 @@
-import { FormAssociatedElement, HeadlessElement, customElement } from "@headless-primitives/utils";
+import {
+  FormAssociatedElement,
+  HeadlessElement,
+  ListFocus,
+  ListNavigation,
+  customElement,
+  type ListOptions,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
+
+// What hp-toolbar counts as a popup. It has its own tab stops, also inside a toolbar.
+const POPUP =
+  "[role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], dialog, [popover]";
+
+const isDisabled = (radio: HeadlessRadio) => radio.disabled ?? radio.hasAttribute("disabled");
+
+// From the attribute while the radio is not upgraded.
+const valueOf = (radio: HeadlessRadio) => radio.value || radio.getAttribute("value") || "";
 
 // The outer group also disables the radios of the ones nested in it.
 function isInDisabledGroup(radio: Element): boolean {
@@ -18,6 +34,27 @@ export class HeadlessRadioGroup extends FormAssociatedElement {
   private _defaultValue: string | null = null;
   private _required = false;
   private _orientation: "horizontal" | "vertical" = "vertical";
+  private readonly _list: ListOptions = {
+    root: this,
+    items: () => this._getRadios(),
+    // The toolbar moves with the arrows of its own direction.
+    orientation: () => {
+      const toolbar = this._toolbar;
+      if (!toolbar) return "both";
+      return toolbar.getAttribute("orientation") === "horizontal" ? "vertical" : "horizontal";
+    },
+  };
+  private readonly _navigation = new ListNavigation(this._list);
+  private readonly _focus = new ListFocus({
+    list: this._list,
+    mode: () => (this._toolbar ? "focus-only" : "tab-stop"),
+    // APG: the checked radio, or the first one while none is. Not the last one used.
+    entry: () => {
+      const usable = this._getRadios().filter((radio) => this._navigation.isUsable(radio));
+      return usable.find((radio) => this._isSelected(radio)) ?? usable[0];
+    },
+    itemValue: (item) => valueOf(item as HeadlessRadio),
+  });
 
   @property({ type: String, reflect: true, useDefault: true })
   get value(): string {
@@ -56,10 +93,14 @@ export class HeadlessRadioGroup extends FormAssociatedElement {
       signal: this.signal,
     });
     this.addEventListener("keydown", this._handleKeyDown, { signal: this.signal });
-    this.addEventListener("slotchange", () => this._updateRadios(), { signal: this.signal });
-    this._sync();
+    this._focus.connect();
     this._updateRadios();
     requestAnimationFrame(() => this._updateRadios());
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._focus.disconnect();
   }
 
   override formDisabledCallback() {
@@ -108,21 +149,38 @@ export class HeadlessRadioGroup extends FormAssociatedElement {
   }
 
   private _syncRadios() {
-    const radios = this._getRadios();
-    const isDisabled = (radio: HeadlessRadio) => radio.disabled ?? radio.hasAttribute("disabled");
-    let hasTabStop = false;
-    radios.forEach((radio) => {
-      // Read value from attribute as fallback for timing issues
-      const radioValue = radio.value || radio.getAttribute("value") || "";
-      const isChecked = radioValue === this.value;
-      if (typeof radio.setChecked === "function") radio.setChecked(isChecked);
-      if (isChecked && !isDisabled(radio)) hasTabStop = true;
-    });
-    // APG: with nothing checked, the group is entered through its first usable radio.
-    if (!hasTabStop) radios.find((radio) => !isDisabled(radio))?.setAttribute("tabindex", "0");
+    this._getRadios().forEach((radio) => radio.setChecked?.(this._isSelected(radio)));
+    if (this._toolbar) this._moveToolbarStop();
+    else this._focus.sync();
     // As with native radios, a checked radio that is disabled is not sent. In a disabled
     // group, all of them are.
-    this.setFormValue(hasTabStop ? this._value : null, this._value);
+    const isSent = this._getRadios().some((each) => this._isSelected(each) && !isDisabled(each));
+    this.setFormValue(isSent ? this._value : null, this._value);
+  }
+
+  private _isSelected(radio: HeadlessRadio) {
+    return valueOf(radio) === this._value;
+  }
+
+  /** The toolbar around the group, which then owns the tab stop and some of the keys. */
+  private get _toolbar(): Element | null {
+    // Until it is defined, it does nothing for the group.
+    const toolbar = this.closest("hp-toolbar:defined");
+    return toolbar?.contains(this.closest(POPUP)) ? null : toolbar;
+  }
+
+  // The toolbar decides whether its tab stop is in this group, and gives it to the first radio.
+  // The user enters through the checked one.
+  private _moveToolbarStop() {
+    if (this._focus.current) return;
+    const radios = this._getRadios();
+    const stop = radios.find((radio) => radio.getAttribute("tabindex") === "0");
+    const checked = radios.find(
+      (radio) => this._isSelected(radio) && this._navigation.isUsable(radio),
+    );
+    if (!stop || !checked || stop === checked) return;
+    stop.setAttribute("tabindex", "-1");
+    checked.setAttribute("tabindex", "0");
   }
 
   private _handleRadioSelect = (event: CustomEvent) => {
@@ -136,45 +194,34 @@ export class HeadlessRadioGroup extends FormAssociatedElement {
   };
 
   private _handleKeyDown = (event: KeyboardEvent) => {
-    if (this.isDisabled) return;
-    const radios = this._getRadios().filter((r) => !r.disabled);
-    const currentIndex = radios.indexOf(event.target as HeadlessRadio);
-    if (currentIndex === -1) return;
+    // Not the keys of what is inside a radio.
+    const radio = this._getRadios().find((each) => each === event.target);
+    if (!radio || isDisabled(radio)) return;
+    const isInToolbar = this._toolbar !== null;
 
-    let nextIndex = -1;
-    switch (event.key) {
-      case "ArrowDown":
-      case "ArrowRight":
-        event.preventDefault();
-        nextIndex = (currentIndex + 1) % radios.length;
-        break;
-      case "ArrowUp":
-      case "ArrowLeft":
-        event.preventDefault();
-        nextIndex = (currentIndex - 1 + radios.length) % radios.length;
-        break;
-      case "Home":
-        event.preventDefault();
-        nextIndex = 0;
-        break;
-      case "End":
-        event.preventDefault();
-        nextIndex = radios.length - 1;
-        break;
-      case " ":
-        // Cancelled also on the checked radio, so that the page does not scroll.
-        event.preventDefault();
-        if (!radios[currentIndex].checked) nextIndex = currentIndex;
-        break;
+    if (event.key === " " || (event.key === "Enter" && isInToolbar)) {
+      // Cancelled also on the checked radio, so that the page does not scroll.
+      event.preventDefault();
+      this._select(radio);
+      return;
     }
+    // The toolbar goes to its own ends.
+    if (isInToolbar && (event.key === "Home" || event.key === "End")) return;
 
-    if (nextIndex !== -1) {
-      radios[nextIndex].focus();
-      this.value = radios[nextIndex].value;
-      this._syncRadios();
-      this.emit("change", { value: this.value });
-    }
+    const next = this._navigation.next(event, radio) as HeadlessRadio | null | undefined;
+    if (next === undefined) return;
+    event.preventDefault();
+    if (!next) return;
+    this._focus.move(next);
+    // APG: in a toolbar the user goes past the radios to reach the other items.
+    if (!isInToolbar) this._select(next);
   };
+
+  private _select(radio: HeadlessRadio) {
+    if (radio.checked) return;
+    this.value = valueOf(radio);
+    this.emit("change", { value: this.value });
+  }
 }
 
 @customElement("hp-radio")
@@ -221,6 +268,8 @@ export class HeadlessRadio extends HeadlessElement {
     this._sync();
     // A group that is already connected has synced its radios without this one.
     this._group = this.closest<HeadlessRadioGroup>("hp-radio-group");
+    // In happy-dom, the group may not find the radio yet.
+    if (this._group?.["_isSelected"]?.(this)) this.setChecked(true);
     this._syncGroup();
   }
 
@@ -267,12 +316,14 @@ export class HeadlessRadio extends HeadlessElement {
 
   private _sync() {
     this.setAttribute("aria-checked", String(this._checked));
-    this.setAttribute("tabindex", this._checked ? "0" : "-1");
     if (this.disabled) {
       this.setAttribute("aria-disabled", "true");
+      // So that a click does not focus it.
       this.removeAttribute("tabindex");
     } else {
       this.removeAttribute("aria-disabled");
+      // The group or the toolbar around it gives the "0" to one of them.
+      if (!this.hasAttribute("tabindex")) this.setAttribute("tabindex", "-1");
     }
   }
 
