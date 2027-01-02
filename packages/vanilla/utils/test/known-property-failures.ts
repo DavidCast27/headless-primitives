@@ -167,11 +167,6 @@ export const knownFailures: Record<string, Record<string, string>> = {
     'hp-toast-container.position = "wrong"': "any value is stored",
   },
 
-  toggle: {
-    "hp-toggle.value = null": "null and undefined are stored",
-    "hp-toggle.value = undefined": "null and undefined are stored",
-  },
-
   "toggle-group": {
     'hp-toggle-group.type = "wrong"': "any text is taken",
   },
