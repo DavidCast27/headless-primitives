@@ -355,6 +355,10 @@ export class TabTrigger extends HeadlessElement {
       "aria-disabled",
       this._disabled || this.hasAttribute("disabled") ? "true" : "false",
     );
+    // The list would remove it, and a tab that is disabled from the start has "-1".
+    if (isDisabled(this) && this.getAttribute("tabindex") === "0") {
+      this.setAttribute("tabindex", "-1");
+    }
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {

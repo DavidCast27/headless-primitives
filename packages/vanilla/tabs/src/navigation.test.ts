@@ -75,6 +75,17 @@ describe("the tab stop", () => {
     expect(changes).toEqual([]);
   });
 
+  it.each([
+    ["from the start", "disabled"],
+    ["later", ""],
+  ])("leaves -1 on a tab that is disabled %s", async (_, attrs) => {
+    await mount(`value="a"`, markup("a", attrs) + markup("b"));
+    tabOf("a").disabled = true;
+    await settle();
+    expect(tabOf("a").getAttribute("tabindex")).toBe("-1");
+    expect(stops()).toEqual(["b"]);
+  });
+
   it("goes to a tab that arrives with the value, which is selected", async () => {
     const root = await mount(`value="late"`);
     document.querySelector("hp-tab-list")!.insertAdjacentHTML("beforeend", markup("late"));
