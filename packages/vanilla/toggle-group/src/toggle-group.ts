@@ -1,5 +1,5 @@
 import { HeadlessToggle } from "@headless-primitives/toggle";
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import { HeadlessElement, customElement, oneOf } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { ToggleGroupValue } from "./types.js";
 
@@ -63,7 +63,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
     return this._orientation;
   }
   set orientation(v: "horizontal" | "vertical") {
-    this._orientation = v || "horizontal";
+    this._orientation = oneOf(v, ["horizontal", "vertical"], "horizontal");
   }
 
   @property({ type: String, reflect: true, useDefault: true })
@@ -82,6 +82,9 @@ export class HeadlessToggleGroup extends HeadlessElement {
   private _observer: MutationObserver | null = null;
   private _checkPending = false;
 
+  // Lit has to know it, to apply a value that was set before the element is defined. The
+  // attribute is only read when the group connects.
+  @property({ attribute: false })
   get value(): string[] {
     return [...this._value];
   }
@@ -118,7 +121,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
     this._observer.observe(this, { subtree: true, childList: true, attributes: true });
 
     // Set aria-orientation immediately
-    this.setAttribute("aria-orientation", this.getAttribute("orientation") || "horizontal");
+    this.setAttribute("aria-orientation", this.orientation);
 
     // Double rAF to ensure children are upgraded in dynamic injection contexts
     requestAnimationFrame(() => requestAnimationFrame(() => this._updateToggles()));
@@ -133,7 +136,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
     super.attributeChangedCallback(name, old, next);
     if (!this.isConnected || old === next) return;
     if (name === "orientation") {
-      this.setAttribute("aria-orientation", next === "vertical" ? "vertical" : "horizontal");
+      this.setAttribute("aria-orientation", this.orientation);
     }
     if (name === "disabled") {
       this._updateToggles();
@@ -146,7 +149,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
   private _updateToggles() {
     // Like a native fieldset, it also reaches the toggles of nested groups
     this.querySelectorAll<HeadlessToggle>("hp-toggle").forEach(syncDisabled);
-    this.setAttribute("aria-orientation", this.getAttribute("orientation") || "horizontal");
+    this.setAttribute("aria-orientation", this.orientation);
     if (this.hasAttribute("required")) {
       this.setAttribute("aria-required", "true");
     } else {
