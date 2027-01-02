@@ -580,8 +580,10 @@ describe("properties that a framework clears", () => {
     expect(slots()[0].placeholder).toBe("○");
   });
 
-  it("accepts a placeholder that is a number", () => {
-    Object.assign(pin, { placeholder: 7 });
-    expect(slots()[0].placeholder).toBe("7");
+  it.each([7, 0])("accepts the number %d as its placeholder", (number) => {
+    Object.assign(pin, { placeholder: number });
+    expect(slots()[0].placeholder).toBe(String(number));
+    document.body.append(pin);
+    expect(slots()[0].placeholder).toBe(String(number));
   });
 });
