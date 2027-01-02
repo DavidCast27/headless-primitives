@@ -259,7 +259,17 @@ Popup listbox con los items.
 
 - `role="listbox"` — Siempre presente.
 - `data-state` — `"open"` | `"closed"`.
+- `data-side` — `"bottom"` | `"top"`. El lado del trigger en el que está la lista. Solo está presente mientras está abierta.
+- `data-align` — `"start"`. Solo está presente mientras la lista está abierta.
 - `aria-hidden` — Sincronizado con estado.
+
+#### Posición
+
+La lista se abre 6px debajo del trigger. Si no cabe debajo y sí encima, se abre encima. Si no cabe en ningún lado, o si un contenedor con `overflow` la cortaría por arriba, se queda debajo.
+
+Si es más ancha que el campo y no cabe a la derecha, se mueve a la izquierda para no salir de la ventana. Dentro de un contenedor con `overflow` se mueve como mucho hasta el borde izquierdo de ese contenedor.
+
+El componente calcula `top` y `left`. Para separar más la lista usa `margin-top`, que cuenta cuando está debajo, y `margin-bottom`, que cuenta cuando está encima.
 
 ### `hp-select-item`
 

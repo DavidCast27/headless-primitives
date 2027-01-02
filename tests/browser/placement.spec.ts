@@ -149,6 +149,18 @@ for (const subject of panelsOf("P5")) {
       }),
     );
   }
+  // The container cuts what is outside of it, and no scroll gets to what is before its start. The
+  // panel is wider than the container: its end can be out of view, as it is out of the window.
+  const title = "moved by the window, it does not go out of its container";
+  test(
+    ...cell(subject, "P5", "in a container", title, async ({ page, judge }) => {
+      const box = "right: 0; top: 100px; width: 240px; height: 400px";
+      const panel = await open(page, subject, { box, place: "left: 60px; top: 20px", width: 300 });
+      const view = await panel.view();
+      const unseen = view.unseen.filter((part) => part !== "right edge");
+      judge()(unseen, report(view)).toEqual([]);
+    }),
+  );
 }
 
 // P6: something moves the anchor, and the panel stays open.
