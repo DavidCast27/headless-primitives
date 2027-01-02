@@ -504,7 +504,7 @@ Un `<label>` que rodea el picker le pertenece a él, no a sus controles: **el ca
 
 ### Restablecer el formulario
 
-`form.reset()` devuelve el picker al color que tenía cuando se añadió al documento por primera vez, con todas sus piezas, y descarta el texto pendiente de aplicar. Al volver atrás en el historial, el navegador restaura el último color. Ninguno de los dos casos emite eventos: si guardas el color en tu aplicación, actualízalo en el evento `reset` del formulario. React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
+`form.reset()` devuelve el picker al color que tenía cuando se añadió al documento por primera vez, con todas sus piezas, y descarta el texto pendiente de aplicar. Al volver atrás en el historial, el navegador restaura el último color. Ninguno de los dos casos emite eventos: si guardas el color en tu aplicación, actualízalo en un `setTimeout` dentro del evento `reset` del formulario, porque durante el evento, `picker.value` todavía es el anterior. Una microtarea no basta: con un clic en el botón de restablecer, se ejecuta antes del cambio. React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
 
 Cambiar después el atributo `value` no cambia el color inicial. Un color que asignes en el evento `reset` se pierde, porque el navegador restablece el picker después.
 

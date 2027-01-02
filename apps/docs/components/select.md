@@ -233,7 +233,7 @@ form.addEventListener("submit", (event) => {
 
 ### Restablecer el formulario
 
-`form.reset()` devuelve el select al valor que tenía cuando se añadió al documento por primera vez, aunque no tenga `name`. Al volver atrás en el historial, el navegador restaura el último valor. Ninguno de los dos casos emite `hp-change`: si guardas el valor en tu aplicación, actualízalo en el evento `reset` del formulario. React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
+`form.reset()` devuelve el select al valor que tenía cuando se añadió al documento por primera vez, aunque no tenga `name`. Al volver atrás en el historial, el navegador restaura el último valor. Ninguno de los dos casos emite `hp-change`: si guardas el valor en tu aplicación, actualízalo en un `setTimeout` dentro del evento `reset` del formulario, porque durante el evento, `select.value` todavía es el anterior. Una microtarea no basta: con un clic en el botón de restablecer, se ejecuta antes del cambio. React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
 
 Cambiar después el atributo `value` no cambia el valor inicial, y una copia hecha con `cloneNode()` toma como valor inicial el que tenía el select al copiarlo.
 
