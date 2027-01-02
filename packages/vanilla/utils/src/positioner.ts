@@ -205,9 +205,15 @@ export class Positioner {
       ) ?? askedAlign;
     const across = clamp(startOfEdge(chosenAlign, size), size, cross, gap);
 
-    const [left, top] = isBeside ? insetsAt(along, across) : insetsAt(across, along);
+    const place = isBeside ? ([along, across] as const) : ([across, along] as const);
+    const [left, top] = insetsAt(...place);
     setInset(panel, "left", left);
     setInset(panel, "top", top);
+    // From right to left, `left` does nothing in a panel with a `right` and a width of the page.
+    if (!ownStyleOf(panel, "right") && !isNear(insetsAt(...place)[0], left)) {
+      writeStyle(panel, style, "right", "auto");
+      return this.update();
+    }
     if (!isAtPoint) setMarginRight(panel, style, sum - parseFloat(panel.style.left));
     setAttribute(panel, "data-side", chosenSide);
     setAttribute(panel, "data-align", chosenAlign);

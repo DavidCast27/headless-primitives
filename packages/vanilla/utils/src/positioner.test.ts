@@ -32,6 +32,8 @@ interface PanelLayout extends Box {
   staticPlace?: { left: number; top: number };
   /** Its own transform: the computed styles, and the scale and the offset that they give it. */
   own?: { css: Record<string, string>; scale: number; x: number; y: number };
+  /** From right to left, with a `right` and a width of the page: it stays here, whatever `left` is. */
+  heldAt?: number;
   /** Above and below, with `box-sizing: content-box`. */
   padding?: number;
   /** The largest height that it has had since the test reset it. */
@@ -117,7 +119,8 @@ function panelWith(layout: PanelLayout): HTMLElement {
     const own = layout.own ?? { scale: 1, x: 0, y: 0 };
     const insetOf = (name: "left" | "top") =>
       panel.style[name] ? px(name) : (layout.staticPlace?.[name] ?? 0);
-    const left = marginLeft + own.x + insetOf("left");
+    const isHeld = layout.heldAt !== undefined && panel.style.right !== "auto";
+    const left = marginLeft + own.x + (isHeld ? layout.heldAt! : insetOf("left"));
     return new DOMRect(
       origin.x + scale * (isMirrored ? -left - width() : left),
       origin.y + scale * (marginTop + own.y + insetOf("top")),
@@ -396,6 +399,37 @@ describe("Positioner", () => {
       const panel = rtl(size);
       place(panel, at(100, 200), beside);
       expect(placeOf(panel)).toEqual([180, 200, "inline-start", "start"]);
+    });
+  });
+
+  // The browser ignores `left` then, and still says that it is the one that was written.
+  describe("from right to left, with a `right` and a width of the page", () => {
+    it("places the panel, and stops", () => {
+      const panel = panelWith({ ...size, heldAt: 20 });
+      compute(panel, { direction: "rtl" });
+      place(panel, at(300, 200));
+      expect(placeOf(panel)).toEqual([180, 220, "bottom", "start"]);
+      for (let frame = 0; frame < 5; frame++) nextFrame();
+      expect(panel.style.left).toBe("180px");
+    });
+
+    it("gives the page its `right` back", async () => {
+      const panel = panelWith({ ...size, heldAt: 20 });
+      compute(panel, { direction: "rtl" });
+      panel.style.right = "0px";
+      place(panel, at(300, 200));
+      expect(panel.style.right).toBe("auto");
+      controller.abort();
+      await settle();
+      expect(panel.style.right).toBe("0px");
+    });
+
+    it("leaves `right` alone when `left` does what it says", () => {
+      const panel = panelWith(size);
+      compute(panel, { direction: "rtl" });
+      panel.style.right = "0px";
+      place(panel, at(300, 200));
+      expect(panel.style.right).toBe("0px");
     });
   });
 
