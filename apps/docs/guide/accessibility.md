@@ -75,6 +75,8 @@ Todos los componentes interactivos son completamente navegables sin ratón.
 | `ArrowUp` / `ArrowDown`    | Mueve selección entre opciones |
 | `ArrowLeft` / `ArrowRight` | Igual que arriba / abajo       |
 
+Dentro de un `hp-toolbar`, las flechas solo mueven el foco, y `Space` o `Enter` selecciona.
+
 **Dialog**
 
 | Tecla       | Comportamiento                                 |
