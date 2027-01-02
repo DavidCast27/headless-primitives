@@ -226,7 +226,7 @@ Para el navegador, es un control de formulario deshabilitado y coincide con `:di
 
 ### Hidratación
 
-El grupo no añade elementos, así que se puede cargar antes o después de la hidratación. En el servidor, React no escribe `value` si es un array: pasa un texto (`value="bold,italic"`) para que el HTML ya tenga la selección, que también es el valor al que vuelve `form.reset()`.
+El grupo no añade elementos, así que se puede cargar antes o después de la hidratación. En el servidor, React y Vue no escriben `value` si es un array: pasa un texto (`value="bold,italic"`) para que el HTML ya tenga la selección, que también es el valor al que vuelve `form.reset()`.
 
 ## API Reference
 
