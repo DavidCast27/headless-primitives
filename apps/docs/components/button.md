@@ -141,8 +141,8 @@ Custom element de un solo nodo con rol `button` por defecto, activable con tecla
 #### Atributos ARIA gestionados automáticamente
 
 - `role="button"` — Asignado automáticamente si no se especifica.
-- `aria-disabled` — Sincronizado con el atributo `disabled`.
-- `tabindex="0"` — Forzado cuando no está deshabilitado.
+- `aria-disabled` — Presente con `disabled` o dentro de un fieldset deshabilitado.
+- `tabindex="0"` — Asignado al conectarse. Al deshabilitar se retira; al habilitar vuelve el valor que tenía o, dentro de `hp-toolbar`, `-1`: la toolbar elige su tab stop.
 - `data-state` — `"on"` | `"off"` cuando opera en modo toggle.
 
 ## Accesibilidad
@@ -176,3 +176,7 @@ Adhiere al [patrón WAI-ARIA APG para Button](https://www.w3.org/WAI/ARIA/apg/pa
 ```html
 <hp-button disabled>No disponible</hp-button>
 ```
+
+Como un `<button>` nativo, también queda deshabilitado dentro de un `<fieldset disabled>` o de un [`hp-fieldset`](/components/fieldset#controles-deshabilitados) deshabilitado, salvo en su primera leyenda. Su propiedad `disabled` no cambia.
+
+Mientras está deshabilitado, los clics no llegan a los listeners de `click` del botón ni a los de los elementos que lo contienen. Un listener de la fase de captura en un contenedor sí los recibe.

@@ -1,0 +1,7 @@
+---
+"@headless-primitives/button": patch
+---
+
+`hp-button` is disabled inside a disabled `hp-fieldset` or `<fieldset>`, as a native button is: it does not react to the mouse or the keyboard, `Tab` skips it, and it has `aria-disabled="true"`. It works again when the fieldset is enabled. Its own `disabled` does not change, and a button in the first legend stays enabled. Before, it ignored the fieldset.
+
+While the button is disabled, in any of these ways, a click no longer runs the `click` listeners that are on the button itself. When it is enabled again, it gets back the `tabindex` that it had, and not always `0`.
