@@ -1367,18 +1367,18 @@ describe("items that change after the tree connects", () => {
     expect(selected()).toEqual(["a"]);
   });
 
-  it("with multi-select, an item that comes back is selected as it was", async () => {
-    const { tree, events } = await mount([create("a"), create("b"), create("c")], {
-      "multi-select": "",
-    });
-    byId("b").click();
-    byId("c").click();
-    byId("c").replaceWith(create("c"));
-    await microtask();
-    expect([selected(), stops()]).toEqual([["b", "c"], ["a"]]);
-    expect(Array.from(tree.getSelectedValues())).toEqual(["b", "c"]);
-    expect(events).toEqual(["hp-select", "hp-select"]);
-  });
+  it.each<Record<string, string>>([{}, { "multi-select": "" }])(
+    "a click does not select an item that is made again, with %j",
+    async (attributes) => {
+      const { tree, events } = await mount([create("a"), create("b")], attributes);
+      byId("b").click();
+      byId("b").replaceWith(create("b"));
+      await microtask();
+      expect([selected(), stops()]).toEqual([[], ["a"]]);
+      expect(tree.selected).toBe("b");
+      expect(events).toEqual(["hp-select"]);
+    },
+  );
 
   it("an item can open when its group arrives, and not when it leaves", async () => {
     const open = create("a");
@@ -1486,7 +1486,7 @@ describe("items that change after the tree connects", () => {
       expect(selected()).toEqual(["a"]);
     });
 
-    it("keeps its selection with multi-select, and forgets what it cleared", async () => {
+    it("keeps its selection with multi-select", async () => {
       const { tree } = await mount(abc(), { "multi-select": "" });
       byId("b").click();
       byId("c").click();
@@ -1500,25 +1500,112 @@ describe("items that change after the tree connects", () => {
       expect(selected()).toEqual([]);
     });
 
-    it("remembers a new choice, also of the value that it had cleared", async () => {
+    describe("and an item that the user picked is out while it changes", () => {
+      /** Makes the items that are missing and removes the others, as a framework does with keys. */
+      const show = async (tree: HeadlessTree, ids: string[], chosen: string[]) => {
+        for (const item of Array.from(tree.children)) if (!ids.includes(item.id)) item.remove();
+        for (const id of ids) tree.append(byId(id) ?? create(id));
+        render(...chosen);
+        await microtask();
+      };
+
+      it.each<[string, string[], [string[], string[]][]]>([
+        [
+          "clears it",
+          ["b"],
+          [
+            ["ac", "b"],
+            ["ac", ""],
+            ["abc", ""],
+          ].map(split),
+        ],
+        [
+          "clears it in the same render",
+          ["b"],
+          [
+            ["ac", ""],
+            ["abc", ""],
+          ].map(split),
+        ],
+        [
+          "picks another that is out",
+          ["b"],
+          [
+            ["a", "b"],
+            ["a", "c"],
+            ["abc", "c"],
+          ].map(split),
+        ],
+        [
+          "clears all of several",
+          ["b", "c"],
+          [
+            ["a", "bc"],
+            ["a", ""],
+            ["abc", ""],
+          ].map(split),
+        ],
+        [
+          "clears one of several",
+          ["b", "c"],
+          [
+            ["c", "bc"],
+            ["c", "c"],
+            ["abc", "c"],
+          ].map(split),
+        ],
+      ])("%s", async (_, clicks, renders) => {
+        const multi = clicks.length > 1 ? { "multi-select": "" } : undefined;
+        const { tree } = await mount(abc(), multi);
+        for (const id of clicks) byId(id).click();
+        for (const [ids, chosen] of renders) await show(tree, ids, chosen);
+        expect(selected()).toEqual(renders.at(-1)![1]);
+        expect(stops()).toHaveLength(1);
+      });
+
+      function split(texts: string[]): [string[], string[]] {
+        return [[...texts[0]], [...texts[1]]];
+      }
+
+      it("clears it when it is made again in a group", async () => {
+        const { tree } = await mount(abc());
+        byId("b").click();
+        byId("b").remove();
+        tree.append(create("p", create("b")));
+        render();
+        await microtask();
+        expect(selected()).toEqual([]);
+      });
+    });
+
+    it("keeps an item cleared that `selected` of the tree names, when another arrives", async () => {
       const { tree } = await mount(abc());
-      byId("b").click();
-      render("a");
+      tree.selected = "b";
+      render();
       tree.append(create("d"));
       await microtask();
+      expect(selected()).toEqual([]);
+    });
 
+    it("a click with multi-select still counts as one after it is turned off", async () => {
+      const { tree } = await mount(abc(), { "multi-select": "" });
       byId("b").click();
+      tree.multiSelect = false;
       byId("b").replaceWith(create("b"));
       await microtask();
-      expect(selected()).toEqual(["b"]);
-      render("a");
-      tree.append(create("e"));
-      await microtask();
+      expect(selected()).toEqual([]);
+    });
 
-      tree.selected = "c";
-      byId("c").replaceWith(create("c"));
-      await microtask();
-      expect(selected()).toEqual(["c"]);
+    it("selects what the tree names again after a click, when the item arrives", async () => {
+      const { tree } = await mount(abc());
+      byId("b").click();
+      // Also with the value that the click left, as an application that controls the tree does.
+      for (const id of ["b", "c"]) {
+        tree.selected = id;
+        byId(id).replaceWith(create(id));
+        await microtask();
+        expect([selected(), stops()]).toEqual([[id], [id]]);
+      }
     });
 
     it("does not choose another item with the same value when the chosen one leaves", async () => {

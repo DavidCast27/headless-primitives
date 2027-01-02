@@ -12,6 +12,8 @@ import { HeadlessTreeItem, _getVisibleTreeItems, _hasValue } from "./tree-item.j
 export class HeadlessTree extends HeadlessElement {
   private _selected = "";
   private _multiSelect = false;
+  /** Whether the application wrote `selected` last, and not a click of the user. */
+  private _isAssigned = false;
 
   @property({ type: String, reflect: true, useDefault: true })
   get selected(): string {
@@ -19,10 +21,10 @@ export class HeadlessTree extends HeadlessElement {
   }
   set selected(v: string) {
     const next = v ?? "";
+    this._isAssigned = true;
     // Clearing an empty selection must not clear an item selected in the markup.
     if (next === this._selected) return;
     this._selected = next;
-    this._undone.clear();
     // renderRoot exists from the first connection, after the initial attributes.
     if (this.renderRoot && !this._multiSelect) this._selectByValue(this._selected);
   }
@@ -40,8 +42,6 @@ export class HeadlessTree extends HeadlessElement {
   private _selectedValues = new Set<string>();
   /** The items of the last sync, with the value that each one had. */
   private _synced = new Map<HeadlessTreeItem, string>();
-  /** The values that the application has cleared in the items since the last choice. */
-  private _undone = new Set<string>();
 
   private _parts = new Parts({
     root: this,
@@ -89,7 +89,6 @@ export class HeadlessTree extends HeadlessElement {
     const { value, item } = e.detail as { value: string; item: HeadlessTreeItem };
     // A tree inside an item keeps its own selection, and its events bubble up to here
     if (e.composedPath().find((node) => node instanceof HeadlessTree) !== this) return;
-    this._undone.clear();
 
     if (this.multiSelect) {
       if (this._selectedValues.has(value)) {
@@ -98,10 +97,12 @@ export class HeadlessTree extends HeadlessElement {
         this._selectedValues.add(value);
       }
       this.selected = Array.from(this._selectedValues).join(",");
+      this._isAssigned = false;
       this._updateMultiSelection();
       this.emit("select", { value, item, selectedValues: Array.from(this._selectedValues) });
     } else {
       this.selected = value;
+      this._isAssigned = false;
       this._selectedValues.clear();
       this._selectedValues.add(value);
       this._updateSelection(item);
@@ -171,42 +172,25 @@ export class HeadlessTree extends HeadlessElement {
     const items = this._getItems();
     this._syncPlaces(items);
 
-    this._findUndone();
-    const isNew = (item: HeadlessTreeItem) => this._synced.get(item) !== String(item.value);
-    const isUndone = (item: HeadlessTreeItem) => this._undone.has(String(item.value));
     const matches =
       this._selected === "" ? [] : items.filter((item) => _hasValue(item, this._selected));
     const current = items.find((item) => item.getAttribute("tabindex") === "0");
 
     if (this._multiSelect) {
-      for (const item of items) {
-        if (!isNew(item) || isUndone(item)) continue;
-        if (this._selectedValues.has(item.value)) item.selected = true;
-      }
       this._updateTabindex(current, matches[0]);
     } else {
-      // Two items can have the same value: the one that the user chose stays.
-      const remembered = matches.filter((item) => !isUndone(item));
-      const selected = remembered.find((item) => item.selected) ?? remembered.find(isNew);
+      // After a click the items have the selection, and the application can write it there. An item
+      // that was here already is as somebody left it, so only one that arrives is selected.
+      const isNew = (item: HeadlessTreeItem) => this._synced.get(item) !== String(item.value);
+      const chosen = matches.find((item) => item.selected);
+      const selected = this._isAssigned ? (chosen ?? matches.find(isNew)) : null;
       if (selected) {
         for (const item of items) item.selected = item === selected;
         this._selectedValues = new Set([selected.value]);
       }
-      this._updateTabindex(selected, current);
+      this._updateTabindex(selected ?? chosen, current);
     }
     this._synced = new Map(items.map((item) => [item, String(item.value)]));
-  }
-
-  /**
-   * The tree selects an item that arrives with a value that it remembers. Not if the application has
-   * cleared that value in the items or, without `multi-select`, has selected another one.
-   */
-  private _findUndone() {
-    const known = [...this._synced].filter(([item, value]) => String(item.value) === value);
-    const selected = new Set(known.filter(([item]) => item.selected).map(([, value]) => value));
-    for (const [, value] of known) if (!selected.has(value)) this._undone.add(value);
-    const own = String(this._selected);
-    if (!this._multiSelect && selected.size > 0 && !selected.has(own)) this._undone.add(own);
   }
 
   /** Tells each item its place among its siblings, which it does not see come and go. */
