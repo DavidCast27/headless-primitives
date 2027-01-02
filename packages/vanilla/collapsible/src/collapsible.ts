@@ -7,6 +7,7 @@ import {
   ownParts,
   reportPart,
   syncTriggerTabindex,
+  toBoolean,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
@@ -49,8 +50,8 @@ export class HeadlessCollapsible extends HeadlessElement {
     return this._open;
   }
   set open(val: boolean) {
-    if (this._open === val) return;
-    this._open = val;
+    if (this._open === toBoolean(val)) return;
+    this._open = toBoolean(val);
     if (this.isConnected) this._sync();
   }
 
@@ -59,8 +60,8 @@ export class HeadlessCollapsible extends HeadlessElement {
     return this._disabled;
   }
   set disabled(val: boolean) {
-    if (this._disabled === val) return;
-    this._disabled = val;
+    if (this._disabled === toBoolean(val)) return;
+    this._disabled = toBoolean(val);
     if (this.isConnected) this._sync();
   }
 

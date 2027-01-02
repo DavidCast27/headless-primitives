@@ -75,6 +75,15 @@ describe("parts that arrive after the collapsible", () => {
     expectWorking(root, true);
   });
 
+  it.each([null, undefined, ""])("are closed when open is cleared with %j", async (value) => {
+    const root = await mount(collapsible(undefined, "open"));
+    Object.assign(root, { open: value });
+    expectWorking(root, false);
+    await frame();
+    expect(root.open).toBe(false);
+    expectWorking(root, false);
+  });
+
   it("have the state that was set before the collapsible connected", () => {
     const root = html(collapsible()) as HeadlessCollapsible;
     root.open = true;
