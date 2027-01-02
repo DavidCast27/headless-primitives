@@ -40,6 +40,9 @@ interface Place {
   entries: { item: HTMLElement; value: string | null }[];
 }
 
+/** Whether it tells an item from the others. The page can set a number, and `0` does. */
+const isValue = (value: string | null | undefined): value is string => (value ?? "") !== "";
+
 /** Whether no element has the focus, as after the focused one leaves the document. */
 const isLost = (active: Element | null) =>
   !active?.isConnected || active === document.body || active === document.documentElement;
@@ -53,7 +56,8 @@ const hasConnected = (item: HTMLElement) =>
 
 /**
  * Keeps the focus of a list whose items take it: one tab stop while an item can be used, and the
- * focus on a neighbour when the focused item is removed, hidden or disabled.
+ * focus on a neighbour when the focused item is removed, hidden or disabled. If only the item is
+ * disabled, and the focus is on something inside it that still works, it stays there.
  *
  * It finds out by itself about the items that come, leave or change their attributes: it moves the
  * focus in a microtask, and brings the tab stop up to date in the next frame. `ListNavigation` says
@@ -320,19 +324,33 @@ export class ListFocus {
     const holdsFocus = this._holdsFocus(item);
     if (!holdsFocus && !this._isFocusLost()) return this._forget();
 
-    if (!this._isInUse(item)) return this._giveFocus(this._successorOf(place));
-    // To move an element, or to remove it, takes the focus from it.
-    const path = composedPathOf(focused);
-    const hasMoved = records.some(({ removedNodes }) =>
-      Array.from(removedNodes).some((node) => path.includes(node)),
-    );
-    if (holdsFocus || !hasMoved) return;
-    if (path.includes(item) && canTakeFocus(focused, this._root)) return this._giveFocus(focused);
+    const isInUse = this._isInUse(item);
+    if (holdsFocus && (isInUse || this._isOnContentOf(item))) return;
+    if (isInUse) {
+      // To move an element, or to remove it, takes the focus from it.
+      const path = composedPathOf(focused);
+      const hasMoved = records.some(({ removedNodes }) =>
+        Array.from(removedNodes).some((node) => path.includes(node)),
+      );
+      if (!hasMoved) return;
+      if (path.includes(item) && canTakeFocus(focused, this._root)) return this._giveFocus(focused);
+    } else if (holdsFocus || focused === item) {
+      return this._giveFocus(this._successorOf(place));
+    }
     // What had the focus was inside the item, maybe in a list that is going to give it to another
-    // of its own items.
+    // of its own items. If not, it is for the item, while that can be used.
     queueMicrotask(() => {
-      if (this._place === place && this._isFocusLost()) this._giveFocus(item);
+      if (this._place === place && this._isFocusLost()) this._giveFocus(this._successorOf(place));
     });
+  }
+
+  /**
+   * Whether the focus is on something inside the item that still works, such as the checkbox that
+   * disables it, or a field in an item that is disabled while the page saves.
+   */
+  private _isOnContentOf(item: HTMLElement) {
+    const active = deepActiveElement(this._root);
+    return !!active && active !== item && canTakeFocus(active, this._root);
   }
 
   private _isFocusLost() {
@@ -369,13 +387,13 @@ export class ListFocus {
     const byValue = new Map<string, HTMLElement>();
     for (const each of usable) {
       const value = itemValue?.(each);
-      if (value && !byValue.has(value)) byValue.set(value, each);
+      if (isValue(value) && !byValue.has(value)) byValue.set(value, each);
     }
     const index = entries.findIndex((entry) => entry.item === item);
     const before = entries.slice(0, index).reverse();
     for (const entry of [...entries.slice(index), ...before]) {
       if (elements.has(entry.item)) return entry.item;
-      const same = entry.value && byValue.get(entry.value);
+      const same = isValue(entry.value) && byValue.get(entry.value);
       if (same) return same;
     }
     // Every element and value is new: stay at the same place.

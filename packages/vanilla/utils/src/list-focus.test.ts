@@ -483,6 +483,29 @@ describe("when the focused item leaves", () => {
     expect(focused()).toBe("new-b");
   });
 
+  it("finds an item by the value 0, and not by one that says nothing", async () => {
+    // The page can set a number as a property, whatever the type says.
+    let values: unknown[] = [1, 0];
+    const items = () => Array.from(document.querySelectorAll<HTMLElement>("#list i"));
+    const itemValue = (item: HTMLElement) => values[items().indexOf(item)] as string;
+    const { root, focus } = setup({ itemValue }, `<i></i><i></i>`);
+    focus.move(items()[1]);
+    values = [0, 1];
+    root.innerHTML = `<i id="0"></i><i id="1"></i>`;
+    await settle();
+    expect(focused()).toBe("0");
+
+    for (const nothing of ["", null, undefined]) {
+      values = ["x", nothing];
+      focus.move(items()[1]);
+      focus.sync();
+      values = [nothing, "y"];
+      root.innerHTML = `<i id="first"></i><i id="second"></i>`;
+      await settle();
+      expect(focused(), String(nothing)).toBe("second");
+    }
+  });
+
   it("goes to the neighbour by value, and to the same place if everything is new", async () => {
     const { root, focus } = setup({ itemValue: (item) => item.dataset.value ?? null });
     focus.move($("#b"));
@@ -743,6 +766,85 @@ describe("when the focused item leaves", () => {
     },
   );
 
+  describe("with the focus on something inside an item that is disabled", () => {
+    const INSIDE = `<i id="a"></i><i id="b"><input id="in"></i><i id="c"></i>`;
+
+    /** Focuses the field in the second item, and disables that item. */
+    async function disable(options: Parameters<typeof setup>[0] = {}) {
+      const list = setup(options, INSIDE);
+      $("#in").focus();
+      $("#b").setAttribute("disabled", "");
+      await settle();
+      return list;
+    }
+
+    it("stays there, and another item has the tab stop until it is enabled", async () => {
+      await disable();
+      expect(focused()).toBe("in");
+      await nextFrame();
+      expect(focused()).toBe("in");
+      expect(tabStops()).toEqual(["a"]);
+
+      $("#b").removeAttribute("disabled");
+      await settle();
+      await nextFrame();
+      expect(focused()).toBe("in");
+      expect(tabStops()).toEqual(["b"]);
+    });
+
+    it("stays there with focus-only, and in a shadow root", async () => {
+      await disable({ mode: () => "focus-only" });
+      expect(focused()).toBe("in");
+
+      setup({}, `<i id="a"><b id="host"></b></i><i id="b"></i>`);
+      const shadow = $("#host").attachShadow({ mode: "open" });
+      shadow.innerHTML = "<button></button>";
+      shadow.querySelector("button")!.focus();
+      $("#a").setAttribute("disabled", "");
+      await settle();
+      expect(shadow.activeElement).toBe(shadow.firstElementChild);
+    });
+
+    it("leaves the list with Tab, and does not come back", async () => {
+      await disable();
+      pressTab();
+      expect(tabStops()).toEqual(["a"]);
+      $("#after").focus();
+      await nextTask();
+      $("#b").remove();
+      await settle();
+      expect(focused()).toBe("after");
+      expect(tabStops()).toEqual(["a"]);
+    });
+
+    it.each([
+      ["the item is hidden", () => ($("#b").hidden = true)],
+      ["the item is inert", () => ($("#b").inert = true)],
+      ["what has it is disabled", () => ($<HTMLInputElement>("#in").disabled = true)],
+      ["what has it is removed", () => $("#in").remove()],
+      ["the item is removed", () => $("#b").remove()],
+    ])("goes to the next item when %s", async (_, change) => {
+      vi.spyOn(Element.prototype, "checkVisibility").mockImplementation(function (this: Element) {
+        return !this.closest("[hidden]");
+      });
+      await disable();
+      expect(focused()).toBe("in");
+      change();
+      await settle();
+      expect(focused()).toBe("c");
+      expect(tabStops()).toEqual(["c"]);
+    });
+
+    it("goes to the next item if the item itself has it", async () => {
+      const { focus } = await disable();
+      $("#b").removeAttribute("disabled");
+      focus.move($("#b"));
+      $("#b").setAttribute("disabled", "");
+      await settle();
+      expect(focused()).toBe("c");
+    });
+  });
+
   describe("with a list inside an item", () => {
     const INNER = `<u id="p" tabindex="-1"></u><u id="q" tabindex="-1"></u><u id="r" tabindex="-1"></u>`;
     const values = (item: HTMLElement) => item.dataset.value ?? item.id;
@@ -773,18 +875,26 @@ describe("when the focused item leaves", () => {
           (root.innerHTML = INNER.replace(`id="q"`, `id="new" data-value="q"`)),
       ],
     ])("leaves it to that list when its item is %s", async (_, expected, change) => {
+      const ways = [true, false].flatMap((isSent) =>
+        [true, false].flatMap((isFirst) =>
+          [true, false].map((isEnabled) => ({ isSent, isFirst, isEnabled })),
+        ),
+      );
       // Without the event of the removal too, which not every browser sends.
-      for (const isSent of [true, false]) {
-        for (const isFirst of [true, false]) {
-          const root = setupNested();
-          const stop = (event: Event) => event.stopImmediatePropagation();
-          if (!isSent) window.addEventListener("focusout", stop, true);
-          if (!isFirst) $("#p").className = "x";
-          change(root);
+      for (const { isSent, isFirst, isEnabled } of ways) {
+        const root = setupNested();
+        if (!isEnabled) {
+          $("#b").setAttribute("disabled", "");
           await settle();
-          window.removeEventListener("focusout", stop, true);
-          expect(focused(), `event: ${isSent}, first: ${isFirst}`).toBe(expected);
         }
+        const stop = (event: Event) => event.stopImmediatePropagation();
+        if (!isSent) window.addEventListener("focusout", stop, true);
+        if (!isFirst) $("#p").className = "x";
+        change(root);
+        await settle();
+        window.removeEventListener("focusout", stop, true);
+        const way = `event: ${isSent}, first: ${isFirst}, enabled: ${isEnabled}`;
+        expect(focused(), way).toBe(expected);
       }
     });
   });
