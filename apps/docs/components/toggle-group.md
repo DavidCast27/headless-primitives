@@ -228,6 +228,8 @@ El grupo tiene una sola parada de `Tab` mientras algún toggle se pueda usar. Se
 
 Los toggles deshabilitados, ocultos o `inert` se omiten. Dentro de `hp-toolbar`, la parada de `Tab` es la de la toolbar.
 
+Si el toggle con foco se elimina, se oculta o se deshabilita, el foco pasa al siguiente que se pueda usar o, si no hay, al anterior. Si la página vuelve a crear los toggles, el foco pasa al nuevo que tiene el mismo `value`.
+
 ### Navegación por teclado
 
 | Tecla                                              | Acción                                 |
@@ -238,3 +240,5 @@ Los toggles deshabilitados, ocultos o `inert` se omiten. Dentro de `hp-toolbar`,
 | `Home`                                             | Primer toggle.                         |
 | `End`                                              | Último toggle.                         |
 | `Enter` / `Space`                                  | Alterna el estado del toggle con foco. |
+
+Con texto de derecha a izquierda, en un grupo horizontal `ArrowLeft` va al siguiente y `ArrowRight` al anterior. Las flechas con `Alt`, `Ctrl` o `Meta` quedan para el navegador. Dentro de una `hp-toolbar` con la misma orientación, estas dos reglas aún no se aplican: las flechas son las de la toolbar.
