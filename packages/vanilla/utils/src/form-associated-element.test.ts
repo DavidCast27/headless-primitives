@@ -19,7 +19,7 @@ class TestControl extends FormAssociatedElement {
   get shared() {
     return [this.internals, this._internals];
   }
-  send(...args: [string | null, (string | null)?]) {
+  send(...args: [string | FormData | null, (string | null)?]) {
     this.setFormValue(...args);
   }
   get blocked() {
@@ -69,6 +69,19 @@ describe("FormAssociatedElement", () => {
   });
 
   // The fake throws the second time, as browsers do.
+  it("sends every entry of a FormData, with the names that they have", () => {
+    const { form, control } = mount(`<form>${CONTROL}</form>`);
+    const data = new FormData();
+    data.append("x", "1");
+    data.append("x", "2");
+    control.send(data, "both");
+    expect(entries(form)).toEqual([
+      ["x", "1"],
+      ["x", "2"],
+    ]);
+    expect(savedState(control)).toBe("both");
+  });
+
   it("attaches its internals once", () => {
     const { form, control } = mount(`<form>${CONTROL}</form>`);
     expect(control.form).toBe(form);

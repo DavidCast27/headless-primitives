@@ -2,7 +2,8 @@
 // and `entries()` applies the rules of the browser to it. Only for tests: how real forms,
 // labels and callbacks behave has to be checked in a browser.
 
-type Recorded = { value: string | null; state: string | null };
+type Value = string | FormData | null;
+type Recorded = { value: Value; state: Value };
 const recorded = new WeakMap<Element, Recorded>();
 
 function createInternals(element: HTMLElement) {
@@ -14,7 +15,7 @@ function createInternals(element: HTMLElement) {
       const id = element.getAttribute("form");
       return id === null ? element.closest("form") : document.getElementById(id);
     },
-    setFormValue(value: string | null, state: string | null = value) {
+    setFormValue(value: Value, state: Value = value) {
       recorded.set(element, { value, state });
     },
   } as unknown as ElementInternals;
@@ -61,6 +62,11 @@ function isDisabled(control: Element) {
 export function entries(form: Element | null): [string, string][] {
   return controlsOf(form)
     .filter((control) => !isDisabled(control))
-    .map((control) => [control.getAttribute("name"), recorded.get(control)!.value] as const)
-    .filter((entry): entry is [string, string] => Boolean(entry[0]) && entry[1] !== null);
+    .flatMap((control) => {
+      const name = control.getAttribute("name");
+      const { value } = recorded.get(control)!;
+      // As in browsers, the name of the element does not count here: the entries have theirs.
+      if (value instanceof FormData) return Array.from(value) as [string, string][];
+      return name && value !== null ? [[name, value] as [string, string]] : [];
+    });
 }
