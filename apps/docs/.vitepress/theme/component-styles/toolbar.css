@@ -155,14 +155,6 @@
   font-size: 13px;
 }
 
-.demo-tb-btn--sm {
-  height: 30px;
-  width: auto;
-  padding: 0 10px;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
 .demo-tb-btn--icon {
   width: 36px;
   height: 36px;
@@ -198,6 +190,8 @@
 }
 
 .demo-tb-sep[aria-orientation="horizontal"] {
+  align-self: stretch;
+  width: auto;
   height: 1px;
   margin: 2px 0;
 }
@@ -424,6 +418,13 @@
 }
 
 /* Modifier classes for toolbar demo buttons */
+.demo-tb-btn--sm {
+  height: 30px;
+  width: auto;
+  padding: 0 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
 .demo-tb--gap-sm {
   gap: 4px;
   padding: 4px 6px;
