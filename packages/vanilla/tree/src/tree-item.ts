@@ -1,6 +1,8 @@
 import {
   HeadlessElement,
+  canTakeFocus,
   customElement,
+  isRtl,
   mirrorAttribute,
   reportPart,
   toBoolean,
@@ -52,8 +54,8 @@ export class HeadlessTreeItem extends HeadlessElement {
   set expanded(v: boolean) {
     this._expanded = toBoolean(v);
     this._sync();
-    if (this._expanded) this._returnTabStop();
-    else this._takeTabStop();
+    // The browser upgrades the tree after its items.
+    this._getTree()?._syncToggled?.(this);
   }
 
   connectedCallback() {
@@ -121,52 +123,50 @@ export class HeadlessTreeItem extends HeadlessElement {
     // A control inside a disabled item keeps its keys
     if (!this._isOwnEvent(e) || (this.disabled && e.target !== this)) return;
 
-    // The focus can be on a disabled item, so the keys that move work there too
-    switch (e.key) {
-      case "Enter":
-      case " ":
-        e.preventDefault();
-        if (!this.disabled) this._activate();
-        break;
-      case "ArrowRight":
-        e.preventDefault();
-        if (this._expanded) {
-          // Move focus to first child item
-          this.getGroup()?.querySelector<HeadlessTreeItem>(":scope > hp-tree-item")?.focus();
-        } else if (this.isExpandable() && !this.disabled) {
-          this.expanded = true;
-          this.emit("expand", { value: this.value, item: this });
-        }
-        break;
-      case "ArrowLeft":
-        e.preventDefault();
-        if (this.isExpandable() && this._expanded && !this.disabled) {
-          this.expanded = false;
-          this.emit("collapse", { value: this.value, item: this });
-        } else {
-          // Move focus to parent item
-          const parent = this.getParentItem();
-          if (parent) parent.focus();
-        }
-        break;
-      case "ArrowDown":
-        e.preventDefault();
-        this._moveFocus(1);
-        break;
-      case "ArrowUp":
-        e.preventDefault();
-        this._moveFocus(-1);
-        break;
-      case "Home":
-        e.preventDefault();
-        this._focusFirst();
-        break;
-      case "End":
-        e.preventDefault();
-        this._focusLast();
-        break;
+    if (e.key === "Enter" || e.key === " ") {
+      // The click that a control inside the item makes with them gets here too
+      if (e.target !== this) return;
+      e.preventDefault();
+      if (!this.disabled) this._activate();
+      return;
     }
+
+    // Something inside the item has used the key, or the browser has its own use for it
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const tree = this._getTree();
+    if (tree?._navigation.isForContent(e, this)) return;
+    // The focus can be on a disabled item, so the keys that move work there too
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      if ((e.key === "ArrowRight") !== isRtl(tree ?? this)) this._goIn();
+      else this._goOut();
+      return;
+    }
+    tree?._handleMoveKey(e);
   };
+
+  /** Opens the item, or goes to its first child. */
+  private _goIn() {
+    const group = this.getGroup();
+    if (this._expanded) {
+      const children = Array.from(group?.children ?? []);
+      const isChild = (child: Element) => child instanceof HeadlessTreeItem && canTakeFocus(child);
+      (children.find(isChild) as HeadlessTreeItem | undefined)?.focus();
+    } else if (group && !this.disabled) {
+      this.expanded = true;
+      this.emit("expand", { value: this.value, item: this });
+    }
+  }
+
+  /** Closes the item, or goes to its parent. */
+  private _goOut() {
+    if (this.isExpandable() && this._expanded && !this.disabled) {
+      this.expanded = false;
+      this.emit("collapse", { value: this.value, item: this });
+    } else {
+      this.getParentItem()?.focus();
+    }
+  }
 
   private _activate() {
     if (this.isExpandable()) {
@@ -182,55 +182,8 @@ export class HeadlessTreeItem extends HeadlessElement {
     this.emit("item-select", { value: this.value, item: this });
   }
 
-  /** Tab could not enter the tree if its only tab stop were in the group that this item hides. */
-  private _takeTabStop() {
-    const tree = this._getTree();
-    const stops = this.getGroup()?.querySelectorAll('hp-tree-item[tabindex="0"]') ?? [];
-    for (const stop of stops) {
-      if (stop.closest("hp-tree") !== tree) continue;
-      stop.setAttribute("tabindex", "-1");
-      this.setAttribute("tabindex", "0");
-    }
-  }
-
-  /** The selected item is the tab stop again when it is visible because this item opened. */
-  private _returnTabStop() {
-    const tree = this._getTree() as HeadlessTree | null;
-    // In multi-select the tab stop does not follow the selection
-    if (!tree || tree.selected === "" || tree.multiSelect) return;
-    const items = this._getVisibleItems();
-    const selected = items.find(
-      (item) => item.selected && _hasValue(item, tree.selected) && this.contains(item),
-    );
-    if (!selected) return;
-    for (const item of items) item.setAttribute("tabindex", item === selected ? "0" : "-1");
-  }
-
-  private _getTree(): Element | null {
-    return this.closest("hp-tree");
-  }
-
-  private _getVisibleItems(): HeadlessTreeItem[] {
-    const tree = this._getTree();
-    if (!tree) return [];
-    return _getVisibleTreeItems(tree as HTMLElement);
-  }
-
-  private _moveFocus(offset: 1 | -1) {
-    const items = this._getVisibleItems();
-    // An item that is not in the list, as in a group with a wrapper, moves from its ancestor
-    const from = items.findLastIndex((item) => item.contains(this));
-    if (from !== -1) items[from + offset]?.focus();
-  }
-
-  private _focusFirst() {
-    const items = this._getVisibleItems();
-    if (items.length > 0) items[0].focus();
-  }
-
-  private _focusLast() {
-    const items = this._getVisibleItems();
-    if (items.length > 0) items[items.length - 1].focus();
+  private _getTree(): HeadlessTree | null {
+    return this.closest<HeadlessTree>("hp-tree");
   }
 
   private _computeDepth(): number {
@@ -294,10 +247,8 @@ export function _getVisibleTreeItems(container: HTMLElement): HeadlessTreeItem[]
         const item = child as HeadlessTreeItem;
         result.push(item);
         // Only recurse into the group if the parent item is expanded
-        const group = item.querySelector(":scope > hp-tree-group");
-        if (group && item.expanded) {
-          walk(group);
-        }
+        const group = item.expanded && item.querySelector(":scope > hp-tree-group");
+        if (group) walk(group);
       } else if (child.tagName.toLowerCase() === "hp-tree-group") {
         // Direct group child (shouldn't happen outside tree-item, but be safe)
         walk(child);
