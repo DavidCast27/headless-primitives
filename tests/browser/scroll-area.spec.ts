@@ -123,15 +123,24 @@ for (const [dir, { start, middle, end }] of Object.entries(DIRECTIONS)) {
     });
 
     test("follows the thumb", async ({ page }) => {
-      const { width } = await boxOf(page, "#scrollbar");
+      // Firefox and WebKit round the pointer to whole pixels. Each one of the thumb scrolls 3px.
       const thumb = await boxOf(page, "#thumb");
-      const [x, y] = [thumb.x + thumb.width / 2, thumb.y + thumb.height / 2];
-      const toEnd = (width - thumb.width) * (dir === "rtl" ? -1 : 1);
+      const x = Math.round(thumb.x + thumb.width / 2);
+      const y = Math.round(thumb.y + thumb.height / 2);
+      const sign = dir === "rtl" ? -1 : 1;
       await page.mouse.move(x, y);
       await page.mouse.down();
-      await page.mouse.move(x + toEnd / 2, y);
-      expect(await stateOf(page)).toEqual(middle);
-      await page.mouse.move(x + toEnd, y);
+      await page.mouse.move(x + sign * 80, y);
+      expect(await stateOf(page)).toEqual({
+        scrollLeft: sign * 240,
+        now: 240,
+        max: 800,
+        before: 240,
+        after: 560,
+        thumb: dir === "rtl" ? 0.7 : 0.3,
+      });
+      // It stops at the end of the track.
+      await page.mouse.move(x + sign * 300, y);
       await page.mouse.up();
       expect(await stateOf(page)).toEqual(end);
     });
@@ -146,14 +155,20 @@ for (const [dir, { start, middle, end }] of Object.entries(DIRECTIONS)) {
 }
 
 test.describe("the direction", () => {
-  test("can change while the area is scrolled", async ({ page }) => {
+  test("can change while the area is scrolled, with syncScrollbars()", async ({ page }) => {
     await show(page, `<div id="around">${WIDE}</div>`);
+    // Not every browser sends a `scroll` when the direction takes the area back to its start.
     const turn = (dir: string) =>
-      page.locator("#around").evaluate((around, value) => around.setAttribute("dir", value), dir);
+      page.evaluate((value) => {
+        document.getElementById("around")!.dir = value;
+        const viewport = document.getElementById("viewport") as HTMLElement & {
+          syncScrollbars(): void;
+        };
+        viewport.syncScrollbars();
+      }, dir);
     const { ltr, rtl } = DIRECTIONS;
     await scrollTo(page, 400);
 
-    // The browser goes back to the start, which is at the other side.
     await turn("rtl");
     expect(await stateOf(page)).toEqual(rtl.start);
     await page.locator("#scrollbar").focus();
