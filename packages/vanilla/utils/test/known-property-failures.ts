@@ -8,16 +8,7 @@
  * conflict.
  */
 export const knownFailures: Record<string, Record<string, string>> = {
-  accordion: {
-    'hp-accordion.singlePanel with single-panel="false"': "#289",
-    "hp-accordion-item.open = null": "#281",
-    "hp-accordion-item.open = undefined": "#281",
-    'hp-accordion-item.open = ""': "#281",
-    "hp-accordion-item.open = 1": "#281",
-    "hp-accordion-item.value = null after another value": "no value is generated again",
-    "hp-accordion-item.value = undefined after another value": "no value is generated again",
-    'hp-accordion-item.value = "" after another value': "no value is generated again",
-  },
+  accordion: {},
 
   avatar: {
     "hp-avatar.delay = null": "any value is stored",
@@ -130,16 +121,7 @@ export const knownFailures: Record<string, Record<string, string>> = {
     "hp-navigation-menu.closeDelay = 0": "#281",
   },
 
-  "pin-input": {
-    "hp-pin-input.length = null": "#281",
-    "hp-pin-input.length = undefined after another value": "#281",
-    'hp-pin-input.length = ""': "#281",
-    "hp-pin-input.length = NaN after another value": "#281",
-    'hp-pin-input.length = "wrong" after another value': "#281",
-    "hp-pin-input.length cleared by Vue": "#281",
-    "hp-pin-input.placeholder = 7": "throws",
-    "hp-pin-input.placeholder cleared by Vue": "#281",
-  },
+  "pin-input": {},
 
   popover: {
     "hp-popover.align = null": "any value is stored",
@@ -174,12 +156,7 @@ export const knownFailures: Record<string, Record<string, string>> = {
 
   switch: {},
 
-  tabs: {
-    "hp-tabs.value = null after another value": "#281",
-    "hp-tabs.value = undefined after another value": "#281",
-    'hp-tabs.value = "" after another value': "#281",
-    "hp-tabs.value cleared by Vue after another value": "#281",
-  },
+  tabs: {},
 
   toast: {
     "hp-toast.duration = null": "#281",
@@ -220,14 +197,5 @@ export const knownFailures: Record<string, Record<string, string>> = {
     'hp-tooltip.hideDelay = "wrong"': "#281",
   },
 
-  tree: {
-    "hp-tree-item.value = null after another value": "no value is generated again",
-    "hp-tree-item.value = undefined after another value": "no value is generated again",
-    'hp-tree-item.value = "" after another value': "no value is generated again",
-    "hp-tree-item.expanded = null": "#281",
-    "hp-tree-item.expanded = undefined": "#281",
-    'hp-tree-item.expanded = ""': "#281",
-    "hp-tree-item.expanded = 1": "#281",
-    'hp-tree.multiSelect with multi-select="false"': "#289",
-  },
+  tree: {},
 };

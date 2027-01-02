@@ -128,6 +128,11 @@ El test `packages/vanilla/utils/src/reactive-properties.test.ts` comprueba en to
 
 El mismo test asigna a cada propiedad los valores con los que React y Vue la borran (`null`, `undefined`, `""` y `0`), otros de un tipo incorrecto, y uno anterior a que el elemento esté definido. Lo que falla hoy está en `packages/vanilla/utils/test/known-property-failures.ts`, una lista que solo se acorta. Si una propiedad nueva necesita que se declare un valor válido, el test falla e indica dónde.
 
+Para guardar el valor correcto, usa en el setter las funciones de `packages/vanilla/utils/src/property-values.ts`. Dos casos no se resuelven solo con el valor:
+
+- **Lit no puede reflejar la propiedad**: genera un valor que no debe escribirse, o admite `""` y Vue también la borra con `""`. El setter escribe el atributo con `mirrorAttribute()`, sin `reflect`.
+- **Booleano cuyo atributo tiene guion** (`single-panel`): Vue escribe `"false"` en el atributo. `removeFalse()` lo quita en `attributeChangedCallback()`.
+
 ---
 
 ## Consecuencias

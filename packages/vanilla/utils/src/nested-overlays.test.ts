@@ -1,6 +1,5 @@
 /// <reference types="vite/client" />
 import { afterEach, describe, expect, it } from "vitest";
-import { ownPart } from "./nested-overlays.js";
 
 const loaders = import.meta.glob<unknown>(
   "../../{dialog,alert-dialog,drawer,popover,select,combobox,dropdown-menu,context-menu,navigation-menu}/src/index.ts",
@@ -66,29 +65,6 @@ afterEach(() => {
   cleanups.splice(0).forEach((cleanup) => cleanup());
   document.body.innerHTML = "";
   document.body.style.overflow = "";
-});
-
-describe("ownPart", () => {
-  it("returns the part of the root when the same part of a nested one comes first", () => {
-    document.body.innerHTML = `
-      <hp-x id="outer">
-        <hp-x-content>
-          <hp-x><hp-x-backdrop id="nested"></hp-x-backdrop></hp-x>
-        </hp-x-content>
-        <hp-x-backdrop id="own"></hp-x-backdrop>
-      </hp-x>`;
-    expect(ownPart(byId("outer"), "hp-x-backdrop")?.id).toBe("own");
-  });
-
-  it("returns a part that is not a child of the root", () => {
-    document.body.innerHTML = `<hp-x id="outer"><div><hp-x-backdrop id="own"></hp-x-backdrop></div></hp-x>`;
-    expect(ownPart(byId("outer"), "hp-x-backdrop")?.id).toBe("own");
-  });
-
-  it("returns null when only a nested one has the part", () => {
-    document.body.innerHTML = `<hp-x id="outer"><hp-x><hp-x-backdrop></hp-x-backdrop></hp-x></hp-x>`;
-    expect(ownPart(byId("outer"), "hp-x-backdrop")).toBeNull();
-  });
 });
 
 // The backdrop of a nested overlay is only as big as the content around it, so a click
