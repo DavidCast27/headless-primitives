@@ -2,6 +2,7 @@
 export type ToggleGroupValue = string[] | string | number | false | null | undefined;
 
 export interface ToggleGroupOptions {
+  name?: string;
   value?: string[];
   disabled?: boolean;
   required?: boolean;
