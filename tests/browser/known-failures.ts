@@ -49,6 +49,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     K5: "it cancels them",
     "K6 without the ends": "they go to a disabled option",
     "K9 removed": "aria-activedescendant still names it",
+    "K9 the last one": "aria-activedescendant still names it",
     "K9 hidden": "it stays highlighted",
     "K14 the first is hidden": "it starts at it",
   },
@@ -117,6 +118,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     "K6 without the ends": "the keys do not leave the item",
     "K8 at the start": "Tab cannot enter it if its first or its selected item is hidden",
     "K9 removed": "the focus goes to <body>",
+    "K9 the last one": "the focus goes to <body>",
     "K9 hidden": "the focus goes to <body>",
     "K11 a field": "it takes the keys of a field in an item",
   },
@@ -130,6 +132,7 @@ export const knownFailures: Record<string, KnownFailures> = {
   },
 
   "radio-group in a toolbar": {
+    K4: "up and down change its value",
     K7: "the arrows change its value",
   },
 
@@ -164,6 +167,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     "K2 inert": "the keys do not get past it",
     "K8 after a change": "Tab cannot enter it if its last item is inert, as in #287",
     "K9 removed": "the focus goes to <body>",
+    "K9 the last one": "the focus goes to <body>",
     "K9 hidden": "the focus goes to <body>",
   },
 

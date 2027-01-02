@@ -134,6 +134,7 @@ for (const subject of listsOf("K3")) {
 // K4: what the arrows of the other direction do.
 for (const subject of listsOf("K4")) {
   const { otherArrows } = subject.expects;
+  const { selects } = subject.expects;
   const title = {
     page: "the arrows of the other direction are for the page",
     same: "the four arrows move",
@@ -149,15 +150,18 @@ for (const subject of listsOf("K4")) {
         const other = turned ? arrowsOf(subject) : otherArrowsOf(subject);
         const list = await showList(page, subject, { orientation });
         await list.enter();
+        const before = await list.chosen();
         const moved = await list.walk([own.next]);
         const used = await list.keysThatItUses([other.next]);
         const afterNext = await list.at();
         used.push(...(await list.keysThatItUses([other.previous])));
-        judge()({ moved, used, afterNext, end: await list.at() }).toEqual({
+        const end = await list.at();
+        judge()({ moved, used, afterNext, end, chosen: await list.chosen() }).toEqual({
           moved: ["b"],
           used: otherArrows === "page" ? [] : [other.next, other.previous],
           afterNext: otherArrows === "same" ? "c" : "b",
           end: "b",
+          chosen: selects ? ["b"] : before,
         });
       }),
     );
@@ -314,30 +318,37 @@ for (const subject of listsOf("K8")) {
 // K9: the current item stops being one while the user is on it.
 for (const subject of listsOf("K9")) {
   const { afterRemoval, wraps, reachesDisabled } = subject.expects;
-  const left: ItemKey[] = ["a", "b", "d"];
-  const placesAfterRemoval = {
-    neighbour: ["b", "d"],
-    start: left,
-    panel: ["on the panel", ...left],
-  }[afterRemoval];
+  /** Where the user goes: to the next item, or to the one before if it was the last one. */
+  const placeAfter = (item: ItemKey, usable: readonly ItemKey[]) =>
+    ({
+      neighbour: usable.find((key) => key > item) ?? usable.at(-1)!,
+      start: usable[0]!,
+      panel: "on the panel",
+    })[afterRemoval];
 
-  for (const change of ["removed", "hidden", "disabled"] as const) {
+  for (const [way, item, change] of [
+    ["removed", "c", "removed"],
+    ["the last one", "d", "removed"],
+    ["hidden", "c", "hidden"],
+    ["disabled", "c", "disabled"],
+  ] as const) {
     const isDisabled = change === "disabled";
     if (isDisabled && subject.skip.K1) continue;
     const title = isDisabled
       ? "the keys go on from the item that is disabled"
       : "the user stays in the list, and the keys go on from there";
     test(
-      ...cell(subject, "K9", change, title, async ({ page, judge }) => {
+      ...cell(subject, "K9", way, title, async ({ page, judge }) => {
         const list = await showList(page, subject);
         await list.enter();
-        await list.goTo("c");
-        await list.change("c", change);
+        await list.goTo(item);
+        await list.change(item, change);
 
+        const left = KEYS.filter((key) => key !== item);
         const at = await list.at();
         const check = judge();
         // The user can stay on a disabled item, as on a native control in some browsers.
-        const places = isDisabled ? KEYS : placesAfterRemoval;
+        const places = isDisabled ? [item, placeAfter(item, left)] : [placeAfter(item, left)];
         check(places, `where the user is: ${at}`).toContain(at);
 
         const usable = isDisabled && reachesDisabled ? KEYS : left;

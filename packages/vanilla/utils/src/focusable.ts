@@ -4,6 +4,14 @@ import { composedPathOf } from "./composed-tree.js";
 const DISABLED =
   ":disabled, button[disabled], input[disabled], select[disabled], textarea[disabled]";
 
+/**
+ * Whether the browser lets `disabled` do something on the element. On a custom element it does only
+ * if that takes part in forms, and happy-dom answers `:disabled` for the others too: a list can
+ * have a disabled item that the user reaches, and the attribute can be behind the property.
+ */
+const canBeDisabled = ({ localName, constructor }: Element) =>
+  !localName.includes("-") || !!(constructor as { formAssociated?: boolean }).formAssociated;
+
 /** Whether the styles let `element` show. `undefined` where there is no `checkVisibility()`. */
 const isRendered = (element: Element): boolean | undefined =>
   element.checkVisibility?.({ checkVisibilityCSS: true });
@@ -26,7 +34,7 @@ function isModalDialog(element: Element): boolean {
  * controls of a closed dialog are the ones that it has when it opens.
  */
 export function canTakeFocus(element: Element, within?: Element): boolean {
-  if (element.matches(DISABLED)) return false;
+  if (canBeDisabled(element) && element.matches(DISABLED)) return false;
   const path = composedPathOf(element);
   const end = within ? path.indexOf(within) : -1;
   const around = path

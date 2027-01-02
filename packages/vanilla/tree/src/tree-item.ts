@@ -2,6 +2,7 @@ import {
   HeadlessElement,
   customElement,
   mirrorAttribute,
+  reportPart,
   toBoolean,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
@@ -66,6 +67,7 @@ export class HeadlessTreeItem extends HeadlessElement {
     this.addEventListener("keydown", this._handleKeyDown);
     this._sync();
     requestAnimationFrame(() => this._sync());
+    reportPart(this);
   }
 
   disconnectedCallback() {
@@ -241,18 +243,6 @@ export class HeadlessTreeItem extends HeadlessElement {
     return depth;
   }
 
-  private _computeSetInfo(): { posinset: number; setsize: number } {
-    const parent = this.parentElement;
-    if (!parent) return { posinset: 1, setsize: 1 };
-    const siblings = Array.from(parent.children).filter(
-      (el) => el.tagName.toLowerCase() === "hp-tree-item",
-    );
-    return {
-      posinset: siblings.indexOf(this) + 1,
-      setsize: siblings.length,
-    };
-  }
-
   private _sync() {
     const expandable = this.isExpandable();
 
@@ -266,10 +256,17 @@ export class HeadlessTreeItem extends HeadlessElement {
 
     this.setAttribute("aria-selected", String(this.selected));
     this.setAttribute("aria-disabled", String(this.disabled));
+  }
 
-    // APG: expose hierarchy/position for screen readers
+  /**
+   * The tree calls it when its items or groups change. APG: expose hierarchy/position for screen
+   * readers.
+   *
+   * @internal
+   */
+  _syncPlace(posinset: number, setsize: number) {
+    this._sync();
     this.setAttribute("aria-level", String(this._computeDepth()));
-    const { posinset, setsize } = this._computeSetInfo();
     this.setAttribute("aria-posinset", String(posinset));
     this.setAttribute("aria-setsize", String(setsize));
   }
