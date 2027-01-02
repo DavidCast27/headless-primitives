@@ -1,6 +1,5 @@
 import { deepActiveElement, isWithin } from "./composed-tree.js";
-// That module exports this one too. It works because the class is used only when a modal opens.
-import { FocusTrap } from "./index.js";
+import { FocusTrap } from "./focus-trap.js";
 import { Layer, type LayerOptions } from "./layer.js";
 import { ownPart, Parts, setReference } from "./parts.js";
 import { lockPageScroll, unlockPageScroll } from "./scroll-lock.js";
