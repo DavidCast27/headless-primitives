@@ -103,7 +103,7 @@ export const fixtures = [
     <hp-tab-panel value="a">a</hp-tab-panel><hp-tab-panel value="b">b</hp-tab-panel>
   </hp-tabs>`,
   `<hp-tag-group><hp-tag>A<hp-tag-dismiss></hp-tag-dismiss></hp-tag><hp-tag value="b">B</hp-tag></hp-tag-group>`,
-  `<hp-toggle-group><hp-toggle value="a">A</hp-toggle><hp-toggle value="b">B</hp-toggle></hp-toggle-group>`,
+  `<hp-toggle-group name="n" value="a"><hp-toggle value="a">A</hp-toggle><hp-toggle value="b">B</hp-toggle></hp-toggle-group>`,
   `<hp-toolbar><button>A</button><button>B</button></hp-toolbar>`,
   `<hp-tooltip><hp-tooltip-trigger>A</hp-tooltip-trigger><hp-tooltip-content>a</hp-tooltip-content></hp-tooltip>`,
   `<hp-tree>
@@ -268,6 +268,7 @@ export const declarations: Record<string, Declaration> = {
     "bottom-center",
   ),
   "hp-toast.duration": delay,
+  "hp-toggle-group.form": form,
   "hp-toggle-group.orientation": oneOf("vertical"),
   "hp-toggle-group.type": oneOf("multiple"),
   "hp-toggle-group.value": { value: ["b"], more: [["b", ["b"]]] },

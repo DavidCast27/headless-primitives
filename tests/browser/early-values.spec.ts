@@ -107,6 +107,11 @@ const CONTROLS = [
     "n=a",
   ],
   ["slider", `<hp-slider name="n" value="30"></hp-slider>`, "n=30"],
+  [
+    "toggle-group",
+    `<hp-toggle-group name="n" value="a"><hp-toggle value="a">A</hp-toggle></hp-toggle-group>`,
+    "n=a",
+  ],
   ["color-picker", `<hp-color-picker name="n" value="#ff0000"></hp-color-picker>`, "n=%23ff0000"],
   ["pin-input", `<hp-pin-input name="n"></hp-pin-input>`, "n="],
 ] as const;

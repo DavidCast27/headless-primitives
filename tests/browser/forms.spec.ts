@@ -2,9 +2,11 @@
  * The components that send a value with a form, in a real one: happy-dom has no `ElementInternals`,
  * sends no click from a label and has no Tab order.
  */
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { pressTab } from "./lib/layer.js";
-import { loadPage } from "./lib/page.js";
+import { PACKAGES, loadPage } from "./lib/page.js";
 
 const select = (attributes = `name="x" value="a"`) => `
   <hp-select id="select" ${attributes}>
@@ -328,6 +330,237 @@ for (const [tag, packages] of [
     await page.keyboard.press("Enter");
     expect(await events(page)).toEqual(["hp-open", "hp-close"]);
     await expect(page.locator("#select")).toHaveJSProperty("disabled", false);
+  });
+}
+
+const toggles = (attributes = `name="x" type="multiple" value="a"`) => `
+  <hp-toggle-group id="group" ${attributes} style="display: flex">
+    <hp-toggle id="a" value="a">A</hp-toggle>
+    <hp-toggle id="b" value="b">B</hp-toggle>
+    <hp-toggle id="c" value="c">C</hp-toggle>
+  </hp-toggle-group>
+  <style>hp-toggle { box-sizing: border-box; width: 60px; height: 30px; }</style>`;
+
+/** In whole pixels: Firefox and WebKit round them. */
+async function pressToggle(page: Page, id: string) {
+  const box = (await page.locator(`#${id}`).boundingBox())!;
+  await page.mouse.click(Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2));
+}
+
+test("hp-toggle-group sends one entry for each pressed toggle, in their order", async ({
+  page,
+}) => {
+  await load(page, `<form>${toggles()}</form>`, ["toggle-group"]);
+  expect(await sent(page)).toBe("x=a");
+  await pressToggle(page, "c");
+  await pressToggle(page, "b");
+  expect(await sent(page)).toBe("x=a&x=b&x=c");
+  await page.locator("#b").focus();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Space");
+  expect(await sent(page)).toBe("x=b&x=c");
+  expect(await events(page)).toEqual(["hp-change", "hp-change", "hp-change"]);
+  await set(page, "#group", { type: "single" });
+  expect(await sent(page)).toBe("x=b");
+  await set(page, "#group", { value: [] });
+  expect(await sent(page)).toBe("");
+});
+
+test("the entries of hp-toggle-group follow its toggles at once", async ({ page }) => {
+  await load(page, `<form>${toggles(`name="x" type="multiple" value="a,d"`)}</form>`, [
+    "toggle-group",
+  ]);
+  const steps = await page.evaluate(() => {
+    const group = document.getElementById("group")!;
+    const a = document.getElementById("a") as HTMLElement & { value: string; disabled: boolean };
+    const late = Object.assign(document.createElement("hp-toggle"), { value: "d" });
+    const steps = [
+      () => group.prepend(late),
+      () => a.remove(),
+      () => group.append(a),
+      () => (a.value = "other"),
+      () => (a.value = "a"),
+      () => (a.disabled = true),
+      () => (a.disabled = false),
+      () => (group.innerHTML = `<hp-toggle value="a">A</hp-toggle>`),
+    ];
+    return steps.map((step) => {
+      step();
+      return new FormData(document.querySelector("form")!).getAll("x").join();
+    });
+  });
+  expect(steps).toEqual(["d,a", "d", "d,a", "d", "d,a", "d", "d,a", "a"]);
+  await expect(page.locator("#group hp-toggle")).toHaveAttribute("data-state", "on");
+});
+
+test("the entries of hp-toggle-group follow the order of its toggles", async ({ page }) => {
+  await load(page, `<form>${toggles(`name="x" type="multiple" value="a,b,c"`)}</form>`, [
+    "toggle-group",
+  ]);
+  const orders = await page.evaluate(() => {
+    const group = document.getElementById("group") as HTMLElement & {
+      moveBefore?(node: Node, child: Node | null): void;
+    };
+    const toggle = (id: string) => document.getElementById(id)!;
+    const moves = [
+      () => group.append(toggle("a")),
+      () => group.insertBefore(toggle("c"), toggle("b")),
+      () => group.append(...Array.from(group.children).reverse()),
+      () => {
+        const wrapper = document.createElement("div");
+        group.prepend(wrapper);
+        wrapper.append(toggle("c"));
+      },
+      () => {
+        // Not every browser has it.
+        if (group.moveBefore) group.moveBefore(toggle("a"), null);
+        else group.append(toggle("a"));
+      },
+    ];
+    return moves.map((move) => {
+      move();
+      const inPage = Array.from(group.querySelectorAll("hp-toggle"), ({ id }) => id).join("");
+      return { inPage, inForm: new FormData(document.forms[0]).getAll("x").join("") };
+    });
+  });
+  const expected = ["bca", "cba", "abc", "cab", "cba"];
+  expect(orders).toEqual(expected.map((order) => ({ inPage: order, inForm: order })));
+});
+
+for (const { tag, packages } of [
+  { tag: "fieldset", packages: ["toggle-group"] },
+  { tag: "hp-fieldset", packages: ["toggle-group", "fieldset"] },
+]) {
+  for (const type of ["multiple", "single"]) {
+    test(`a toggle that moves into a disabled <${tag}> of its hp-toggle-group with ${type} is not sent`, async ({
+      page,
+    }) => {
+      const group = toggles(`name="x" type="${type}" value="a"`);
+      await load(page, `<form>${group}</form>`, packages);
+      expect(await sent(page)).toBe("x=a");
+      const atOnce = await page.evaluate((tag) => {
+        const fieldset = document.createElement(tag);
+        fieldset.setAttribute("disabled", "");
+        document.getElementById("group")!.append(fieldset);
+        fieldset.append(document.getElementById("a")!);
+        return new FormData(document.forms[0]).getAll("x");
+      }, tag);
+      expect(atOnce).toEqual([]);
+      await expect(page.locator("#a")).toHaveAttribute("aria-disabled", "true");
+      expect(await sent(page)).toBe("");
+    });
+  }
+}
+
+// The toggles are upgraded first here, and the group only presses them two frames later.
+test("a toggle that leaves hp-toggle-group as soon as it is defined is not sent", async ({
+  page,
+}) => {
+  const markup = `<form>${toggles(`name="x" type="multiple" value="a,b"`)}</form>`;
+  await load(page, markup, ["toggle"]);
+  const path = join(PACKAGES, "toggle-group/dist/index.umd.cjs");
+  const script = `${await readFile(path, "utf8")}
+    ;document.getElementById("a").remove();
+    window.names = new FormData(document.forms[0]).getAll("x");`;
+  await page.addScriptTag({ content: script });
+  expect(await page.evaluate(() => (window as unknown as { names: string[] }).names)).toEqual([
+    "b",
+  ]);
+});
+
+test("hp-toggle-group goes back to the value of the markup on a reset, with no event", async ({
+  page,
+}) => {
+  const markup = `<form>${toggles()}<button type="reset" id="reset">Reset</button></form>`;
+  await load(page, markup, ["toggle-group"]);
+  await set(page, "#group", { value: ["b", "c"] });
+  expect(await sent(page)).toBe("x=b&x=c");
+  await press(page, "#reset");
+  expect(await sent(page)).toBe("x=a");
+  await expect(page.locator('hp-toggle[data-state="on"]')).toHaveText(["A"]);
+  expect(await events(page)).toEqual([]);
+});
+
+test("hp-toggle-group sends its entries from a clone, and from outside of the form", async ({
+  page,
+}) => {
+  await load(page, `<form id="form">${toggles()}</form>`, ["toggle-group"]);
+  await set(page, "#group", { value: ["b", "c"] });
+  await page.locator("#group").evaluate((element) => element.replaceWith(element.cloneNode(true)));
+  expect(await sent(page)).toBe("x=b&x=c");
+  await page.locator("#group").evaluate((element) => {
+    element.setAttribute("form", "form");
+    document.body.append(element);
+  });
+  expect(await sent(page)).toBe("x=b&x=c");
+  await expect(page.locator('hp-toggle[data-state="on"]')).toHaveText(["B", "C"]);
+});
+
+for (const [name, markup] of [
+  ["around it", `<label><span id="text">Style</span>${toggles()}</label>`],
+  ["with for", `<label for="group" id="text">Style</label>${toggles()}`],
+]) {
+  test(`a <label> ${name} names hp-toggle-group and presses nothing`, async ({ page }) => {
+    await load(page, `<form>${markup}</form>`, ["toggle-group"]);
+    await expect(page.locator("#group")).toHaveAccessibleName(/^Style/);
+    await press(page, "#text");
+    expect(await events(page)).toEqual([]);
+    await pressToggle(page, "b");
+    expect(await sent(page)).toBe("x=a&x=b");
+    expect(await events(page)).toEqual(["hp-change"]);
+  });
+}
+
+for (const [how, packages] of [
+  ["disabled", ["toggle-group"]],
+  ["fieldset", ["toggle-group"]],
+  ["hp-fieldset", ["toggle-group", "fieldset"]],
+  ["hp-fieldset", ["fieldset", "toggle-group"]],
+] as const) {
+  const isOwn = how === "disabled";
+  const title = isOwn ? "by itself" : `in a <${how}>`;
+  test(`hp-toggle-group is disabled ${title}, loaded as ${packages.join(", ")}`, async ({
+    page,
+  }) => {
+    const group = toggles(`name="x" type="multiple" value="a" ${isOwn ? "disabled" : ""}`);
+    const markup = `<form>
+      <button type="button" id="before" tabindex="0">Before</button>
+      ${isOwn ? group : `<${how} id="fieldset" disabled>${group}</${how}>`}
+      <button type="button" id="after" tabindex="0">After</button>
+    </form>`;
+    await load(page, markup, [...packages]);
+    const host = page.locator("#group");
+    const disable = (disabled: boolean) => set(page, isOwn ? "#group" : "#fieldset", { disabled });
+
+    await expect(host).toHaveAttribute("aria-disabled", "true");
+    expect(await sent(page)).toBe("");
+    await pressToggle(page, "b");
+    await page.locator("#before").focus();
+    await pressTab(page);
+    expect(await focusedId(page)).toBe("after");
+    expect(await events(page)).toEqual([]);
+
+    await disable(false);
+    await expect(host).not.toHaveAttribute("aria-disabled");
+    await expect(page.locator("#a")).toHaveAttribute("tabindex", "0");
+    expect(await sent(page)).toBe("x=a");
+    await page.locator("#before").focus();
+    await pressTab(page);
+    expect(await focusedId(page)).toBe("a");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Space");
+    expect(await sent(page)).toBe("x=a&x=b");
+
+    // With the focus in a toggle: it is lost, as in a native control, and no key arrives.
+    await disable(true);
+    await expect(page.locator("#b")).not.toBeFocused();
+    await page.keyboard.press("Space");
+    expect(await sent(page)).toBe("");
+    await disable(false);
+    await expect(host).not.toHaveAttribute("aria-disabled");
+    expect(await sent(page)).toBe("x=a&x=b");
+    expect(await events(page)).toEqual(["hp-change"]);
+    await expect(page.locator("#b")).not.toBeFocused();
   });
 }
 

@@ -86,8 +86,12 @@ export class FormAssociatedElement extends HeadlessElement {
   /**
    * Sets what the form sends under the `name` of the element. `null` sends nothing. The
    * browser gives `state` back to `formStateRestoreCallback()`, also when the value is `null`.
+   *
+   * A `FormData` sends all its entries, for a component with several values. They have their own
+   * names: the browser does not look at the `name` of the element, so the component has to leave
+   * them out without one, and to set them again when it changes.
    */
-  protected setFormValue(value: string | null, state: string | null = value) {
+  protected setFormValue(value: string | FormData | null, state: string | FormData | null = value) {
     this.internals?.setFormValue?.(value, state);
   }
 

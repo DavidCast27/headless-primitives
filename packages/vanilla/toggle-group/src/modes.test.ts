@@ -72,13 +72,15 @@ describe("grouped hp-toggle", () => {
     expect(a.hasAttribute("pressed")).toBe(false);
   });
 
-  test("assigning disabled blocks the click without touching the DOM", () => {
+  test("assigning disabled is the same as writing the attribute", () => {
     const seen = events(document.body);
     a.disabled = true;
     a.click();
-    expect(a.hasAttribute("disabled")).toBe(false);
-    expect(a.hasAttribute("aria-disabled")).toBe(false);
+    press(a, " ");
+    expect(a.hasAttribute("disabled")).toBe(true);
+    expect(a.getAttribute("aria-disabled")).toBe("true");
     expect(seen.press).not.toHaveBeenCalled();
+    expect(group.value).toEqual([]);
   });
 
   test("ignores a pressed attribute written while detached", () => {
@@ -88,14 +90,14 @@ describe("grouped hp-toggle", () => {
     expect(t.pressed).toBe(false);
   });
 
-  test("disabled assigned before insertion never touches the DOM", () => {
+  test("disabled assigned before insertion applies, and can be lifted", () => {
     const seen = events(document.body);
     const t = document.createElement("hp-toggle") as HeadlessToggle;
     t.value = "c";
     t.disabled = true;
     group.appendChild(t);
-    expect(t.hasAttribute("disabled")).toBe(false);
-    expect(t.hasAttribute("aria-disabled")).toBe(false);
+    expect(t.hasAttribute("disabled")).toBe(true);
+    expect(t.getAttribute("aria-disabled")).toBe("true");
     t.disabled = false;
     t.click();
     expect(seen.press.mock.calls).toEqual([[{ value: "c" }]]);
@@ -142,18 +144,28 @@ describe("grouped hp-toggle", () => {
     expect(group.value).toEqual([]);
   });
 
-  test("an attribute written by someone else survives disabled = false", () => {
-    const t = document.createElement("hp-toggle") as HeadlessToggle;
-    document.body.appendChild(t);
-    t.disabled = true;
-    group.appendChild(t);
-    t.setAttribute("disabled", "");
+  // React does this after it hydrates: the attribute comes from the server.
+  test("disabled = false removes the attribute that the markup has, as outside of a group", () => {
+    group.innerHTML = `<hp-toggle value="c" disabled></hp-toggle>`;
+    const t = $("hp-toggle[value=c]");
     t.disabled = false;
-    expect(t.getAttribute("disabled")).toBe("");
-    expect(t.getAttribute("aria-disabled")).toBe("true");
+    expect(t.hasAttribute("disabled")).toBe(false);
+    expect(t.hasAttribute("aria-disabled")).toBe(false);
+    t.click();
+    expect(group.value).toEqual(["c"]);
   });
 
-  test("setPressed() and toggle() before the first insertion are kept", () => {
+  test("disabled = false in a disabled group counts when the group is enabled", () => {
+    a.setAttribute("disabled", "");
+    group.setAttribute("disabled", "");
+    a.disabled = false;
+    expect(a.getAttribute("aria-disabled")).toBe("true");
+    group.removeAttribute("disabled");
+    expect(a.hasAttribute("disabled")).toBe(false);
+    expect(a.hasAttribute("aria-disabled")).toBe(false);
+  });
+
+  test("the group value wins over setPressed() and toggle() before the first insertion", () => {
     for (const set of [
       (t: HeadlessToggle) => t.setPressed(true),
       (t: HeadlessToggle) => t.toggle(),
@@ -161,8 +173,8 @@ describe("grouped hp-toggle", () => {
       const t = document.createElement("hp-toggle") as HeadlessToggle;
       set(t);
       group.appendChild(t);
-      expect(t.pressed).toBe(true);
-      expect(t.getAttribute("aria-pressed")).toBe("true");
+      expect(t.pressed).toBe(false);
+      expect(t.getAttribute("aria-pressed")).toBe("false");
     }
   });
 
@@ -256,12 +268,12 @@ describe("moving a toggle", () => {
     expect(t.hasAttribute("aria-disabled")).toBe(false);
   });
 
-  test("a pressed toggle moved between groups keeps its state", () => {
+  test("a pressed toggle moved between groups takes the state of the new one", () => {
     const t = $("hp-toggle[value=a]");
     const other = document.createElement("hp-toggle-group");
     document.body.appendChild(other);
     other.appendChild(t);
-    expect(t.pressed).toBe(true);
+    expect(t.pressed).toBe(false);
   });
 
   test("out of a group, it owns the state and is reachable with Tab", () => {

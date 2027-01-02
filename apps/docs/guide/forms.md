@@ -1,6 +1,6 @@
 # Formularios
 
-Estos componentes envían su valor con el formulario que los contiene cuando tienen `name`: `hp-checkbox`, `hp-radio-group`, `hp-switch`, `hp-select`, `hp-slider`, `hp-pin-input` y `hp-color-picker`. La página de cada componente dice qué envía y cuándo.
+Estos componentes envían su valor con el formulario que los contiene cuando tienen `name`: `hp-checkbox`, `hp-radio-group`, `hp-switch`, `hp-select`, `hp-slider`, `hp-pin-input`, `hp-toggle-group` y `hp-color-picker`. La página de cada componente dice qué envía y cuándo.
 
 Lo hacen con [`ElementInternals`](https://developer.mozilla.org/es/docs/Web/API/ElementInternals), la API del navegador para que un elemento propio participe en formularios. No añaden ningún `<input>` oculto a la página.
 

@@ -2,6 +2,7 @@ import {
   HeadlessElement,
   customElement,
   isDisabledByFieldset,
+  isFromInnerControl,
   syncTriggerTabindex,
   watchFieldsets,
 } from "@headless-primitives/utils";
@@ -75,13 +76,18 @@ export class HeadlessButton extends HeadlessElement {
     if (this._isDisabled !== this._wasDisabled) this._sync();
   };
 
+  // A control inside the button hears its own clicks, and `_onClick` stops them after that.
   private _blockClick = (e: MouseEvent) => {
-    if (!this._isDisabled) return;
+    if (!this._isDisabled || isFromInnerControl(e, this)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
   };
 
-  private _onClick = () => this._togglePressed();
+  private _onClick = (e: MouseEvent) => {
+    if (!this._isDisabled) return this._togglePressed();
+    e.preventDefault();
+    e.stopPropagation();
+  };
 
   private _onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter" || e.key === " ") {

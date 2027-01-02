@@ -2,9 +2,16 @@ import {
   HeadlessElement,
   customElement,
   isDisabledByFieldset,
+  isFromInnerControl,
   watchFieldsets,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
+
+/** What a toggle uses of the `hp-toggle-group` around it, once that is defined. */
+type ToggleGroup = Element & {
+  value?: string[];
+  _handleToggleChange?(toggle: Element, isLeaving: boolean): void;
+};
 
 /**
  * Works in two modes, decided by its ancestors:
@@ -14,8 +21,7 @@ import { property } from "lit/decorators.js";
  */
 @customElement("hp-toggle")
 class ToggleElement extends HeadlessElement {
-  @property({ type: String, reflect: true, useDefault: true }) value = "";
-
+  private _value = "";
   private _pressed = false;
   // Without what a disabled group adds, which goes to `_inheritedDisabled`.
   private _disabled = false;
@@ -23,12 +29,21 @@ class ToggleElement extends HeadlessElement {
   private _wasInFieldset = false;
   // Mode at the last connection, to detect moves into or out of a group.
   private _grouped?: boolean;
+  // Set while connected. After the toggle is removed, closest() no longer finds it.
+  private _connectedGroup: ToggleGroup | null = null;
   // `pressed` written while detached. Only a standalone toggle adopts it: in a
   // group the group's value wins.
   private _detachedPressed?: boolean;
   private _reflecting = false;
-  // Who wrote the `disabled` attribute, apart from a disabled group.
-  private _disabledAttribute: "consumer" | "toggle" | null = null;
+
+  @property({ type: String, reflect: true, useDefault: true })
+  get value(): string {
+    return this._value;
+  }
+  set value(v: string) {
+    this._value = v ?? "";
+    this._reportToGroup();
+  }
 
   @property({ type: Boolean })
   get pressed(): boolean {
@@ -50,19 +65,11 @@ class ToggleElement extends HeadlessElement {
   }
   set disabled(v: boolean) {
     this._disabled = Boolean(v);
-    // In a group only the `disabled` attribute drives the DOM, so the property
-    // never adds it. It does remove the one this class wrote while standalone.
-    if (this._group) {
-      if (!this._disabled && this._disabledAttribute === "toggle") {
-        this._disabledAttribute = null;
-        this._reflect("disabled", this._inheritedDisabled);
-      }
-      return;
-    }
     // Before connection the attribute belongs to the consumer.
     if (!this.isConnected) return;
-    this._reflectOwnDisabled();
+    this._reflect("disabled", this.disabled);
     this._sync();
+    this._reportToGroup();
   }
 
   // `disabled` does not count the fieldset, as in a native control.
@@ -75,7 +82,7 @@ class ToggleElement extends HeadlessElement {
     return this.hasAttribute("disabled") || isDisabledByFieldset(this);
   }
 
-  private get _group(): (Element & { value?: string[] }) | null {
+  private get _group(): ToggleGroup | null {
     return this.closest("hp-toggle-group");
   }
 
@@ -102,14 +109,15 @@ class ToggleElement extends HeadlessElement {
     if (group) {
       this.setAttribute("tabindex", "-1");
     } else {
-      // Every earlier write is in the state by now, so both can be reflected.
+      // Every earlier write is in the state by now.
       this._reflect("pressed", this._pressed);
-      this._reflectOwnDisabled();
     }
     watchFieldsets(this, this._handleFieldsetChange, this.signal);
     this.addEventListener("click", this._handleClick);
     this.addEventListener("keydown", this._handleKeyDown);
     this._sync();
+    this._connectedGroup = group;
+    this._reportToGroup();
     requestAnimationFrame(() => {
       if (this.isConnected) this._sync();
     });
@@ -117,6 +125,8 @@ class ToggleElement extends HeadlessElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._reportToGroup(true);
+    this._connectedGroup = null;
     this.removeEventListener("click", this._handleClick);
     this.removeEventListener("keydown", this._handleKeyDown);
   }
@@ -129,10 +139,9 @@ class ToggleElement extends HeadlessElement {
       return;
     }
     if (name === "disabled" && !this._reflecting) {
-      // Before the same-value guard: the property can differ from the attribute
-      // in a group, and writing the attribute again must restore it.
+      // Before the same-value guard: in a disabled group the property can differ
+      // from the attribute, and writing the attribute again must restore it.
       this._disabled = next !== null;
-      this._disabledAttribute = next !== null ? "consumer" : null;
       if (this._inheritedDisabled) this._reflect("disabled", true);
     }
     if (old === next) return;
@@ -145,6 +154,7 @@ class ToggleElement extends HeadlessElement {
       this._pressed = next !== null;
     }
     if (this.isConnected) this._sync();
+    if (name === "disabled" && !this._reflecting) this._reportToGroup();
   }
 
   /** Sets the state without emitting events. This is how a group drives its toggles. */
@@ -173,22 +183,27 @@ class ToggleElement extends HeadlessElement {
     this._reflecting = false;
   }
 
-  private _reflectOwnDisabled() {
-    if (!this._disabled) this._disabledAttribute = null;
-    else this._disabledAttribute ??= "toggle";
-    this._reflect("disabled", this._disabled);
-  }
-
   // Runs when it connects and when a group changes. Like a native fieldset, a
   // group also disables the toggles of the groups nested in it.
   private _syncInheritedDisabled() {
+    const wasDisabled = this.disabled;
     this._inheritedDisabled = this.closest("hp-toggle-group[disabled]") !== null;
-    this._reflect("disabled", this._inheritedDisabled || this._disabledAttribute !== null);
+    this._reflect("disabled", this.disabled);
+    // The group that changed can be one around the group of this toggle.
+    if (this.disabled !== wasDisabled) this._reportToGroup();
   }
 
   private _handleFieldsetChange = () => {
-    if (isDisabledByFieldset(this) !== this._wasInFieldset) this._sync();
+    if (isDisabledByFieldset(this) === this._wasInFieldset) return;
+    this._sync();
+    this._reportToGroup();
   };
+
+  // The group decides whether this toggle is pressed, and sends its value with the form.
+  // One of an older version, or not defined yet, does not have the method.
+  private _reportToGroup(isLeaving = false) {
+    this._connectedGroup?.["_handleToggleChange"]?.(this, isLeaving);
+  }
 
   // A press by the user. `hp-toggle-press` follows `hp-change`, so a listener
   // that owns the state can still override it with setPressed().
@@ -199,7 +214,7 @@ class ToggleElement extends HeadlessElement {
     if (standalone) this.emit("toggle-press", { value: this.value });
   }
 
-  private _joinGroup(group: Element & { value?: string[] }) {
+  private _joinGroup(group: ToggleGroup) {
     this.removeAttribute("pressed");
     this._pressed = group.value?.includes(this.value) ?? false;
   }
@@ -263,9 +278,9 @@ class ToggleElement extends HeadlessElement {
     }
   }
 
-  // A disabled native button gets no click.
+  // A disabled native button gets no click. What is inside the toggle is not disabled.
   private _blockClick = (e: MouseEvent) => {
-    if (!this._isDisabled) return;
+    if (!this._isDisabled || isFromInnerControl(e, this)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
   };
