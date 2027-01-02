@@ -480,6 +480,154 @@ test.describe("menubar, a click where a panel has just covered the trigger", () 
   });
 });
 
+// Their content is anything that the page puts there, and they go by the window.
+for (const name of ["popover", "hover-card"]) {
+  const subject = panels.find((panel) => panel.name === name)!;
+
+  test(`${name}: it moves along the window and keeps its edge`, async ({ page }) => {
+    const panel = await open(page, subject, { place: "left: 690px; top: 200px" });
+    await panel.finishMoving();
+    const box = (await panel.content.boundingBox())!;
+    expect(Math.round(WINDOW.width - box.x - box.width), "its distance to the window").toBe(8);
+    expect(await panel.placeAttributes()).toEqual({ side: "bottom", align: "start" });
+  });
+
+  test(`${name}: taller than its container, it opens where the window has room`, async ({
+    page,
+  }) => {
+    const box = "left: 100px; top: 280px; width: 600px; height: 300px; transform: translate(0, 0)";
+    const scene = { box, place: "left: 30px; top: 240px", rows: 12 };
+    const panel = await open(page, subject, scene);
+    const view = await panel.view();
+    expect(view, report(view)).toMatchObject({ side: "above", isNear: true });
+  });
+
+  for (const angle of [90, 180]) {
+    test(`${name}: it stays next to its trigger in a block turned ${angle}deg`, async ({
+      page,
+    }) => {
+      const place = `${MIDDLE}; transform: rotate(${angle}deg)`;
+      const panel = await open(page, subject, { place });
+      const view = await panel.view();
+      expect(view, report(view)).toMatchObject({ unseen: [], isNear: true });
+    });
+  }
+
+  // It has room on no side, so it covers its trigger.
+  test.describe(`${name}, a press where the panel has just covered the trigger`, () => {
+    /** Time only goes on with `clock.runFor()`: the browsers are not always fast enough. */
+    async function loadCovering(page: Page) {
+      await page.clock.install({ time: 0 });
+      await page.setViewportSize({ width: 400, height: 400 });
+      const buttons = Array.from({ length: 12 }, (_, i) => `<button>Button ${i}</button>`).join("");
+      const markup = `
+        <style>
+          #root { position: absolute; left: 150px; top: 190px }
+          #trigger { display: block; width: 80px; height: 20px }
+          #content { display: grid; width: 200px; background: #fff }
+          #content button { height: 30px }
+        </style>
+        <hp-${name} id="root">
+          <hp-${name}-trigger id="trigger" tabindex="0">Open</hp-${name}-trigger>
+          <hp-${name}-content id="content">${buttons}</hp-${name}-content>
+        </hp-${name}>`;
+      await loadPage(page, markup, [name]);
+      // Far from the start: the clock goes on while the page loads.
+      await page.clock.pauseAt(3_600_000);
+      await page.evaluate(() => {
+        for (const type of ["pointerdown", "mousedown", "click", "auxclick"]) {
+          document.addEventListener(type, ({ target }) => {
+            if ((target as Element).closest("#content")) document.body.dataset.got = type;
+          });
+        }
+      });
+      const { x, y, width, height } = (await page.locator("#trigger").boundingBox())!;
+      const point = [x + width / 2, y + height / 2] as const;
+      const content = page.locator("#content");
+      return {
+        point,
+        content,
+        async checkIsCovered() {
+          await expect(content).toHaveAttribute("data-state", "open");
+          const isCovered = await content.evaluate(
+            (content, [x, y]) => content.contains(document.elementFromPoint(x, y)),
+            point,
+          );
+          expect(isCovered, "the panel is over the trigger").toBe(true);
+        },
+        async checkNothingHappens() {
+          await page.clock.runFor(100);
+          await expect(page.locator("body")).not.toHaveAttribute("data-got");
+          await expect(content).toHaveAttribute("data-state", "open");
+        },
+      };
+    }
+
+    if (name === "popover") {
+      test("a double click presses nothing in it", async ({ page }) => {
+        const { point, ...panel } = await loadCovering(page);
+        await page.mouse.click(...point);
+        await page.clock.runFor(300);
+        await panel.checkIsCovered();
+        await page.mouse.click(...point, { clickCount: 2 });
+        await panel.checkNothingHappens();
+      });
+
+      test.describe("on a touch screen", () => {
+        test.use({ hasTouch: true });
+        test("a second tap presses nothing in it", async ({ page }) => {
+          const { point, ...panel } = await loadCovering(page);
+          await page.touchscreen.tap(...point);
+          await page.clock.runFor(400);
+          await panel.checkIsCovered();
+          await page.touchscreen.tap(...point);
+          await panel.checkNothingHappens();
+        });
+      });
+    } else {
+      for (const button of ["left", "middle"] as const) {
+        test(`the ${button} button presses nothing in it after the hover`, async ({ page }) => {
+          const { point, ...panel } = await loadCovering(page);
+          await page.mouse.move(...point);
+          await page.clock.runFor(1000);
+          await panel.checkIsCovered();
+          await page.mouse.click(...point, { button });
+          await panel.checkNothingHappens();
+        });
+      }
+
+      test("a still pointer opens it once, and Escape closes it", async ({ page }) => {
+        const { point, ...panel } = await loadCovering(page);
+        await page.evaluate(() => {
+          document.body.dataset.changes = "";
+          document.addEventListener("hp-open-change", (event) => {
+            const { open } = (event as CustomEvent<{ open: boolean }>).detail;
+            document.body.dataset.changes += open ? "open " : "closed ";
+          });
+        });
+        await page.mouse.move(...point);
+        await page.clock.runFor(1000);
+        await panel.checkIsCovered();
+        await page.clock.runFor(5000);
+        await expect(page.locator("body")).toHaveAttribute("data-changes", "open ");
+        await page.keyboard.press("Escape");
+        await page.clock.runFor(5000);
+        await expect(page.locator("body")).toHaveAttribute("data-changes", "open closed ");
+      });
+    }
+
+    test("a later press gets to what is in it", async ({ page }) => {
+      const { point, ...panel } = await loadCovering(page);
+      if (name === "popover") await page.mouse.click(...point);
+      else await page.mouse.move(...point);
+      await page.clock.runFor(2000);
+      await panel.checkIsCovered();
+      await page.mouse.click(...point);
+      await expect(page.locator("body")).toHaveAttribute("data-got", "click");
+    });
+  });
+}
+
 // P11: the component writes inline styles to make it fit, over the ones of the page.
 for (const subject of panelsOf("P11")) {
   const title = "once closed, it has the inline styles of the page";
