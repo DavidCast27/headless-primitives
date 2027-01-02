@@ -83,6 +83,9 @@ export class ListFocus {
   /** Whether the next frame is going to bring the tab stop up to date. */
   private _isWaiting = false;
   private _observer: MutationObserver | null = null;
+  private _viewObserver: IntersectionObserver | null = null;
+  /** Whether the item of `_place` is in view. The focus has just scrolled to a new one. */
+  private _isInView = true;
   private _listeners: AbortController | null = null;
 
   constructor(options: ListFocusOptions) {
@@ -111,9 +114,10 @@ export class ListFocus {
     const { signal } = this._listeners;
     this._root.addEventListener("focusin", () => this.sync(), { signal });
     this._root.addEventListener("focusout", this._handleFocusOut, { signal });
-    // What changes around the list, or in a stylesheet, is not observed: look again right before
-    // the browser moves the focus.
     document.addEventListener("keydown", this._handleTab, { capture: true, signal });
+    // A tap sends the second one much later, right before the focus moves.
+    document.addEventListener("pointerdown", this._handlePress, { capture: true, signal });
+    document.addEventListener("mousedown", this._handlePress, { capture: true, signal });
     this._observer ??= new MutationObserver((records) => {
       this._recover(records);
       this._syncSoon();
@@ -130,16 +134,20 @@ export class ListFocus {
     this._listeners?.abort();
     this._listeners = null;
     this._observer?.disconnect();
-    this._place = null;
+    this._forget();
   }
 
   /** Moves the focus to the item. */
   move(item: HTMLElement): void {
+    this._focusItem(item);
+  }
+
+  private _focusItem(item: HTMLElement, options?: FocusOptions) {
     // One that has just come cannot take the focus without it.
     if (this._options.mode() === "tab-stop" && !item.hasAttribute("tabindex")) {
       item.setAttribute("tabindex", "-1");
     }
-    item.focus();
+    item.focus(options);
     // In a window without the focus, the browser can leave out the event.
     if (this._place?.item !== item) this.sync();
   }
@@ -159,6 +167,7 @@ export class ListFocus {
    * changes: another item is selected, or `items()` leaves out some of them.
    */
   sync(): void {
+    // A frame or a timer can arrive after the list has left the page.
     if (!this._root.isConnected) return;
     const items = this._options.list.items();
     const active = deepActiveElement(this._root);
@@ -183,7 +192,7 @@ export class ListFocus {
     this._isWaiting = true;
     requestAnimationFrame(() => {
       this._isWaiting = false;
-      if (this._listeners) this.sync();
+      this.sync();
     });
   }
 
@@ -212,7 +221,21 @@ export class ListFocus {
     const { itemValue } = this._options;
     this._lastUsed = item;
     const entries = items.map((each) => ({ item: each, value: itemValue?.(each) ?? null }));
+    const isNew = this._place?.item !== item;
     this._place = { item, focused, entries };
+    if (!isNew) return;
+    this._isInView = true;
+    this._viewObserver?.disconnect();
+    this._viewObserver ??= new IntersectionObserver((records) => {
+      this._isInView = records.at(-1)!.isIntersecting;
+    });
+    this._viewObserver.observe(item);
+  }
+
+  /** From now on, nothing brings the focus back to the list. */
+  private _forget() {
+    this._place = null;
+    this._viewObserver?.disconnect();
   }
 
   // The tab stop
@@ -243,27 +266,41 @@ export class ListFocus {
     }
   }
 
+  // The focused item leaves
+
   private _handleTab = (event: KeyboardEvent) => {
-    if (event.key === "Tab" && this._options.mode() === "tab-stop") this.sync();
+    if (event.key !== "Tab") return;
+    // What changes around the list, or in a stylesheet, is not observed: look again right before
+    // the browser moves the focus.
+    this.sync();
+    this._letGo();
   };
 
-  // The focused item leaves
+  private _handlePress = (event: Event) => {
+    if (this._place && !event.composedPath().includes(this._place.item)) this._letGo();
+  };
+
+  /**
+   * The user is about to take the focus to another place. What the page removes when that happens,
+   * as a field that is there only while it has the focus, must not bring it back.
+   */
+  private _letGo() {
+    if (!this._place) return;
+    this._forget();
+    // The page can keep the focus where it is.
+    setTimeout(() => this.sync());
+  }
 
   private _handleFocusOut = (event: FocusEvent) => {
     const next = event.relatedTarget as Node | null;
-    if (next) {
-      if (composedPathOf(next).includes(this._root)) return;
-      this._place = null;
-      this.sync();
-      return;
-    }
+    // The `focusin` of the next one does it all.
+    if (next && composedPathOf(next).includes(this._root)) return;
+    if (next) this._forget();
+    // Without a next one, the page took the focus away, or the browser did because the item was
+    // removed, moved or hidden. This brings it back for an item that cannot be used.
     this.sync();
-    // The user left, or the browser takes the focus from an item that is removed, moved or hidden.
-    // By the time that this runs, the observer has seen the first two.
     setTimeout(() => {
-      if (!this._place || this._holdsFocus(this._place.item)) return;
-      if (this._isInUse(this._place.item)) this._place = null;
-      else this._recover();
+      if (this._place && !this._holdsFocus(this._place.item)) this._forget();
     });
   };
 
@@ -279,25 +316,41 @@ export class ListFocus {
   private _recover(records: MutationRecord[] = []) {
     const place = this._place;
     if (!place) return;
-    const holdsFocus = this._holdsFocus(place.item);
-    if (!holdsFocus && !isLost(deepActiveElement(this._root))) {
-      this._place = null;
-      return;
-    }
+    const { item, focused } = place;
+    const holdsFocus = this._holdsFocus(item);
+    if (!holdsFocus && !this._isFocusLost()) return this._forget();
 
-    const isInUse = this._isInUse(place.item);
-    // To move the focused element takes the focus from it.
+    if (!this._isInUse(item)) return this._giveFocus(this._successorOf(place));
+    // To move an element, or to remove it, takes the focus from it.
+    const path = composedPathOf(focused);
     const hasMoved = records.some(({ removedNodes }) =>
-      Array.from(removedNodes).some((node) => node.contains(place.focused)),
+      Array.from(removedNodes).some((node) => path.includes(node)),
     );
-    if (isInUse && (holdsFocus || !hasMoved)) return;
+    if (holdsFocus || !hasMoved) return;
+    if (path.includes(item) && canTakeFocus(focused, this._root)) return this._giveFocus(focused);
+    // What had the focus was inside the item, maybe in a list that is going to give it to another
+    // of its own items.
+    queueMicrotask(() => {
+      if (this._isFocusLost()) this._giveFocus(item);
+    });
+  }
 
-    this._place = null;
+  private _isFocusLost() {
+    return isLost(deepActiveElement(this._root));
+  }
+
+  /** Gives back the focus that was lost, to `target` or else to the fallback. */
+  private _giveFocus(target: Element | null) {
+    const isInView = this._isInView;
+    this._forget();
     // From a frame without the focus, it would take it from the page where the user is working.
     if (window.parent !== window && !document.hasFocus()) return;
-    const target = isInUse ? place.item : this._successorOf(place);
-    if (target) this.move(target);
-    else this._options.fallback?.()?.focus();
+    // The user has scrolled to another part of the page, and stays there.
+    const options = { preventScroll: !isInView };
+    const element = (target ?? this._options.fallback?.()) as HTMLElement | null | undefined;
+    if (element && this._options.list.items().includes(element)) this._focusItem(element, options);
+    else element?.focus(options);
+    this._isInView = isInView;
   }
 
   /**
