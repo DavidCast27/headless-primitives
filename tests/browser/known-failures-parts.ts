@@ -61,14 +61,6 @@ export const partsFailures: Record<string, Record<string, string>> = {
     "M6 before the trigger": "it takes the trigger and the content of the one inside",
   },
 
-  field: {
-    "M1 one by one": "a late description and error do not describe the control",
-    "M1 together": "a late description and error do not describe the control",
-    "M4 at rest": "a copy repeats the ids, and its parts refer to those of the original",
-    "M4 in use": "a copy repeats the ids, and its parts refer to those of the original",
-    "M6 before the trigger": "its control takes the label and the description of the one inside",
-  },
-
   toolbar: {
     "M1 one by one": "each late item is a tab stop until the first key",
     "M1 together": "each late item is a tab stop until the first key",
