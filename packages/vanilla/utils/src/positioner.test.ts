@@ -94,6 +94,10 @@ function panelWith(layout: PanelLayout): HTMLElement {
     marginRight: marginRightOf,
     maxHeight: () => (maxHeight() === Infinity ? "none" : `${maxHeight()}px`),
     height: () => `${layOut() - padding}px`,
+    right: () => {
+      const taken = (px("left") || 0) + marginLeft + width() + parseFloat(marginRightOf());
+      return `${(layout.container ?? Infinity) - taken}px`;
+    },
     left: () => panel.style.left || (layout.staticPlace ? "auto" : "0px"),
     top: () => panel.style.top || (layout.staticPlace ? "auto" : "0px"),
     ...layout.own?.css,
@@ -323,20 +327,122 @@ describe("Positioner", () => {
       expect([panel.style.marginRight, panel.style.right]).toEqual(["", ""]);
     });
 
-    it("keeps it at another edge, where there would be more room for it", () => {
-      const panel = panelWith({ ...narrow(900), container: 250 });
-      place(panel, at(900, 200), { gap: 8 });
+    it("keeps it at the other edge of a container as wide as the anchor", () => {
+      const panel = panelWith(narrow(900));
+      place(panel, at(900, 200));
       for (let frame = 0; frame < 3; frame++) {
-        expect([...placeOf(panel), widthOf(panel)]).toEqual([730, 228, "bottom", "end", 250]);
+        expect([...placeOf(panel), widthOf(panel)]).toEqual([852, 220, "bottom", "end", 128]);
+        nextFrame();
+      }
+    });
+
+    // The left edge of the anchor leaves it 100px, and its right edge all the rest.
+    it.each([
+      ["at its end", 1000, 300],
+      ["before its end", 1010, 300],
+      ["in a small one", 110, 300],
+      ["at the end of a small one", 250, 250],
+    ])("has the room up to the right edge of the anchor: %s", (_, container, width) => {
+      const layout = { ...narrow(980 - Math.min(container, 980)), container };
+      if (container === 110) layout.origin = { x: 890, y: 0 };
+      const panel = panelWith(layout);
+      place(panel, at(900, 200));
+      for (let frame = 0; frame < 3; frame++) {
+        const expected = [980 - width, 220, "bottom", "end", width];
+        expect([...placeOf(panel), widthOf(panel)]).toEqual(expected);
+        nextFrame();
+      }
+    });
+
+    it("has no more than the room up to there", () => {
+      const panel = panelWith({ ...narrow(0), width: 3000, container: 1000 });
+      panel.style.direction = "rtl";
+      place(panel, at(700, 200));
+      for (let frame = 0; frame < 3; frame++) {
+        expect([...placeOf(panel), widthOf(panel)]).toEqual([0, 220, "bottom", "start", 780]);
+        nextFrame();
+      }
+    });
+
+    it("leaves the margins of the page free", () => {
+      const panel = panelWith({
+        ...narrow(0),
+        width: 3000,
+        container: 1000,
+        margin: [0, 30, 0, 10],
+      });
+      panel.style.direction = "rtl";
+      place(panel, at(700, 200));
+      expect([...placeOf(panel), widthOf(panel)]).toEqual([0, 220, "bottom", "start", 750]);
+    });
+
+    it("has the one of a container that starts out of the window only up to there", () => {
+      const panel = panelWith({
+        ...narrow(-500),
+        width: 3000,
+        container: 1480,
+        overflow: "visible",
+      });
+      panel.style.direction = "rtl";
+      place(panel, at(900, 200));
+      expect([...placeOf(panel), widthOf(panel)]).toEqual([0, 220, "bottom", "start", 980]);
+    });
+
+    it("goes to the edge where its lines are not wrapped", () => {
+      const panel = panelWith({ ...narrow(0), container: 1000 });
+      place(panel, at(800, 200));
+      expect([...placeOf(panel), widthOf(panel)]).toEqual([580, 220, "bottom", "end", 300]);
+    });
+
+    it("is not narrower than at the left edge", () => {
+      const panel = panelWith({ ...narrow(0), width: 500, container: 1000 });
+      panel.style.direction = "rtl";
+      place(panel, at(400, 200));
+      expect([...placeOf(panel), widthOf(panel)]).toEqual([400, 220, "bottom", "end", 500]);
+    });
+
+    it("does not alternate when it is too wide for both edges", () => {
+      const panel = panelWith({ ...narrow(0), width: 3000, minWidth: 600, container: 2000 });
+      panel.style.direction = "rtl";
+      place(panel, at(400, 200));
+      for (let frame = 0; frame < 4; frame++) {
+        expect([...placeOf(panel), widthOf(panel)]).toEqual([0, 220, "bottom", "start", 1000]);
+        nextFrame();
+      }
+    });
+
+    it("counts the left margin of the page as a part of the container", () => {
+      const panel = panelWith({ ...narrow(730), container: 250, margin: [0, 0, 0, 10] });
+      place(panel, at(900, 200));
+      expect([...placeOf(panel), widthOf(panel)]).toEqual([740, 220, "bottom", "end", 240]);
+    });
+
+    it("does not change beside the anchor", () => {
+      const panel = panelWith({ ...narrow(300), container: 300 });
+      place(panel, at(300, 200), { ...beside, align: () => "end" });
+      expect([...placeOf(panel), widthOf(panel)]).toEqual([380, 120, "inline-end", "end", 220]);
+    });
+
+    it("has it in a scaled ancestor too", () => {
+      const panel = panelWith({ ...narrow(900), minWidth: 250, scale: 0.5, container: 160 });
+      place(panel, at(900, 200));
+      expect(widthOf(panel)).toBe(300);
+    });
+
+    it("stays at the left edge, and as wide as there, without room for its lines at any", () => {
+      const panel = panelWith({ ...narrow(0), width: 900, container: 900 });
+      place(panel, at(300, 200));
+      for (let frame = 0; frame < 3; frame++) {
+        expect([...placeOf(panel), widthOf(panel)]).toEqual([300, 220, "bottom", "start", 600]);
         nextFrame();
       }
     });
 
     it("keeps it when it opens again", async () => {
-      const panel = panelWith({ ...narrow(900), container: 250, margin: [0, 10, 0, 0] });
+      const panel = panelWith({ ...narrow(740), container: 240, margin: [0, 10, 0, 0] });
       const positioner = place(panel, at(900, 200));
       const before = [...placeOf(panel), widthOf(panel)];
-      expect(before).toEqual([730, 220, "bottom", "end", 240]);
+      expect(before).toEqual([740, 220, "bottom", "end", 230]);
       controller.abort();
       await settle();
       expect(panel.style.marginRight).toBe("");

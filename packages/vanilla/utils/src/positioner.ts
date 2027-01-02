@@ -126,6 +126,13 @@ export class Positioner {
       return [toNumber(style.left) + x + own.x, toNumber(style.top) + y + own.y] as const;
     };
 
+    // On the screen, and without its entry animation. `offsetWidth` is an integer.
+    const { scaleX, scaleY } = ownTransform(panel, style);
+    const widthOf = () =>
+      scaleX ? panel.getBoundingClientRect().width / scaleX : panel.offsetWidth * scale.x;
+    const heightOf = () =>
+      scaleY ? panel.getBoundingClientRect().height / scaleY : panel.offsetHeight * scale.y;
+
     // The automatic width comes from what `left` and `margin-right` leave of the container. With
     // the same sum in every place, it is always the one that it has from the edge of its anchor. The
     // container of a fixed panel is the window, where an anchor can be next to the right edge: that
@@ -133,7 +140,25 @@ export class Positioner {
     const pageMarginRight = toNumber(pageStyleOf(panel, style, "margin-right"));
     const edge = isBeside ? around.right : around.left;
     const [startLeft] = insetsAt(style.position === "fixed" ? area.left : edge, around.top);
-    const sum = startLeft + toNumber(style.marginLeft) + pageMarginRight;
+    const startSum = startLeft + toNumber(style.marginLeft) + pageMarginRight;
+    const isAtEnd = (align: Align) => (align === "end") !== (isRtl && !isBeside);
+    // Lined up with the right edge, it has the whole container, or all up to there if the container
+    // goes on after the anchor, or is scaled. It also has the whole container before it lines up
+    // with any: one with wrapped lines would always fit at the left edge.
+    const marginLeft = toNumber(style.marginLeft);
+    const outside = toNumber(style.left) + toNumber(style.marginRight) + toNumber(style.right);
+    const container = outside + marginLeft + widthOf() / scale.x;
+    const room = (around.right - area.left) / scale.x - pageMarginRight;
+    const afterEdge = container - marginLeft - startLeft;
+    const isLonger = afterEdge > (around.right - edge) / scale.x + 0.5 || scale.x !== 1;
+    const sumAt = (align: Align | null | undefined) => {
+      if (isBeside || !isAtEnd(align ?? askedAlign)) return startSum;
+      const sum = container - marginLeft - room;
+      return Math.min(startSum, isLonger ? sum : Math.max(sum, pageMarginRight));
+    };
+    const { current } = this._align;
+    let sum =
+      current === undefined && !isBeside ? Math.min(startSum, pageMarginRight) : sumAt(current);
     if (isAtPoint) {
       // It can be anywhere in the container, also where nothing is left.
       writeStyle(panel, style, "margin-right", "-99999px");
@@ -164,18 +189,11 @@ export class Positioner {
       max: area.bottom,
     };
     const [main, cross] = isBeside ? [x, y] : [y, x];
-    // On the screen, and without its entry animation. `offsetWidth` is an integer.
-    const { scaleX, scaleY } = ownTransform(panel, style);
-    const widthOf = () =>
-      scaleX ? panel.getBoundingClientRect().width / scaleX : panel.offsetWidth * scale.x;
-    const heightOf = () =>
-      scaleY ? panel.getBoundingClientRect().height / scaleY : panel.offsetHeight * scale.y;
     const mainSize = isBeside ? widthOf : heightOf;
     const crossSize = isBeside ? heightOf : widthOf;
 
     const isAfter = (side: Side) =>
       isBeside ? (side === "inline-end") !== isRtl : side === "bottom";
-    const isAtEnd = (align: Align) => (align === "end") !== (isRtl && !isBeside);
     const startOfSide = (side: Side, size: number) =>
       isAfter(side) ? main.after + gap : main.before - gap - size;
     const startOfEdge = (align: Align, size: number) =>
@@ -189,6 +207,17 @@ export class Positioner {
     const isOtherLarger = !isBeside && roomAt(other) > roomAt(askedSide);
     if (canScroll || isAtPoint) {
       limitSize(panel, style, "max-width", (area.right - area.left) / scale.x);
+    }
+    const chooseAlign = () => {
+      const size = crossSize();
+      return this._align.choose(askedAlign, OPPOSITE_ALIGN[askedAlign], (align) =>
+        fits(startOfEdge(align, size), size, cross),
+      );
+    };
+    // Its height depends on its width.
+    if (!isBeside && !isAtPoint) {
+      sum = sumAt(chooseAlign());
+      setMarginRight(panel, style, sum - toNumber(style.left));
     }
     if (canScroll) {
       // A panel beside its anchor is not limited by it, and can cover it.
@@ -208,11 +237,8 @@ export class Positioner {
     let along = startOfSide(chosenSide, size);
     if (isBeside ? staysInX : staysInY) along = clamp(along, size, main);
 
+    const chosenAlign = chooseAlign() ?? askedAlign;
     size = crossSize();
-    const chosenAlign =
-      this._align.choose(askedAlign, OPPOSITE_ALIGN[askedAlign], (align) =>
-        fits(startOfEdge(align, size), size, cross),
-      ) ?? askedAlign;
     let across = startOfEdge(chosenAlign, size);
     if (isBeside ? staysInY : staysInX) across = clamp(across, size, cross, gap);
 
@@ -261,8 +287,8 @@ export class Positioner {
   private _changePanel(panel: HTMLElement | null): void {
     const last = this._panel;
     this._panel = panel;
-    this._side.current = null;
-    this._align.current = null;
+    this._side.current = undefined;
+    this._align.current = undefined;
     this._visibleArea = null;
     if (panel) placedBy.set(panel, this);
     if (last && placedBy.get(last) === this) {
@@ -274,12 +300,13 @@ export class Positioner {
 
 /** One of two opposite places. It stays the same while it fits, unless another one is asked for. */
 class Kept<T extends Side | Align> {
-  current: T | null = null;
+  /** Null if it fits in none of the two, and undefined before it is chosen. */
+  current: T | null | undefined;
   private _asked: T | null = null;
 
   /** Returns null if it fits in none of the two. */
   choose(asked: T, opposite: T, doesFit: (place: T) => boolean): T | null {
-    if (asked !== this._asked) this.current = null;
+    if (asked !== this._asked) this.current = undefined;
     this._asked = asked;
     const places = [this.current ?? asked, asked, opposite];
     return (this.current = places.find(doesFit) ?? null);

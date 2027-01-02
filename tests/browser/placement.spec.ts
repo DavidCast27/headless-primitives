@@ -2,6 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ruleGroup } from "./lib/cells.js";
 import { isFieldWithList } from "./lib/layer.js";
+import { loadPage } from "./lib/page.js";
 import { showPanel, watchFrames, WINDOW, type PanelScene, type PanelView } from "./lib/panel.js";
 import { panels, type PanelSubject } from "./subjects/panels.js";
 
@@ -324,6 +325,41 @@ for (const subject of panelsOf("P10")) {
       }),
     );
   }
+}
+
+// The automatic width of a panel depends on where its left edge is in its container. The dropdown
+// menu is the only one that keeps it: the others say in `base.css` how wide they are.
+for (const [name, css, dir] of [
+  ["at the end of its container", "display: flex; justify-content: right", "ltr"],
+  [
+    "before the end of its container",
+    "display: flex; justify-content: right; padding-right: 30px",
+    "ltr",
+  ],
+  ["at the end of its container, from right to left", "display: block", "rtl"],
+] as const) {
+  test(`dropdown-menu, trigger ${name}: its labels need one line`, async ({ page }) => {
+    const label = "An item with a long label";
+    const markup = `
+      <style>
+        #root { position: absolute; top: 20px; left: 300px; right: 10px; ${css} }
+        hp-dropdown-menu-trigger { width: 60px }
+        hp-dropdown-menu-item { white-space: normal }
+      </style>
+      <hp-dropdown-menu id="root" dir="${dir}">
+        <hp-dropdown-menu-trigger>User</hp-dropdown-menu-trigger>
+        <hp-dropdown-menu-content>
+          <hp-dropdown-menu-item>${label}</hp-dropdown-menu-item>
+          <hp-dropdown-menu-item>Short</hp-dropdown-menu-item>
+        </hp-dropdown-menu-content>
+      </hp-dropdown-menu>`;
+    await loadPage(page, markup, ["dropdown-menu"]);
+    await page.locator("hp-dropdown-menu-trigger").click();
+    const items = page.locator("hp-dropdown-menu-item");
+    await expect(items.first()).toBeInViewport({ ratio: 1 });
+    const [long, short] = await items.evaluateAll((all) => all.map((item) => item.clientHeight));
+    expect(long, "the height of an item in one line").toBe(short);
+  });
 }
 
 // P11: the component writes inline styles to make it fit, over the ones of the page.
