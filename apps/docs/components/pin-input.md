@@ -173,6 +173,10 @@ bun add @headless-primitives/pin-input
 | `placeholder`        | `string`                        | `"○"`       | Carácter de placeholder por slot. |
 | `disabled`           | `boolean`                       | `false`     | Deshabilita todos los inputs.     |
 
+Un `length` borrado (`null`, `undefined` o el atributo quitado), menor que 1 o que no es un número da 4 slots. Vue borra un número asignando `0`, así que `0` también da 4. Al cambiar `length`, los slots que quedan conservan su carácter, y el cambio no emite eventos.
+
+Con `placeholder=""` los slots no muestran nada. Al borrarlo con `null`, `undefined` o quitando el atributo, vuelve a `"○"`. La propiedad `placeholder` se refleja en el atributo.
+
 #### Propiedades de solo lectura
 
 | Propiedad | Tipo     | Descripción                         |

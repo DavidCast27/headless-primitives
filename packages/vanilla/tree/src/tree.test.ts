@@ -1093,3 +1093,135 @@ describe("keyboard in nested items", () => {
     expect(press("w1", "ArrowLeft")).toEqual(["w"]);
   });
 });
+
+describe("properties that a framework clears", () => {
+  function mount(attributes: string) {
+    document.body.innerHTML = `
+      <hp-tree>
+        <hp-tree-item ${attributes}>A
+          <hp-tree-group><hp-tree-item value="a1">A1</hp-tree-item></hp-tree-group>
+        </hp-tree-item>
+      </hp-tree>`;
+    return {
+      tree: document.querySelector("hp-tree") as HeadlessTree,
+      item: document.querySelector("hp-tree-item") as HeadlessTreeItem,
+    };
+  }
+
+  it.each([null, undefined, "", 0])("closes the item with expanded = %j", async (empty) => {
+    const { item } = mount("expanded");
+    Object.assign(item, { expanded: empty });
+    expect(item.expanded).toBe(false);
+    expect(item.getAttribute("aria-expanded")).toBe("false");
+    await item.updateComplete;
+    expect(item.hasAttribute("expanded")).toBe(false);
+  });
+
+  it("stores expanded as a boolean", () => {
+    const { item } = mount("");
+    Object.assign(item, { expanded: 3 });
+    expect(item.expanded).toBe(true);
+    expect(item.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it.each([null, undefined, ""])("generates a value again with value = %j", async (empty) => {
+    const { tree, item } = mount("");
+    const generated = item.value;
+    item.value = "x";
+    expect(item.getAttribute("value")).toBe("x");
+    Object.assign(item, { value: empty });
+    expect(item.value).toBe(generated);
+    await item.updateComplete;
+    expect(item.hasAttribute("value")).toBe(false);
+    item.click();
+    expect(tree.selected).toBe(generated);
+  });
+
+  it("keeps a value that is a number as it is", async () => {
+    const { item } = mount("");
+    Object.assign(item, { value: 7 });
+    await item.updateComplete;
+    expect(item.value).toBe(7);
+    expect(item.getAttribute("value")).toBe("7");
+  });
+
+  it.each<[string, unknown, unknown]>([
+    ["numbers", 7, 7],
+    ["a number in the item", "7", 7],
+    ["a number in the tree", 7, "7"],
+  ])("selects the item with %s", async (_, selected, value) => {
+    for (const moment of ["before", "after"]) {
+      const { tree, item } = mount("expanded");
+      const child = item.querySelector("hp-tree-item") as HeadlessTreeItem;
+      tree.remove();
+      Object.assign(child, { value });
+      if (moment === "before") Object.assign(tree, { selected });
+      document.body.append(tree);
+      if (moment === "after") Object.assign(tree, { selected });
+      await new Promise(requestAnimationFrame);
+      expect(child.selected, moment).toBe(true);
+      expect(child.getAttribute("tabindex"), moment).toBe("0");
+      // The tab stop comes back to the selected item when its parent opens.
+      item.expanded = false;
+      expect(child.getAttribute("tabindex"), moment).toBe("-1");
+      item.expanded = true;
+      expect(child.getAttribute("tabindex"), moment).toBe("0");
+    }
+  });
+
+  it.each(["before", "after"])(
+    "keeps 0 as its value and selects it, set %s it connects",
+    async (moment) => {
+      const { tree, item } = mount("expanded");
+      const child = item.querySelector("hp-tree-item") as HeadlessTreeItem;
+      const expectSelected = (root: HeadlessTree, value: unknown) => {
+        const selected = root.querySelectorAll<HeadlessTreeItem>(
+          'hp-tree-item[aria-selected="true"]',
+        );
+        expect(Array.from(selected).map((each) => each.value)).toEqual([value]);
+        expect(Array.from(root.getSelectedValues())).toEqual([value]);
+        expect(selected[0].getAttribute("tabindex")).toBe("0");
+        expect(root.querySelectorAll('hp-tree-item[tabindex="0"]')).toHaveLength(1);
+      };
+      const assign = () => {
+        Object.assign(child, { value: 0 });
+        Object.assign(tree, { selected: 0 });
+      };
+      tree.remove();
+      child.remove();
+      if (moment === "before") assign();
+      item.querySelector("hp-tree-group")!.append(child);
+      document.body.append(tree);
+      if (moment === "after") assign();
+      await new Promise(requestAnimationFrame);
+      expectSelected(tree, 0);
+      expect(child.getAttribute("value")).toBe("0");
+
+      item.expanded = false;
+      item.expanded = true;
+      expectSelected(tree, 0);
+
+      document.body.append(tree);
+      await new Promise(requestAnimationFrame);
+      expectSelected(tree, 0);
+
+      const copy = tree.cloneNode(true) as HeadlessTree;
+      document.body.append(copy);
+      await new Promise(requestAnimationFrame);
+      expectSelected(copy, "0");
+    },
+  );
+
+  // Vue writes the text: it finds no property with the name of the attribute.
+  it('reads multi-select="false" as false and removes it', async () => {
+    const { tree } = mount("");
+    for (const before of [false, true]) {
+      tree.multiSelect = before;
+      await tree.updateComplete;
+      tree.setAttribute("multi-select", "false");
+      expect(tree.multiSelect).toBe(false);
+      expect(tree.hasAttribute("aria-multiselectable")).toBe(false);
+      expect(tree.hasAttribute("multi-select")).toBe(false);
+    }
+  });
+});
