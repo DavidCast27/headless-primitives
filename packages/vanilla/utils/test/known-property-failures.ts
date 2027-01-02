@@ -53,10 +53,6 @@ export const knownFailures: Record<string, Record<string, string>> = {
 
   checkbox: {},
 
-  collapsible: {
-    "hp-collapsible.open = 1 after another value": "written as it is in aria-expanded",
-  },
-
   combobox: {
     "hp-combobox-option.value = null": "null and undefined are stored",
     "hp-combobox-option.value = undefined": "null and undefined are stored",

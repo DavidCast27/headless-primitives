@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onBeforeUnmount, onMounted, watch } from "vue";
+import bridgeCss from "../hp-docs-bridge.css?raw";
+import { vitepressColors } from "../vitepress-colors";
 
 // ---------------------------------------------------------------------------
 // DEFINICIÓN DE TOKENS
@@ -591,6 +593,11 @@ const activeGroup = ref(TOKEN_GROUPS[0].id);
 // Estado del botón de copiar
 const copyState = ref<"idle" | "copied">("idle");
 
+// Estado del botón que copia los colores de VitePress, y el mensaje para lectores de pantalla
+const vitepressCopyState = ref<"idle" | "copied" | "failed">("idle");
+const vitepressCopyMessage = ref("");
+let vitepressCopyTimeout: number | undefined;
+
 // Toggle dark/light del panel de vista previa
 const previewDark = ref(false);
 
@@ -672,6 +679,7 @@ onMounted(() => {
 // Los demos de todas las páginas usan --hp-*: sin esto, los tokens quedarían fijados al
 // navegar, y al volver se leerían como valores por defecto.
 onBeforeUnmount(() => {
+  clearTimeout(vitepressCopyTimeout);
   styleEl?.remove();
   styleEl = null;
 });
@@ -752,6 +760,33 @@ async function copyOverridesCSS() {
   }
 }
 
+// Se calcula al copiar: el modo de la página puede haber cambiado desde que se leyeron los valores
+// por defecto. Un color sin editar sale con el valor que VitePress tiene ahora. Uno editado se lee de
+// la página y no del campo: así un var() sale resuelto, porque en otro sitio no existiría.
+async function copyVitepressColors() {
+  const page = document.documentElement;
+  const dark = page.classList.contains("dark");
+  const pageStyles = getComputedStyle(page);
+  const css = vitepressColors(bridgeCss, dark, (token, variable) =>
+    pageStyles.getPropertyValue(isModified(token) ? token : variable),
+  );
+
+  clearTimeout(vitepressCopyTimeout);
+  vitepressCopyMessage.value = "";
+  try {
+    await navigator.clipboard.writeText(css);
+    vitepressCopyState.value = "copied";
+    vitepressCopyMessage.value = `Colores de VitePress copiados para el modo ${dark ? "oscuro" : "claro"}`;
+  } catch {
+    vitepressCopyState.value = "failed";
+    vitepressCopyMessage.value = "No se pudieron copiar los colores de VitePress";
+  }
+  vitepressCopyTimeout = window.setTimeout(() => {
+    vitepressCopyState.value = "idle";
+    vitepressCopyMessage.value = "";
+  }, 2000);
+}
+
 // ---------------------------------------------------------------------------
 // UTILIDADES
 // ---------------------------------------------------------------------------
@@ -806,9 +841,23 @@ const totalModified = computed(() => TOKEN_GROUPS.reduce((sum, g) => sum + modif
         >
           Restablecer todo
         </button>
-        <button class="tb-btn tb-btn--primary" @click="copyCSS">
-          {{ copyState === "copied" ? "¡Copiado!" : "Copiar CSS completo" }}
+        <button
+          class="tb-btn tb-btn--ghost tb-btn--steady"
+          @click="copyVitepressColors"
+          title="Copia los colores como variables --vp-c-*, para el modo claro u oscuro en el que está la página"
+        >
+          <span :class="{ 'is-replaced': vitepressCopyState !== 'idle' }"
+            >Copiar colores de VitePress</span
+          >
+          <span v-if="vitepressCopyState !== 'idle'">{{
+            vitepressCopyState === "copied" ? "¡Copiado!" : "No se pudo copiar"
+          }}</span>
         </button>
+        <button class="tb-btn tb-btn--primary tb-btn--steady" @click="copyCSS">
+          <span :class="{ 'is-replaced': copyState === 'copied' }">Copiar CSS completo</span>
+          <span v-if="copyState === 'copied'">¡Copiado!</span>
+        </button>
+        <span class="visually-hidden" role="status">{{ vitepressCopyMessage }}</span>
       </div>
     </div>
 
@@ -1908,6 +1957,7 @@ const totalModified = computed(() => TOKEN_GROUPS.reduce((sum, g) => sum + modif
 
 .tb-header-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -1948,6 +1998,21 @@ const totalModified = computed(() => TOKEN_GROUPS.reduce((sum, g) => sum + modif
 
 .tb-btn--primary:hover {
   opacity: 0.88;
+}
+
+/* El texto original sigue ocupando su lugar: si el botón se encogiera al copiar, las filas de la
+   cabecera se reordenarían bajo el puntero. */
+.tb-btn--steady {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.tb-btn--steady > span {
+  grid-area: 1 / 1;
+}
+
+.tb-btn--steady > .is-replaced {
+  visibility: hidden;
 }
 
 .tb-btn-tiny {

@@ -204,7 +204,8 @@ Botón que controla la visibilidad del contenido.
 
 - `role="button"` — Asignado si no se especifica.
 - `aria-expanded` — Sincronizado con el estado `open` del contenedor.
-- `aria-controls` — Referencia al ID del contenido.
+- `aria-controls` — Referencia al ID del contenido. Solo lo escribe el componente cuando el contenido existe.
+- `id` — Se genera uno en el primer trigger, cuando hay contenido y no escribes el tuyo.
 - `aria-disabled` — Sincronizado con `disabled`.
 - `tabindex="0"` — Valor por defecto cuando no está deshabilitado y no hay otro. Un `tabindex` propio o gestionado por un contenedor (por ejemplo `hp-toolbar`) no se sobrescribe. Al deshabilitar se retira; al habilitar vuelve el valor propio o, dentro de `hp-toolbar`, `-1`: la toolbar elige su tab stop.
 
@@ -216,8 +217,11 @@ Panel de contenido que se muestra u oculta según el estado.
 
 - `role="region"` — Asignado si no se especifica.
 - `aria-labelledby` — Referencia al ID del trigger.
+- `id` — Se genera uno cuando no escribes el tuyo.
 - `data-state` — `"open"` | `"closed"`.
 - `data-hp-panel` — Presente siempre (usado por `base.css`).
+
+Los `id` generados no forman parte de la API: si necesitas un `id` estable, escribe el tuyo. Un `id` tuyo con la forma de los que genera la librería, que es `hp-` seguido de un UUID, como el que devuelve `uid()`, se reemplaza.
 
 ## Accesibilidad
 

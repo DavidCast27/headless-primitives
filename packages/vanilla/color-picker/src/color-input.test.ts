@@ -342,19 +342,20 @@ describe("hp-color-input", () => {
       expect(press(input, "Enter", { repeat: true }).prevented).toBe(false);
     });
 
-    it("ignores the Enter and Escape keys of an input method", () => {
-      const { picker, input } = mountInPicker();
-      const events = record(picker);
-      type(input, "#f00");
-      for (const key of ["Enter", "Escape"]) {
-        expect(press(input, key, { isComposing: true })).toEqual({
-          prevented: false,
-          propagated: true,
-        });
-      }
-      expect(input.value).toBe("#f00");
-      expect(events).toEqual([]);
-    });
+    // Safari sends the last key of a composition after its end, with the code 229.
+    it.each([{ isComposing: true }, { keyCode: 229 }])(
+      "ignores the Enter and Escape keys of an input method, with %o",
+      (init) => {
+        const { picker, input } = mountInPicker();
+        const events = record(picker);
+        type(input, "#f00");
+        for (const key of ["Enter", "Escape"]) {
+          expect(press(input, key, init)).toEqual({ prevented: false, propagated: true });
+        }
+        expect(input.value).toBe("#f00");
+        expect(events).toEqual([]);
+      },
+    );
   });
 
   describe("invalid text", () => {
@@ -446,6 +447,7 @@ describe("hp-color-input", () => {
     });
   });
 
+  // As in a browser without ElementInternals, where a reset does not reach the picker.
   describe("form reset", () => {
     function mountInForm() {
       const form = mount<HTMLFormElement>(

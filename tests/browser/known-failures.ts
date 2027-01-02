@@ -162,11 +162,7 @@ export const knownFailures: Record<string, KnownFailures> = {
     K9: "the focus goes to <body>",
   },
 
-  "toggle-group": {
-    K3: "left and right are reversed, as in #286",
-    K5: "it cancels them",
-    K9: "the focus goes to <body>",
-  },
+  "toggle-group": {},
 
   "tag-group": {
     K3: "left and right are reversed, as in #286",

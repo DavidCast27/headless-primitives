@@ -71,6 +71,18 @@ test("a value set early wins over the attribute, which is still the default", as
   await expect(checkbox).toHaveAttribute("aria-checked", "true");
 });
 
+test("hp-color-picker takes a value and a name set early", async ({ page }) => {
+  const markup = `<hp-color-picker value="#ff0000"><hp-color-input></hp-color-input></hp-color-picker>`;
+  const early = `element.value = "#00ff00"; element.name = "n"`;
+  const picker = await load(page, "color-picker", markup, early);
+  await expect(picker.locator("input")).toHaveValue("#00ff00");
+  expect(await sent(page)).toBe("n=%2300ff00");
+  // As in a native control, the default is what the markup says.
+  await page.evaluate(() => (document.getElementById("form") as HTMLFormElement).reset());
+  expect(await sent(page)).toBe("n=%23ff0000");
+  expect(await changes(page)).toEqual([]);
+});
+
 const CONTROLS = [
   ["checkbox", `<hp-checkbox name="n" checked>Accept</hp-checkbox>`, "n=on"],
   ["switch", `<hp-switch name="n" checked>Sound</hp-switch>`, "n=on"],
@@ -84,6 +96,8 @@ const CONTROLS = [
     `<hp-select name="n" value="a"><hp-select-trigger></hp-select-trigger></hp-select>`,
     "n=a",
   ],
+  ["slider", `<hp-slider name="n" value="30"></hp-slider>`, "n=30"],
+  ["color-picker", `<hp-color-picker name="n" value="#ff0000"></hp-color-picker>`, "n=%23ff0000"],
 ] as const;
 
 for (const [name, markup, data] of CONTROLS) {
