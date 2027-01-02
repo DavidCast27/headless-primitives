@@ -361,9 +361,8 @@ export class ListFocus {
     const active = deepActiveElement(this._root);
     const isInUse = this._isInUse(item);
     if (active && composedPathOf(active).includes(item)) {
-      if (isInUse || this._canHaveFocus(item, active)) return;
-      // The user pressed the disabled item, and left a control inside it that still works.
-      if (active !== focused && this._canHaveFocus(item, focused)) return;
+      // The second one: the user pressed the disabled item, and left a control inside it that works.
+      if (isInUse || [active, focused].some((each) => this._canHaveFocus(item, each))) return;
       return this._giveFocus(this._successorOf(place));
     }
     if (!isLost(active)) return this._forget();
