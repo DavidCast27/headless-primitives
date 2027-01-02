@@ -114,13 +114,20 @@ function panelWith(layout: PanelLayout): HTMLElement {
   panel.scrollTo = ((options: ScrollToOptions) => {
     panel.scrollTop = options.top!;
   }) as typeof panel.scrollTo;
+  const insetOf = (name: "left" | "top") =>
+    panel.style[name] ? px(name) : (layout.staticPlace?.[name] ?? 0);
+  const leftInParent = () => {
+    const isHeld = layout.heldAt !== undefined && panel.style.right !== "auto";
+    return marginLeft + (isHeld ? layout.heldAt! : insetOf("left"));
+  };
+  Object.defineProperty(panel, "offsetLeft", {
+    configurable: true,
+    get: () => Math.round(leftInParent()),
+  });
   panel.getBoundingClientRect = () => {
     const { scale = 1, isMirrored } = layout;
     const own = layout.own ?? { scale: 1, x: 0, y: 0 };
-    const insetOf = (name: "left" | "top") =>
-      panel.style[name] ? px(name) : (layout.staticPlace?.[name] ?? 0);
-    const isHeld = layout.heldAt !== undefined && panel.style.right !== "auto";
-    const left = marginLeft + own.x + (isHeld ? layout.heldAt! : insetOf("left"));
+    const left = own.x + leftInParent();
     return new DOMRect(
       origin.x + scale * (isMirrored ? -left - width() : left),
       origin.y + scale * (marginTop + own.y + insetOf("top")),
@@ -342,6 +349,7 @@ describe("Positioner", () => {
       const { x, y } = panel.getBoundingClientRect();
       // Halfway, and both of them a little rounded.
       panel.getBoundingClientRect = () => new DOMRect(x + 10, y, 250, 100);
+      Object.defineProperty(panel, "offsetLeft", { value: panel.offsetLeft + 10 });
       compute(panel, {
         left: `${parseFloat(left) + 10}px`,
         marginRight: `${parseFloat(marginRight) - 10.05}px`,
@@ -430,6 +438,13 @@ describe("Positioner", () => {
       expect(panel.style.left).toBe("180px");
     });
 
+    it("does it also when a transition has not moved it yet", () => {
+      const panel = panelWith({ ...size, heldAt: 20 });
+      compute(panel, { direction: "rtl", left: "0px" });
+      place(panel, at(300, 200));
+      expect(panel.style.right).toBe("auto");
+    });
+
     it("gives the page its `right` back", async () => {
       const panel = panelWith({ ...size, heldAt: 20 });
       compute(panel, { direction: "rtl" });
@@ -442,7 +457,7 @@ describe("Positioner", () => {
     });
 
     it("leaves `right` alone when `left` does what it says", () => {
-      const panel = panelWith(size);
+      const panel = panelWith({ ...size, margin: [0, 0, 0, 12] });
       compute(panel, { direction: "rtl" });
       panel.style.right = "0px";
       place(panel, at(300, 200));
@@ -659,6 +674,14 @@ describe("Positioner", () => {
           limits.add(panel.style.getPropertyValue(name));
         }
         expect([...limits]).toHaveLength(1);
+      });
+
+      it("keeps the limit when a transition starts from a larger one", () => {
+        const panel = panelWith({ width: 200, height: 300, cssMaxHeight: 320 });
+        // What the browser says in the frame where the limit is written.
+        compute(panel, { maxHeight: "320px", height: "300px" });
+        place(panel, at(300, 250, 80, 180));
+        expect(panel.style.maxHeight).toBe("270px");
       });
 
       it("limits a `max-height` in percent, and does not go over it", () => {

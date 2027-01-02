@@ -108,6 +108,9 @@ export class Positioner {
     // `auto` is not always resolved, and then it is not known what to correct.
     if (Number.isNaN(parseFloat(style.left))) panel.style.left = "0px";
     if (Number.isNaN(parseFloat(style.top))) panel.style.top = "0px";
+    // From right to left, `left` does nothing in a panel with a `right` and a width of the page.
+    const marginEdge = panel.offsetLeft - toNumber(style.marginLeft);
+    if (Math.abs(marginEdge - toNumber(style.left)) > 1) writeStyle(panel, style, "right", "auto");
     const isRtl = style.direction === "rtl";
     const canScroll = style.overflowY !== "visible";
     const isAtPoint = !around.width && !around.height;
@@ -205,15 +208,9 @@ export class Positioner {
       ) ?? askedAlign;
     const across = clamp(startOfEdge(chosenAlign, size), size, cross, gap);
 
-    const place = isBeside ? ([along, across] as const) : ([across, along] as const);
-    const [left, top] = insetsAt(...place);
+    const [left, top] = isBeside ? insetsAt(along, across) : insetsAt(across, along);
     setInset(panel, "left", left);
     setInset(panel, "top", top);
-    // From right to left, `left` does nothing in a panel with a `right` and a width of the page.
-    if (!ownStyleOf(panel, "right") && !isNear(insetsAt(...place)[0], left)) {
-      writeStyle(panel, style, "right", "auto");
-      return this.update();
-    }
     if (!isAtPoint) setMarginRight(panel, style, sum - parseFloat(panel.style.left));
     setAttribute(panel, "data-side", chosenSide);
     setAttribute(panel, "data-align", chosenAlign);
@@ -374,7 +371,8 @@ function limitSize(
   if (!isPercent && parseFloat(ofPage) <= limit) return restoreStyles(panel, name);
   writeStyle(panel, style, name, isPercent ? `min(${ofPage}, ${limit}px)` : `${limit}px`);
   // While a transition changes the limit, `style` has the value of that moment.
-  if (inner() < parseFloat(style.getPropertyValue(name)) - 1) restoreStyles(panel, name);
+  const current = parseFloat(style.getPropertyValue(name)) || limit;
+  if (inner() < Math.min(limit, current) - 1) restoreStyles(panel, name);
 }
 
 // Places. All of them are in viewport coordinates.
