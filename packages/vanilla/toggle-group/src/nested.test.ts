@@ -2,7 +2,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import "./index.js";
 import type { HeadlessToggleGroup, HeadlessToggle } from "./toggle-group.js";
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
+// The group looks at its toggles two frames after it connects, and corrects the tab stop one later
+const settle = async () => {
+  for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame);
+};
 const get = <T extends HTMLElement = HeadlessToggle>(id: string) =>
   document.getElementById(id) as T;
 const toggle = (id: string, value = id) => `<hp-toggle id="${id}" value="${value}"></hp-toggle>`;
