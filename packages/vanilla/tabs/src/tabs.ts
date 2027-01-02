@@ -1,4 +1,12 @@
-import { HeadlessElement, customElement, uid } from "@headless-primitives/utils";
+import {
+  HeadlessElement,
+  Parts,
+  customElement,
+  ensureId,
+  ownParts,
+  reportPart,
+  setReference,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
 /**
@@ -10,9 +18,8 @@ function getItemValue(el: HTMLElement): string {
   return String((el as TabTrigger | TabPanel).value ?? el.getAttribute("value") ?? "");
 }
 
-// The root that each tab and panel connected to: the nearest one, so that nested tabs stay
-// apart. A part that leaves the page can no longer find it, and the root still has to drop
-// the references to that part.
+// The root that each connected tab and panel belongs to: the nearest one, so that nested tabs stay
+// apart.
 const partRoots = new WeakMap<HTMLElement, Tabs>();
 
 /**
@@ -27,13 +34,12 @@ function partChanged(el: HTMLElement) {
 function partConnected(el: HTMLElement) {
   const root = el.closest<Tabs>("hp-tabs");
   if (root) partRoots.set(el, root);
-  root?.["_partChanged"]?.(el);
+  reportPart(el);
 }
 
 function partDisconnected(el: HTMLElement) {
-  const root = partRoots.get(el);
   partRoots.delete(el);
-  if (root?.isConnected) root["_sync"]?.();
+  reportPart(el);
 }
 
 /** The property is ahead of the attribute here too. */
@@ -44,42 +50,6 @@ function isDisabled(el: HTMLElement): boolean {
 /** What a root reads from a tab or panel to link it. */
 function partState(part: HTMLElement) {
   return `${getItemValue(part)}\n${part.id}`;
-}
-
-// The id that a root generated for each tab and panel, and the shape of every such id.
-const generatedIds = new WeakMap<HTMLElement, string>();
-const GENERATED_ID = /^hp-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-
-/**
- * Gives a tab or panel an id of its own, which does not depend on its value, unless it has
- * one that the author wrote. An id with the shape of a generated one that was not generated
- * for this element came with a copy of another element (`cloneNode`, `outerHTML`) and still
- * belongs to that one, so it is replaced.
- */
-function ensureId(part: HTMLElement) {
-  const own = generatedIds.get(part);
-  if (part.id && (part.id === own || !GENERATED_ID.test(part.id))) return;
-  const id = own ?? uid();
-  generatedIds.set(part, id);
-  part.id = id;
-}
-
-// The reference that a root wrote on each tab and panel, to tell it from one of the author.
-const writtenReferences = new WeakMap<HTMLElement, string>();
-
-/** Points `attr` of a tab or panel at its partner, or removes it when there is none. */
-function setReference(el: HTMLElement, attr: string, partner: HTMLElement | undefined) {
-  if (partner) {
-    el.setAttribute(attr, partner.id);
-    writtenReferences.set(el, partner.id);
-    return;
-  }
-  // A reference written by a root would now name no element, or the partner of the element
-  // that this one was copied from. One of the author stays.
-  const current = el.getAttribute(attr);
-  const written = current === writtenReferences.get(el) || GENERATED_ID.test(current ?? "");
-  if (current !== null && written) el.removeAttribute(attr);
-  writtenReferences.delete(el);
 }
 
 /** The first tab or panel with each value, which is the one its partners refer to. */
@@ -116,8 +86,11 @@ export class Tabs extends HeadlessElement {
     this.requestUpdate("value", old);
   }
 
-  // Store bound reference so we can properly remove it in disconnectedCallback
-  private _boundOnSlotChange = this._onSlotChange.bind(this);
+  private _parts = new Parts({
+    root: this,
+    names: ["hp-tab", "hp-tab-panel"],
+    onChange: () => this._sync(),
+  });
 
   private _syncing = false;
 
@@ -128,9 +101,7 @@ export class Tabs extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "tabs");
 
-    // React to slotted children changes (Light DOM — fires on mutation observers in some browsers)
-    this.addEventListener("slotchange", this._boundOnSlotChange);
-
+    this._parts.connect();
     // Synchronous sync + rAF re-sync (VitePress / SSR-friendly per ADR 0011)
     this._sync();
     requestAnimationFrame(() => this._sync());
@@ -138,27 +109,12 @@ export class Tabs extends HeadlessElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this.removeEventListener("slotchange", this._boundOnSlotChange);
-  }
-
-  private _onSlotChange() {
-    this._sync();
-  }
-
-  // The tabs and panels in a root nested in this one belong to that one.
-  private _own(selector: string) {
-    return Array.from(this.querySelectorAll<HTMLElement>(selector)).filter(
-      (part) => part.closest("hp-tabs") === this,
-    );
+    this._parts.disconnect();
   }
 
   /**
-   * A tab or panel connected, or got another value or id. Nothing is done for a part that
-   * the last sync already saw as it is now, or for an id that the sync itself is writing.
-   *
-   * So a root that connects with its parts syncs once, although each part reports as it
-   * connects or is upgraded. Parts that are added to or removed from a connected root one
-   * by one still cost one sync each, and a sync writes on every part.
+   * A tab or panel got another value or id. Nothing is done for a part that the last sync already
+   * saw as it is now, or for an id that the sync itself is writing.
    */
   private _partChanged(part: HTMLElement) {
     if (this._syncing || this._synced.get(part) === partState(part)) return;
@@ -194,8 +150,8 @@ export class Tabs extends HeadlessElement {
   private _sync() {
     this._syncing = true;
     try {
-      const triggers = this._own("hp-tab");
-      const panels = this._own("hp-tab-panel");
+      const triggers = ownParts(this, "hp-tab");
+      const panels = ownParts(this, "hp-tab-panel");
 
       this._chooseTab(triggers);
 
