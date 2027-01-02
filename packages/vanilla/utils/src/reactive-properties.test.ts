@@ -97,36 +97,18 @@ describe("reactive properties of every registered element", () => {
     }
   });
 
-  it("finds the accessors that are not Lit properties", () => {
-    const found = elements.flatMap(([tag, ctor]) =>
-      plainAccessors(ctor).map((name) => `${tag}.${name}`),
-    );
-    // One declared by the element and one that it inherits.
-    expect(found).toEqual(expect.arrayContaining(["hp-toggle-group.value", "hp-switch.form"]));
+  // Lit keeps a value that was set before the element is defined only for the properties that it
+  // knows. In any other, that value hides the accessor and the element stops responding.
+  it.each(elements)("%s has no public setter that Lit does not know", (_, ctor) => {
+    expect(plainAccessors(ctor)).toEqual([]);
   });
 
-  // An error while React assigns a property unmounts the whole app.
-  it.each(elements)("%s accepts null and undefined in its other accessors", async (tag, ctor) => {
-    const failures: string[] = [];
-    for (const name of plainAccessors(ctor)) {
-      for (const empty of [null, undefined]) {
-        for (const moment of ["before", "after"]) {
-          const element = document.createElement(tag) as HTMLElement & Record<string, unknown>;
-          try {
-            if (moment === "after") document.body.append(element);
-            element[name] = empty;
-            void element[name];
-            if (moment === "before") document.body.append(element);
-            await new Promise(requestAnimationFrame);
-            void element[name];
-          } catch (error) {
-            failures.push(`${name} = ${empty} ${moment} connecting: ${error}`);
-          }
-          element.remove();
-        }
-      }
+  it("finds a setter that Lit does not know, also an inherited one", () => {
+    class WithSetter extends HeadlessElement {
+      set plain(_: unknown) {}
     }
-    expect(failures).toEqual([]);
+    class Inherits extends WithSetter {}
+    expect(plainAccessors(Inherits)).toEqual(["plain"]);
   });
 });
 

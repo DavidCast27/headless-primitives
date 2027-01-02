@@ -38,3 +38,32 @@ export function oneOf<const T extends string | null | undefined>(
 ): T {
   return values.includes(value as T) ? (value as T) : fallback;
 }
+
+/**
+ * Writes `text` in the attribute, or removes it for `null`, unless it is already so. For a setter
+ * whose property Lit cannot reflect: with a value that the element generates, or with one that
+ * Vue clears by assigning `""` or `0` and then removing the attribute. Only that removal tells the
+ * clear from the real value, so it has to find an attribute.
+ *
+ * Writing it assigns the text to the property, so the setter stores its own value after this.
+ *
+ * @internal
+ */
+export function mirrorAttribute(element: Element, name: string, text: string | null) {
+  if (element.getAttribute(name) === text) return;
+  if (text === null) element.removeAttribute(name);
+  else element.setAttribute(name, text);
+}
+
+/**
+ * Removes the attribute when its text is `"false"`, and returns whether it did. For the
+ * `attributeChangedCallback()` of a boolean whose attribute has a dash: no property has that
+ * name, so Vue writes the text of `false` in it. HTML has no such boolean to agree with.
+ *
+ * @internal
+ */
+export function removeFalse(element: Element, name: string): boolean {
+  if (element.getAttribute(name) !== "false") return false;
+  element.removeAttribute(name);
+  return true;
+}

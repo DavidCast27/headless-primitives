@@ -680,7 +680,7 @@ export class SettingsFormComponent {
 
 ### Atributos booleanos
 
-En HTML, un atributo booleano existe o no existe: `disabled="false"` cuenta como activo. La excepción es `checked="false"` en `hp-checkbox` y `hp-switch`, que significa `false`. Estos enlaces sirven para cualquier atributo booleano:
+En HTML, un atributo booleano existe o no existe: `disabled="false"` cuenta como activo. La excepción es `checked="false"` en `hp-checkbox` y `hp-switch`, que significa `false`. Tampoco activan nada `single-panel="false"` en `hp-accordion` ni `multi-select="false"` en `hp-tree`, que es lo que Vue escribe para un atributo con guion: el componente quita el atributo. Estos enlaces sirven para cualquier atributo booleano:
 
 | Framework | Enlace                             |
 | --------- | ---------------------------------- |

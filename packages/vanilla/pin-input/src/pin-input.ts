@@ -1,25 +1,40 @@
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import {
+  HeadlessElement,
+  customElement,
+  mirrorAttribute,
+  toNumber,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { PinInputType } from "./types.js";
 
+const DEFAULT_LENGTH = 4;
+const DEFAULT_PLACEHOLDER = "○";
+
+/** Vue clears a number with 0, and no boxes is not a length: below 1 it is the default. */
+function toLength(value: unknown): number {
+  const length = Math.floor(toNumber(value, DEFAULT_LENGTH));
+  return length > 0 ? length : DEFAULT_LENGTH;
+}
+
 @customElement("hp-pin-input")
 export class HeadlessPinInput extends HeadlessElement {
-  private _length = 4;
+  private _length = DEFAULT_LENGTH;
   private _type: PinInputType = "numeric";
-  private _placeholder = "○";
+  private _placeholder = DEFAULT_PLACEHOLDER;
   private _disabled = false;
   private _slots: HTMLInputElement[] = [];
 
-  @property({ type: Number })
+  // The attribute takes the number that its text starts with: "6px" is 6.
+  @property({ converter: (text) => Number.parseInt(text ?? "", 10) })
   get length(): number {
     return this._length;
   }
   set length(v: number) {
-    const n = Math.max(1, Math.floor(v));
-    if (Number.isNaN(n) || n === this._length) return;
-    this._length = n;
+    const length = toLength(v);
+    if (length === this._length) return;
+    this._length = length;
     if (this.isConnected) {
-      this._buildSlots();
+      this._connectSlots();
       this._sync();
     }
   }
@@ -39,7 +54,9 @@ export class HeadlessPinInput extends HeadlessElement {
     return this._placeholder;
   }
   set placeholder(v: string) {
-    this._placeholder = v ?? "○";
+    const text = v === null || v === undefined ? null : String(v);
+    mirrorAttribute(this, "placeholder", text);
+    this._placeholder = text ?? DEFAULT_PLACEHOLDER;
     if (this.isConnected) this._sync();
   }
 
@@ -73,61 +90,9 @@ export class HeadlessPinInput extends HeadlessElement {
     this.setAttribute("role", "group");
     this.setAttribute("aria-label", this.getAttribute("aria-label") ?? "PIN input");
 
-    // A pin input that is moved keeps its state: the attributes only say where it started.
-    if (this._slots.length === 0) this._readAttributes();
-
     this._connectSlots();
     this._sync();
     requestAnimationFrame(() => this._sync());
-  }
-
-  private _readAttributes() {
-    const rawLength = this.getAttribute("length");
-    if (rawLength !== null) {
-      const n = parseInt(rawLength, 10);
-      if (!isNaN(n) && n > 0) this._length = n;
-    }
-
-    const rawType = this.getAttribute("type") as PinInputType;
-    const allowedTypes: PinInputType[] = ["numeric", "alphanumeric"];
-    if (allowedTypes.includes(rawType)) this._type = rawType;
-
-    const rawPlaceholder = this.getAttribute("placeholder");
-    if (rawPlaceholder !== null) this._placeholder = rawPlaceholder;
-
-    if (this.hasAttribute("disabled")) this._disabled = true;
-  }
-
-  attributeChangedCallback(name: string, old: string | null, next: string | null) {
-    super.attributeChangedCallback(name, old, next);
-
-    // Also out of the document, where the attributes are not read again when it comes back, and
-    // for the same text again: Lit has just assigned it as a number, which "1e1" makes 10.
-    if (name === "length") {
-      const n = parseInt(next ?? "", 10);
-      if (!isNaN(n) && n > 0 && n !== this._length) {
-        this._length = n;
-        if (this.isConnected) {
-          this._buildSlots();
-          this._sync();
-        }
-      }
-      return;
-    }
-    if (old === next || !this.isConnected) return;
-
-    if (name === "type") {
-      const allowed: PinInputType[] = ["numeric", "alphanumeric"];
-      const v = next as PinInputType;
-      this._type = allowed.includes(v) ? v : "numeric";
-      this._sync();
-    } else if (name === "placeholder") {
-      this._placeholder = next ?? "○";
-      this._sync();
-    } else if (name === "disabled") {
-      this._disabled = next !== null;
-      this._sync();
-    }
   }
 
   /** The generated inputs in this element, also the ones that a clone brought. */
@@ -137,45 +102,44 @@ export class HeadlessPinInput extends HeadlessElement {
   }
 
   /**
-   * Uses the inputs that are already here, or builds them. After a move they are the ones of
-   * this element and keep their characters. A clone brings copies of the ones of the original
-   * and starts empty: no attribute holds the value.
+   * Uses the inputs that are already here, and adds or removes the last ones until there are
+   * `length`. After a move, or with another length, they are the ones of this element and keep
+   * their characters. A clone brings copies of the ones of the original and starts empty: no
+   * attribute holds the value.
    */
   private _connectSlots() {
     const slots = this._findSlots();
-    if (slots.length !== this._length) {
-      this._buildSlots();
-      return;
-    }
+    for (const extra of slots.splice(this._length)) extra.remove();
     for (const slot of slots) {
       if (!this._slots.includes(slot)) {
         slot.value = "";
         // The one that a toolbar around the original wrote: the copy may be outside of it.
         slot.removeAttribute("tabindex");
       }
-      this._listenTo(slot);
     }
+    while (slots.length < this._length) {
+      const slot = this._createSlot(slots.length);
+      if (slots.length) slots.at(-1)!.after(slot);
+      else this.append(slot);
+      slots.push(slot);
+    }
+    for (const slot of slots) this._listenTo(slot);
     this._slots = slots;
   }
 
-  /** Build or rebuild the input slot elements */
-  private _buildSlots() {
-    for (const slot of this._findSlots()) slot.remove();
-    this._slots = [];
-
-    for (let i = 0; i < this._length; i++) {
-      const input = document.createElement("input");
-      input.setAttribute("data-hp-pin-slot", String(i));
-      input.setAttribute("aria-label", `Digit ${i + 1}`);
-      input.maxLength = 1;
-      input.autocomplete = "one-time-code";
-      this.appendChild(input);
-      this._slots.push(input);
-      this._listenTo(input);
-    }
+  private _createSlot(index: number): HTMLInputElement {
+    const input = document.createElement("input");
+    input.setAttribute("data-hp-pin-slot", String(index));
+    input.setAttribute("aria-label", `Digit ${index + 1}`);
+    input.maxLength = 1;
+    input.autocomplete = "one-time-code";
+    return input;
   }
 
-  /** The signal ends with each disconnection, so this is needed after each connection. */
+  /**
+   * The signal ends with each disconnection, so this is needed after each connection. Adding
+   * the same listener again does nothing.
+   */
   private _listenTo(slot: HTMLInputElement) {
     slot.addEventListener("keydown", this._onKeydown, { signal: this.signal });
     slot.addEventListener("input", this._onInput, { signal: this.signal });

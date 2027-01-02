@@ -9,9 +9,10 @@ const { layersOf: panelsOf, cell, checkLists } = ruleGroup("P", panels);
 
 test.use({ viewport: WINDOW });
 
-/** All of it can be seen, and nothing scrolled for that. */
+/** All of it can be seen, with its whole height, and nothing scrolled for that. */
 const IN_VIEW = {
   unseen: [],
+  shrunkBy: 0,
   scrolled: { page: [0, 0], box: [0, 0] },
 } satisfies Partial<PanelView>;
 
@@ -38,6 +39,19 @@ const getsShorter = ({ canScroll, opens }: PanelSubject) => canScroll && opens =
 
 const report = ({ rects }: PanelView) => `where it is: ${rects}`;
 
+/**
+ * What a panel that gets shorter leaves free of the `room` that it has, at most: its gap and a few
+ * px. One that gets much shorter than that is also in view, but shows too little.
+ */
+const MARGIN = 15;
+
+/** Checks that `view` is as `expected`, for a panel that has only `room` px for its height. */
+function checkShorter(check: typeof expect, view: PanelView, expected: object, room: number) {
+  // How much it loses depends on its gap.
+  check(view, report(view)).toMatchObject({ ...expected, shrunkBy: view.shrunkBy });
+  check(view.height, "it uses the room that there is").toBeGreaterThanOrEqual(room - MARGIN);
+}
+
 // P1: it has no room below.
 for (const subject of panelsOf("P1")) {
   const isBelow = subject.opens === "below";
@@ -63,9 +77,9 @@ for (const subject of panelsOf("P2")) {
     ...cell(subject, "P2", "", title, async ({ page, judge }) => {
       const panel = await open(page, subject, { place: "left: 300px; top: 290px", rows: 17 });
       const view = await panel.view();
-      judge()(view, report(view)).toMatchObject(
-        getsShorter(subject) ? { ...IN_PLACE, side: "above" } : IN_VIEW,
-      );
+      const check = judge();
+      if (getsShorter(subject)) checkShorter(check, view, { ...IN_PLACE, side: "above" }, 300);
+      else check(view, report(view)).toMatchObject(IN_VIEW);
     }),
   );
 }
@@ -75,10 +89,12 @@ for (const subject of panelsOf("P2")) {
 const BOX = "left: 100px; top: 150px; width: 600px; height: 300px";
 /** Too many for either side of the anchor in BOX. All of them fit in it only if nothing can scroll. */
 const rowsForBox = ({ canScroll }: PanelSubject) => (canScroll ? 15 : 9);
+/** What BOX has above the anchor. A menu at the pointer has no side, and uses all of it. */
+const roomInBox = ({ opens }: PanelSubject) => (opens === "below" ? 210 : 300);
 for (const subject of panelsOf("P3")) {
-  for (const [way, rows, isNear] of [
+  for (const [way, rows, hasRoom] of [
     ["with room above", 5, true],
-    ["without room", rowsForBox(subject), getsShorter(subject)],
+    ["without room", rowsForBox(subject), false],
   ] as const) {
     const title = "in a container that scrolls, every item can be seen";
     test(
@@ -86,7 +102,11 @@ for (const subject of panelsOf("P3")) {
         const place = "left: 30px; top: 200px";
         const panel = await open(page, subject, { box: BOX, place, rows });
         const view = await panel.view();
-        judge()(view, report(view)).toMatchObject({ ...IN_VIEW, ...(isNear && { isNear }) });
+        const check = judge();
+        const isNear = hasRoom || getsShorter(subject);
+        const expected = { ...IN_VIEW, ...(isNear && { isNear }) };
+        if (hasRoom || !subject.canScroll) check(view, report(view)).toMatchObject(expected);
+        else checkShorter(check, view, expected, roomInBox(subject));
       }),
     );
   }
@@ -225,7 +245,12 @@ for (const subject of panelsOf("P7")) {
           visited: visited.size,
           unseen,
           scrolled: await panel.scrolled(),
-        }).toEqual({ state: "open", visited: items, ...IN_VIEW });
+        }).toEqual({
+          state: "open",
+          visited: items,
+          unseen: IN_VIEW.unseen,
+          scrolled: IN_VIEW.scrolled,
+        });
       }),
     );
   }

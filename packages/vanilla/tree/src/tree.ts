@@ -1,6 +1,6 @@
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import { HeadlessElement, customElement, removeFalse } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
-import { HeadlessTreeItem, _getVisibleTreeItems } from "./tree-item.js";
+import { HeadlessTreeItem, _getVisibleTreeItems, _hasValue } from "./tree-item.js";
 
 @customElement("hp-tree")
 export class HeadlessTree extends HeadlessElement {
@@ -46,6 +46,12 @@ export class HeadlessTree extends HeadlessElement {
     this.removeEventListener("hp-item-select", this._handleItemSelect as EventListener);
   }
 
+  // Vue writes the text "false" in an attribute with a dash.
+  attributeChangedCallback(name: string, old: string | null, next: string | null) {
+    if (name === "multi-select" && removeFalse(this, name)) return;
+    super.attributeChangedCallback(name, old, next);
+  }
+
   /** Returns the set of selected values (useful in multi-select mode). */
   getSelectedValues(): Set<string> {
     return new Set(this._selectedValues);
@@ -86,8 +92,8 @@ export class HeadlessTree extends HeadlessElement {
   private _selectByValue(value: string) {
     const allItems = this._getItems();
     this._selectedValues.clear();
-    if (value) this._selectedValues.add(value);
-    this._updateSelection(allItems.find((item) => item.value === value) ?? null);
+    if (value !== "") this._selectedValues.add(value);
+    this._updateSelection(allItems.find((item) => _hasValue(item, value)) ?? null);
   }
 
   private _updateSelection(selectedItem: HeadlessTreeItem | null) {
@@ -138,12 +144,12 @@ export class HeadlessTree extends HeadlessElement {
     const visibleItems = _getVisibleTreeItems(this);
     if (visibleItems.length === 0) return;
 
-    const selectedItem = visibleItems.find((i) => i.value === this.selected) ?? null;
+    const selectedItem = visibleItems.find((i) => _hasValue(i, this.selected)) ?? null;
     this._updateTabindex(selectedItem ?? visibleItems[0]);
 
     // Apply pre-selected value from attribute
-    if (this.selected && !this.multiSelect) {
-      const target = visibleItems.find((i) => i.value === this.selected);
+    if (this.selected !== "" && !this.multiSelect) {
+      const target = visibleItems.find((i) => _hasValue(i, this.selected));
       if (target) {
         target.selected = true;
         target.setAttribute("aria-selected", "true");
