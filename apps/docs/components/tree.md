@@ -173,7 +173,7 @@ Contenedor raíz del árbol.
 Los nodos pueden llegar después, moverse o reemplazar a otros, por ejemplo cuando los hijos se cargan al abrir un nodo. El árbol actualiza su nivel, su posición y el `tabindex`. Nada de esto emite eventos.
 
 - **Selección simple**: si la aplicación asigna en el árbol un `selected` que nombra un nodo que todavía no existe, el árbol lo selecciona cuando llega. Si se quita el nodo seleccionado, `selected` no cambia. En `multi-select`, asignar `selected` no selecciona nodos.
-- **Después de un clic**: el árbol no selecciona los nodos que llegan, ni siquiera el que eligió el usuario si un framework lo crea de nuevo. Para conservar la selección, asigna `selected` en el árbol o en cada `hp-tree-item`.
+- **Después de un clic**: el árbol no selecciona los nodos que llegan, ni siquiera el que eligió el usuario si un framework lo crea de nuevo. Para conservar la selección, asigna `selected` en el árbol o en cada `hp-tree-item`; en `multi-select`, solo sirve en cada `hp-tree-item`.
 
 #### Métodos
 
