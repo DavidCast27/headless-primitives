@@ -76,8 +76,7 @@ const IN_PAGE = `<script>{
   const dispatch = EventTarget.prototype.dispatchEvent;
   EventTarget.prototype.dispatchEvent = function (event) {
     // What the pointer passes over, and how many times there is a scroll, is not always the same.
-    // \`hp-item-open\` is how an item tells its accordion that it is open, also when it arrives.
-    if (this instanceof Element && /^hp-(?!scroll$|highlight$|item-open$)/.test(event.type)) {
+    if (this instanceof Element && /^hp-(?!scroll$|highlight$)/.test(event.type)) {
       const detail = JSON.stringify(event.detail, (_, value) =>
         value instanceof Element ? "element" : value,
       );
@@ -279,6 +278,10 @@ export async function controlOf(page: Page, subject: PartsSubject): Promise<Pict
   if (known) return known;
   const parts = await showParts(page, subject);
   const pictures = [await parts.finalPicture()];
+  const { atRest } = subject;
+  if (atRest && !pictures[0]!.parts.some((line) => line.includes(atRest))) {
+    throw new Error(`"${subject.name}" has no ${atRest}`);
+  }
   for (const [index, { shows, removes }] of subject.steps.entries()) {
     await forgetEvents(page);
     await parts.act(index + 1);

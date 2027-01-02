@@ -37,6 +37,11 @@ export interface PartsSubject {
   steps: Step[];
   /** The attributes of the root, or of its parts, say what the first step did. So a copy has it. */
   isCopiedInUse?: true;
+  /**
+   * What one of its parts says before it is used. For one that is used only through an element of
+   * the browser: its steps do the same without the component.
+   */
+  atRest?: string;
   /** It closes when it is moved, by design. */
   isClosedByMove?: true;
   /** It makes its trigger itself, always after what is inside. So M6 has only that way. */
@@ -407,6 +412,7 @@ const field: PartsSubject = {
       <hp-field-error @error>It is empty</hp-field-error>
       <inner></inner>
     </hp-field>`,
+  atRest: "aria-describedby=<content>",
   steps: [{ act: write("Ada", "input") }, { act: write("", "input") }],
   // The browser copies what the user wrote in a field.
   isCopiedInUse: true,
@@ -422,6 +428,7 @@ const fieldset: PartsSubject = {
       <input @input>
       <inner></inner>
     </hp-fieldset>`,
+  atRest: "aria-labelledby=<trigger>",
   steps: [{ act: write("Ada", "input") }, { act: write("", "input") }],
   // The browser copies what the user wrote in a field.
   isCopiedInUse: true,
@@ -645,12 +652,12 @@ const callout: PartsSubject = {
   skip: {},
 };
 
-/** Over its content: the one inside never gets to the end of the one around it. */
-const turnWheel = (distance: number) => async (parts: PartsOnPage) => {
-  const y = parts.id === "inner" ? 40 : 190;
-  await parts.part("content").hover({ position: { x: 5, y } });
-  await parts.page.mouse.wheel(0, distance);
-};
+/**
+ * From code: after a turn of the wheel, Firefox gives the next ones to the same area, also when the
+ * pointer is over the one inside. The wheel has its tests in scroll-area.spec.ts.
+ */
+const scrollBy = (distance: number) => (parts: PartsOnPage) =>
+  parts.part("content").evaluate((viewport, distance) => viewport.scrollBy(0, distance), distance);
 
 const scrollArea: PartsSubject = {
   name: "scroll-area",
@@ -671,8 +678,8 @@ const scrollArea: PartsSubject = {
     hp-scroll-area hp-scroll-area { height: 80px; }
     hp-scroll-area hp-scroll-area hp-scroll-area-content { height: 880px; }`,
   steps: [
-    { act: turnWheel(100), shows: ["trigger", "aria-valuenow", "100"] },
-    { act: turnWheel(-100), shows: ["trigger", "aria-valuenow", "0"] },
+    { act: scrollBy(100), shows: ["trigger", "aria-valuenow", "100"] },
+    { act: scrollBy(-100), shows: ["trigger", "aria-valuenow", "0"] },
   ],
   isResetByMove: true,
   skip: {},

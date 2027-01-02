@@ -36,9 +36,14 @@ async function checkLooks(
   await check.poll(looks, { message, intervals }).toEqual(control[step]!.parts);
 }
 
-/** Checks that nothing was sent since the last `forgetEvents()`. */
+/**
+ * Checks that nothing was sent since the last `forgetEvents()`. Only `hp-item-open` can be: it is
+ * how an item tells its accordion that it is open, also when it arrives.
+ */
 async function checkNoEvents(check: typeof expect, component: PartsOnPage) {
-  check((await component.finalPicture()).events, "events that no user caused").toEqual([]);
+  const { events } = await component.finalPicture();
+  const others = events.filter((event) => !event.startsWith("hp-item-open "));
+  check(others, "events that no user caused").toEqual([]);
 }
 
 /** Uses it as its user does, and checks that each step does the same as in the control. */
