@@ -3069,6 +3069,13 @@ describe("place of the list", () => {
     expect(place()).toEqual({ left: "0px", top: "-215px", side: "top", align: "start" });
   });
 
+  it("says where it is only while it is open", () => {
+    open(new DOMRect(100, 100, 220, 40));
+    select.open = false;
+    expect(content.hasAttribute("data-side")).toBe(false);
+    expect(content.hasAttribute("data-align")).toBe(false);
+  });
+
   it("stays below when no side has room", () => {
     vi.stubGlobal("innerHeight", 300);
     open(new DOMRect(100, 150, 220, 40));

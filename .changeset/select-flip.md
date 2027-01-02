@@ -6,4 +6,4 @@ The list of `hp-select` opens above the trigger when it does not fit below and f
 
 A list wider than its field moves to the left when it does not fit in the window, and no longer makes the page scroll sideways.
 
-`hp-select-content` has `data-side`, which is `"bottom"` or `"top"`, and `data-align`, which is `"start"`, so that CSS can follow its place.
+While it is open, `hp-select-content` has `data-side`, which is `"bottom"` or `"top"`, and `data-align`, which is `"start"`, so that CSS can follow its place.

@@ -259,8 +259,8 @@ Popup listbox con los items.
 
 - `role="listbox"` — Siempre presente.
 - `data-state` — `"open"` | `"closed"`.
-- `data-side` — `"bottom"` | `"top"`. El lado del trigger en el que se abrió la lista.
-- `data-align` — Siempre `"start"`.
+- `data-side` — `"bottom"` | `"top"`. El lado del trigger en el que está la lista. Solo está presente mientras está abierta.
+- `data-align` — `"start"`. Solo está presente mientras la lista está abierta.
 - `aria-hidden` — Sincronizado con estado.
 
 #### Posición

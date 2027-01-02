@@ -698,6 +698,8 @@ export class HeadlessSelect extends HeadlessElement {
       }
     } else {
       this._positioning?.abort();
+      this._content?.removeAttribute("data-side");
+      this._content?.removeAttribute("data-align");
     }
 
     if (this._open === this._prevOpen) return;
