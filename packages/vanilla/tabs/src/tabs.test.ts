@@ -331,7 +331,8 @@ describe("values assigned as properties", () => {
     document.body.replaceChildren(root);
     return { root, tabs, panels };
   }
-  const states = (elements: HTMLElement[]) => elements.map((el) => el.getAttribute("data-state"));
+  const states = (elements: Iterable<HTMLElement>) =>
+    Array.from(elements, (el) => el.getAttribute("data-state"));
 
   it("selects the matching tab and panel on connection", () => {
     const { tabs, panels } = mount();
@@ -390,6 +391,15 @@ describe("values assigned as properties", () => {
     root.activateByValue(1);
     await expectSelected(1);
     expect(values).toEqual(["1", "1"]);
+
+    root.value = 0;
+    document.body.append(root);
+    await expectSelected(0);
+    const copy = root.cloneNode(true);
+    document.body.append(copy);
+    await waitForUpdate(copy);
+    expect(copy.value).toBe("0");
+    expect(states(copy.querySelectorAll("hp-tab"))).toEqual(["selected", "unselected"]);
   });
 
   it("reflects the value but not the empty default", async () => {
@@ -1155,11 +1165,13 @@ describe("with no value", () => {
     expect(root.value).toBe("b");
   });
 
-  it("selects nothing while every tab is disabled, and then the first one that is not", () => {
+  it("selects nothing while every tab is disabled, and then the first one that is not", async () => {
     const { root, changes } = mount("", "disabled", "disabled");
     expectSelected(root, null);
+    await waitForUpdate(root);
     tab("b").disabled = false;
     expectSelected(root, "b");
+    await waitForUpdate(root);
     tab("a").disabled = false;
     expectSelected(root, "b");
     expect(changes).not.toHaveBeenCalled();
@@ -1177,6 +1189,71 @@ describe("with no value", () => {
     expect(root.getAttribute("value")).toBe("b");
   });
 
+  describe("while the task that chose the tab has not ended", () => {
+    /** Two empty tabs on a connected root: the first one is chosen with no value. */
+    function build() {
+      document.body.innerHTML = `
+        <hp-tabs>
+          <hp-tab-list></hp-tab-list>
+          <hp-tab-panel value="a">A</hp-tab-panel><hp-tab-panel value="b">B</hp-tab-panel>
+        </hp-tabs>`;
+      const root = document.querySelector("hp-tabs") as Tabs;
+      const changes = vi.fn();
+      root.addEventListener("hp-change", changes);
+      const tabs = ["a", "b"].map(() => document.createElement("hp-tab") as TabTrigger);
+      root.querySelector("hp-tab-list")!.append(...tabs);
+      return { root, tabs, changes };
+    }
+
+    it("follows the tabs that the page is still filling in", async () => {
+      const { root, tabs, changes } = build();
+      tabs[0].value = "a";
+      tabs[0].disabled = true;
+      tabs[1].value = "b";
+      for (const wait of [true, false]) {
+        expect(root.value).toBe("b");
+        expect(tabs.map((each) => each.getAttribute("aria-selected"))).toEqual(["false", "true"]);
+        expect(values('hp-tab-panel[data-state="selected"]')).toEqual(["b"]);
+        if (wait) await waitForUpdate(root);
+      }
+      expect(root.getAttribute("value")).toBe("b");
+      expect(changes).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, (root: Tabs, tab: TabTrigger) => void]>([
+      ["the page", (root) => (root.value = "a")],
+      ["an attribute", (root) => root.setAttribute("value", "a")],
+      ["the user", (_, first) => first.click()],
+    ])("does not replace a value of %s", (_, select) => {
+      const { root, tabs } = build();
+      tabs[0].value = "a";
+      tabs[1].value = "b";
+      select(root, tabs[0]);
+      tabs[0].disabled = true;
+      expect(root.value).toBe("a");
+    });
+
+    it("ends with the task", async () => {
+      const { root, tabs } = build();
+      tabs[0].value = "a";
+      tabs[1].value = "b";
+      await waitForUpdate(root);
+      tabs[0].disabled = true;
+      expect(root.value).toBe("a");
+    });
+  });
+
+  it("does not sync for a change of disabled when it has a value", async () => {
+    const { root } = mount("");
+    await waitForUpdate(root);
+    const sync = vi.spyOn(root as unknown as { _sync(): void }, "_sync");
+    tab("a").disabled = true;
+    tab("b").disabled = true;
+    tab("b").disabled = false;
+    expect(sync).not.toHaveBeenCalled();
+    expect(tab("a").getAttribute("aria-disabled")).toBe("true");
+  });
+
   it("keeps a value that matches no tab, and selects its tab when it arrives", () => {
     const { root } = mount('value="late"');
     expect(root.value).toBe("late");
@@ -1187,8 +1264,9 @@ describe("with no value", () => {
     expect(values('hp-tab[aria-selected="true"]')).toEqual(["late"]);
   });
 
-  it("keeps the selected tab when another one before it arrives or is enabled", () => {
+  it("keeps the selected tab when another one before it arrives or is enabled", async () => {
     const { root } = mount("", "disabled");
+    await waitForUpdate(root);
     tab("a").disabled = false;
     document
       .querySelector("hp-tab-list")!
