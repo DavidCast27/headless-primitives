@@ -823,6 +823,9 @@ describe("place of the list", () => {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   };
 
+  const press = (key: string) =>
+    input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+
   const place = () => {
     const { left, top } = content.style;
     return { left, top, side: content.dataset.side, align: content.dataset.align };
@@ -917,6 +920,35 @@ describe("place of the list", () => {
       expect(place()).toMatchObject({ top: "46px", side: "bottom" });
     },
   );
+
+  // The text of the option filters the list, which still fades out.
+  it.each<[string, () => void]>([
+    ["Enter", () => press("Enter")],
+    ["Tab", () => press("Tab")],
+    ["a click", () => content.querySelector<HTMLElement>("hp-combobox-option")!.click()],
+  ])("stays 6px above the field when %s chooses an option", (_way, choose) => {
+    open(new DOMRect(100, 600, 220, 40));
+    press("ArrowDown");
+    expect(place()).toMatchObject({ top: "-206px", side: "top" });
+    choose();
+    expect(combobox.open).toBe(false);
+    expect(content.offsetHeight).toBe(ROW);
+    expect(place()).toEqual({ left: "0px", top: "-56px", side: undefined, align: undefined });
+  });
+
+  it("looks for room with the size that the user sees inside a scaled ancestor", () => {
+    // At half of its size, the list is 100px high. There are 124px below.
+    Object.defineProperty(combobox, "offsetWidth", { value: 220 });
+    open(new DOMRect(100, 550, 110, 20));
+    expect(place().side).toBe("bottom");
+  });
+
+  it("does not take the rounding of a width for a scale", () => {
+    // `offsetWidth` is an integer. There are 200.2px below, and the list is 200px high.
+    Object.defineProperty(combobox, "offsetWidth", { value: 220 });
+    open(new DOMRect(100, 453.8, 220.4, 40));
+    expect(place().side).toBe("bottom");
+  });
 
   it("shows the highlighted option again when it opens again", () => {
     open(new DOMRect(100, 100, 220, 40));

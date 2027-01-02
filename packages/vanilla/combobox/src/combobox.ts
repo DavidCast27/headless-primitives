@@ -718,6 +718,8 @@ export class HeadlessCombobox extends HeadlessElement {
       if (!this._prevOpen) this.emit("open");
     } else {
       this._stopPositioning();
+      // The chosen option filters the list, which gets shorter and still fades out next to the field.
+      if (this._prevOpen) this._computePosition();
       this._content?.removeAttribute("data-side");
       this._content?.removeAttribute("data-align");
       if (this._prevOpen) this.emit("close");
