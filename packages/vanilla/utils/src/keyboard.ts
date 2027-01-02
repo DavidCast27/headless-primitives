@@ -5,3 +5,14 @@
 export function isComposing(event: KeyboardEvent): boolean {
   return event.isComposing || event.keyCode === 229;
 }
+
+/**
+ * Whether the text around the element goes from right to left, from its `dir` or its CSS. Read it
+ * each time that you need it, because it can change. An element that is out of the document has no
+ * computed style: there, the nearest `dir` tells.
+ */
+export function isRtl(element: Element): boolean {
+  const { direction } = getComputedStyle(element);
+  const dir = direction || element.closest("[dir]")?.getAttribute("dir");
+  return dir?.toLowerCase() === "rtl";
+}

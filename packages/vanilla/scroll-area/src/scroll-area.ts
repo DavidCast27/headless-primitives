@@ -1,6 +1,13 @@
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import { HeadlessElement, customElement, isRtl } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { ScrollAreaOrientation } from "./types.js";
+
+/**
+ * How far the viewport is from the start of its text. From right to left, the start is at the
+ * right, and `scrollLeft` goes from 0 there to a negative number.
+ */
+const scrollFromStart = (viewport: HTMLElement) =>
+  isRtl(viewport) ? -viewport.scrollLeft : viewport.scrollLeft;
 
 /**
  * hp-scroll-area
@@ -126,14 +133,16 @@ export class HeadlessScrollAreaViewport extends HeadlessElement {
       if (thumb) {
         const trackWidth = hScrollbar.clientWidth;
         const thumbWidth = Math.max(20, (this.clientWidth / this.scrollWidth) * trackWidth);
-        const thumbLeft =
-          (this.scrollLeft / (this.scrollWidth - this.clientWidth)) * (trackWidth - thumbWidth);
+        // From the left, 0 to 1. The CSS puts the thumb where the text of the scrollbar starts,
+        // whose direction can be another one than that of the viewport.
+        const place = this.scrollLeft / (this.scrollWidth - this.clientWidth) + Number(isRtl(this));
+        const thumbLeft = (place - Number(isRtl(hScrollbar))) * (trackWidth - thumbWidth);
         thumb.style.width = `${thumbWidth}px`;
         thumb.style.transform = `translateX(${thumbLeft}px)`;
       }
       const hasOverflow = this.scrollWidth > this.clientWidth;
       hScrollbar.setAttribute("data-state", hasOverflow ? "visible" : "hidden");
-      hScrollbar.setAttribute("aria-valuenow", String(Math.round(this.scrollLeft)));
+      hScrollbar.setAttribute("aria-valuenow", String(Math.round(scrollFromStart(this))));
       hScrollbar.setAttribute(
         "aria-valuemax",
         String(Math.round(this.scrollWidth - this.clientWidth)),
@@ -157,8 +166,9 @@ export class HeadlessScrollAreaViewport extends HeadlessElement {
     const hasOverflowX = this.scrollWidth > this.clientWidth;
     const atTopY = this.scrollTop <= 0;
     const atBottomY = this.scrollTop + this.clientHeight >= this.scrollHeight - 1;
-    const atStartX = this.scrollLeft <= 0;
-    const atEndX = this.scrollLeft + this.clientWidth >= this.scrollWidth - 1;
+    const scrollX = scrollFromStart(this);
+    const atStartX = scrollX <= 0;
+    const atEndX = scrollX + this.clientWidth >= this.scrollWidth - 1;
 
     root.toggleAttribute("data-has-overflow-y", hasOverflowY);
     root.toggleAttribute("data-has-overflow-x", hasOverflowX);
@@ -170,8 +180,8 @@ export class HeadlessScrollAreaViewport extends HeadlessElement {
     // CSS custom properties for gradient fade effect
     const overflowYStart = this.scrollTop;
     const overflowYEnd = this.scrollHeight - this.clientHeight - this.scrollTop;
-    const overflowXStart = this.scrollLeft;
-    const overflowXEnd = this.scrollWidth - this.clientWidth - this.scrollLeft;
+    const overflowXStart = scrollX;
+    const overflowXEnd = this.scrollWidth - this.clientWidth - scrollX;
 
     this.style.setProperty("--scroll-area-overflow-y-start", `${overflowYStart}px`);
     this.style.setProperty("--scroll-area-overflow-y-end", `${overflowYEnd}px`);
@@ -280,7 +290,9 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
       viewport.scrollTop = clickRatio * (viewport.scrollHeight - viewport.clientHeight);
     } else {
       const clickRatio = (e.clientX - rect.left) / rect.width;
-      viewport.scrollLeft = clickRatio * (viewport.scrollWidth - viewport.clientWidth);
+      // From right to left, the left end is the one of the negative number.
+      const ratio = isRtl(viewport) ? clickRatio - 1 : clickRatio;
+      viewport.scrollLeft = ratio * (viewport.scrollWidth - viewport.clientWidth);
     }
   };
 
@@ -291,6 +303,8 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
     const step = 40;
     const pageStep =
       this._orientation === "vertical" ? viewport.clientHeight : viewport.clientWidth;
+    // The sign of `scrollLeft` towards the end of the text. The arrows go to the side they show.
+    const toEnd = isRtl(viewport) ? -1 : 1;
 
     switch (e.key) {
       case "ArrowDown":
@@ -320,12 +334,12 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
       case "PageDown":
         e.preventDefault();
         if (this._orientation === "vertical") viewport.scrollTop += pageStep;
-        else viewport.scrollLeft += pageStep;
+        else viewport.scrollLeft += toEnd * pageStep;
         break;
       case "PageUp":
         e.preventDefault();
         if (this._orientation === "vertical") viewport.scrollTop -= pageStep;
-        else viewport.scrollLeft -= pageStep;
+        else viewport.scrollLeft -= toEnd * pageStep;
         break;
       case "Home":
         e.preventDefault();
@@ -335,7 +349,7 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
       case "End":
         e.preventDefault();
         if (this._orientation === "vertical") viewport.scrollTop = viewport.scrollHeight;
-        else viewport.scrollLeft = viewport.scrollWidth;
+        else viewport.scrollLeft = toEnd * viewport.scrollWidth;
         break;
     }
   };
