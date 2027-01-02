@@ -218,8 +218,6 @@ export class HeadlessCombobox extends FormAssociatedElement {
   private _awaitsOption = false;
   /** Whether the user wrote the text, and has not chosen an option since. */
   private _isTyped = false;
-  /** Whether the highlight has to go to the option of `value`, until the next sync. */
-  private _isValueNew = false;
   /** Whether the text filters the list: only one that the user wrote or chose. */
   private _isFilter = true;
   /** Looks for that option, once a frame: the parser adds the options one by one. */
@@ -232,6 +230,11 @@ export class HeadlessCombobox extends FormAssociatedElement {
   private _frame: number | null = null;
   private _highlightedIndex = -1;
   private _highlighted: HeadlessComboboxOption | null = null;
+  /**
+   * The option that the keys or `openCombobox()` reached, also while the list is closed. Null once
+   * something else decides the highlight: see `_restingIndex()`.
+   */
+  private _reached: HeadlessComboboxOption | null = null;
   /** The option that the keys highlighted, while the list is open and the text is the same. */
   private _keyChoice: HeadlessComboboxOption | null = null;
   /** Stops the position loop, while there is one. */
@@ -316,8 +319,7 @@ export class HeadlessCombobox extends FormAssociatedElement {
     if (value !== null && value !== this._value) {
       this._isFilter = false;
       this._isTyped = false;
-      this._isValueNew = true;
-      this._keyChoice = null;
+      this._reached = null;
     }
     if (value !== this._value || !this._isTyped) this._awaitsOption = value !== null;
     this._value = value;
@@ -381,10 +383,10 @@ export class HeadlessCombobox extends FormAssociatedElement {
   private _show(value: string | null, text: string | null) {
     this._inputValue = text ?? "";
     this._keyChoice = null;
+    this._reached = null;
     this._isTyped = false;
     this.value = value;
     this._isFilter = false;
-    this._isValueNew = true;
     if (text !== null) {
       this._awaitsOption = false;
       this._isTyped = true;
@@ -580,6 +582,7 @@ export class HeadlessCombobox extends FormAssociatedElement {
     this._isTyped = true;
     this._isFilter = true;
     this._keyChoice = null;
+    this._reached = null;
     if (!this._open && !this._isEscaping) {
       this.open = true;
     } else {
@@ -700,8 +703,10 @@ export class HeadlessCombobox extends FormAssociatedElement {
       this._moveToEdge("last");
     } else if (key === "Enter") {
       if (this._open && this._highlightedIndex >= 0) {
-        event.preventDefault();
         const option = this._filteredOptions[this._highlightedIndex];
+        // It has the value already, and can not be chosen: as with no highlight, it is for the form.
+        if (option?.disabled && option.value === this._value) return;
+        event.preventDefault();
         if (option && !option.disabled) {
           this._selectOption(option);
         }
@@ -777,8 +782,6 @@ export class HeadlessCombobox extends FormAssociatedElement {
     if (this._awaitsOption) {
       const option = this._options.find((option) => option.value === this._value);
       const text = option?.textContent?.trim();
-      // Not when the user is at another option already, in a list that is open.
-      if (text && text !== this._inputValue && !this._keyChoice) this._isValueNew = true;
       if (text !== undefined) this._inputValue = text;
       // The parser adds the option before its text.
       this._awaitsOption = !text;
@@ -794,19 +797,31 @@ export class HeadlessCombobox extends FormAssociatedElement {
       const label = option.textContent?.trim().toLowerCase() || "";
       return search.length === 0 || label.includes(search);
     });
-    // An option that arrives before the one that the user reached moves it.
-    const index = this._keyChoice ? this._filteredOptions.indexOf(this._keyChoice) : -1;
-    if (index >= 0) this._highlightedIndex = index;
   }
 
   /**
-   * Where the highlight goes with a text that the user did not write, so that Enter keeps the value:
-   * to its option, or to none if it has no option. Null with no value and no text.
+   * Where the highlight is while the list is open. The only place that decides it, at every sync,
+   * from options and never from a position that the list had before:
+   *
+   * 1. At the option that the user reached, or the one that is in its place if it has gone.
+   * 2. With a text that the user wrote, at the first match.
+   * 3. At the option of the value, so that Enter keeps it. At none if the value has no option.
+   * 4. With no value and no text, at the first option.
    */
-  private _valueIndex(): number | null {
-    if (this._isTyped && this._isFilter) return null;
-    const index = this._filteredOptions.findIndex((option) => option.value === this._value);
-    return index < 0 && !this._value && !this._inputValue ? null : index;
+  private _restingIndex(): number {
+    const options = this._filteredOptions;
+    const isWritten = this._isTyped && this._isFilter;
+    const hasValue = !isWritten && Boolean(this._value || this._inputValue);
+    // To open the list again is to start again from the value.
+    if (!this._prevOpen && hasValue) this._reached = null;
+    if (this._reached) {
+      const index = options.indexOf(this._reached);
+      return index < 0 ? Math.min(this._highlightedIndex, options.length - 1) : index;
+    }
+    const first = options.length > 0 ? 0 : -1;
+    if (isWritten) return first;
+    const index = options.findIndex((option) => option.value === this._value);
+    return index < 0 && !hasValue ? first : index;
   }
 
   private _syncOptions() {
@@ -823,23 +838,17 @@ export class HeadlessCombobox extends FormAssociatedElement {
       // After the filter, which gives the list its size, and before the highlight, which scrolls to
       // where its option is.
       this._resetPosition();
-      const valueIndex = this._valueIndex();
-      const isStart = !this._prevOpen || this._isValueNew;
-      if (this._filteredOptions.length === 0) {
-        this._highlightedIndex = -1;
-      } else if (isStart && valueIndex !== null && valueIndex !== this._highlightedIndex) {
-        this._setActiveIndex(valueIndex);
-      } else if (
-        this._highlightedIndex < 0 ||
-        this._highlightedIndex >= this._filteredOptions.length
-      ) {
-        this._setActiveIndex(valueIndex ?? 0);
-      } else if (!this._prevOpen) {
+      const index = this._restingIndex();
+      const option = this._filteredOptions[index] ?? null;
+      if (this._reached) this._reached = option;
+      if (index !== this._highlightedIndex && option !== this._highlighted) {
+        this._setActiveIndex(index);
+      } else {
+        this._highlightedIndex = index;
         // The same highlight as the last time, and the list is back at its start.
-        this._scrollToHighlighted(this._filteredOptions[this._highlightedIndex]!);
+        if (option && !this._prevOpen) this._scrollToHighlighted(option);
       }
     }
-    this._isValueNew = false;
     this._syncHighlighted();
   }
 
@@ -893,12 +902,14 @@ export class HeadlessCombobox extends FormAssociatedElement {
     // With no highlight, the last one is the one before the first.
     const from = this._highlightedIndex < 0 && delta < 0 ? 0 : this._highlightedIndex;
     this._setActiveIndex((from + delta + length) % length);
+    this._reached = this._filteredOptions[this._highlightedIndex] ?? null;
   }
 
   private _moveToEdge(edge: "first" | "last") {
     if (this._filteredOptions.length === 0) return;
     const index = edge === "first" ? 0 : this._filteredOptions.length - 1;
     this._setActiveIndex(index);
+    this._reached = this._filteredOptions[index] ?? null;
   }
 
   private _selectOption(option: HeadlessComboboxOption) {
@@ -1041,9 +1052,7 @@ export class HeadlessCombobox extends FormAssociatedElement {
   openCombobox(edge?: "first" | "last") {
     if (this.isDisabled) return;
     this.open = true;
-    if (!edge) return;
-    this._keyChoice = null;
-    this._moveToEdge(edge);
+    if (edge) this._moveToEdge(edge);
   }
 
   /**
@@ -1091,7 +1100,6 @@ export class HeadlessCombobox extends FormAssociatedElement {
     this._value = null;
     this._inputValue = "";
     this._awaitsOption = false;
-    this._isTyped = false;
     this._syncSelection();
     this._emitChange();
   }

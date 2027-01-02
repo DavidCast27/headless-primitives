@@ -301,8 +301,8 @@ for (const [name, attributes, text, data] of [
     await press(page, "#undo");
     await expect(page.locator("#input")).toHaveValue(text);
     expect(await sent(page)).toBe(data);
-    // The press on the button closes the list.
-    expect(await events(page)).toEqual([...before, "hp-close"]);
+    // The press on the button closes the list, after every listener of its click.
+    await expect.poll(() => events(page)).toEqual([...before, "hp-close"]);
 
     // From code, at once.
     await set(page, "#combobox", { value: "b" });

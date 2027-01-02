@@ -268,6 +268,43 @@ for (const [how, go] of [
   });
 }
 
+// v1 is the first match, and v5 was the sixth option.
+test("Enter after typing chooses the first match, and not the place of the value", async ({
+  page,
+}) => {
+  const options = Array.from({ length: 40 }, (_, index) => `v${index}`)
+    .map((value) => `<hp-combobox-option value="${value}">${value}</hp-combobox-option>`)
+    .join("");
+  const markup = `<hp-combobox id="combobox" value="v5" style="display: block; width: 320px">
+      <hp-combobox-input id="field"><input id="input"></hp-combobox-input>
+      <hp-combobox-content style="max-height: 120px; overflow: auto">${options}</hp-combobox-content>
+    </hp-combobox>`;
+  await loadPage(page, markup, ["combobox"]);
+  await page.locator("#input").click();
+  await expect(page.locator("[data-highlighted]")).toHaveText("v5");
+  await page.locator("#input").selectText();
+  await page.keyboard.type("v1");
+  await expect(page.locator("[data-highlighted]")).toHaveText("v1");
+  await expect(page.locator("[data-highlighted]")).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#combobox")).toHaveJSProperty("value", "v1");
+});
+
+test("Enter keeps the value when an option is added before it", async ({ page }) => {
+  await loadPage(page, combobox(`<input id="input">`, `value="banana"`), ["combobox"]);
+  await page.locator("#input").click();
+  // As Vue renders: the options, and the value again.
+  await page.locator("#combobox").evaluate((element) => {
+    element
+      .querySelector("hp-combobox-content")!
+      .insertAdjacentHTML("afterbegin", `<hp-combobox-option value="new">New</hp-combobox-option>`);
+    (element as unknown as { value: string }).value = "banana";
+  });
+  await expect(page.locator("[data-highlighted]")).toHaveText("Banana");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#combobox")).toHaveJSProperty("value", "banana");
+});
+
 test("a click on the combobox around its field does not open the list", async ({ page }) => {
   const markup = combobox(`<input id="input">`).replace("width: 320px", "padding: 40px");
   await loadPage(page, markup, ["combobox"]);

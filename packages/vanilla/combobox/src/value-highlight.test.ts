@@ -112,12 +112,12 @@ describe("the option that hp-combobox highlights when it opens with a text of it
     expect(highlighted()).toBe(value);
   });
 
-  it("can be disabled: Enter chooses nothing, and the arrows go on from it", async () => {
+  it("can be disabled: Enter is for the form, and the arrows go on from it", async () => {
     const options = option("apple") + option("banana", "disabled") + option("cherry");
     const { combobox, input, changes } = await mount(`value="banana"`, options);
     input.focus();
     expect(highlighted()).toBe("banana");
-    press(input, "Enter");
+    expect(press(input, "Enter")).toBe(true);
     expect([combobox.value, changes]).toEqual(["banana", []]);
     press(input, "ArrowDown");
     expect(highlighted()).toBe("cherry");
@@ -230,11 +230,185 @@ describe("the same value written again, as Vue does on each render", () => {
     expect(input.value).toBe("ki");
   });
 
+  it("brings a new text of the option, once code has set a value after the user wrote", async () => {
+    const { combobox, input, content } = await mount();
+    type(input, "ki");
+    combobox.value = "banana";
+    content.querySelector('[value="banana"]')!.textContent = "plátano";
+    combobox.value = "banana";
+    expect(input.value).toBe("plátano");
+  });
+
   it("still waits for the option when the user has not written", async () => {
     const { combobox, input, content } = await mount(`value="late"`);
     combobox.value = "late";
     content.insertAdjacentHTML("beforeend", option("late"));
     await settle();
     expect(input.value).toBe("late");
+  });
+});
+
+/**
+ * What put the highlight where it is, and what changes then. Each cell has the option that is
+ * highlighted afterwards, which is the one that Enter chooses, or null for none.
+ */
+describe("the highlight of hp-combobox while its list is open", () => {
+  type Elements = Awaited<ReturnType<typeof mount>>;
+  const LIST = ["apple", "banana", "cherry", "grape"].map((value) => option(value)).join("");
+  const current = () => document.querySelector<HTMLElement>("[data-highlighted]")!;
+  /** As Vue does on each render, after it changes the options. */
+  const render = ({ combobox }: Elements) => {
+    const { value } = combobox;
+    combobox.value = value;
+  };
+
+  const WAYS = {
+    "opening with a value": { attributes: `value="banana"`, at: "banana", act: () => {} },
+    "opening without one": { attributes: "", at: "apple", act: () => {} },
+    typing: {
+      attributes: `value="banana"`,
+      at: "apple",
+      act: ({ input }: Elements) => type(input, "e"),
+    },
+    "the keys": {
+      attributes: `value="banana"`,
+      at: "cherry",
+      act: ({ input }: Elements) => press(input, "ArrowDown"),
+    },
+    "an option that arrives late": {
+      attributes: `value="late"`,
+      at: "late",
+      act: ({ content }: Elements) => content.insertAdjacentHTML("beforeend", option("late")),
+    },
+    "openCombobox()": {
+      attributes: "",
+      at: "grape",
+      act: ({ combobox }: Elements) => combobox.openCombobox("last"),
+    },
+  };
+
+  const CHANGES: Record<string, (elements: Elements) => void> = {
+    "the user types, and it still matches others": ({ input }) => type(input, "r"),
+    "the user types, and one is left": ({ input }) => type(input, "gr"),
+    "the user types, and none is left": ({ input }) => type(input, "xyz"),
+    "the user deletes the text": ({ input }) => type(input, ""),
+    "an option is added before": (elements) => {
+      elements.content.insertAdjacentHTML("afterbegin", option("pear"));
+      render(elements);
+    },
+    "an option is added after": (elements) => {
+      elements.content.insertAdjacentHTML("beforeend", option("lemon"));
+      render(elements);
+    },
+    "the highlighted one is removed": (elements) => {
+      current().remove();
+      render(elements);
+    },
+    "the highlighted one is disabled": (elements) => {
+      current().setAttribute("disabled", "");
+      render(elements);
+    },
+    "code sets the value": ({ combobox }) => (combobox.value = "grape"),
+    "code sets a value with no option": ({ combobox }) => (combobox.value = "unknown"),
+    "the list closes and opens": ({ combobox }) => {
+      combobox.open = false;
+      combobox.open = true;
+    },
+  };
+
+  // In the order of WAYS.
+  const EXPECTED: Record<keyof typeof CHANGES, (string | null)[]> = {
+    "the user types, and it still matches others": Array(6).fill("cherry"),
+    "the user types, and one is left": Array(6).fill("grape"),
+    "the user types, and none is left": Array(6).fill(null),
+    "the user deletes the text": Array(6).fill("apple"),
+    "an option is added before": ["banana", "pear", "pear", "cherry", "late", "grape"],
+    "an option is added after": ["banana", "apple", "apple", "cherry", "late", "grape"],
+    // The value has no option now. The user who was on it goes to the next one, or to the last.
+    "the highlighted one is removed": [null, "banana", "cherry", "grape", null, "cherry"],
+    "the highlighted one is disabled": ["banana", "apple", "apple", "cherry", "late", "grape"],
+    "code sets the value": Array(6).fill("grape"),
+    "code sets a value with no option": Array(6).fill(null),
+    "the list closes and opens": ["banana", "apple", "apple", "banana", "late", "grape"],
+  };
+
+  const CELLS = Object.entries(WAYS).flatMap(([way, start], column) =>
+    Object.keys(CHANGES).map((change) => ({ way, change, start, to: EXPECTED[change]![column]! })),
+  );
+
+  it.each(CELLS)("is at $to: put there by $way, then $change", async ({ change, start, to }) => {
+    const elements = await mount(start.attributes, LIST);
+    const { combobox, input, changes } = elements;
+    input.focus();
+    start.act(elements);
+    await settle();
+    expect(highlighted()).toBe(start.at);
+
+    CHANGES[change]!(elements);
+    expect(highlighted()).toBe(to);
+    expect(document.querySelectorAll("[data-highlighted]")).toHaveLength(to ? 1 : 0);
+    // Nothing that comes again moves it.
+    render(elements);
+    combobox.open = true;
+    expect(highlighted()).toBe(to);
+
+    const before = combobox.value;
+    const isDisabled = to !== null && current().hasAttribute("disabled");
+    const goesOn = press(input, "Enter");
+    if (to === null || isDisabled) {
+      expect([combobox.value, changes]).toEqual([before, []]);
+      // For the form, unless the user is at an option that is not the one of the value.
+      expect(goesOn).toBe(to === null || to === before);
+    } else {
+      expect([combobox.value, changes, goesOn]).toEqual([to, [to], false]);
+    }
+  });
+
+  it("stays near the user when more options go", async () => {
+    const elements = await mount("", LIST);
+    const { input, content } = elements;
+    input.focus();
+    press(input, "ArrowDown");
+    current().remove();
+    render(elements);
+    content.insertAdjacentHTML("afterbegin", option("pear"));
+    render(elements);
+    expect(highlighted()).toBe("cherry");
+    // The user did not go to this one.
+    press(input, "Tab");
+    expect(elements.combobox.value).toBeNull();
+  });
+
+  it("goes to the option that the user typed and chose, when it opens again", async () => {
+    const { combobox, input } = await mount("", option("pineapple") + option("apple"));
+    type(input, "apple");
+    press(input, "ArrowDown");
+    press(input, "Enter");
+    expect(combobox.value).toBe("apple");
+    combobox.open = true;
+    expect(highlighted()).toBe("apple");
+  });
+
+  it("goes back to the option of the value with a reset", async () => {
+    const { input, form } = await mount(`value="banana"`, LIST);
+    input.focus();
+    press(input, "ArrowDown");
+    form.reset();
+    expect(highlighted()).toBe("banana");
+  });
+
+  it("is reported only when it goes to another place", async () => {
+    const { combobox, input, content } = await mount(`value="banana"`, LIST);
+    const seen: unknown[] = [];
+    combobox.addEventListener("hp-highlight", (event) =>
+      seen.push((event as CustomEvent).detail.value),
+    );
+    input.focus();
+    content.insertAdjacentHTML("afterbegin", option("pear"));
+    combobox.value = "banana";
+    expect(seen).toEqual(["banana"]);
+    type(input, "e");
+    press(input, "ArrowDown");
+    expect(seen).toEqual(["banana", "pear", "apple"]);
   });
 });
