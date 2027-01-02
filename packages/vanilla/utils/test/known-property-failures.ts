@@ -152,13 +152,7 @@ export const knownFailures: Record<string, Record<string, string>> = {
     'hp-slider.showValue with show-value="false"': "#289",
   },
 
-  stepper: {
-    "hp-stepper.value = 99": "#292",
-    "hp-stepper.value = 3": "#292",
-    "hp-stepper.value = -1": "#292",
-    "hp-stepper.value = 1.5": "#292",
-    'hp-stepper.orientation = "wrong"': "any text is taken",
-  },
+  stepper: {},
 
   switch: {},
 
