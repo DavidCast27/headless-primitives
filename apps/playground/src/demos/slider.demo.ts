@@ -1,4 +1,5 @@
 import { ComponentDemo } from "../types";
+import "@demo-styles/slider.css";
 import "../styles/slider.css";
 
 export const sliderDemo: ComponentDemo = {

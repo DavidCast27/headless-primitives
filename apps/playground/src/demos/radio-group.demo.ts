@@ -1,6 +1,6 @@
 import { ComponentDemo } from "../types";
 import "@headless-primitives/radio-group";
-import "../styles/radio-group.css";
+import "@demo-styles/radio-group.css";
 
 export const radioGroupDemo: ComponentDemo = {
   title: "Radio Group primitive",
@@ -9,7 +9,7 @@ export const radioGroupDemo: ComponentDemo = {
     <div class="demo-radio-group-container">
       <section>
         <h3>Vertical (Default)</h3>
-        <hp-radio-group value="r1" id="group-1">
+        <hp-radio-group class="demo-radio-group" value="r1" id="group-1">
           <div class="demo-radio-item">
             <hp-radio value="r1" id="r1-1" class="demo-radio"></hp-radio>
             <hp-label for="r1-1">Option One</hp-label>
@@ -27,7 +27,7 @@ export const radioGroupDemo: ComponentDemo = {
 
       <section>
         <h3>Horizontal Orientation</h3>
-        <hp-radio-group value="h1" orientation="horizontal" id="group-2">
+        <hp-radio-group class="demo-radio-group" value="h1" orientation="horizontal" id="group-2">
            <div class="demo-radio-item">
             <hp-radio value="h1" id="r2-1" class="demo-radio"></hp-radio>
             <hp-label for="r2-1">H1</hp-label>
@@ -45,7 +45,7 @@ export const radioGroupDemo: ComponentDemo = {
 
       <section>
         <h3>Disabled State</h3>
-        <hp-radio-group value="d1" disabled id="group-3">
+        <hp-radio-group class="demo-radio-group" value="d1" disabled id="group-3">
           <div class="demo-radio-item">
             <hp-radio value="d1" id="r3-1" class="demo-radio"></hp-radio>
             <hp-label for="r3-1">Disabled Checked</hp-label>
