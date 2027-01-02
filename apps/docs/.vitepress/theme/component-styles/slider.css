@@ -1,5 +1,6 @@
 /**
- * Docs demo styles: slider
+ * Shared demo styles: slider
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 .slider-demo-root,

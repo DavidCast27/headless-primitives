@@ -1,5 +1,6 @@
 /**
- * accordion demo styles — hp-demo-acc-* prefix
+ * Shared demo styles: accordion
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 .hp-demo-section {

@@ -1,5 +1,6 @@
 /**
- * Docs demo styles: tabs
+ * Shared demo styles: tabs
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 .demo-tab-list {
