@@ -1,5 +1,7 @@
 import {
   HeadlessElement,
+  ListFocus,
+  ListNavigation,
   Parts,
   customElement,
   ensureId,
@@ -10,6 +12,7 @@ import {
   setReference,
   syncTriggerTabindex,
   toBoolean,
+  type ListOptions,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
@@ -110,6 +113,22 @@ export class HeadlessAccordion extends HeadlessElement {
   private _singlePanel = false;
   private _disabled = false;
 
+  private _list: ListOptions = {
+    root: this,
+    items: () => ownParts(this, "hp-accordion-trigger"),
+    orientation: () => "vertical",
+    // Not by `aria-disabled`, which the trigger of a panel that cannot be collapsed has too
+    isDisabled: (trigger) => (trigger as HeadlessAccordionTrigger).disabled,
+  };
+  private _navigation = new ListNavigation(this._list);
+  private _focus = new ListFocus({
+    list: this._list,
+    // APG: `Tab` stops at every trigger
+    mode: () => "focus-only",
+    itemValue: (trigger) =>
+      trigger.closest<HeadlessAccordionItem>("hp-accordion-item")?.value ?? null,
+  });
+
   @property({ type: Boolean, reflect: true, attribute: "single-panel" })
   get singlePanel(): boolean {
     return this._singlePanel;
@@ -143,7 +162,14 @@ export class HeadlessAccordion extends HeadlessElement {
     this.addEventListener("hp-item-open", this._handleItemOpen as EventListener, {
       signal: this.signal,
     });
+    this._focus.connect();
+    this._focus.sync();
     requestAnimationFrame(() => this._updateItems());
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._focus.disconnect();
   }
 
   // Vue writes the text "false" in an attribute with a dash.
@@ -179,34 +205,16 @@ export class HeadlessAccordion extends HeadlessElement {
     return ownParts<HeadlessAccordionItem>(this, "hp-accordion-item");
   }
 
+  /** Whether the key is for a field inside the trigger. */
+  isForContent(event: KeyboardEvent, trigger: HeadlessAccordionTrigger) {
+    return this._navigation.isForContent(event, trigger);
+  }
+
   handleArrowNavigation(event: KeyboardEvent, current: HeadlessAccordionTrigger) {
-    // The query also returns the triggers of nested accordions, which have their own keys.
-    const triggers = Array.from(
-      this.querySelectorAll<HeadlessAccordionTrigger>("hp-accordion-trigger"),
-    ).filter((trigger) => trigger.closest("hp-accordion") === this);
-    const idx = triggers.indexOf(current);
-    let next = idx;
-    switch (event.key) {
-      case "ArrowDown":
-        event.preventDefault();
-        next = idx < triggers.length - 1 ? idx + 1 : 0;
-        break;
-      case "ArrowUp":
-        event.preventDefault();
-        next = idx > 0 ? idx - 1 : triggers.length - 1;
-        break;
-      case "Home":
-        event.preventDefault();
-        next = 0;
-        break;
-      case "End":
-        event.preventDefault();
-        next = triggers.length - 1;
-        break;
-      default:
-        return;
-    }
-    if (next !== idx) triggers[next].focus();
+    const next = this._navigation.next(event, current);
+    if (next === undefined) return;
+    event.preventDefault();
+    if (next) this._focus.move(next);
   }
 }
 
@@ -478,13 +486,13 @@ export class HeadlessAccordionTrigger extends HeadlessElement {
 
   private _handleKeyDown = (e: KeyboardEvent) => {
     if (this.disabled) return;
+    const accordion = this.closest<HeadlessAccordion>("hp-accordion");
+    if (accordion?.isForContent(e, this)) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       this._handleClick();
-    }
-    const accordion = this.closest("hp-accordion") as HeadlessAccordion | null;
-    if (accordion && ["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) {
-      accordion.handleArrowNavigation(e, this);
+    } else if (e.target === this) {
+      accordion?.handleArrowNavigation(e, this);
     }
   };
 }

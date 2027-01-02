@@ -357,6 +357,12 @@ Adhiere al [patrón WAI-ARIA APG para Accordion](https://www.w3.org/WAI/ARIA/apg
 | `Home`            | Mueve el foco al primer trigger.                                                             |
 | `End`             | Mueve el foco al último trigger.                                                             |
 
+`Tab` se detiene en cada trigger. Después del último trigger, `ArrowDown` va al primero, y `ArrowUp` hace lo contrario. Los triggers deshabilitados, ocultos o `inert` se omiten. El trigger de un panel que `single-panel` no deja contraer no se omite, aunque tenga `aria-disabled`.
+
+Estas teclas funcionan con el foco en un trigger. Las de un campo, una lista u otro acordeón que esté dentro de un panel son suyas. Las flechas, `Home` y `End` con `Alt`, `Ctrl` o `Meta` quedan para el navegador.
+
+Si el trigger con foco se elimina, se oculta o se deshabilita, el foco pasa al siguiente que se pueda usar o, si no hay, al anterior. Si la página vuelve a crear los paneles, el foco pasa al trigger del que tiene el mismo `value`.
+
 ## Ejemplos
 
 ### Modo de Panel Único
