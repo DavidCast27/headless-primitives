@@ -31,14 +31,12 @@ export class Stepper extends HeadlessElement {
   private _parts = new Parts({
     root: this,
     names: [],
-    // They report too, but the root hears about all that changed at once: with half of the steps
-    // gone, it would leave the active one.
+    // The root hears once about all that changed: with half of the steps gone, it would leave the
+    // active one. The list and Finish report too, because they write their own state.
     observed: ["list", "item", "panel", "prev", "next", "finish"].map(
       (name) => `hp-stepper-${name}`,
     ),
-    onChange: () => {
-      if (!this._done) this._sync();
-    },
+    onChange: () => this._sync(),
   });
 
   @property({ type: Number })
@@ -101,6 +99,8 @@ export class Stepper extends HeadlessElement {
 
   /** True after complete() is called — all steps show as completed. */
   private _done = false;
+  /** The value that complete() left. With it no step is active, also if more steps arrive. */
+  private _doneValue: number | null = null;
 
   // Bound event handlers stored for clean removal
   private _boundHandleKeyDown = this._handleKeyDown.bind(this);
@@ -149,7 +149,7 @@ export class Stepper extends HeadlessElement {
     this._done = true;
     const total = this._totalSteps();
     this._pending = null;
-    this._value = this._reported = total; // beyond last index so all items read as completed
+    this._value = this._reported = this._doneValue = total; // beyond last index so all items read as completed
     this._sync();
     this.emit("complete", { steps: total } satisfies StepCompleteDetail);
   }
@@ -195,7 +195,8 @@ export class Stepper extends HeadlessElement {
   /** Makes `_value` the index of a step, if there are steps. Returns whether to report it. */
   private _settleValue(): boolean {
     const items = ownParts(this, "hp-stepper-item");
-    // None of the ones of before is left: the steps are arriving again.
+    // None of the ones of before is left. The ones that took their place may be only some of the
+    // steps, so the active one can still arrive.
     if (!items.some((item) => this._items.includes(item))) this._filling = true;
     this._items = items;
     const hasItems = items.length > 0;
@@ -217,7 +218,7 @@ export class Stepper extends HeadlessElement {
     return true;
   }
 
-  _sync() {
+  private _sync() {
     const canReport = this._settleValue();
     try {
       this.setAttribute("data-orientation", this._orientation);
@@ -225,7 +226,7 @@ export class Stepper extends HeadlessElement {
       const list = ownParts(this, "hp-stepper-list")[0];
       if (list) list.setAttribute("aria-orientation", this._orientation);
 
-      const current = this._value;
+      const current = this._value === this._doneValue ? Infinity : this._value;
       const items = this._items;
       const panels = ownParts(this, "hp-stepper-panel");
 
@@ -411,7 +412,6 @@ export class StepperItem extends HeadlessElement {
     this.addEventListener("click", this._boundHandleClick);
     this._sync();
     requestAnimationFrame(() => this._sync());
-    reportPart(this);
   }
 
   disconnectedCallback() {
@@ -459,7 +459,6 @@ export class StepperPanel extends HeadlessElement {
     if (!this.hasAttribute("data-state")) {
       this.setAttribute("data-state", "hidden");
     }
-    reportPart(this);
   }
 }
 
@@ -476,7 +475,6 @@ export class StepperPrev extends HeadlessElement {
     this.setAttribute("data-hp-component", "stepper-prev");
     this.setAttribute("data-hp-stepper-nav", "prev");
     this.addEventListener("click", this._boundHandleClick);
-    reportPart(this);
   }
 
   disconnectedCallback() {
@@ -504,7 +502,6 @@ export class StepperNext extends HeadlessElement {
     this.setAttribute("data-hp-component", "stepper-next");
     this.setAttribute("data-hp-stepper-nav", "next");
     this.addEventListener("click", this._boundHandleClick);
-    reportPart(this);
   }
 
   disconnectedCallback() {

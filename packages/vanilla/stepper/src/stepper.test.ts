@@ -1169,14 +1169,89 @@ describe("Stepper Components", () => {
       expect(events).toEqual([{ value: 1, prev: 2 }]);
     });
 
-    it("activates no step that arrives after complete()", async () => {
-      const { root, events } = await mount(2);
-      root.complete();
-      root.querySelector("hp-stepper-list")!.append(create("item"));
-      root.append(create("panel"));
+    describe("after complete()", () => {
+      const states = (root: Stepper, selector: string, name = "data-state") =>
+        Array.from(root.querySelectorAll(selector), (el) => el.getAttribute(name));
+
+      function expectCompleted(root: Stepper, count: number) {
+        const all = (value: string) => Array.from({ length: count }, () => value);
+        expect(states(root, "hp-stepper-item")).toEqual(all("completed"));
+        expect(states(root, "hp-stepper-item", "aria-selected")).toEqual(all("false"));
+        expect(states(root, "hp-stepper-panel")).toEqual(all("hidden"));
+        expect(states(root, "hp-stepper-panel", "aria-hidden")).toEqual(all("true"));
+        for (const button of ["prev", "next", "finish"]) {
+          expect(states(root, `hp-stepper-${button}`, "aria-disabled")).toEqual(["true"]);
+        }
+        expect(root.value).toBe(3);
+        expect(root.getAttribute("data-state")).toBe("completed");
+      }
+
+      it("stays completed when a render replaces all the parts", async () => {
+        const { root, events } = await mount(2);
+        root.append(create("finish"));
+        const html = root.innerHTML;
+        root.complete();
+        root.innerHTML = html;
+        await microtask();
+        expectCompleted(root, 3);
+        expect(events).toEqual([{ steps: 3 }]);
+      });
+
+      it.each([1, 2])("activates none of %i steps that arrive", async (count) => {
+        const { root, events } = await mount(2);
+        root.append(create("finish"));
+        root.complete();
+        for (let i = 0; i < count; i++) {
+          root.querySelector("hp-stepper-list")!.append(create("item"));
+          root.append(create("panel"));
+        }
+        await microtask();
+        expectCompleted(root, 3 + count);
+        expect(events).toEqual([{ steps: 3 }]);
+      });
+
+      it("shows a step again when it is assigned", async () => {
+        const { root } = await mount(2);
+        root.complete();
+        root.value = 0;
+        expect(states(root, "hp-stepper-panel")).toEqual(["active", "hidden", "hidden"]);
+      });
+    });
+
+    it.each([
+      ["list", "aria-orientation", "vertical"],
+      ["finish", "aria-disabled", "false"],
+    ])("is ready without a frame when its %s connects after it", async (name, attribute, value) => {
+      const { root } = await mount(2);
+      root.orientation = "vertical";
+      if (name === "finish") root.append(create("finish"));
       await microtask();
-      expect(root.querySelector('[data-state="active"]')).toBeNull();
-      expect(events).toEqual([{ steps: 3 }]);
+      // A browser connects the stepper first and then the parts in it. happy-dom does the opposite.
+      const part = root.querySelector(`hp-stepper-${name}`) as Stepper;
+      part.connectedCallback();
+      expect(part.getAttribute(attribute)).not.toBe(value);
+      await microtask();
+      expect(part.getAttribute(attribute)).toBe(value);
+    });
+
+    it("does nothing while it is out of the page", async () => {
+      const { root } = await mount(0);
+      root.remove();
+      const item = create("item");
+      root.querySelector("hp-stepper-list")!.append(item);
+      await microtask();
+      expect(item.hasAttribute("data-index")).toBe(false);
+    });
+
+    it("waits for more steps when fewer take the place of all", async () => {
+      const { root, events } = await mount(2);
+      root.querySelector("hp-stepper-list")!.replaceChildren(create("item"), create("item"));
+      await microtask();
+      expect(root.value).toBe(1);
+      root.querySelector("hp-stepper-list")!.append(create("item"));
+      await microtask();
+      expect(root.value).toBe(2);
+      expect(events).toEqual([]);
     });
 
     it("ignores the parts that arrive in a stepper inside a panel", async () => {
