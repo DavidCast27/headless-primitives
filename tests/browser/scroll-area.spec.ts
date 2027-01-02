@@ -1,4 +1,5 @@
-/** Scroll areas with a real layout: the limits of `scrollLeft` and the place of the thumb. */
+/** Scroll areas with a real layout: the limits of `scrollLeft`, the place of the thumb and nesting. */
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { loadPage, PACKAGES } from "./lib/page.js";
@@ -14,9 +15,11 @@ const WIDE = `
     </hp-scroll-area-scrollbar>
   </hp-scroll-area>`;
 
+const STYLES = readFileSync(join(PACKAGES, "styles/src/scroll-area.css"), "utf8");
+
+/** The styles come first: an area measures itself when it connects, and then when it scrolls. */
 async function show(page: Page, markup: string) {
-  await loadPage(page, markup, ["scroll-area"]);
-  await page.addStyleTag({ path: join(PACKAGES, "styles/src/scroll-area.css") });
+  await loadPage(page, `<style>${STYLES}</style>${markup}`, ["scroll-area"]);
   await nextFrames(page);
 }
 
@@ -178,3 +181,130 @@ test.describe("the direction", () => {
     }
   });
 });
+
+/**
+ * An area of `size`, with a track as long as it and 600px of content. It is less wide than the one
+ * around it, whose scrollbar it would cover.
+ */
+function nestable(id: string, orientation: string, { size = 300, inside = "", first = false }) {
+  const isVertical = orientation === "vertical";
+  const rest = isVertical ? "height: 600px; width: 100%" : "width: 600px; height: 100px";
+  const across = size - 50;
+  const box = isVertical
+    ? `height: ${size}px; width: ${across}px`
+    : `width: ${size}px; height: ${across}px`;
+  const viewport = `
+    <hp-scroll-area-viewport id="${id}-viewport">
+      <hp-scroll-area-content><div style="${rest}">${inside}</div></hp-scroll-area-content>
+    </hp-scroll-area-viewport>`;
+  const scrollbar = `
+    <hp-scroll-area-scrollbar id="${id}-scrollbar" orientation="${orientation}">
+      <hp-scroll-area-thumb id="${id}-thumb"></hp-scroll-area-thumb>
+    </hp-scroll-area-scrollbar>`;
+  const parts = first ? scrollbar + viewport : viewport + scrollbar;
+  return `<hp-scroll-area id="${id}" style="${box}">${parts}</hp-scroll-area>`;
+}
+
+for (const orientation of ["vertical", "horizontal"]) {
+  for (const first of [false, true]) {
+    const order = first ? "before" : "after";
+    test.describe(`nested ${orientation} areas, with the scrollbar ${order} the viewport`, () => {
+      const isVertical = orientation === "vertical";
+      const inner = nestable("inner", orientation, { size: 120, first });
+
+      /** What the scrollbar says, and the length of the thumb and its distance from the start. */
+      async function thumbOf(page: Page, id: string) {
+        await nextFrames(page);
+        const scrollbar = page.locator(`#${id}-scrollbar`);
+        const track = await boxOf(page, `#${id}-scrollbar`);
+        const thumb = await boxOf(page, `#${id}-thumb`);
+        return {
+          now: Number(await scrollbar.getAttribute("aria-valuenow")),
+          state: await scrollbar.getAttribute("data-state"),
+          length: Math.round(isVertical ? thumb.height : thumb.width),
+          place: Math.round(isVertical ? thumb.y - track.y : thumb.x - track.x),
+        };
+      }
+
+      /** Each thumb is as long as the part of the content that is seen, in a track of `size`. */
+      const at = (now: number, size: number) => ({
+        now,
+        state: "visible",
+        length: size ** 2 / 600,
+        place: (now * size) / 600,
+      });
+
+      /** Turns the wheel over the end of the outer area, where the inner one is not. */
+      async function wheelOver(page: Page, id: string, distance: number) {
+        const { x, y, width, height } = await boxOf(page, `#${id}-viewport`);
+        const along = id === "outer" ? 250 : 50;
+        if (isVertical) await page.mouse.move(x + width / 2, y + along);
+        else await page.mouse.move(x + along, y + height / 2);
+        await page.mouse.wheel(isVertical ? 0 : distance, isVertical ? distance : 0);
+        await expect.poll(async () => (await thumbOf(page, id)).now).toBe(distance);
+      }
+
+      test("scroll each one with its own thumb", async ({ page }) => {
+        await show(page, nestable("outer", orientation, { inside: inner, first }));
+        expect(await thumbOf(page, "outer")).toEqual(at(0, 300));
+        expect(await thumbOf(page, "inner")).toEqual(at(0, 120));
+
+        await wheelOver(page, "inner", 100);
+        expect(await thumbOf(page, "outer")).toEqual(at(0, 300));
+        expect(await thumbOf(page, "inner")).toEqual(at(100, 120));
+
+        await wheelOver(page, "outer", 60);
+        expect(await thumbOf(page, "outer")).toEqual(at(60, 300));
+        expect(await thumbOf(page, "inner")).toEqual(at(100, 120));
+      });
+
+      test("drag the outer thumb, and move each one with the keyboard", async ({ page }) => {
+        await show(page, nestable("outer", orientation, { inside: inner, first }));
+        const box = await boxOf(page, "#outer-thumb");
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(isVertical ? x : x + 30, isVertical ? y + 30 : y);
+        await page.mouse.up();
+        expect(await thumbOf(page, "outer")).toEqual(at(60, 300));
+        expect(await thumbOf(page, "inner")).toEqual(at(0, 120));
+
+        await page.locator("#inner-scrollbar").focus();
+        await page.keyboard.press("End");
+        await page.locator("#outer-scrollbar").focus();
+        await page.keyboard.press("Home");
+        expect(await thumbOf(page, "inner")).toEqual(at(480, 120));
+        expect(await thumbOf(page, "outer")).toEqual(at(0, 300));
+      });
+
+      test("stay apart when the inner one arrives later, is replaced and moves", async ({
+        page,
+      }) => {
+        const others = ["outer", "other"].map((id) => nestable(id, orientation, { first }));
+        await show(page, others.join(""));
+        const place = (id: string) =>
+          page.locator(`#${id}-viewport > hp-scroll-area-content > div`);
+        const scrollOuter = (distance: number) =>
+          page
+            .locator("#outer-viewport")
+            .evaluate((viewport, to) => viewport.scrollTo(to, to), distance);
+
+        for (const distance of [60, 120]) {
+          await place("outer").evaluate((content, html) => (content.innerHTML = html), inner);
+          await scrollOuter(distance);
+          expect(await thumbOf(page, "outer")).toEqual(at(distance, 300));
+          expect(await thumbOf(page, "inner")).toEqual(at(0, 120));
+        }
+
+        await place("other").evaluate((content) =>
+          content.append(document.getElementById("inner")!),
+        );
+        await wheelOver(page, "inner", 100);
+        await scrollOuter(180);
+        expect(await thumbOf(page, "outer")).toEqual(at(180, 300));
+        expect(await thumbOf(page, "other")).toEqual(at(0, 300));
+        expect(await thumbOf(page, "inner")).toEqual(at(100, 120));
+      });
+    });
+  }
+}

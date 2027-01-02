@@ -1,4 +1,4 @@
-import { HeadlessElement, customElement, isRtl } from "@headless-primitives/utils";
+import { HeadlessElement, customElement, isRtl, ownPart } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { ScrollAreaOrientation } from "./types.js";
 
@@ -8,6 +8,12 @@ import type { ScrollAreaOrientation } from "./types.js";
  */
 const scrollFromStart = (viewport: HTMLElement) =>
   isRtl(viewport) ? -viewport.scrollLeft : viewport.scrollLeft;
+
+/** The viewport of the area that `part` belongs to, and not the one of an area inside it. */
+function viewportOf(part: HTMLElement): HTMLElement | null {
+  const root = part.closest<HTMLElement>("hp-scroll-area");
+  return root && ownPart(root, "hp-scroll-area-viewport");
+}
 
 /**
  * hp-scroll-area
@@ -97,13 +103,11 @@ export class HeadlessScrollAreaViewport extends HeadlessElement {
   };
 
   private _updateScrollbars() {
-    const root = this.closest("hp-scroll-area");
+    const root = this.closest<HTMLElement>("hp-scroll-area");
     if (!root) return;
 
     // Update vertical scrollbar thumb
-    const vScrollbar = root.querySelector<HeadlessScrollAreaScrollbar>(
-      'hp-scroll-area-scrollbar[orientation="vertical"]',
-    );
+    const vScrollbar = ownPart(root, 'hp-scroll-area-scrollbar[orientation="vertical"]');
     if (vScrollbar) {
       const thumb = vScrollbar.querySelector<HeadlessScrollAreaThumb>("hp-scroll-area-thumb");
       if (thumb) {
@@ -125,9 +129,7 @@ export class HeadlessScrollAreaViewport extends HeadlessElement {
     }
 
     // Update horizontal scrollbar thumb
-    const hScrollbar = root.querySelector<HeadlessScrollAreaScrollbar>(
-      'hp-scroll-area-scrollbar[orientation="horizontal"]',
-    );
+    const hScrollbar = ownPart(root, 'hp-scroll-area-scrollbar[orientation="horizontal"]');
     if (hScrollbar) {
       const thumb = hScrollbar.querySelector<HeadlessScrollAreaThumb>("hp-scroll-area-thumb");
       if (thumb) {
@@ -150,7 +152,7 @@ export class HeadlessScrollAreaViewport extends HeadlessElement {
     }
 
     // Update corner visibility
-    const corner = root.querySelector("hp-scroll-area-corner");
+    const corner = ownPart(root, "hp-scroll-area-corner");
     if (corner) {
       const hasV = this.scrollHeight > this.clientHeight;
       const hasH = this.scrollWidth > this.clientWidth;
@@ -258,7 +260,7 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
   }
 
   private _initAria() {
-    const viewport = this._getViewport();
+    const viewport = viewportOf(this);
     if (!viewport) return;
     if (viewport.id) this.setAttribute("aria-controls", viewport.id);
     this.setAttribute("aria-valuemin", "0");
@@ -270,18 +272,13 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
     this.setAttribute("aria-valuemax", String(Math.round(max)));
   }
 
-  private _getViewport(): HeadlessScrollAreaViewport | null {
-    const root = this.closest("hp-scroll-area");
-    return root?.querySelector<HeadlessScrollAreaViewport>("hp-scroll-area-viewport") ?? null;
-  }
-
   private _handleTrackClick = (e: MouseEvent) => {
     const thumb = this.querySelector<HeadlessScrollAreaThumb>("hp-scroll-area-thumb");
     if (!thumb) return;
     // If click is on the thumb itself, delegate to thumb drag
     if (e.target === thumb || thumb.contains(e.target as Node)) return;
 
-    const viewport = this._getViewport();
+    const viewport = viewportOf(this);
     if (!viewport) return;
 
     const rect = this.getBoundingClientRect();
@@ -297,7 +294,7 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
   };
 
   private _handleKeyDown = (e: KeyboardEvent) => {
-    const viewport = this._getViewport();
+    const viewport = viewportOf(this);
     if (!viewport) return;
 
     const step = 40;
@@ -371,7 +368,7 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
 
     const onMove = (e: PointerEvent) => {
       if (!isDragPointer(e)) return;
-      const viewport = this._getViewport();
+      const viewport = viewportOf(this);
       if (!viewport) return;
 
       const delta =
@@ -459,9 +456,7 @@ export class HeadlessScrollAreaThumb extends HeadlessElement {
     const scrollbar = this.closest<HeadlessScrollAreaScrollbar>("hp-scroll-area-scrollbar");
     if (!scrollbar) return;
 
-    const viewport = scrollbar
-      .closest("hp-scroll-area")
-      ?.querySelector<HeadlessScrollAreaViewport>("hp-scroll-area-viewport");
+    const viewport = viewportOf(scrollbar);
     if (!viewport) return;
 
     const startPos = scrollbar.orientation === "vertical" ? e.clientY : e.clientX;
