@@ -1217,3 +1217,106 @@ describe("properties changed after connection", () => {
     expect(item.hasAttribute("value")).toBe(false);
   });
 });
+
+describe("properties that a framework clears", () => {
+  const html = (attributes: string) => `
+    <hp-accordion>
+      <hp-accordion-item ${attributes}>
+        <hp-accordion-trigger>A</hp-accordion-trigger>
+        <hp-accordion-content>a</hp-accordion-content>
+      </hp-accordion-item>
+    </hp-accordion>`;
+
+  function mount(attributes: string) {
+    document.body.innerHTML = html(attributes);
+    return {
+      accordion: document.querySelector("hp-accordion") as any,
+      item: document.querySelector("hp-accordion-item") as any,
+      trigger: document.querySelector("hp-accordion-trigger") as HTMLElement,
+    };
+  }
+
+  it.each([null, undefined, "", 0])("closes the item with open = %j", async (empty) => {
+    const { item, trigger } = mount("open");
+    item.open = empty;
+    expect(item.open).toBe(false);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await item.updateComplete;
+    expect(item.hasAttribute("open")).toBe(false);
+    trigger.click();
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("stores open as a boolean", () => {
+    const { item, trigger } = mount("");
+    item.open = 3;
+    expect(item.open).toBe(true);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it.each([null, undefined, ""])("generates a value again with value = %j", async (empty) => {
+    const { item, trigger } = mount("");
+    const generated = item.value;
+    const values: string[] = [];
+    item.addEventListener("hp-change", (e: CustomEvent) => values.push(e.detail.value));
+    item.value = "x";
+    expect(item.getAttribute("value")).toBe("x");
+    trigger.click();
+    item.value = empty;
+    expect(item.value).toBe(generated);
+    trigger.click();
+    expect(values).toEqual(["x", generated]);
+    await item.updateComplete;
+    expect(item.hasAttribute("value")).toBe(false);
+  });
+
+  it("generates a value again when the attribute is removed", async () => {
+    const { item } = mount('value="x"');
+    item.removeAttribute("value");
+    expect(item.value).toBe(item.hpId);
+    await item.updateComplete;
+    expect(item.hasAttribute("value")).toBe(false);
+  });
+
+  it("keeps a value that is a number as it is", async () => {
+    const { item } = mount("");
+    item.value = 7;
+    await item.updateComplete;
+    expect(item.value).toBe(7);
+    expect(item.getAttribute("value")).toBe("7");
+  });
+
+  it.each(["before", "after"])("keeps 0 as its value, set %s it connects", async (moment) => {
+    const { accordion, item, trigger } = mount("");
+    item.remove();
+    if (moment === "before") item.value = 0;
+    accordion.append(item);
+    if (moment === "after") item.value = 0;
+    accordion.append(item);
+    await item.updateComplete;
+    expect(item.value).toBe(0);
+    expect(item.getAttribute("value")).toBe("0");
+    const values: unknown[] = [];
+    item.addEventListener("hp-change", (e: CustomEvent) => values.push(e.detail.value));
+    trigger.click();
+    expect(values).toEqual([0]);
+
+    const copy = item.cloneNode(true);
+    accordion.append(copy);
+    expect(copy.value).toBe("0");
+  });
+
+  // Vue writes the text: it finds no property with the name of the attribute.
+  it('reads single-panel="false" as false and removes it', async () => {
+    const { accordion } = mount("");
+    for (const before of [false, true]) {
+      accordion.singlePanel = before;
+      await accordion.updateComplete;
+      accordion.setAttribute("single-panel", "false");
+      expect(accordion.singlePanel).toBe(false);
+      expect(accordion.hasAttribute("single-panel")).toBe(false);
+    }
+    accordion.setAttribute("single-panel", "true");
+    expect(accordion.singlePanel).toBe(true);
+  });
+});

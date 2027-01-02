@@ -201,7 +201,19 @@ Leyenda accesible del grupo.
 
 ## Controles deshabilitados
 
-Un `hp-fieldset` deshabilita los controles nativos (`input`, `select`, `textarea` y `button`), los elementos con un rol ARIA de control, como `<div role="checkbox">`, y los componentes `hp-checkbox`, `hp-switch` y `hp-radio-group`. Para ellos sigue estas reglas de `<fieldset>`:
+Un `hp-fieldset` deshabilita:
+
+- Los controles nativos: `input`, `select`, `textarea` y `button`. Cada uno recibe el atributo `disabled`.
+- Estos componentes, que leen el estado del fieldset. Su propiedad `disabled` no cambia:
+  - `hp-button`
+  - `hp-checkbox`
+  - `hp-radio-group`
+  - `hp-switch`
+  - `hp-toggle`, también dentro de un `hp-toggle-group`
+
+Los elementos con un rol ARIA de control, como `<div role="checkbox">`, solo reciben `aria-disabled`: [su código tiene que comprobarlo](#diferencias-con-fieldset).
+
+Para todos sigue estas reglas de `<fieldset>`:
 
 - Un control con su propio `disabled` sigue deshabilitado cuando se habilita el fieldset, también con fieldsets anidados.
 - Un control que se añade mientras el fieldset está deshabilitado queda deshabilitado. Uno que se mueve fuera queda habilitado.
@@ -217,11 +229,11 @@ Como en HTML, los controles de la primera leyenda siguen habilitados y el formul
 
 - Mientras el fieldset está deshabilitado, `input.disabled` es `true` aunque el control no tenga su propio `disabled`. No lo uses para saber o invertir el estado propio del control.
 - Los controles que se añaden, se mueven o se cambian mientras el fieldset está deshabilitado se actualizan en una microtarea, justo después del código que hizo el cambio. Un `new FormData(form)` en ese mismo código todavía ve el estado anterior.
-- Un elemento que solo recibe `aria-disabled` se anuncia como deshabilitado, pero sigue funcionando si su código no lo comprueba. Por ejemplo, `hp-slider` se sigue moviendo con las flechas. Usa también su propio `disabled`.
-- Un componente sin ninguno de esos controles no se deshabilita con el fieldset. Por ejemplo, un lector de pantalla puede anunciar `hp-button` como deshabilitado, pero sigue recibiendo clics. Usa su propio `disabled`.
+- Un elemento que solo recibe `aria-disabled` se anuncia como deshabilitado, pero sigue funcionando si su código no lo comprueba. Por ejemplo, `hp-slider` se sigue moviendo con las flechas y `hp-select` se abre con el teclado. Usa también su propio `disabled`.
+- Un componente que no está en la lista y no contiene ninguno de esos controles no se deshabilita con el fieldset. Usa su propio `disabled`.
 - No uses un `MutationObserver` propio para mantener habilitado un control dentro de un fieldset deshabilitado. El fieldset lo vuelve a deshabilitar, los dos se responden sin fin y la página deja de responder.
 - Si clonas un solo control de un fieldset deshabilitado y pones la copia fuera de él, la copia sigue deshabilitada. Clonar el fieldset completo funciona, salvo con un `hp-radio-group` dentro: los radios de la copia siguen deshabilitados al habilitarla.
-- Si extiendes `HeadlessFieldset` con otra etiqueta, define el elemento antes de añadir su contenido. Si se define después, los `hp-checkbox`, `hp-switch` y `hp-radio-group` que ya estaban dentro no siguen su estado y el formulario los envía.
+- Si extiendes `HeadlessFieldset` con otra etiqueta, define el elemento antes de añadir su contenido. Si se define después, los componentes de la lista que ya estaban dentro no siguen su estado, y el formulario envía los que tienen un valor.
 
 ## Accesibilidad
 

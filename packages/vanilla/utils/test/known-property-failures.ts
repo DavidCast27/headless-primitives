@@ -8,16 +8,7 @@
  * conflict.
  */
 export const knownFailures: Record<string, Record<string, string>> = {
-  accordion: {
-    'hp-accordion.singlePanel with single-panel="false"': "#289",
-    "hp-accordion-item.open = null": "#281",
-    "hp-accordion-item.open = undefined": "#281",
-    'hp-accordion-item.open = ""': "#281",
-    "hp-accordion-item.open = 1": "#281",
-    "hp-accordion-item.value = null after another value": "no value is generated again",
-    "hp-accordion-item.value = undefined after another value": "no value is generated again",
-    'hp-accordion-item.value = "" after another value': "no value is generated again",
-  },
+  accordion: {},
 
   avatar: {
     "hp-avatar.delay = null": "any value is stored",
@@ -60,11 +51,7 @@ export const knownFailures: Record<string, Record<string, string>> = {
     'hp-carousel-dot.index = "wrong"': "null, undefined and NaN are stored",
   },
 
-  checkbox: {
-    "hp-checkbox.checked before it is defined": "#288",
-    "hp-checkbox.form = 7": "a number is taken as no form",
-    "hp-checkbox.form before it is defined": "#288",
-  },
+  checkbox: {},
 
   collapsible: {
     "hp-collapsible.open = 1 after another value": "written as it is in aria-expanded",
@@ -134,16 +121,7 @@ export const knownFailures: Record<string, Record<string, string>> = {
     "hp-navigation-menu.closeDelay = 0": "#281",
   },
 
-  "pin-input": {
-    "hp-pin-input.length = null": "#281",
-    "hp-pin-input.length = undefined after another value": "#281",
-    'hp-pin-input.length = ""': "#281",
-    "hp-pin-input.length = NaN after another value": "#281",
-    'hp-pin-input.length = "wrong" after another value': "#281",
-    "hp-pin-input.length cleared by Vue": "#281",
-    "hp-pin-input.placeholder = 7": "throws",
-    "hp-pin-input.placeholder cleared by Vue": "#281",
-  },
+  "pin-input": {},
 
   popover: {
     "hp-popover.align = null": "any value is stored",
@@ -155,8 +133,6 @@ export const knownFailures: Record<string, Record<string, string>> = {
 
   "radio-group": {
     'hp-radio-group.orientation = "wrong"': "any text is taken",
-    "hp-radio-group.form = 7": "a number is taken as no form",
-    "hp-radio-group.form before it is defined": "#288",
   },
 
   resizable: {
@@ -176,25 +152,11 @@ export const knownFailures: Record<string, Record<string, string>> = {
     'hp-slider.showValue with show-value="false"': "#289",
   },
 
-  stepper: {
-    "hp-stepper.value = 99": "#292",
-    "hp-stepper.value = 3": "#292",
-    "hp-stepper.value = -1": "#292",
-    "hp-stepper.value = 1.5": "#292",
-    'hp-stepper.orientation = "wrong"': "any text is taken",
-  },
+  stepper: {},
 
-  switch: {
-    "hp-switch.form = 7": "a number is taken as no form",
-    "hp-switch.form before it is defined": "#288",
-  },
+  switch: {},
 
-  tabs: {
-    "hp-tabs.value = null after another value": "#281",
-    "hp-tabs.value = undefined after another value": "#281",
-    'hp-tabs.value = "" after another value': "#281",
-    "hp-tabs.value cleared by Vue after another value": "#281",
-  },
+  tabs: {},
 
   toast: {
     "hp-toast.duration = null": "#281",
@@ -215,9 +177,7 @@ export const knownFailures: Record<string, Record<string, string>> = {
   },
 
   "toggle-group": {
-    'hp-toggle-group.orientation = "wrong"': "any text is taken",
     'hp-toggle-group.type = "wrong"': "any text is taken",
-    "hp-toggle-group.value before it is defined": "#288",
   },
 
   toolbar: {
@@ -237,14 +197,5 @@ export const knownFailures: Record<string, Record<string, string>> = {
     'hp-tooltip.hideDelay = "wrong"': "#281",
   },
 
-  tree: {
-    "hp-tree-item.value = null after another value": "no value is generated again",
-    "hp-tree-item.value = undefined after another value": "no value is generated again",
-    'hp-tree-item.value = "" after another value': "no value is generated again",
-    "hp-tree-item.expanded = null": "#281",
-    "hp-tree-item.expanded = undefined": "#281",
-    'hp-tree-item.expanded = ""': "#281",
-    "hp-tree-item.expanded = 1": "#281",
-    'hp-tree.multiSelect with multi-select="false"': "#289",
-  },
+  tree: {},
 };

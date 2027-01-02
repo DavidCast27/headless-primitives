@@ -1,5 +1,5 @@
 import { HeadlessToggle } from "@headless-primitives/toggle";
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import { HeadlessElement, customElement, oneOf } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { ToggleGroupValue } from "./types.js";
 
@@ -41,6 +41,10 @@ function findGroupAround(toggle: Element): Element | null {
   return null;
 }
 
+// A toggle of an older package only knows its attribute, and a fieldset does not disable it.
+const isDisabled = (toggle: HeadlessToggle) =>
+  toggle["_isDisabledInGroup"] ?? toggle.hasAttribute("disabled");
+
 const isShown = (el: Element) =>
   !el.closest("[inert]") && (el.checkVisibility?.({ checkVisibilityCSS: true }) ?? true);
 
@@ -63,7 +67,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
     return this._orientation;
   }
   set orientation(v: "horizontal" | "vertical") {
-    this._orientation = v || "horizontal";
+    this._orientation = oneOf(v, ["horizontal", "vertical"], "horizontal");
   }
 
   @property({ type: String, reflect: true, useDefault: true })
@@ -82,6 +86,9 @@ export class HeadlessToggleGroup extends HeadlessElement {
   private _observer: MutationObserver | null = null;
   private _checkPending = false;
 
+  // Lit has to know it, to apply a value that was set before the element is defined. The
+  // attribute is only read when the group connects.
+  @property({ attribute: false })
   get value(): string[] {
     return [...this._value];
   }
@@ -118,7 +125,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
     this._observer.observe(this, { subtree: true, childList: true, attributes: true });
 
     // Set aria-orientation immediately
-    this.setAttribute("aria-orientation", this.getAttribute("orientation") || "horizontal");
+    this.setAttribute("aria-orientation", this.orientation);
 
     // Double rAF to ensure children are upgraded in dynamic injection contexts
     requestAnimationFrame(() => requestAnimationFrame(() => this._updateToggles()));
@@ -133,7 +140,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
     super.attributeChangedCallback(name, old, next);
     if (!this.isConnected || old === next) return;
     if (name === "orientation") {
-      this.setAttribute("aria-orientation", next === "vertical" ? "vertical" : "horizontal");
+      this.setAttribute("aria-orientation", this.orientation);
     }
     if (name === "disabled") {
       this._updateToggles();
@@ -146,7 +153,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
   private _updateToggles() {
     // Like a native fieldset, it also reaches the toggles of nested groups
     this.querySelectorAll<HeadlessToggle>("hp-toggle").forEach(syncDisabled);
-    this.setAttribute("aria-orientation", this.getAttribute("orientation") || "horizontal");
+    this.setAttribute("aria-orientation", this.orientation);
     if (this.hasAttribute("required")) {
       this.setAttribute("aria-required", "true");
     } else {
@@ -179,7 +186,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
     const toggles = this._getToggles();
     const stop = this._findTabStop(toggles);
     for (const toggle of toggles) {
-      if (toggle !== stop && toggle.hasAttribute("disabled")) {
+      if (toggle !== stop && isDisabled(toggle)) {
         toggle.removeAttribute("tabindex");
         continue;
       }
@@ -190,7 +197,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
 
   private _findTabStop(toggles: HeadlessToggle[]): HeadlessToggle | undefined {
     if (this.hasAttribute("disabled")) return undefined;
-    const enabled = toggles.filter((t) => !t.hasAttribute("disabled"));
+    const enabled = toggles.filter((t) => !isDisabled(t));
     const shown = enabled.filter(isShown);
     // In a hidden group, keep one for when it is shown
     const usable = shown.length > 0 ? shown : enabled;
@@ -282,7 +289,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
     // Focusing a toggle that is not usable does nothing, so navigation would get
     // stuck on it.
     const toggles = this._getToggles().filter(
-      (t) => !t.hasAttribute("disabled") && (t === event.target || isShown(t)),
+      (t) => !isDisabled(t) && (t === event.target || isShown(t)),
     );
     const currentIndex = toggles.indexOf(event.target as HeadlessToggle);
     if (currentIndex === -1) return;

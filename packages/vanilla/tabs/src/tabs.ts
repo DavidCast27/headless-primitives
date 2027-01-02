@@ -3,10 +3,11 @@ import { property } from "lit/decorators.js";
 
 /**
  * Value of a tab or panel. The property is ahead of the attribute until Lit reflects
- * it, and an element that is not upgraded yet only has the attribute.
+ * it, and an element that is not upgraded yet only has the attribute, or a property that can
+ * be a number.
  */
 function getItemValue(el: HTMLElement): string {
-  return (el as TabTrigger | TabPanel).value ?? el.getAttribute("value") ?? "";
+  return String((el as TabTrigger | TabPanel).value ?? el.getAttribute("value") ?? "");
 }
 
 // The root that each tab and panel connected to: the nearest one, so that nested tabs stay
@@ -33,6 +34,11 @@ function partDisconnected(el: HTMLElement) {
   const root = partRoots.get(el);
   partRoots.delete(el);
   if (root?.isConnected) root["_sync"]?.();
+}
+
+/** The property is ahead of the attribute here too. */
+function isDisabled(el: HTMLElement): boolean {
+  return Boolean((el as TabTrigger).disabled ?? el.hasAttribute("disabled"));
 }
 
 /** What a root reads from a tab or panel to link it. */
@@ -90,6 +96,12 @@ function byValue(parts: HTMLElement[]) {
 export class Tabs extends HeadlessElement {
   private _value = "";
 
+  // Whether the root chose its tab in this task, with no value. The page can still be filling in
+  // the tabs, so the choice follows them until the task ends.
+  private _choosing = false;
+
+  // Stored as text, also in the tabs and the panels: a number would stop matching when Lit
+  // reflects it and the attribute assigns its text.
   // Setter+_sync pattern (ADR 0011): keep ARIA/state sync in sync without relying on
   // Lit's async update cycle (which happy-dom does not run).
   @property({ type: String, reflect: true })
@@ -98,7 +110,8 @@ export class Tabs extends HeadlessElement {
   }
   set value(v: string) {
     const old = this._value;
-    this._value = v ?? "";
+    this._value = String(v ?? "");
+    this._choosing = false;
     if (this.isConnected) this._sync();
     this.requestUpdate("value", old);
   }
@@ -117,14 +130,6 @@ export class Tabs extends HeadlessElement {
 
     // React to slotted children changes (Light DOM — fires on mutation observers in some browsers)
     this.addEventListener("slotchange", this._boundOnSlotChange);
-
-    // Initial fallback only if author didn't set attribute
-    if (!this._value && !this.hasAttribute("value")) {
-      const firstTab: HTMLElement | undefined = this._own("hp-tab")[0];
-      if (firstTab) {
-        this._value = getItemValue(firstTab);
-      }
-    }
 
     // Synchronous sync + rAF re-sync (VitePress / SSR-friendly per ADR 0011)
     this._sync();
@@ -160,11 +165,39 @@ export class Tabs extends HeadlessElement {
     this._sync();
   }
 
+  /**
+   * A tab got another `disabled`. It only matters while the root has no value of its own, and
+   * disabling a tab that was not chosen changes nothing.
+   */
+  private _disabledChanged(tab: HTMLElement) {
+    if (this._value !== "" && !this._choosing) return;
+    if (!isDisabled(tab) || getItemValue(tab) === this._value) this._sync();
+  }
+
+  /**
+   * With no value, never set or cleared, the first enabled tab is selected. A value that
+   * matches no tab stays, for a tab that arrives later.
+   */
+  private _chooseTab(tabs: HTMLElement[]) {
+    if (this._value !== "" && !this._choosing) return;
+    const first = tabs.find((tab) => !isDisabled(tab));
+    const value = first ? getItemValue(first) : "";
+    const old = this._value;
+    if (value === old) return;
+    this._value = value;
+    this.requestUpdate("value", old);
+    if (this._choosing) return;
+    this._choosing = true;
+    queueMicrotask(() => (this._choosing = false));
+  }
+
   private _sync() {
     this._syncing = true;
     try {
       const triggers = this._own("hp-tab");
       const panels = this._own("hp-tab-panel");
+
+      this._chooseTab(triggers);
 
       for (const trigger of triggers) {
         const isSelected = getItemValue(trigger) === this._value;
@@ -204,7 +237,7 @@ export class Tabs extends HeadlessElement {
   activateByValue(value: string) {
     const oldValue = this._value;
     this.value = value;
-    if (oldValue !== value) {
+    if (oldValue !== this._value) {
       this.emit("change", { value: this._value });
     }
   }
@@ -291,7 +324,7 @@ export class TabTrigger extends HeadlessElement {
     return this._value;
   }
   set value(v: string) {
-    this._value = v ?? "";
+    this._value = String(v ?? "");
     if (this.isConnected) partChanged(this);
   }
 
@@ -303,7 +336,10 @@ export class TabTrigger extends HeadlessElement {
   set disabled(v: boolean) {
     const old = this._disabled;
     this._disabled = !!v;
-    if (this.isConnected) this._sync();
+    if (this.isConnected) {
+      this._sync();
+      partRoots.get(this)?.["_disabledChanged"]?.(this);
+    }
     this.requestUpdate("disabled", old);
   }
 
@@ -367,7 +403,7 @@ export class TabPanel extends HeadlessElement {
     return this._value;
   }
   set value(v: string) {
-    this._value = v ?? "";
+    this._value = String(v ?? "");
     if (this.isConnected) partChanged(this);
   }
 

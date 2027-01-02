@@ -130,6 +130,12 @@ describe("hp-toggle-group", () => {
     expect(group.getAttribute("aria-orientation")).toBe("vertical");
   });
 
+  test("takes an unknown orientation as the default", () => {
+    group.setAttribute("orientation", "diagonal");
+    expect(group.orientation).toBe("horizontal");
+    expect(group.getAttribute("aria-orientation")).toBe("horizontal");
+  });
+
   test("type='single' renders radiogroup with aria-checked on items", () => {
     document.body.innerHTML = `
       <hp-toggle-group type="single">

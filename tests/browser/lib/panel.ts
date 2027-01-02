@@ -12,6 +12,9 @@ const MAX_GAP = 10;
 /** The height of the anchor and of each item, in px. */
 export const ROW = 30;
 
+/** The `max-height` of a list or a menu in `base.css`: 20rem. A longer one scrolls. */
+const LIST_LIMIT = 320;
+
 export interface PanelScene {
   /** CSS of the block around the component. The anchor is 10px inside it, and is 80px wide. */
   place: string;
@@ -73,7 +76,8 @@ export async function showPanel(page: Page, subject: PanelSubject, scene: PanelS
     ${box ? `<div id="box" style="${box}"><div id="box-content">${stage}</div></div>` : stage}`,
     [layer.package],
   );
-  return new PanelOnPage(page, subject);
+  const height = rows * ROW;
+  return new PanelOnPage(page, subject, subject.canScroll ? Math.min(height, LIST_LIMIT) : height);
 }
 
 /** Where a panel is, as the user sees it. */
@@ -87,6 +91,10 @@ export interface PanelView {
    * to left. Beside the anchor, it is the top edge.
    */
   offset: number;
+  /** Its height in px, without the scale of what is around it. */
+  height: number;
+  /** How much of its height it has lost. It is 0 in one that has room. */
+  shrunkBy: number;
   /** The edges of the panel, and its items, that the user cannot see or reach by scrolling it. */
   unseen: string[];
   /** The furthest that the page, and the container around the anchor, have been since `open()`. */
@@ -100,6 +108,8 @@ export class PanelOnPage extends LayerOnPage {
   constructor(
     page: Page,
     readonly panel: PanelSubject,
+    /** Its height where there is room for it. */
+    readonly fullHeight: number,
   ) {
     super(page, panel.layer, "layer");
   }
@@ -155,7 +165,8 @@ export class PanelOnPage extends LayerOnPage {
     await this.finishMoving();
     const { anchor, atPointer = false, opens } = this.panel;
     return this.content.evaluate(
-      (content, { selector, atPointer, opens, maxGap }) => {
+      (content, { selector, atPointer, opens, maxGap, fullHeight }) => {
+        const { offsetHeight } = content as HTMLElement;
         const rect = content.getBoundingClientRect();
         const around = document.querySelector(selector)!.getBoundingClientRect();
         // Playwright presses the middle of an element.
@@ -226,12 +237,14 @@ export class PanelOnPage extends LayerOnPage {
                 ? anchor.right - rect.right
                 : rect.left - anchor.left,
           ),
+          height: offsetHeight,
+          shrunkBy: fullHeight - offsetHeight,
           unseen,
           scrolled: (window as any).scrolled(),
           rects: `anchor ${edgesOf(anchor)}, panel ${edgesOf(rect)}`,
         };
       },
-      { selector: anchor, atPointer, opens, maxGap: MAX_GAP },
+      { selector: anchor, atPointer, opens, maxGap: MAX_GAP, fullHeight: this.fullHeight },
     );
   }
 
