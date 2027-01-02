@@ -212,12 +212,21 @@ Botón que abre/cierra el menú.
 
 ### `hp-dropdown-menu-content`
 
-Popup del menú.
+Popup del menú. Se abre debajo del trigger, alineado con el borde donde empieza el texto, y se queda en la parte visible de la ventana y de los contenedores que lo recortan, como uno con `overflow: auto`:
+
+- Si no cabe debajo y sí encima, se abre encima. Si no cabe desde ese borde del trigger, se alinea con el otro o se desplaza lo necesario.
+- Si no cabe ni debajo ni encima, tiene un `max-height` en línea que lo limita al lado con más espacio, y no cubre el trigger. Para llegar a todos los items necesita `overflow-y: auto`, que `base.css` ya incluye.
+- Al moverse por los items solo se desplaza el panel, no la página ni esos contenedores.
+- Un `margin` de tu CSS es más distancia al trigger: `margin-top` cuando está debajo y `margin-bottom` cuando está encima.
+
+Mientras está abierto, el componente escribe en línea `left` y `top` y, si hacen falta, `max-height`, `max-width`, `right` y `margin-right`. Al cerrarse, los cuatro últimos recuperan los valores que hayas definido en línea.
 
 #### Atributos ARIA gestionados automáticamente
 
 - `role="menu"` — Siempre presente.
 - `data-state` — `"open"` | `"closed"`.
+- `data-side` — `"bottom"` | `"top"`. El lado del trigger en el que está.
+- `data-align` — `"start"` | `"end"`. El borde del trigger con el que se alinea, según la dirección del texto.
 - `aria-hidden` — Sincronizado con estado.
 - `tabindex="-1"` — Recibe el foco cuando ningún item puede tenerlo, para que el teclado siga funcionando.
 
@@ -270,7 +279,7 @@ Adhiere al [patrón WAI-ARIA APG para Menu Button](https://www.w3.org/WAI/ARIA/a
 - `Escape`, `Tab`, activar un item, `close()` y `open = false` devuelven el foco al trigger antes de `hp-close`. `Escape` no se lo quita a un elemento de fuera del menú.
 - Pulsar fuera, o mover el foco fuera, cierra el menú y no devuelve el foco al trigger. Un clic sin pulsación previa, como `element.click()` o el de un lector de pantalla, también lo cierra, y el foco que estaba en el menú vuelve al trigger.
 - `Escape` cierra solo lo último que se abrió. Con el foco en el menú o en su trigger, la tecla sigue hasta la página ya cancelada (`event.defaultPrevented`), y el menú se cierra cuando llega a `window`: si la página la detiene antes con `stopPropagation()`, sigue abierto. Con el foco en otro lugar, la página no la recibe. Si un elemento del panel la cancela antes, el menú sigue abierto.
-- El menú también se cierra cuando la página o un contenedor se desplaza (también si el desplazamiento suave de la página lleva a un item a la vista), o cuando cambia el tamaño de la ventana.
+- El menú también se cierra cuando el usuario desplaza la página o un contenedor del trigger, o cuando cambia el tamaño de la ventana. Moverse por los items no lo cierra, tampoco con `scroll-behavior: smooth`.
 - En un campo de texto dentro del panel, las teclas de edición y `Enter` son del campo.
 - Con un menú dentro de otro, `Escape` cierra solo el interior. Al cerrarse el exterior, se cierra también el interior.
 

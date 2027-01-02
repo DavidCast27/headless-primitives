@@ -235,7 +235,7 @@ El panel se coloca en la parte visible de la ventana y de los contenedores que l
 
 Cuando el panel no puede mostrar el ítem que recibe el foco, el navegador desplaza los contenedores y eso cierra el menú. Ocurre si el panel no tiene `overflow-y: auto` o si su propio CSS le impide caber.
 
-Nada de esto se aplica dentro de un elemento con `clip-path`, escalado, con `zoom`, rotado o inclinado: ahí el panel solo tiene en cuenta la ventana. Un elemento que solo se traslada en 2D no cambia nada.
+También se aplica dentro de un elemento escalado o con `zoom`. Lo que recorta un `clip-path` no se tiene en cuenta. Dentro de un elemento rotado o inclinado, al moverse por los ítems se desplazan también los contenedores.
 
 El menú se cierra al presionar fuera de él (`pointerdown`), cuando el foco pasa a un elemento de fuera, al hacer scroll en la página o en un contenedor del trigger y al cambiar el tamaño de la ventana. Un clic sin pulsación previa, como `element.click()` o el de un lector de pantalla, también lo cierra. Al cerrarse, cierra lo que esté abierto dentro.
 
@@ -245,6 +245,8 @@ El menú se cierra al presionar fuera de él (`pointerdown`), cuando el foco pas
 
 - `role="menu"` — Identifica el elemento como un menú de acciones.
 - `data-state` — `"open"` | `"closed"` para animaciones CSS.
+- `data-side` — `"inline-end"` | `"inline-start"`. El lado del cursor en el que está, según la dirección del texto.
+- `data-align` — `"start"` si se abre hacia abajo, `"end"` si se abre hacia arriba.
 - `aria-hidden` — Sincronizado con el estado de visibilidad.
 - `tabindex="-1"` — El contenedor recibe el foco solo si ningún ítem puede tenerlo o si se presiona una etiqueta, para que las teclas sigan llegando al menú.
 

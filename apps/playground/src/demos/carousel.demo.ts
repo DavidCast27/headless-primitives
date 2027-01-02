@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/carousel.css";
+import "@demo-styles/carousel.css";
 
 export const carouselDemo: ComponentDemo = {
   title: "Carousel primitive",

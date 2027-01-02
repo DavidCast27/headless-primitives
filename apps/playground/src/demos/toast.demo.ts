@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/toast.css";
+import "@demo-styles/toast.css";
 
 export const toastDemo: ComponentDemo = {
   title: "Toast / Alert",
