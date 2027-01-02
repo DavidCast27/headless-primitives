@@ -1,4 +1,10 @@
-import { FIELDSET_SELECTOR, HeadlessElement, customElement } from "@headless-primitives/utils";
+import {
+  FIELDSET_SELECTOR,
+  HeadlessElement,
+  customElement,
+  ensureId,
+  setReference,
+} from "@headless-primitives/utils";
 import type { HeadlessFieldset } from "./fieldset.js";
 
 @customElement("hp-fieldset-legend")
@@ -13,10 +19,15 @@ export class HeadlessFieldsetLegend extends HeadlessElement {
     // Its controls stay enabled, and they would inherit the aria-disabled of the fieldset.
     if (!this.hasAttribute("aria-disabled")) this.setAttribute("aria-disabled", "false");
 
-    if (!this.hasAttribute("id")) {
-      this.id = `${parent.baseId}-legend`;
-    }
+    // ensureId() replaces only an id that was generated for another element, as in a copy.
+    const { id } = this;
+    const generatedId = `${parent.baseId}-legend`;
+    if (id !== generatedId && (!id || ensureId(this) !== id)) this.id = generatedId;
 
+    // A copy still refers to the legend of the original.
+    if (parent.getAttribute("aria-labelledby") !== generatedId) {
+      setReference(parent, "aria-labelledby", null);
+    }
     if (!parent.hasAttribute("aria-labelledby")) {
       parent.setAttribute("aria-labelledby", this.id);
     }

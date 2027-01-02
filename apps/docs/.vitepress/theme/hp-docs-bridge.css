@@ -6,7 +6,10 @@
 
    If theme.css is ever added to this app, DELETE this file instead — let
    theme.css own the --hp-* definitions and remove this bridge to avoid
-   double source-of-truth. */
+   double source-of-truth.
+
+   The theme builder reads this file to export a theme as --vp-c-* colors. When two
+   tokens take the same one, the first gives its value. */
 
 :root {
   /* Bridge: VitePress tokens → --hp-* tokens */

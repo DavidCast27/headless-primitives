@@ -1218,7 +1218,7 @@ describe("HpDrawerContent", () => {
   it("auto-assigns an id if none is provided", () => {
     const content = document.createElement("hp-drawer-content") as HeadlessDrawerContent;
     document.body.appendChild(content);
-    expect(content.id).toMatch(/^hp-drawer-content-/);
+    expect(content.id).toBe(content.hpId);
     content.remove();
   });
 

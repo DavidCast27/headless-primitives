@@ -6,8 +6,9 @@
  * markup has it.
  */
 export const fixtures = [
-  // Checked and with a name, so that the form sends them. Before the fieldset, which has a switch.
+  // With a name, and checked, so that the form sends them. Before the fieldset, which has a switch.
   `<hp-checkbox name="n" checked=""></hp-checkbox>`,
+  `<hp-slider name="n"></hp-slider>`,
   `<hp-switch name="n" checked=""></hp-switch>`,
   // Inside its group, a toggle takes `pressed` from it, and a color element the color.
   `<hp-toggle value="a">A</hp-toggle>`,
@@ -243,6 +244,7 @@ export const declarations: Record<string, Declaration> = {
   "hp-select.value": text("b"),
   "hp-separator.orientation": oneOf("vertical"),
   "hp-skeleton.as": text("circle"),
+  "hp-slider.form": form,
   "hp-slider.orientation": oneOf("vertical"),
   "hp-stepper.orientation": oneOf("vertical"),
   // There are three steps, so 3 is not one.

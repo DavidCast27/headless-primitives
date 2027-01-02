@@ -283,8 +283,9 @@ export class HeadlessToolbar extends HeadlessElement {
     return true;
   };
 
-  // Puts the tab stop that nothing chose on the first item that can take it. Not in a
-  // popup: its content cannot be reached while it is closed.
+  // Puts the tab stop that nothing chose on the first item that can take it, or on the
+  // checked one of its group. Not in a popup: its content cannot be reached while it is
+  // closed.
   private _placeFallback(
     items: HTMLElement[],
     arrived: HTMLElement[],
@@ -292,7 +293,7 @@ export class HeadlessToolbar extends HeadlessElement {
   ) {
     if (this._keepsFallback(items, arrived, canUse)) return;
     const outside = items.filter((el) => !this._isInPopup(el));
-    this._moveFallback(outside.find(canUse) ?? outside[0] ?? items[0]);
+    this._moveFallback(this._checkedPeer(outside.filter(canUse)) ?? outside[0] ?? items[0]);
   }
 
   // Gives the tab stop to `item` because nothing chose one, and takes it from the item

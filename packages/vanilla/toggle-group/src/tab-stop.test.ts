@@ -21,15 +21,21 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility");
 });
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
+// The group looks at its toggles two frames after it connects, and corrects the tab stop one later
+const settle = async () => {
+  for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame);
+};
 const get = <T extends HTMLElement = HeadlessToggle>(id: string) =>
   document.getElementById(id) as T;
 const toggle = (id: string, attrs = "") =>
   `<hp-toggle id="${id}" value="${id}" ${attrs}></hp-toggle>`;
 const ABC = toggle("a") + toggle("b") + toggle("c");
 const stops = () => Array.from(document.querySelectorAll("[tabindex='0']"), (el) => el.id);
-const press = (key: string, target: HTMLElement = document.body) =>
-  target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+/** Returns whether nothing canceled the key. */
+const press = (key: string, target: HTMLElement = document.body, init: KeyboardEventInit = {}) =>
+  target.dispatchEvent(
+    new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
+  );
 
 /** Mounts a group with the given attributes and content, next to a button. */
 async function mount(attrs = "", content = ABC): Promise<HeadlessToggleGroup> {
@@ -98,6 +104,11 @@ describe("hp-toggle-group tab stop: entry point", () => {
     await mount("hidden");
     expect(stops()).toEqual(["a"]);
   });
+
+  it("is the pressed toggle while each toggle is hidden", async () => {
+    await mount(`value="b"`, toggle("a", "hidden") + toggle("b", "hidden"));
+    expect(stops()).toEqual(["b"]);
+  });
 });
 
 describe("hp-toggle-group tab stop: changes", () => {
@@ -122,6 +133,36 @@ describe("hp-toggle-group tab stop: changes", () => {
     await mount(`type="multiple" value="a"`);
     get("c").click();
     expect(stops()).toEqual(["c"]);
+  });
+
+  // As an assistive technology does
+  it.each([
+    ["multiple", 1],
+    ["single", 2],
+  ])("follows a click that leaves the focus on another toggle (%s)", async (type, clicks) => {
+    await mount(`type="${type}"`);
+    get("b").focus();
+    for (let click = 0; click < clicks; click++) get("c").click();
+    await settle();
+    expect(stops()).toEqual(["b"]);
+    get("outside").focus();
+    expect(stops()).toEqual(["c"]);
+  });
+
+  it("is gone as soon as the group is disabled from code", async () => {
+    const group = await mount();
+    group.disabled = true;
+    press("Tab");
+    expect(stops()).toEqual([]);
+  });
+
+  // With it, a click would focus the toggle
+  it("does not stay on a disabled toggle where the page writes it", async () => {
+    await mount("", toggle("a", "disabled") + toggle("b"));
+    get("a").setAttribute("tabindex", "0");
+    await settle();
+    expect(stops()).toEqual(["b"]);
+    expect(get("a").hasAttribute("tabindex")).toBe(false);
   });
 
   it.each([
@@ -233,6 +274,80 @@ describe("hp-toggle-group tab stop: focus", () => {
   });
 });
 
+describe("hp-toggle-group keys", () => {
+  it("right to left, left is the next one", async () => {
+    await mount(`style="direction: rtl"`);
+    get("a").focus();
+    press("ArrowLeft", get("a"));
+    expect(document.activeElement?.id).toBe("b");
+    press("ArrowRight", get("b"));
+    expect(document.activeElement?.id).toBe("a");
+  });
+
+  it.each(["altKey", "ctrlKey", "metaKey"])("an arrow with %s is for the browser", async (key) => {
+    await mount();
+    get("a").focus();
+    expect(press("ArrowRight", get("a"), { [key]: true })).toBe(true);
+    expect(document.activeElement?.id).toBe("a");
+  });
+
+  it.each([
+    ["horizontal", "ArrowRight", "ArrowDown"],
+    ["vertical", "ArrowDown", "ArrowRight"],
+  ])(
+    "%s: cancels its arrows, and leaves the others to the page",
+    async (orientation, own, other) => {
+      await mount(`orientation="${orientation}"`);
+      get("a").focus();
+      expect(press(other, get("a"))).toBe(true);
+      expect(document.activeElement?.id).toBe("a");
+      expect(press(own, get("a"))).toBe(false);
+      expect(document.activeElement?.id).toBe("b");
+    },
+  );
+
+  it("leaves the keys of a control inside a toggle to it", async () => {
+    const inner = `<hp-toggle id="a" value="a"><button id="inner"></button></hp-toggle>`;
+    const group = await mount("", inner + toggle("b"));
+    get("inner").focus();
+    for (const key of ["ArrowRight", "End", " ", "Enter"]) {
+      expect(press(key, get("inner"))).toBe(true);
+    }
+    expect(document.activeElement?.id).toBe("inner");
+    expect(group.value).toEqual([]);
+  });
+});
+
+describe("hp-toggle-group when the focused toggle leaves", () => {
+  const IN_A_TOOLBAR = `<hp-toolbar><hp-toggle-group id="group">${ABC}</hp-toggle-group></hp-toolbar>`;
+
+  it.each([
+    ["removed", () => get("b").remove()],
+    ["disabled", () => get("b").setAttribute("disabled", "")],
+    ["hidden", () => (get("b").hidden = true)],
+  ])("the focus goes to the next one if it is %s, also in a toolbar", async (_, change) => {
+    for (const isInToolbar of [false, true]) {
+      await mount();
+      if (isInToolbar) document.body.innerHTML = IN_A_TOOLBAR;
+      await settle();
+      get("b").focus();
+      change();
+      await settle();
+      expect(document.activeElement?.id).toBe("c");
+      expect(stops()).toEqual(["c"]);
+    }
+  });
+
+  it("the focus goes to the new toggle with its value", async () => {
+    const group = await mount();
+    get("b").focus();
+    group.innerHTML = toggle("z") + ABC;
+    await settle();
+    expect(document.activeElement).toBe(get("b"));
+    expect(stops()).toEqual(["b"]);
+  });
+});
+
 describe("hp-toggle-group tab stop: other content in the group", () => {
   it("remembers the last toggle when another control takes focus", async () => {
     await mount(`type="multiple"`, toggle("a") + toggle("b") + `<input id="input" />`);
@@ -337,7 +452,8 @@ describe("hp-toggle-group tab stop: resources", () => {
     for (let round = 0; round < 2; round++) {
       for (let change = 0; change < 3; change++) {
         get("a").setAttribute("data-change", `${round}-${change}`);
-        await settle();
+        // Not a frame, which does not come here
+        await new Promise((resolve) => setTimeout(resolve));
       }
       expect(frames.length).toBe(1);
       frames.pop()?.(0);
