@@ -1,6 +1,155 @@
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import {
+  HeadlessElement,
+  customElement,
+  isRtl,
+  ownPart,
+  ownParts,
+  setReference,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { ScrollAreaOrientation } from "./types.js";
+
+/**
+ * Whether the content of the element starts at the right. There, `scrollLeft` goes from 0 to a
+ * negative number. In vertical text, the side of the first line tells, and not the direction.
+ */
+function startsAtRight(element: HTMLElement): boolean {
+  const { writingMode } = getComputedStyle(element);
+  return writingMode.endsWith("-rl") || (!writingMode.endsWith("-lr") && isRtl(element));
+}
+
+/**
+ * How far the viewport is from the start of its content, in the horizontal. With fractional sizes,
+ * `scrollLeft` can be up to 1px out of its range.
+ */
+function scrollFromStart(viewport: HTMLElement): number {
+  const distance = startsAtRight(viewport) ? -viewport.scrollLeft : viewport.scrollLeft;
+  return Math.max(0, Math.min(distance, viewport.scrollWidth - viewport.clientWidth));
+}
+
+/** The viewport of the area that `part` belongs to, and not the one of an area inside it. */
+function viewportOf(part: HTMLElement): HTMLElement | null {
+  const root = part.closest<HTMLElement>("hp-scroll-area");
+  return root && ownPart(root, "hp-scroll-area-viewport");
+}
+
+/**
+ * Whether the element has a box, which can be of zero size. Without one, as with `display: none`,
+ * it has no sizes to read. jsdom gives no boxes at all: there, every element has one.
+ */
+const hasBox = (element: HTMLElement) =>
+  element.getClientRects().length > 0 || !element.checkVisibility;
+
+function setMissing(element: HTMLElement, attributes: Record<string, string>) {
+  for (const [name, value] of Object.entries(attributes)) {
+    if (!element.hasAttribute(name)) element.setAttribute(name, value);
+  }
+}
+
+/**
+ * Reads the state of an area, and returns what writes it. They are apart because a read after a
+ * write makes the browser do the layout again.
+ */
+function readArea(root: HTMLElement): () => void {
+  const viewport = ownPart(root, "hp-scroll-area-viewport");
+  if (!viewport) return () => {};
+  const scrollbars = ownParts<HeadlessScrollAreaScrollbar>(root, "hp-scroll-area-scrollbar");
+  const corner = ownPart(root, "hp-scroll-area-corner");
+  const writeReferences = () => {
+    for (const scrollbar of scrollbars) {
+      setReference(scrollbar, "aria-controls", viewport);
+      scrollbar.setAttribute("aria-valuemin", "0");
+    }
+  };
+  if (!hasBox(viewport)) {
+    // The state from before it was hidden stays. Without one, there is nothing to scroll yet: the
+    // CSS takes a scrollbar that is `hidden` out of the way of the content.
+    return () => {
+      writeReferences();
+      for (const scrollbar of scrollbars) {
+        setMissing(scrollbar, {
+          "data-state": "hidden",
+          "aria-valuenow": "0",
+          "aria-valuemax": "0",
+        });
+      }
+      if (corner) setMissing(corner, { "data-state": "hidden" });
+    };
+  }
+
+  const { scrollTop, scrollHeight, clientHeight, scrollWidth, clientWidth } = viewport;
+  const maxY = scrollHeight - clientHeight;
+  const maxX = scrollWidth - clientWidth;
+  // `place` goes from 0 to 1, from the top or from the left.
+  const y = {
+    max: maxY,
+    now: scrollTop,
+    place: scrollTop / maxY,
+    seen: clientHeight / scrollHeight,
+  };
+  const fromStart = scrollFromStart(viewport);
+  const x = {
+    max: maxX,
+    now: fromStart,
+    place: startsAtRight(viewport) ? 1 - fromStart / maxX : fromStart / maxX,
+    seen: clientWidth / scrollWidth,
+  };
+
+  const bars = scrollbars.map((scrollbar) => {
+    const isVertical = scrollbar.orientation === "vertical";
+    const axis = isVertical ? y : x;
+    const track = isVertical ? scrollbar.clientHeight : scrollbar.clientWidth;
+    const length = Math.max(20, axis.seen * track);
+    // The CSS puts the thumb at the side where the content of the scrollbar starts, which can be
+    // another one than that of the viewport.
+    const origin = isVertical ? 0 : Number(startsAtRight(scrollbar));
+    const offset = (axis.place - origin) * (track - length);
+    const thumb = scrollbar.querySelector<HTMLElement>("hp-scroll-area-thumb");
+    return { scrollbar, thumb, isVertical, axis, length, offset };
+  });
+
+  return () => {
+    writeReferences();
+    for (const { scrollbar, thumb, isVertical, axis, length, offset } of bars) {
+      if (thumb) {
+        thumb.style[isVertical ? "height" : "width"] = `${length}px`;
+        thumb.style.transform = `translate${isVertical ? "Y" : "X"}(${offset}px)`;
+      }
+      scrollbar.setAttribute("data-state", axis.max > 0 ? "visible" : "hidden");
+      scrollbar.setAttribute("aria-valuenow", String(Math.round(axis.now)));
+      scrollbar.setAttribute("aria-valuemax", String(Math.round(axis.max)));
+    }
+    corner?.setAttribute("data-state", y.max > 0 && x.max > 0 ? "visible" : "hidden");
+
+    for (const [name, { max, now }] of Object.entries({ y, x })) {
+      const rest = max - now;
+      root.toggleAttribute(`data-has-overflow-${name}`, max > 0);
+      root.toggleAttribute(`data-overflow-${name}-start`, max > 0 && now > 0);
+      root.toggleAttribute(`data-overflow-${name}-end`, max > 0 && rest > 1);
+      // For the CSS of a fade at the edges.
+      viewport.style.setProperty(`--scroll-area-overflow-${name}-start`, `${now}px`);
+      viewport.style.setProperty(`--scroll-area-overflow-${name}-end`, `${rest}px`);
+    }
+  };
+}
+
+const waiting = new Set<HTMLElement>();
+
+/**
+ * Updates the area of `part` in the next frame, when all its parts are there. The first frame that
+ * comes updates all the areas that wait, and reads them all before it writes one. Each area asks
+ * for its own frame, so one that never comes does not stop the others.
+ */
+function updateSoon(part: HTMLElement): void {
+  const root = part.closest<HTMLElement>("hp-scroll-area");
+  if (!root || waiting.has(root)) return;
+  waiting.add(root);
+  requestAnimationFrame(() => {
+    const roots = Array.from(waiting).filter((area) => area.isConnected);
+    waiting.clear();
+    for (const write of roots.map(readArea)) write();
+  });
+}
 
 /**
  * hp-scroll-area
@@ -40,6 +189,7 @@ export class HeadlessScrollArea extends HeadlessElement {
     this.setAttribute("data-hp-component", "scroll-area");
     this._sync();
     requestAnimationFrame(() => this._sync());
+    updateSoon(this);
   }
 
   disconnectedCallback() {
@@ -68,7 +218,7 @@ export class HeadlessScrollAreaViewport extends HeadlessElement {
     if (!this.id) this.id = this._viewportId;
 
     this.addEventListener("scroll", this._handleScroll, { passive: true });
-    requestAnimationFrame(() => this._updateScrollbars());
+    updateSoon(this);
   }
 
   disconnectedCallback() {
@@ -77,8 +227,7 @@ export class HeadlessScrollAreaViewport extends HeadlessElement {
   }
 
   private _handleScroll = () => {
-    this._updateScrollbars();
-    this._updateOverflowAttributes();
+    this.syncScrollbars();
     this.emit("scroll", {
       scrollTop: this.scrollTop,
       scrollLeft: this.scrollLeft,
@@ -89,100 +238,10 @@ export class HeadlessScrollAreaViewport extends HeadlessElement {
     });
   };
 
-  private _updateScrollbars() {
-    const root = this.closest("hp-scroll-area");
-    if (!root) return;
-
-    // Update vertical scrollbar thumb
-    const vScrollbar = root.querySelector<HeadlessScrollAreaScrollbar>(
-      'hp-scroll-area-scrollbar[orientation="vertical"]',
-    );
-    if (vScrollbar) {
-      const thumb = vScrollbar.querySelector<HeadlessScrollAreaThumb>("hp-scroll-area-thumb");
-      if (thumb) {
-        const trackHeight = vScrollbar.clientHeight;
-        const thumbHeight = Math.max(20, (this.clientHeight / this.scrollHeight) * trackHeight);
-        const thumbTop =
-          (this.scrollTop / (this.scrollHeight - this.clientHeight)) * (trackHeight - thumbHeight);
-        thumb.style.height = `${thumbHeight}px`;
-        thumb.style.transform = `translateY(${thumbTop}px)`;
-      }
-      // Show/hide scrollbar based on overflow
-      const hasOverflow = this.scrollHeight > this.clientHeight;
-      vScrollbar.setAttribute("data-state", hasOverflow ? "visible" : "hidden");
-      vScrollbar.setAttribute("aria-valuenow", String(Math.round(this.scrollTop)));
-      vScrollbar.setAttribute(
-        "aria-valuemax",
-        String(Math.round(this.scrollHeight - this.clientHeight)),
-      );
-    }
-
-    // Update horizontal scrollbar thumb
-    const hScrollbar = root.querySelector<HeadlessScrollAreaScrollbar>(
-      'hp-scroll-area-scrollbar[orientation="horizontal"]',
-    );
-    if (hScrollbar) {
-      const thumb = hScrollbar.querySelector<HeadlessScrollAreaThumb>("hp-scroll-area-thumb");
-      if (thumb) {
-        const trackWidth = hScrollbar.clientWidth;
-        const thumbWidth = Math.max(20, (this.clientWidth / this.scrollWidth) * trackWidth);
-        const thumbLeft =
-          (this.scrollLeft / (this.scrollWidth - this.clientWidth)) * (trackWidth - thumbWidth);
-        thumb.style.width = `${thumbWidth}px`;
-        thumb.style.transform = `translateX(${thumbLeft}px)`;
-      }
-      const hasOverflow = this.scrollWidth > this.clientWidth;
-      hScrollbar.setAttribute("data-state", hasOverflow ? "visible" : "hidden");
-      hScrollbar.setAttribute("aria-valuenow", String(Math.round(this.scrollLeft)));
-      hScrollbar.setAttribute(
-        "aria-valuemax",
-        String(Math.round(this.scrollWidth - this.clientWidth)),
-      );
-    }
-
-    // Update corner visibility
-    const corner = root.querySelector("hp-scroll-area-corner");
-    if (corner) {
-      const hasV = this.scrollHeight > this.clientHeight;
-      const hasH = this.scrollWidth > this.clientWidth;
-      corner.setAttribute("data-state", hasV && hasH ? "visible" : "hidden");
-    }
-  }
-
-  private _updateOverflowAttributes() {
-    const root = this.closest("hp-scroll-area");
-    if (!root) return;
-
-    const hasOverflowY = this.scrollHeight > this.clientHeight;
-    const hasOverflowX = this.scrollWidth > this.clientWidth;
-    const atTopY = this.scrollTop <= 0;
-    const atBottomY = this.scrollTop + this.clientHeight >= this.scrollHeight - 1;
-    const atStartX = this.scrollLeft <= 0;
-    const atEndX = this.scrollLeft + this.clientWidth >= this.scrollWidth - 1;
-
-    root.toggleAttribute("data-has-overflow-y", hasOverflowY);
-    root.toggleAttribute("data-has-overflow-x", hasOverflowX);
-    root.toggleAttribute("data-overflow-y-start", hasOverflowY && !atTopY);
-    root.toggleAttribute("data-overflow-y-end", hasOverflowY && !atBottomY);
-    root.toggleAttribute("data-overflow-x-start", hasOverflowX && !atStartX);
-    root.toggleAttribute("data-overflow-x-end", hasOverflowX && !atEndX);
-
-    // CSS custom properties for gradient fade effect
-    const overflowYStart = this.scrollTop;
-    const overflowYEnd = this.scrollHeight - this.clientHeight - this.scrollTop;
-    const overflowXStart = this.scrollLeft;
-    const overflowXEnd = this.scrollWidth - this.clientWidth - this.scrollLeft;
-
-    this.style.setProperty("--scroll-area-overflow-y-start", `${overflowYStart}px`);
-    this.style.setProperty("--scroll-area-overflow-y-end", `${overflowYEnd}px`);
-    this.style.setProperty("--scroll-area-overflow-x-start", `${overflowXStart}px`);
-    this.style.setProperty("--scroll-area-overflow-x-end", `${overflowXEnd}px`);
-  }
-
-  /** Expone el método para que los scrollbars puedan forzar una actualización */
+  /** Updates the area now. Call it after a change of size or of direction, which nothing tells. */
   syncScrollbars() {
-    this._updateScrollbars();
-    this._updateOverflowAttributes();
+    const root = this.closest<HTMLElement>("hp-scroll-area");
+    if (root) readArea(root)();
   }
 }
 
@@ -197,6 +256,7 @@ export class HeadlessScrollAreaContent extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "scroll-area-content");
+    updateSoon(this);
   }
 }
 
@@ -232,7 +292,7 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
 
     this.addEventListener("mousedown", this._handleTrackClick);
     this.addEventListener("keydown", this._handleKeyDown);
-    requestAnimationFrame(() => this._initAria());
+    updateSoon(this);
   }
 
   disconnectedCallback() {
@@ -247,31 +307,13 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
     this.setAttribute("aria-orientation", this._orientation);
   }
 
-  private _initAria() {
-    const viewport = this._getViewport();
-    if (!viewport) return;
-    if (viewport.id) this.setAttribute("aria-controls", viewport.id);
-    this.setAttribute("aria-valuemin", "0");
-    this.setAttribute("aria-valuenow", "0");
-    const max =
-      this._orientation === "vertical"
-        ? Math.max(0, viewport.scrollHeight - viewport.clientHeight)
-        : Math.max(0, viewport.scrollWidth - viewport.clientWidth);
-    this.setAttribute("aria-valuemax", String(Math.round(max)));
-  }
-
-  private _getViewport(): HeadlessScrollAreaViewport | null {
-    const root = this.closest("hp-scroll-area");
-    return root?.querySelector<HeadlessScrollAreaViewport>("hp-scroll-area-viewport") ?? null;
-  }
-
   private _handleTrackClick = (e: MouseEvent) => {
     const thumb = this.querySelector<HeadlessScrollAreaThumb>("hp-scroll-area-thumb");
     if (!thumb) return;
     // If click is on the thumb itself, delegate to thumb drag
     if (e.target === thumb || thumb.contains(e.target as Node)) return;
 
-    const viewport = this._getViewport();
+    const viewport = viewportOf(this);
     if (!viewport) return;
 
     const rect = this.getBoundingClientRect();
@@ -280,17 +322,20 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
       viewport.scrollTop = clickRatio * (viewport.scrollHeight - viewport.clientHeight);
     } else {
       const clickRatio = (e.clientX - rect.left) / rect.width;
-      viewport.scrollLeft = clickRatio * (viewport.scrollWidth - viewport.clientWidth);
+      const ratio = startsAtRight(viewport) ? clickRatio - 1 : clickRatio;
+      viewport.scrollLeft = ratio * (viewport.scrollWidth - viewport.clientWidth);
     }
   };
 
   private _handleKeyDown = (e: KeyboardEvent) => {
-    const viewport = this._getViewport();
+    const viewport = viewportOf(this);
     if (!viewport) return;
 
     const step = 40;
     const pageStep =
       this._orientation === "vertical" ? viewport.clientHeight : viewport.clientWidth;
+    // The sign of `scrollLeft` towards the end. The arrows go to the side that they show.
+    const toEnd = startsAtRight(viewport) ? -1 : 1;
 
     switch (e.key) {
       case "ArrowDown":
@@ -320,12 +365,12 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
       case "PageDown":
         e.preventDefault();
         if (this._orientation === "vertical") viewport.scrollTop += pageStep;
-        else viewport.scrollLeft += pageStep;
+        else viewport.scrollLeft += toEnd * pageStep;
         break;
       case "PageUp":
         e.preventDefault();
         if (this._orientation === "vertical") viewport.scrollTop -= pageStep;
-        else viewport.scrollLeft -= pageStep;
+        else viewport.scrollLeft -= toEnd * pageStep;
         break;
       case "Home":
         e.preventDefault();
@@ -335,7 +380,7 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
       case "End":
         e.preventDefault();
         if (this._orientation === "vertical") viewport.scrollTop = viewport.scrollHeight;
-        else viewport.scrollLeft = viewport.scrollWidth;
+        else viewport.scrollLeft = toEnd * viewport.scrollWidth;
         break;
     }
   };
@@ -357,7 +402,7 @@ export class HeadlessScrollAreaScrollbar extends HeadlessElement {
 
     const onMove = (e: PointerEvent) => {
       if (!isDragPointer(e)) return;
-      const viewport = this._getViewport();
+      const viewport = viewportOf(this);
       if (!viewport) return;
 
       const delta =
@@ -432,6 +477,7 @@ export class HeadlessScrollAreaThumb extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "scroll-area-thumb");
     this.addEventListener("pointerdown", this._handlePointerDown);
+    updateSoon(this);
   }
 
   disconnectedCallback() {
@@ -445,9 +491,7 @@ export class HeadlessScrollAreaThumb extends HeadlessElement {
     const scrollbar = this.closest<HeadlessScrollAreaScrollbar>("hp-scroll-area-scrollbar");
     if (!scrollbar) return;
 
-    const viewport = scrollbar
-      .closest("hp-scroll-area")
-      ?.querySelector<HeadlessScrollAreaViewport>("hp-scroll-area-viewport");
+    const viewport = viewportOf(scrollbar);
     if (!viewport) return;
 
     const startPos = scrollbar.orientation === "vertical" ? e.clientY : e.clientX;
@@ -470,5 +514,6 @@ export class HeadlessScrollAreaCorner extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "scroll-area-corner");
     this.setAttribute("aria-hidden", "true");
+    updateSoon(this);
   }
 }

@@ -1,6 +1,7 @@
 /** The rules that one layer keeps when it is the only one on the page. */
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { ruleGroup } from "./lib/cells.js";
+import { compose, pressInComposition } from "./lib/composition.js";
 import {
   isFieldWithList,
   isWebKit,
@@ -79,61 +80,6 @@ for (const subject of layersOf("S1")) {
   }
 }
 
-/** Writes a character with an input method in `field`, which has the focus. */
-async function compose(field: Locator, browserName: string) {
-  if (browserName !== "chromium") {
-    await field.evaluate((element: HTMLInputElement) => {
-      element.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
-      element.value = "か";
-      const init = { bubbles: true, data: "か", inputType: "insertCompositionText" };
-      element.dispatchEvent(new CompositionEvent("compositionupdate", init));
-      element.dispatchEvent(new InputEvent("input", { ...init, isComposing: true }));
-    });
-    return;
-  }
-  // Playwright has no input method. Chromium turns this into real events.
-  const devtools = await field.page().context().newCDPSession(field.page());
-  await devtools.send("Input.imeSetComposition", {
-    text: "か",
-    selectionStart: 1,
-    selectionEnd: 1,
-  });
-}
-
-/** The Escape that cancels what compose() wrote. */
-async function cancelComposition(field: Locator, browserName: string) {
-  if (browserName !== "chromium") {
-    // Only an event from code can be part of a composition here. Safari ends the composition
-    // first, so its key says it only with the code.
-    const isSafari = browserName === "webkit";
-    await field.evaluate((element, isSafari) => {
-      const end = () =>
-        element.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "" }));
-      if (isSafari) end();
-      element.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: "Escape",
-          code: "Escape",
-          keyCode: 229,
-          isComposing: !isSafari,
-          bubbles: true,
-          cancelable: true,
-          composed: true,
-        }),
-      );
-      if (!isSafari) end();
-    }, isSafari);
-    return;
-  }
-  const devtools = await field.page().context().newCDPSession(field.page());
-  await devtools.send("Input.dispatchKeyEvent", {
-    type: "rawKeyDown",
-    key: "Escape",
-    code: "Escape",
-    windowsVirtualKeyCode: 229,
-  });
-}
-
 // S2: an Escape that an input method uses is not for the layer.
 for (const subject of layersOf("S2")) {
   test(
@@ -143,12 +89,12 @@ for (const subject of layersOf("S2")) {
       const field = layer.part(subject.textField!);
       await layer.open();
       await field.click();
-      await compose(field, browserName);
+      await compose(field, browserName, "か");
       await expect(field).toHaveValue("か");
       await layer.expectOpen();
 
       const lastKey = await watchKeys(page);
-      await cancelComposition(field, browserName);
+      await pressInComposition(field, browserName, "Escape");
       expect((await lastKey()).composing).toBe(true);
       const check = judge();
       check((await lastKey()).used, "the layer used the key").toBe(false);

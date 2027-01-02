@@ -105,16 +105,6 @@ export const partsFailures: Record<string, Record<string, string>> = {
     "M6 before the trigger": "it takes the items of the one inside",
   },
 
-  "scroll-area": {
-    "M1 one by one": "a late scrollbar has no state until the first scroll",
-    "M2 content": "the scrollbar refers to the viewport that is gone",
-    "M2 trigger": "a new scrollbar has no state until the first scroll",
-    "M4 at rest": "a copy repeats the ids, and its parts refer to those of the original",
-    "M4 in use": "a copy repeats the ids, and its parts refer to those of the original",
-    "M6 after the trigger": "it moves the scrollbar of the one inside, and not its own",
-    "M6 before the trigger": "it moves the scrollbar of the one inside, and not its own",
-  },
-
   toast: {
     "M1 one by one": "a close button that comes after the toast does nothing",
     "M2 trigger": "a new close button does nothing",
