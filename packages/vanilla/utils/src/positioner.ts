@@ -40,6 +40,8 @@ const ENTRY_ANIMATION_PX = 16;
  *   its anchor. One with `overflow: visible` keeps its size, and covers it.
  * - Without room from its edge of the anchor, it lines up with the other one, or else moves as far
  *   as it needs.
+ * - Two panels go with their anchor when the page scrolls, also out of view: one that is still
+ *   taller than all that can be seen, and one whose anchor is out of view.
  *
  * It writes `data-side` and `data-align`, and these inline styles: `left` and `top`; `max-width`
  * and `max-height` when it needs them; and `right` and `margin-right`, which keep the automatic
@@ -58,6 +60,8 @@ export class Positioner {
   private _align = new Kept<Align>();
   /** Where nothing clips the panel. */
   private _visibleArea: Area | null = null;
+  /** Whether the last place is inside of it, also if a transition has not taken the panel there. */
+  private _isInView = false;
 
   constructor(options: PositionOptions) {
     this._options = options;
@@ -97,14 +101,16 @@ export class Positioner {
       return;
     }
 
-    const area = clipArea(windowArea(), panel);
-    this._visibleArea = area;
     const around = anchor.getBoundingClientRect();
     const askedSide = this._options.side?.() ?? "bottom";
     const askedAlign = this._options.align?.() ?? "start";
     const isBeside = askedSide === "inline-end";
 
     const style = getComputedStyle(panel);
+    // The page shows it in the flow, for example in a narrow window: it has no place to look for.
+    if (style.position === "static") return;
+    const area = clipArea(windowArea(), panel);
+    this._visibleArea = area;
     // `auto` is not always resolved, and then it is not known what to correct.
     if (Number.isNaN(parseFloat(style.left))) panel.style.left = "0px";
     if (Number.isNaN(parseFloat(style.top))) panel.style.top = "0px";
@@ -125,6 +131,13 @@ export class Positioner {
       return [toNumber(style.left) + x + own.x, toNumber(style.top) + y + own.y] as const;
     };
 
+    // On the screen, and without its entry animation. `offsetWidth` is an integer.
+    const { scaleX, scaleY } = ownTransform(panel, style);
+    const widthOf = () =>
+      scaleX ? panel.getBoundingClientRect().width / scaleX : panel.offsetWidth * scale.x;
+    const heightOf = () =>
+      scaleY ? panel.getBoundingClientRect().height / scaleY : panel.offsetHeight * scale.y;
+
     // The automatic width comes from what `left` and `margin-right` leave of the container. With
     // the same sum in every place, it is always the one that it has from the edge of its anchor. The
     // container of a fixed panel is the window, where an anchor can be next to the right edge: that
@@ -132,13 +145,36 @@ export class Positioner {
     const pageMarginRight = toNumber(pageStyleOf(panel, style, "margin-right"));
     const edge = isBeside ? around.right : around.left;
     const [startLeft] = insetsAt(style.position === "fixed" ? area.left : edge, around.top);
-    const sum = startLeft + toNumber(style.marginLeft) + pageMarginRight;
+    const startSum = startLeft + toNumber(style.marginLeft) + pageMarginRight;
+    const isAtEnd = (align: Align) => (align === "end") !== (isRtl && !isBeside);
+    // Lined up with the right edge, it has the whole container, or all up to there if the container
+    // goes on after the anchor, or is scaled. It also has the whole container before it lines up
+    // with any: one with wrapped lines would always fit at the left edge.
+    const marginLeft = toNumber(style.marginLeft);
+    const outside = toNumber(style.left) + toNumber(style.marginRight) + toNumber(style.right);
+    const container = outside + marginLeft + widthOf() / scale.x;
+    const room = (around.right - area.left) / scale.x - pageMarginRight;
+    const afterEdge = container - marginLeft - startLeft;
+    const isLonger = afterEdge > (around.right - edge) / scale.x + 0.5 || scale.x !== 1;
+    const sumAt = (align: Align | null | undefined) => {
+      if (isBeside || !isAtEnd(align ?? askedAlign)) return startSum;
+      const sum = container - marginLeft - room;
+      return Math.min(startSum, isLonger ? sum : Math.max(sum, pageMarginRight));
+    };
+    const { current } = this._align;
+    let sum =
+      current === undefined && !isBeside ? Math.min(startSum, pageMarginRight) : sumAt(current);
+    // While a transition moves the panel, the two of them change, and the sum does not.
+    const keepSum = () => {
+      if (isNear(toNumber(style.left) + toNumber(style.marginRight), sum)) return;
+      setMarginRight(panel, style, sum - toNumber(style.left));
+    };
     if (isAtPoint) {
       // It can be anywhere in the container, also where nothing is left.
       writeStyle(panel, style, "margin-right", "-99999px");
       writeStyle(panel, style, "right", "auto");
-    } else if (!isNear(toNumber(style.left) + toNumber(style.marginRight), sum)) {
-      setMarginRight(panel, style, sum - toNumber(style.left));
+    } else {
+      keepSum();
     }
 
     const marginOf = (value: string, scale: number) => toNumber(value) * scale;
@@ -163,18 +199,11 @@ export class Positioner {
       max: area.bottom,
     };
     const [main, cross] = isBeside ? [x, y] : [y, x];
-    // On the screen, and without its entry animation. `offsetWidth` is an integer.
-    const { scaleX, scaleY } = ownTransform(panel, style);
-    const widthOf = () =>
-      scaleX ? panel.getBoundingClientRect().width / scaleX : panel.offsetWidth * scale.x;
-    const heightOf = () =>
-      scaleY ? panel.getBoundingClientRect().height / scaleY : panel.offsetHeight * scale.y;
     const mainSize = isBeside ? widthOf : heightOf;
     const crossSize = isBeside ? heightOf : widthOf;
 
     const isAfter = (side: Side) =>
       isBeside ? (side === "inline-end") !== isRtl : side === "bottom";
-    const isAtEnd = (align: Align) => (align === "end") !== (isRtl && !isBeside);
     const startOfSide = (side: Side, size: number) =>
       isAfter(side) ? main.after + gap : main.before - gap - size;
     const startOfEdge = (align: Align, size: number) =>
@@ -187,26 +216,42 @@ export class Positioner {
     const other = OPPOSITE_SIDE[askedSide];
     const isOtherLarger = !isBeside && roomAt(other) > roomAt(askedSide);
     if (canScroll || isAtPoint) {
-      limitSize(panel, style, "max-width", (area.right - area.left) / scale.x);
+      limitSize(panel, style, "max-width", widthOf() / scale.x, (area.right - area.left) / scale.x);
+    }
+    const chooseAlign = () => {
+      const size = crossSize();
+      return this._align.choose(askedAlign, OPPOSITE_ALIGN[askedAlign], (align) =>
+        fits(startOfEdge(align, size), size, cross),
+      );
+    };
+    // Its height depends on its width.
+    if (!isBeside && !isAtPoint) {
+      sum = sumAt(chooseAlign());
+      keepSum();
     }
     if (canScroll) {
       // A panel beside its anchor is not limited by it, and can cover it.
       const largest = isBeside ? 0 : roomAt(isOtherLarger ? other : askedSide);
       const height = largest > 0 ? largest : area.bottom - area.top;
-      limitSize(panel, style, "max-height", height / scale.y);
+      limitSize(panel, style, "max-height", heightOf() / scale.y, height / scale.y);
     }
+    // Otherwise it goes with its anchor when the page scrolls. The user sees the rest of a panel
+    // that is too tall like that, and one without its anchor would stay alone over the page.
+    const staysInX = isAtPoint || overlaps(around, area);
+    const isTooTall = !isAtPoint && !canFit(heightOf(), y);
+    const staysInY = staysInX && !isTooTall;
+    this._isInView = staysInX && staysInY;
     let size = mainSize();
     const chosenSide =
       this._side.choose(askedSide, other, (side) => fits(startOfSide(side, size), size, main)) ??
-      (isOtherLarger ? other : askedSide);
-    const along = clamp(startOfSide(chosenSide, size), size, main);
+      (isOtherLarger && !isTooTall ? other : askedSide);
+    let along = startOfSide(chosenSide, size);
+    if (isBeside ? staysInX : staysInY) along = clamp(along, size, main);
 
+    const chosenAlign = chooseAlign() ?? askedAlign;
     size = crossSize();
-    const chosenAlign =
-      this._align.choose(askedAlign, OPPOSITE_ALIGN[askedAlign], (align) =>
-        fits(startOfEdge(align, size), size, cross),
-      ) ?? askedAlign;
-    const across = clamp(startOfEdge(chosenAlign, size), size, cross, gap);
+    let across = startOfEdge(chosenAlign, size);
+    if (isBeside ? staysInY : staysInX) across = clamp(across, size, cross, gap);
 
     const [left, top] = isBeside ? insetsAt(along, across) : insetsAt(across, along);
     setInset(panel, "left", left);
@@ -225,10 +270,13 @@ export class Positioner {
     const content = this._panel;
     if (!visible || !content || !isStraight(mapAround(content))) return false;
     const { left, top, right, bottom } = content.getBoundingClientRect();
-    // An entry animation still moves the panel. One that is further away is not where it should be.
-    const slack = content.getAnimations?.().length ? ENTRY_ANIMATION_PX : 1;
-    if (left < visible.left - slack || right > visible.right + slack) return false;
-    if (top < visible.top - slack || bottom > visible.bottom + slack) return false;
+    const isMoving = Boolean(content.getAnimations?.().length);
+    // On its way to a place in view, the browser would scroll the page to where it is now.
+    if (!isMoving || !this._isInView) {
+      const slack = isMoving ? ENTRY_ANIMATION_PX : 1;
+      if (left < visible.left - slack || right > visible.right + slack) return false;
+      if (top < visible.top - slack || bottom > visible.bottom + slack) return false;
+    }
 
     // The browser leaves this room too. A sticky label or footer covers that part of the panel.
     const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(content);
@@ -253,9 +301,10 @@ export class Positioner {
   private _changePanel(panel: HTMLElement | null): void {
     const last = this._panel;
     this._panel = panel;
-    this._side.current = null;
-    this._align.current = null;
+    this._side.current = undefined;
+    this._align.current = undefined;
     this._visibleArea = null;
+    this._isInView = false;
     if (panel) placedBy.set(panel, this);
     if (last && placedBy.get(last) === this) {
       placedBy.delete(last);
@@ -266,12 +315,13 @@ export class Positioner {
 
 /** One of two opposite places. It stays the same while it fits, unless another one is asked for. */
 class Kept<T extends Side | Align> {
-  current: T | null = null;
+  /** Null if it fits in none of the two, and undefined before it is chosen. */
+  current: T | null | undefined;
   private _asked: T | null = null;
 
   /** Returns null if it fits in none of the two. */
   choose(asked: T, opposite: T, doesFit: (place: T) => boolean): T | null {
-    if (asked !== this._asked) this.current = null;
+    if (asked !== this._asked) this.current = undefined;
     this._asked = asked;
     const places = [this.current ?? asked, asked, opposite];
     return (this.current = places.find(doesFit) ?? null);
@@ -345,18 +395,18 @@ async function restoreAfterExit(panel: HTMLElement): Promise<void> {
 }
 
 /**
- * Makes the panel fit in `available`, which is in its own pixels, and not larger than the page lets
- * it be. A limit only changes to another one, or goes when it limits nothing: without it for a
+ * Makes the panel fit in `available`, and not larger than the page lets it be. Both `size`, the one
+ * that it has, and `available` are in its own pixels, with their fractions. A limit only changes to another one, or goes when it limits nothing: without it for a
  * moment, the panel would lose what the user scrolled to.
  */
 function limitSize(
   panel: HTMLElement,
   style: CSSStyleDeclaration,
   name: "max-width" | "max-height",
+  size: number,
   available: number,
 ): void {
   const isWidth = name === "max-width";
-  const size = isWidth ? panel.offsetWidth : panel.offsetHeight;
   const inner = () => parseFloat(isWidth ? style.width : style.height);
   // Without any visible part there is nothing to fit in.
   if (available <= 0 || (size <= available && !ownStyleOf(panel, name))) return;
@@ -364,7 +414,7 @@ function limitSize(
   const exact = available - (size - (inner() || size));
   const last = parseFloat(/[\d.]+(?=px\)?$)/.exec(ownStyleOf(panel, name)?.own ?? "")?.[0] ?? "");
   // In a scaled ancestor, 189 is 188.9999 in some frames: the last limit stays if it is as good.
-  const isAsGood = last < exact + 0.01 && last > exact - 1.01;
+  const isAsGood = last < exact + 0.05 && last > exact - 1.01;
   const limit = isAsGood ? last : Math.max(0, Math.floor(exact));
   const ofPage = pageStyleOf(panel, style, name);
   const isPercent = ofPage.includes("%");
@@ -400,6 +450,17 @@ function placesNextTo(start: number, end: number, marginStart: number, marginEnd
 /** Less than a pixel out of it comes from rounding. */
 function fits(start: number, size: number, { min, max }: Range): boolean {
   return start > min - 0.5 && start + size < max + 0.5;
+}
+
+/** Whether a part of `rect` is in `area`. */
+function overlaps(rect: Area, area: Area): boolean {
+  const { left, top, right, bottom } = rect;
+  return right > area.left && left < area.right && bottom > area.top && top < area.bottom;
+}
+
+/** Whether there is a start where it fits. */
+function canFit(size: number, { min, max }: Range): boolean {
+  return size < max - min + 1;
 }
 
 /** The nearest start where it is inside, and that far from the ends if there is so much room. */

@@ -208,7 +208,7 @@ Elemento raíz que coordina el estado entre tabs y panels.
 
 Sin `value`, se activa la primera pestaña que no tiene `disabled`. Es lo mismo si nunca lo asignas, si está vacío o si lo borras con `null`, `undefined`, `""` o quitando el atributo, y no emite `hp-change`. Mientras todas las pestañas están deshabilitadas no se activa ninguna.
 
-Un `value` que no corresponde a ninguna pestaña se conserva, y no se muestra ningún panel. Si más tarde añades una pestaña con ese `value`, se activa.
+Un `value` que no corresponde a ninguna pestaña se conserva, y no se muestra ningún panel. Si más tarde añades una pestaña con ese `value`, se activa. Lo mismo pasa si eliminas la pestaña activa: `value` no cambia y no se emite `hp-change`, así que asigna otro `value` si quieres mostrar otro panel.
 
 #### Eventos
 
@@ -246,7 +246,7 @@ Trigger individual de una pestaña.
 - `role="tab"` — Asignado automáticamente.
 - `aria-selected` — `"true"` / `"false"` según estado activo.
 - `aria-disabled` — Sincronizado con `disabled`.
-- `tabindex` — `"0"` (activa) / `"-1"` (inactiva).
+- `tabindex` — `"0"` en la pestaña por la que entra `Tab` y `"-1"` en las demás. Consulta [Dónde entra `Tab`](#donde-entra-tab).
 - `aria-controls` — `id` del `hp-tab-panel` que tiene el mismo `value`. Solo está presente cuando ese panel existe.
 - `id` — Se genera uno cuando no escribes el tuyo.
 - `data-state` — `"selected"` / `"unselected"`.
@@ -277,13 +277,25 @@ Adhiere al [patrón WAI-ARIA APG para Tabs](https://www.w3.org/WAI/ARIA/apg/patt
 
 ### Navegación por teclado
 
-| Tecla                      | Acción                                            |
-| -------------------------- | ------------------------------------------------- |
-| `ArrowLeft` / `ArrowUp`    | Pestaña anterior (con wrap circular).             |
-| `ArrowRight` / `ArrowDown` | Pestaña siguiente (con wrap circular).            |
-| `Home`                     | Primera pestaña.                                  |
-| `End`                      | Última pestaña.                                   |
-| `Tab`                      | Sale del tablist al siguiente elemento enfocable. |
+| Tecla                   | Acción                                                                                  |
+| ----------------------- | --------------------------------------------------------------------------------------- |
+| `ArrowLeft`             | Pestaña anterior o, con texto de derecha a izquierda, la siguiente (con wrap circular). |
+| `ArrowRight`            | Pestaña siguiente o, con texto de derecha a izquierda, la anterior (con wrap circular). |
+| `ArrowUp` / `ArrowDown` | Pestaña anterior / siguiente (con wrap circular).                                       |
+| `Home`                  | Primera pestaña.                                                                        |
+| `End`                   | Última pestaña.                                                                         |
+| `Enter` / `Space`       | Activa la pestaña con foco, si no lo está.                                              |
+| `Tab`                   | Sale del tablist al siguiente elemento enfocable.                                       |
+
+Las flechas, `Home` y `End` mueven el foco y activan la pestaña a la que llegan. Omiten las pestañas deshabilitadas, ocultas o `inert`, y cuentan desde la pestaña con foco, que puede no ser la activa: por ejemplo, si la página cambia `value` mientras el usuario está en la lista.
+
+Las teclas con `Alt`, `Ctrl` o `Meta` quedan para el navegador, y las de un campo de texto dentro de una pestaña, para el campo.
+
+### Dónde entra `Tab`
+
+Cada `hp-tab-list` tiene una sola parada de `Tab` mientras alguna de sus pestañas se pueda usar. Es la pestaña activa. Si está deshabilitada u oculta, o si ninguna corresponde a `value`, es la última que tuvo el foco o, si no hay, la primera que se pueda usar. `value` no cambia hasta que el usuario elige una.
+
+Si la pestaña con foco se elimina, se oculta o se deshabilita, el foco pasa a la siguiente que se pueda usar o, si no hay, a la anterior. Esa pestaña recibe el foco pero no se activa, porque el usuario no la eligió: puede activarla con `Enter` o `Space`. Si la página vuelve a crear las pestañas, el foco pasa a la nueva que tiene el mismo `value`.
 
 ### Relación entre pestaña y panel
 

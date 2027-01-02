@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/select.css";
+import "@demo-styles/select.css";
 
 export const selectDemo: ComponentDemo = {
   title: "Select primitive",

@@ -1,5 +1,6 @@
 /**
- * Docs demo styles: popover
+ * Shared demo styles: popover
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 hp-popover {

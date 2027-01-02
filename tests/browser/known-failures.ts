@@ -55,14 +55,6 @@ export const knownFailures: Record<string, KnownFailures> = {
   },
 
   "dropdown-menu": {
-    P2: "#267",
-    P3: "#267",
-    "P5 in a container": "it moves past the start of the container, which cuts it",
-    "P5 wide": "it only tries the two edges of its anchor",
-    "P7 in a container": "#267",
-    "P7 with a smooth scroll": "#267",
-    "P8 scaled": "its place is wrong by the scale",
-    P10: "it has no data-side",
     "K2 invisible": "the keys do not get past it",
     "K2 inert": "the keys do not get past it",
     "K9 hidden": "the focus goes to <body>",
@@ -70,8 +62,6 @@ export const knownFailures: Record<string, KnownFailures> = {
   },
 
   "context-menu": {
-    "P8 scaled": "its place is wrong by the scale",
-    P10: "it has no data-side",
     "K2 invisible": "the keys do not get past it",
     "K2 inert": "the keys do not get past it",
     "K9 hidden": "the focus goes to <body>",
@@ -79,30 +69,13 @@ export const knownFailures: Record<string, KnownFailures> = {
   },
 
   menubar: {
-    P2: "a part of it is out of the window",
-    P3: "the container cuts it, as in #267",
-    "P5 in a container": "it moves past the start of the container, which cuts it",
-    "P5 wide": "it only tries the two edges of its anchor",
-    "P7 in a container": "the container scrolls to the item, as in #267",
-    "P7 with a smooth scroll": "the container scrolls to the item, as in #267",
-    "P8 scaled": "its place is wrong by the scale",
-    P10: "it has no data-side",
     "K2 invisible": "the keys do not get past it",
     "K2 inert": "the keys do not get past it",
     "K9 hidden": "the focus goes to <body>",
     "K9 disabled": "the next item is the first one",
   },
 
-  "menubar-sub": {
-    P2: "a part of it is out of the window",
-    P3: "the container cuts it, as in #267",
-    "P5 in a container": "it moves past the start of the container, which cuts it",
-    "P5 wide": "it only tries the two sides of its anchor",
-    "P7 in a container": "the container scrolls to the item, as in #267",
-    "P7 with a smooth scroll": "the container scrolls to the item, as in #267",
-    "P8 scaled": "its place is wrong by the scale",
-    P10: "it has no data-side",
-  },
+  "menubar-sub": {},
 
   "navigation-menu": {
     K2: "the keys do not get past it",
@@ -119,24 +92,9 @@ export const knownFailures: Record<string, KnownFailures> = {
 
   tooltip: {},
 
-  tabs: {
-    "K2 inert": "the keys do not get past it",
-    K3: "#286",
-    K5: "it cancels them",
-    K8: "#290",
-    K9: "the focus goes to <body>, and #290",
-    K10: "#290",
-  },
+  tabs: {},
 
-  stepper: {
-    K2: "the keys do not get past it",
-    K3: "left and right are reversed, as in #286",
-    K5: "it cancels them",
-    "K6 without the ends": "the keys do not leave the item",
-    K8: "Tab cannot enter it if its selected step is hidden or inert",
-    K9: "the focus goes to <body>",
-    K10: "it counts from the selected step, as in #290",
-  },
+  stepper: {},
 
   tree: {},
 

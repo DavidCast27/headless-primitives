@@ -1,5 +1,6 @@
 /**
- * Docs demo styles: switch
+ * Shared demo styles: switch
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 hp-switch.switch {
