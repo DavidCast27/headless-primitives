@@ -6,50 +6,25 @@
  * Visibility is driven exclusively by data-state + base.css — no inline visibility styles.
  */
 import {
-  FocusTrap,
   HeadlessElement,
-  Layer,
-  ownPart,
+  Modal,
   customElement,
-  lockPageScroll,
+  ensureId,
+  reportPart,
   syncTriggerTabindex,
-  unlockPageScroll,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
-// The whole shape and not just the prefix, which a consumer may use too.
-const GENERATED_ID = /^hp-dialog-(?:content|title|description)-hp-[\da-f-]{36}$/;
-
-/** Sets an id based on `hpId`, also over the one that a clone copied, but not over a consumer's. */
-function syncId(element: HeadlessElement, part: "content" | "title" | "description") {
-  if (element.id && !GENERATED_ID.test(element.id)) return;
-  const id = `hp-dialog-${part}-${element.hpId}`;
-  if (element.id !== id) element.id = id;
-}
-
 @customElement("hp-dialog")
 export class HeadlessDialog extends HeadlessElement {
-  private _isOpen = false;
-  private _focusTrap: FocusTrap | null = null;
-  private _previousScrollPosition = 0;
-  /** Out of the page, and until its layer is back. */
-  private _isAway = false;
-  private _setupDone = false;
-  // The trigger that has the click listener of this dialog, and the backdrop that has its state.
-  private _boundTrigger: HTMLElement | null = null;
-  private _boundBackdrop: HTMLElement | null = null;
-  private _layer: Layer = new Layer({
+  private _modal = new Modal({
     root: this,
-    // Open before its content arrives, it still closes with an Escape.
-    content: () => this._content ?? this,
-    trigger: () => this._trigger,
-    backdrop: () => this._backdrop,
-    modal: true,
-    focusOut: "ignore",
-    scroll: "ignore",
-    // The focus trap gives it back.
-    returnFocus: null,
-    onClose: () => this._close(),
+    name: "hp-dialog",
+    onSync: (content) => {
+      if (content && !content.hasAttribute("role")) content.setAttribute("role", "dialog");
+    },
+    onOpen: () => this.emit("open"),
+    onClose: () => this.emit("close"),
   });
 
   connectedCallback() {
@@ -58,180 +33,21 @@ export class HeadlessDialog extends HeadlessElement {
     this.addEventListener("hp-close", this._handleCloseRequest);
     this.addEventListener("click", this._markPath, true);
     this.addEventListener("keydown", this._markPath, true);
-    // _setup() runs synchronously — in happy-dom and real browsers, children appended
-    // before appendChild(parent) are already connected when connectedCallback fires.
-    // We also schedule a rAF pass for the VitePress/SSR hydration case where children
-    // may arrive after the parent (e.g. slot projection).
-    this._setup();
-    // Inserted again while open (a move): it stays open, unless the layer around it closed in
-    // the meantime. disconnectedCallback released the focus trap and the scroll lock.
-    this._layer.reconnect();
-    this._isAway = false;
-    if (this._isOpen) {
-      lockPageScroll(this);
-      this._focusTrap?.activate();
-    }
-    requestAnimationFrame(() => this._setup());
-  }
-
-  private _setup() {
-    // Guard: only wire up listeners once per child set
-    const content = this._content;
-
-    if (content && !this._setupDone) {
-      this._setupDone = true;
-
-      if (!content.hasAttribute("role")) {
-        content.setAttribute("role", "dialog");
-      }
-      content.setAttribute("aria-modal", "true");
-      content.setAttribute("data-hp-overlay-content", "");
-      // Inserted again while open (a move), the content stays open.
-      content.setAttribute("data-state", this._isOpen ? "open" : "closed");
-      if (!this._isOpen) content.setAttribute("aria-hidden", "true");
-      this._focusTrap = new FocusTrap(content);
-    }
-
-    if (content) {
-      (content as HeadlessDialogContent)._linkAria?.();
-    }
-
-    this._bindParts();
-  }
-
-  // The click listener is on the trigger of the moment, once. The trigger and the backdrop
-  // are told apart by reference: a mark in the DOM outlives a move and is copied by
-  // cloneNode(), and the listener is not. The trigger also calls this when it
-  // connects and when it leaves: it may arrive after the dialog, be replaced, or move
-  // to another dialog.
-  private _bindParts() {
-    const content = this._content;
-    const backdrop = this._backdrop;
-    const trigger = this._trigger;
-
-    if (backdrop !== this._boundBackdrop) {
-      this._boundBackdrop = backdrop;
-      if (backdrop) {
-        backdrop.setAttribute("data-hp-backdrop", "");
-        // A backdrop copied from an open dialog says open: it takes the state of this one.
-        backdrop.setAttribute("data-state", this._isOpen ? "open" : "closed");
-      }
-    }
-
-    if (trigger !== this._boundTrigger) {
-      this._boundTrigger?.removeEventListener("click", this._open);
-      this._boundTrigger = trigger;
-      trigger?.addEventListener("click", this._open);
-      // The same for a trigger copied from an open dialog, which says expanded. One
-      // that does not say so keeps the aria-controls that its author gave it.
-      if (trigger && this._isOpen && content) {
-        trigger.setAttribute("aria-expanded", "true");
-        trigger.setAttribute("aria-controls", content.id || "");
-      } else if (trigger?.getAttribute("aria-expanded") === "true") {
-        trigger.setAttribute("aria-expanded", "false");
-        trigger.removeAttribute("aria-controls");
-      }
-    }
+    this._modal.connect();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._layer.disconnect();
-    this._isAway = true;
-    // The focus trap listens on the document and the scroll lock is on the body, so
-    // they outlive the element unless they are released here. The element stays open:
-    // connectedCallback takes them again when it was only moved.
-    if (this._isOpen) {
-      this._focusTrap?.deactivate();
-      unlockPageScroll(this);
-    }
-    this._setupDone = false;
-    // The trigger keeps its listener: _bindParts() knows that it has it, so inserting the
-    // dialog again adds none.
+    this._modal.disconnect();
     this.removeEventListener("hp-close", this._handleCloseRequest);
     this.removeEventListener("click", this._markPath, true);
     this.removeEventListener("keydown", this._markPath, true);
   }
 
-  private get _trigger() {
-    return ownPart(this, "hp-dialog-trigger");
-  }
-
-  private get _content() {
-    return ownPart(this, "hp-dialog-content");
-  }
-
-  private get _backdrop() {
-    return ownPart(this, "hp-dialog-backdrop");
-  }
-
-  // Also the click listener of the trigger: a disabled one does not open.
-  private _open = (event?: Event) => {
-    if ((event?.currentTarget as HeadlessDialogTrigger | undefined)?.disabled) return;
-    // Also when it is open: then the press in progress does not close it.
-    this._layer.open();
-    if (this._isOpen) return;
-    // Ensure setup ran (covers the case where open() is called programmatically
-    // before the rAF fires in SSR/hydration scenarios)
-    this._setup();
-    this._isOpen = true;
-
-    this._previousScrollPosition = window.scrollY;
-    lockPageScroll(this);
-
-    const content = this._content;
-    const backdrop = this._backdrop;
-    const trigger = this._trigger;
-
-    if (content) {
-      content.setAttribute("data-state", "open");
-      content.removeAttribute("aria-hidden");
-      (content as HeadlessDialogContent)._linkAria?.();
-    }
-    if (backdrop) backdrop.setAttribute("data-state", "open");
-    if (trigger && content) {
-      trigger.setAttribute("aria-expanded", "true");
-      trigger.setAttribute("aria-controls", content.id || "");
-    }
-
-    this._focusTrap?.activate();
-    this.emit("open");
-  };
-
-  private _close = () => {
-    // Closes what is open inside first. A listener of the page that runs then can close it, and
-    // open it again.
-    this._layer.close();
-    if (!this._isOpen || this._layer.isOpen) return;
-    this._isOpen = false;
-
-    const content = this._content;
-    const backdrop = this._backdrop;
-    const trigger = this._trigger;
-
-    if (content) {
-      content.setAttribute("data-state", "closed");
-      content.setAttribute("aria-hidden", "true");
-    }
-    if (backdrop) backdrop.setAttribute("data-state", "closed");
-    if (trigger) {
-      trigger.setAttribute("aria-expanded", "false");
-      trigger.removeAttribute("aria-controls");
-    }
-
-    unlockPageScroll(this);
-    // The page is not locked while this is away, and the user could scroll.
-    if (!this._isAway) window.scrollTo(0, this._previousScrollPosition);
-
-    this._focusTrap?.deactivate();
-    this.emit("close");
-  };
-
   // hp-close bubbles, so it also arrives from components nested in the content
   // (a select, another dialog). Only one dispatched on this dialog asks it to close.
   private _handleCloseRequest = (event: Event) => {
-    if (event.target !== this) return;
-    this._close();
+    if (event.target === this) this._modal.close();
   };
 
   // A close button emits no event of its own: an hp-close from it would reach the
@@ -243,18 +59,15 @@ export class HeadlessDialog extends HeadlessElement {
 
   /** Public API */
   open() {
-    this._open();
+    this._modal.open();
   }
   close() {
-    this._close();
+    this._modal.close();
   }
 }
 
 @customElement("hp-dialog-trigger")
 export class HeadlessDialogTrigger extends HeadlessElement {
-  // The dialog it reported to. A trigger that leaves it is released there.
-  private _root: HeadlessDialog | null = null;
-
   @property({ type: Boolean, reflect: true }) disabled = false;
 
   connectedCallback() {
@@ -263,16 +76,13 @@ export class HeadlessDialogTrigger extends HeadlessElement {
     if (!this.hasAttribute("role")) this.setAttribute("role", "button");
     if (!this.disabled && !this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
     this.addEventListener("keydown", this._handleKeyDown);
-    const root = this.closest<HeadlessDialog>("hp-dialog");
-    if (root !== this._root) this._root?.["_bindParts"]?.();
-    this._root = root;
-    root?.["_bindParts"]?.();
+    reportPart(this);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener("keydown", this._handleKeyDown);
-    this._root?.["_bindParts"]?.();
+    reportPart(this);
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -301,20 +111,13 @@ export class HeadlessDialogContent extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "dialog-content");
-    syncId(this, "content");
-    this._linkAria();
-    requestAnimationFrame(() => this._linkAria());
+    ensureId(this);
+    reportPart(this);
   }
 
-  _linkAria() {
-    const root = this.closest("hp-dialog");
-    if (!root) return;
-    const title = root.querySelector("hp-dialog-title") as HTMLElement | null;
-    const description = root.querySelector("hp-dialog-description") as HTMLElement | null;
-    if (title?.id) this.setAttribute("aria-labelledby", title.id);
-    else this.removeAttribute("aria-labelledby");
-    if (description?.id) this.setAttribute("aria-describedby", description.id);
-    else this.removeAttribute("aria-describedby");
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    reportPart(this);
   }
 }
 
@@ -323,6 +126,12 @@ export class HeadlessDialogBackdrop extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "dialog-backdrop");
+    reportPart(this);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    reportPart(this);
   }
 }
 
@@ -331,7 +140,13 @@ export class HeadlessDialogTitle extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "dialog-title");
-    syncId(this, "title");
+    ensureId(this);
+    reportPart(this);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    reportPart(this);
   }
 }
 
@@ -340,7 +155,13 @@ export class HeadlessDialogDescription extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "dialog-description");
-    syncId(this, "description");
+    ensureId(this);
+    reportPart(this);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    reportPart(this);
   }
 }
 

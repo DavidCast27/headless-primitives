@@ -240,7 +240,7 @@ Contenedor del contenido modal con focus trap. El componente aplica el role corr
 - `data-hp-overlay-content` — Presente siempre (usado por `base.css` para posicionamiento fijo).
 - `data-hp-focus-trap` — Presente mientras está abierto. De uso interno del focus trap: no dependas de él en estilos ni en scripts.
 - `tabindex="-1"` — Presente mientras está abierto, si el contenido no tiene un `tabindex` propio. Un click en texto o en una zona vacía deja el foco en el contenido, y el teclado sigue funcionando dentro de él. `Tab` no se detiene en el contenido.
-- `id` — Generado automáticamente si no se proporciona.
+- `id` — Generado automáticamente si no se proporciona. Un `id` tuyo con la forma de los que genera la librería, que es `hp-` seguido de un UUID, como el que devuelve `uid()`, se reemplaza.
 
 ### `hp-alert-dialog-backdrop`
 
@@ -294,7 +294,11 @@ Adhiere al [patrón WAI-ARIA APG para Alert Dialog](https://www.w3.org/WAI/ARIA/
 
 ### Foco inicial
 
-Al abrir, el foco aterriza en `<hp-alert-dialog-cancel>` siguiendo la recomendación W3C: prevenir confirmaciones accidentales colocando el cursor en la opción reversible/segura por defecto.
+Al abrir, el foco aterriza en `<hp-alert-dialog-cancel>` siguiendo la recomendación W3C: prevenir confirmaciones accidentales colocando el cursor en la opción reversible/segura por defecto. Si dentro no hay ningún elemento que pueda recibirlo, el foco queda en el propio content.
+
+### Partes que llegan después
+
+El trigger, el backdrop, el content, el título y la descripción pueden añadirse, quitarse o reemplazarse en cualquier momento, también con el alert dialog abierto, como hacen React y Vue con una parte condicional. Un content que llega con el alert dialog abierto se muestra abierto y recibe el foco, salvo en dos casos: si otro modal está abierto encima, el foco se queda en ese, y si la página ya enfocó un elemento dentro del content, como hace `autoFocus` en React, se queda en él. Al cerrar, el foco vuelve al elemento que lo tenía al abrir. Si ya no está en la página, lo recibe el trigger.
 
 ## Ejemplos
 
