@@ -195,9 +195,9 @@ form.addEventListener("submit", (event) => {
 
 ### Restablecer el formulario
 
-`form.reset()` devuelve el grupo al `value` que tenía cuando se añadió al documento por primera vez, aunque no tenga `name`. Al volver atrás en el historial, el navegador restaura la última selección. Como en los radios nativos, ninguno de los dos casos emite un evento de cambio: si guardas el valor en el estado de tu aplicación, actualízalo en el evento `reset` del formulario.
+`form.reset()` devuelve el grupo al `value` que tenía cuando se añadió al documento por primera vez, aunque no tenga `name`. Al volver atrás en el historial, el navegador restaura la última selección. Como en los radios nativos, ninguno de los dos casos emite un evento de cambio: si guardas el valor en el estado de tu aplicación, actualízalo en un `setTimeout` dentro del evento `reset` del formulario, porque durante el evento, `group.value` todavía es el anterior. Una microtarea no basta: con un clic en el botón de restablecer, se ejecuta antes del cambio.
 
-Hay dos diferencias con los radios nativos: cambiar después el atributo `value` no cambia el valor inicial, y una copia hecha con `cloneNode()` toma como valor inicial la selección que tenía el grupo al copiarlo. Dentro del evento `reset`, `group.value` todavía contiene el valor anterior.
+Hay dos diferencias con los radios nativos: cambiar después el atributo `value` no cambia el valor inicial, y una copia hecha con `cloneNode()` toma como valor inicial la selección que tenía el grupo al copiarlo.
 
 React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
 
