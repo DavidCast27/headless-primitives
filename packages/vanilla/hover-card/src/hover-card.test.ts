@@ -1307,21 +1307,13 @@ describe("position", () => {
     expect(at()).toEqual(["300px", "88px"]);
   });
 
-  it("gives its content no click that was for the trigger under it", () => {
-    const button = document.createElement("button");
-    const onClick = vi.fn();
-    button.addEventListener("click", onClick);
-    content.append(button);
-    const click = () => {
-      const init = { bubbles: true, cancelable: true, detail: 1, clientX: 310, clientY: 110 };
-      button.dispatchEvent(new MouseEvent("click", init));
-    };
+  it("stays below the trigger when it has room on no side", () => {
+    vi.stubGlobal("innerHeight", 110);
+    const line = [new DOMRect(300, 40, 80, 20)];
+    trigger.getClientRects = () => line as unknown as DOMRectList;
     openByHover();
-    click();
-    expect(onClick).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(501);
-    click();
-    expect(onClick).toHaveBeenCalledOnce();
+    expect(at()).toEqual(["300px", "68px"]);
+    expect(content.getAttribute("data-side")).toBe("bottom");
   });
 
   it("stays open when the page scrolls or the window is resized", () => {

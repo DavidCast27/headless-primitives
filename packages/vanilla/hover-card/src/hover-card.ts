@@ -15,7 +15,6 @@ import {
   canTakeFocus,
   customElement,
   hasFocusRing,
-  ignorePressesForTrigger,
   isComposing,
   type PositionAnchor,
 } from "@headless-primitives/utils";
@@ -87,7 +86,6 @@ export class HeadlessHoverCard extends HeadlessElement {
   private _pressedInside = false;
   /** Document listeners, held while the card is open or about to open. */
   private _watcher: AbortController | null = null;
-  private _openedAt = 0;
   /** Stops the positioner. */
   private _positioning: AbortController | null = null;
   private _positioner = new Positioner({
@@ -96,6 +94,8 @@ export class HeadlessHoverCard extends HeadlessElement {
     align: () => this._align,
     gap: 8,
     goesByWindow: true,
+    // The user opens it on the way to a click on the link, and no scroll closes it.
+    neverCovers: true,
   });
   private _layer: Layer = new Layer({
     root: this,
@@ -123,10 +123,7 @@ export class HeadlessHoverCard extends HeadlessElement {
     // An open card keeps its pending close: setting it open again must not cancel it.
     if (!this._open) this._clearTimers();
     if (value) {
-      if (!this._open) {
-        this._line = this._lineAtPoint();
-        this._openedAt = performance.now();
-      }
+      if (!this._open) this._line = this._lineAtPoint();
       this._open = true;
     } else if (this._open) {
       // Closes the layers inside and gives the focus back, so it goes before the state changes: a
@@ -191,15 +188,6 @@ export class HeadlessHoverCard extends HeadlessElement {
     this.addEventListener("focusout", this._handleFocusOut, options);
     this.addEventListener("keydown", this._handleKeyDown, options);
     this.addEventListener("click", this._handleTriggerClick, options);
-    ignorePressesForTrigger(
-      this,
-      {
-        panel: () => this._part("hp-hover-card-content"),
-        trigger: () => this._part("hp-hover-card-trigger"),
-        openedAt: () => this._openedAt,
-      },
-      this.signal,
-    );
 
     this._applyDefaultOpen();
     this._sync();

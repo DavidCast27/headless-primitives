@@ -27,6 +27,11 @@ export interface PositionOptions {
    * room for it, and not always to the one that it asks for.
    */
   goesByWindow?: boolean;
+  /**
+   * For a panel whose anchor the user still has to reach, such as a link. Without room on either
+   * side, it stays next to its anchor, with its end out of view, and does not move over it.
+   */
+  neverCovers?: boolean;
 }
 
 type Side = "top" | "bottom" | "inline-start" | "inline-end";
@@ -44,7 +49,8 @@ const ENTRY_ANIMATION_PX = 16;
  *
  * - Without room at its side, it goes to the opposite one. It keeps the side while it fits there.
  * - Without room on any of the two, a panel that can scroll gets a `max-height`, and does not cover
- *   its anchor. One with `overflow: visible` keeps its size, and covers it.
+ *   its anchor. One with `overflow: visible` keeps its size, and covers it, unless it has
+ *   `neverCovers`.
  * - Without room from its edge of the anchor, it lines up with the other one, or else moves as far
  *   as it needs. With `goesByWindow` it only moves.
  * - Two panels go with their anchor when the page scrolls, also out of view: one that is still
@@ -99,7 +105,7 @@ export class Positioner {
   /** Places the panel now, and not in the next frame. Does nothing if it is not started. */
   update(): void {
     if (!this._signal) return;
-    const { gap = 0, goesByWindow = false } = this._options;
+    const { gap = 0, goesByWindow = false, neverCovers = false } = this._options;
     const panel = this._options.panel();
     const anchor = this._options.anchor();
     if (!this._signal) return;
@@ -255,15 +261,16 @@ export class Positioner {
       const start = startOfSide(side, size);
       return isAfter(side) ? start + size < max + 0.5 : start > min - 0.5;
     };
+    const movesIntoView = !neverCovers && (isBeside ? staysInX : staysInY);
     const isOtherBetter =
-      goesByWindow && !staysInY
+      goesByWindow && !movesIntoView
         ? !hasRoomInWindow(askedSide) && hasRoomInWindow(other)
         : isOtherLarger && !isTooTall;
     const chosenSide =
       this._side.choose(askedSide, other, (side) => fits(startOfSide(side, size), size, main)) ??
       (isOtherBetter ? other : askedSide);
     let along = startOfSide(chosenSide, size);
-    if (isBeside ? staysInX : staysInY) along = clamp(along, size, main);
+    if (movesIntoView) along = clamp(along, size, main);
 
     const chosenAlign = chooseAlign() ?? askedAlign;
     size = crossSize();

@@ -685,10 +685,55 @@ describe("Positioner", () => {
       expect(placeOf(panel).slice(1, 3)).toEqual([expected, side]);
     });
 
+    it("does not leave its side when the window has room on both", () => {
+      const panel = panelWith({ width: 200, height: 310, overflow: "visible", ...inBox() });
+      place(panel, at(200, 330), keeps);
+      expect(placeOf(panel).slice(1, 3)).toEqual([358, "bottom"]);
+    });
+
     it("shows a part of it when its anchor is below the window", () => {
       const panel = panelWith({ width: 200, height: 600, overflow: "visible" });
       place(panel, at(300, 720), keeps);
       expect(placeOf(panel)).toEqual([300, 112, "top", "start"]);
+    });
+  });
+
+  describe("with `neverCovers`", () => {
+    const card = {
+      goesByWindow: true,
+      neverCovers: true,
+      gap: 8,
+    } satisfies Partial<PositionOptions>;
+    const tall: PanelLayout = { width: 200, height: 450, overflow: "visible" };
+
+    it.each([
+      ["below", 300, 328],
+      ["below, also with more room above", 400, 428],
+    ])("stays %s, with its end out of view", (_, top, expected) => {
+      const panel = panelWith(tall);
+      place(panel, at(300, top), card);
+      expect(placeOf(panel)).toEqual([300, expected, "bottom", "start"]);
+    });
+
+    it("still opens above where it fits, and moves along the window", () => {
+      const panel = panelWith(tall);
+      place(panel, at(900, 500), card);
+      expect(placeOf(panel)).toEqual([792, 42, "top", "start"]);
+    });
+
+    it("goes back below when it does not fit above any more", () => {
+      const panel = panelWith(tall);
+      let top = 500;
+      const positioner = place(panel, () => at(300, top), card);
+      top = 400;
+      positioner.update();
+      expect(placeOf(panel)).toEqual([300, 428, "bottom", "start"]);
+    });
+
+    it("does it beside the anchor too", () => {
+      const panel = panelWith({ width: 600, height: 100, overflow: "visible" });
+      place(panel, at(500, 200), { ...beside, neverCovers: true });
+      expect(placeOf(panel)).toEqual([580, 200, "inline-end", "start"]);
     });
   });
 

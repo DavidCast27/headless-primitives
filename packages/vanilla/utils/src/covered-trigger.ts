@@ -20,42 +20,56 @@ export function isForCoveredTrigger(
   );
 }
 
-/** What starts a press or comes from one. The page can need to know about any release. */
-const PRESS_EVENTS = ["pointerdown", "mousedown", "click", "auxclick"] as const;
-
-export interface CoveredTriggerOptions {
-  panel(): Element | null;
-  trigger(): Element | null;
-  /** When the panel opened, as `performance.now()` says it. */
-  openedAt(): number;
-}
+/**
+ * What starts a press or comes from one. The page can need to know about any release. The browser
+ * moves a slider with `touchstart`, whatever happens to the other events.
+ */
+const PRESS_EVENTS = ["pointerdown", "touchstart", "mousedown", "click", "auxclick"] as const;
 
 /**
- * Until the signal ends, nothing in the panel gets a press that was for the trigger under it, nor
- * the click of that press. For a panel with content of the page, such as links and fields.
+ * Call it when a panel opens, if it can cover its trigger. Nothing in the panel gets a press that
+ * was for the trigger under it, nor the click of that press. For a panel with content of the page,
+ * such as links and fields.
  *
  * @param root Holds the panel, which can be replaced.
  */
 export function ignorePressesForTrigger(
   root: HTMLElement,
-  { panel, trigger, openedAt }: CoveredTriggerOptions,
-  signal: AbortSignal,
+  { panel, trigger }: { panel(): Element | null; trigger(): Element | null },
 ): void {
+  const openedAt = performance.now();
+  const listening = new AbortController();
   /** The click of a slow press comes later than the user saw the panel. */
   let isPressIgnored = false;
 
-  const handlePress = (event: MouseEvent) => {
+  const isInPanel = (event: Event) => event.composedPath().includes(panel() as Element);
+  const isForTrigger = (event: MouseEvent) => {
     const covered = trigger();
-    const isInPanel = event.composedPath().includes(panel() as Element);
+    return covered !== null && isForCoveredTrigger(event, covered, openedAt);
+  };
+  const handlePress = (event: Event) => {
+    if (event.type === "pointerdown") {
+      isPressIgnored = isInPanel(event) && isForTrigger(event as PointerEvent);
+      if (performance.now() - openedAt > COVERED_TRIGGER_MS) listening.abort();
+    }
+    // Enter on a button, or `click()`.
+    if (event.type === "click" && !(event as MouseEvent).detail) return;
+    if (!isInPanel(event)) return;
+    // The `touchstart` of a press comes after its `pointerdown`.
     const isIgnored =
-      isInPanel && covered !== null && isForCoveredTrigger(event, covered, openedAt());
-    if (event.type === "pointerdown") isPressIgnored = isIgnored;
-    const isOfPress = isPressIgnored && isInPanel && (event.type !== "click" || event.detail > 0);
-    if (!isIgnored && !isOfPress) return;
-    event.preventDefault();
+      isPressIgnored || (event.type !== "touchstart" && isForTrigger(event as MouseEvent));
+    if (!isIgnored) return;
+    if (event.cancelable) event.preventDefault();
     event.stopPropagation();
   };
+  const touch = new AbortController();
   for (const type of PRESS_EVENTS) {
-    root.addEventListener(type, handlePress, { capture: true, signal });
+    const { signal } = type === "touchstart" ? touch : listening;
+    root.addEventListener(type, handlePress, { capture: true, passive: false, signal });
   }
+  setTimeout(() => {
+    // While it listens, the browser waits for it before it scrolls.
+    touch.abort();
+    if (!isPressIgnored) listening.abort();
+  }, COVERED_TRIGGER_MS + 1);
 }

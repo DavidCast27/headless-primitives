@@ -28,7 +28,6 @@ export class HeadlessPopover extends HeadlessElement {
   private _isOpen = false;
   /** Element inside the trigger that had focus when the popover opened. */
   private _opener: HTMLElement | null = null;
-  private _openedAt = 0;
   /** Stops the positioner. */
   private _positioning: AbortController | null = null;
   private _positioner = new Positioner({
@@ -55,15 +54,6 @@ export class HeadlessPopover extends HeadlessElement {
     this._content = this.querySelector("hp-popover-content");
     this._setupTrigger();
     this._setupContent();
-    ignorePressesForTrigger(
-      this,
-      {
-        panel: () => this._content,
-        trigger: () => this._trigger,
-        openedAt: () => this._openedAt,
-      },
-      this.signal,
-    );
     // Moved, or removed and added again, while open: it stays open.
     this._layer.reconnect();
     if (this._isOpen) this._showOpen();
@@ -136,7 +126,7 @@ export class HeadlessPopover extends HeadlessElement {
     this._layer.open();
     if (this._isOpen) return;
     this._isOpen = true;
-    this._openedAt = performance.now();
+    ignorePressesForTrigger(this, { panel: () => this._content, trigger: () => this._trigger });
     const active = this._activeElement();
     this._opener = active && this._trigger?.contains(active) ? active : null;
 

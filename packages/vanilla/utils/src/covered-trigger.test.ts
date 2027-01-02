@@ -10,7 +10,6 @@ describe("ignorePressesForTrigger()", () => {
   let trigger: HTMLElement;
   let panel: HTMLElement;
   let button: HTMLButtonElement;
-  let controller: AbortController;
   /** The events that the button gets. */
   let got: string[];
 
@@ -24,20 +23,13 @@ describe("ignorePressesForTrigger()", () => {
     button = root.querySelector("button")!;
     trigger.getBoundingClientRect = () => AREA;
     got = [];
-    for (const type of ["pointerdown", "mousedown", "pointerup", "click", "auxclick"]) {
+    for (const type of ["pointerdown", "touchstart", "mousedown", "pointerup", "click"]) {
       button.addEventListener(type, () => got.push(type));
     }
-    controller = new AbortController();
-    const openedAt = performance.now();
-    ignorePressesForTrigger(
-      root,
-      { panel: () => panel, trigger: () => trigger, openedAt: () => openedAt },
-      controller.signal,
-    );
+    ignorePressesForTrigger(root, { panel: () => panel, trigger: () => trigger });
   });
 
   afterEach(() => {
-    controller.abort();
     vi.useRealTimers();
     document.body.replaceChildren();
   });
@@ -51,7 +43,7 @@ describe("ignorePressesForTrigger()", () => {
   }
 
   it("keeps the press and its click from the content, and lets a release through", () => {
-    for (const type of ["pointerdown", "mousedown", "click", "auxclick"]) {
+    for (const type of ["pointerdown", "touchstart", "mousedown", "click", "auxclick"]) {
       expect(send(type), type).toBe(false);
     }
     expect(send("pointerup")).toBe(true);
@@ -101,8 +93,21 @@ describe("ignorePressesForTrigger()", () => {
     expect(send("click")).toBe(true);
   });
 
-  it("ends with the signal", () => {
-    controller.abort();
-    expect(send("click")).toBe(true);
+  it("leaves a touch next to the trigger alone", () => {
+    send("pointerdown", { clientY: 130 });
+    expect(send("touchstart")).toBe(true);
+  });
+
+  it("leaves no listener that the browser waits for before it scrolls", () => {
+    send("pointerdown");
+    vi.advanceTimersByTime(501);
+    // The `touchstart` of a press that was ignored would be too.
+    expect(send("touchstart")).toBe(true);
+  });
+
+  it("begins again each time that the panel opens", () => {
+    vi.advanceTimersByTime(1000);
+    ignorePressesForTrigger(root, { panel: () => panel, trigger: () => trigger });
+    expect(send("click")).toBe(false);
   });
 });

@@ -87,6 +87,31 @@ describe("HpPopover", () => {
     expect(onClick).toHaveBeenCalledTimes(2);
   });
 
+  it("counts the time for that click from each opening", () => {
+    vi.useFakeTimers();
+    try {
+      trigger.getBoundingClientRect = () => new DOMRect(250, 150, 80, 35);
+      const onClick = vi.fn();
+      content.addEventListener("click", onClick);
+      const click = () => {
+        const init = { bubbles: true, cancelable: true, detail: 1, clientX: 260, clientY: 160 };
+        content.dispatchEvent(new MouseEvent("click", init));
+      };
+      popover.open();
+      vi.advanceTimersByTime(501);
+      // It is open already.
+      popover.open();
+      click();
+      expect(onClick).toHaveBeenCalledTimes(1);
+      popover.close();
+      popover.open();
+      click();
+      expect(onClick).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("abre el popover al hacer click en el trigger", () => {
     trigger.dispatchEvent(new MouseEvent("click"));
     expect(content.getAttribute("data-state")).toBe("open");
