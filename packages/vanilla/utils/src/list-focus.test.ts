@@ -249,6 +249,17 @@ describe("the tab stop", () => {
     expect(tabStops()).toEqual(["a", "c"]);
   });
 
+  it("costs nothing after disconnect()", async () => {
+    const { focus } = setup();
+    await settle();
+    await nextFrame();
+    focus.disconnect();
+    const frames = vi.spyOn(window, "requestAnimationFrame");
+    $("#c").className = "x";
+    await settle();
+    expect(frames).not.toHaveBeenCalled();
+  });
+
   it("is not corrected after disconnect() by what was waiting", async () => {
     const { focus } = setup();
     focus.move($("#a"));
