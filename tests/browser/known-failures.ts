@@ -54,7 +54,13 @@ export const knownFailures: Record<string, KnownFailures> = {
 
   "context-menu": {},
 
-  menubar: {},
+  // Its panels have no overflow. Without room on both sides they stay next to their trigger.
+  menubar: {
+    P2: "a part of it is out of the window: the user scrolls the page",
+    "P3 without room": "the container cuts it: the user scrolls the container",
+    "P7 in a container": "the container scrolls to the item",
+    "P7 with a smooth scroll": "the container scrolls to the item",
+  },
 
   "menubar-sub": {},
 

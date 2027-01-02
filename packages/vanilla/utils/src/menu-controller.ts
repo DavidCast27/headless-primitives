@@ -84,7 +84,7 @@ export interface MenuControllerOptions {
   anchor?: () => DOMRect;
   placement: "bottom-start" | "inline-end";
   /**
-   * @deprecated It has no effect: every panel stays where the user can see it, as `Positioner`
+   * @deprecated It has no effect: a panel stays where the user can see it, as `Positioner`
    * says, and focus on an item scrolls only the panel.
    */
   keepVisible?: boolean;

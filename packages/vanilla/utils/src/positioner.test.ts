@@ -572,12 +572,25 @@ describe("Positioner", () => {
       expect(placeOf(above)).toEqual([300, 0, "top", "start"]);
     });
 
-    it("does not limit one that cannot scroll, which only stays in the window", () => {
+    // The user scrolls the page to see the rest of it, and the anchor is never covered.
+    it("leaves one that cannot scroll at the side that was asked for", () => {
       const panel = panelWith({ width: 200, height: 600, overflow: "visible" });
-      place(panel, at(300, 300), { gap: 8 });
+      let top = 500;
+      const positioner = place(panel, () => at(300, top));
+      expect(placeOf(panel)).toEqual([300, 520, "bottom", "start"]);
       expect(panel.style.maxHeight).toBe("");
-      expect(panel.style.maxWidth).toBe("");
-      expect(placeOf(panel)).toEqual([300, 100, "bottom", "start"]);
+      top = 300;
+      positioner.update();
+      expect(placeOf(panel)).toEqual([300, 320, "bottom", "start"]);
+      top = 650;
+      positioner.update();
+      expect(placeOf(panel)).toEqual([300, 50, "top", "start"]);
+    });
+
+    it("moves one beside its anchor, which it does not cover there", () => {
+      const panel = panelWith({ width: 200, height: 600, overflow: "visible" });
+      place(panel, at(300, 400), beside);
+      expect(placeOf(panel)).toEqual([380, 100, "inline-end", "start"]);
     });
 
     // The user scrolls the page to see the rest. The same place in the window would never show it.
@@ -606,7 +619,7 @@ describe("Positioner", () => {
 
     it("keeps one of the height of the window in it", () => {
       const panel = panelWith({ width: 200, height: 700, overflow: "visible" });
-      place(panel, at(300, 500));
+      place(panel, at(300, 500), beside);
       expect(placeOf(panel)[1]).toBe(0);
     });
 
