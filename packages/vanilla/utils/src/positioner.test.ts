@@ -10,6 +10,9 @@ interface Box {
 }
 
 interface PanelLayout extends Box {
+  /** With an automatic width: the one of its containing block. `width` is then the widest. */
+  container?: number;
+  minWidth?: number;
   /** `visible` is a panel that cannot scroll. */
   overflow?: "auto" | "visible";
   parent?: HTMLElement;
@@ -57,8 +60,15 @@ function el(css = "", parent: Element = document.body): HTMLElement {
 function panelWith(layout: PanelLayout): HTMLElement {
   const { overflow = "auto", parent = document.body, origin = { x: 0, y: 0 } } = layout;
   const panel = el(`position: absolute; overflow-x: ${overflow}; overflow-y: ${overflow}`, parent);
+  const [marginTop, marginRight, marginBottom, marginLeft] = layout.margin ?? [0, 0, 0, 0];
+  const marginRightOf = () => panel.style.marginRight || `${marginRight}px`;
   const px = (name: string) => parseFloat(panel.style.getPropertyValue(name));
-  const width = () => Math.min(layout.width, px("max-width") || Infinity);
+  const width = () => {
+    const { container = Infinity, minWidth = 0 } = layout;
+    const taken = (px("left") || 0) + marginLeft + parseFloat(marginRightOf());
+    const automatic = Math.max(minWidth, Math.min(layout.width, container - taken));
+    return Math.min(automatic, px("max-width") || Infinity);
+  };
   // An inline value wins over the one of the style sheet.
   const { padding = 0 } = layout;
   const maxHeight = () => {
@@ -73,12 +83,11 @@ function panelWith(layout: PanelLayout): HTMLElement {
     layout.tallest = Math.max(layout.tallest ?? 0, height());
     return height();
   };
-  const [marginTop, marginRight, marginBottom, marginLeft] = layout.margin ?? [0, 0, 0, 0];
   compute(panel, {
     marginTop: `${marginTop}px`,
     marginBottom: `${marginBottom}px`,
     marginLeft: `${marginLeft}px`,
-    marginRight: () => panel.style.marginRight || `${marginRight}px`,
+    marginRight: marginRightOf,
     maxHeight: () => (maxHeight() === Infinity ? "none" : `${maxHeight()}px`),
     height: () => `${layOut() - padding}px`,
   });
@@ -266,6 +275,59 @@ describe("Positioner", () => {
       const panel = panelWith({ ...size, margin: [10, 0, 0, 20], scale: 0.5 });
       place(panel, at(300, 200));
       expect(placeOf(panel)).toEqual([310, 225, "bottom", "start"]);
+    });
+  });
+
+  describe("with an automatic width", () => {
+    // In a container as wide as the anchor, as the one of a menu is.
+    const narrow = (left: number): PanelLayout => ({
+      width: 300,
+      height: 100,
+      container: 80,
+      minWidth: 128,
+      origin: { x: left, y: 0 },
+    });
+    const widthOf = (panel: HTMLElement) => panel.offsetWidth;
+
+    it("keeps the one that its container gives it, and writes no margin", () => {
+      const panel = panelWith(narrow(300));
+      place(panel, at(300, 200));
+      expect([...placeOf(panel), widthOf(panel)]).toEqual([300, 220, "bottom", "start", 128]);
+      expect([panel.style.marginRight, panel.style.right]).toEqual(["", ""]);
+    });
+
+    it("keeps it at another edge, where there would be more room for it", () => {
+      const panel = panelWith({ ...narrow(900), container: 250 });
+      place(panel, at(900, 200), { gap: 8 });
+      for (let frame = 0; frame < 3; frame++) {
+        expect([...placeOf(panel), widthOf(panel)]).toEqual([730, 228, "bottom", "end", 250]);
+        nextFrame();
+      }
+    });
+
+    it("keeps it when it opens again", async () => {
+      const panel = panelWith({ ...narrow(900), container: 250, margin: [0, 10, 0, 0] });
+      const positioner = place(panel, at(900, 200));
+      const before = [...placeOf(panel), widthOf(panel)];
+      expect(before).toEqual([730, 220, "bottom", "end", 240]);
+      controller.abort();
+      await settle();
+      expect(panel.style.marginRight).toBe("");
+      controller = new AbortController();
+      positioner.start(controller.signal);
+      expect([...placeOf(panel), widthOf(panel)]).toEqual(before);
+    });
+
+    it("does not depend on where a point is", () => {
+      const panel = panelWith(narrow(300));
+      place(panel, at(340, 200, 0, 0), beside);
+      expect([...placeOf(panel), widthOf(panel)]).toEqual([340, 200, "inline-end", "start", 300]);
+    });
+
+    it("is not wider than the window at a point, also if it cannot scroll", () => {
+      const panel = panelWith({ ...narrow(300), width: 3000, overflow: "visible" });
+      place(panel, at(340, 200, 0, 0), beside);
+      expect([...placeOf(panel), widthOf(panel)]).toEqual([0, 200, "inline-end", "start", 1000]);
     });
   });
 
@@ -616,13 +678,13 @@ describe("Positioner", () => {
     it("places another panel, and gives the first one its styles back", async () => {
       const [first, second] = [panelWith(size), panelWith(size)];
       let panel: HTMLElement | null = first;
-      place(first, at(300, 200), { panel: () => panel });
+      place(first, at(300, 200, 0, 0), { panel: () => panel });
       expect(first.style.marginRight).toBe("-99999px");
       panel = second;
       nextFrame();
       await settle();
       expect(first.style.marginRight).toBe("");
-      expect(placeOf(second)).toEqual([300, 220, "bottom", "start"]);
+      expect(placeOf(second)).toEqual([300, 200, "bottom", "start"]);
       panel = null;
       expect(nextFrame).not.toThrow();
     });
@@ -688,10 +750,10 @@ describe("Positioner", () => {
     it("come back when it ends", async () => {
       const panel = panelWith(tall);
       panel.style.maxHeight = "800px";
-      panel.style.margin = "3px";
+      panel.style.marginRight = "3px";
       const before = stylesOf(panel);
-      place(panel, at(300, 200));
-      expect(stylesOf(panel)).toEqual(["480px", "", "-99999px", "auto"]);
+      place(panel, at(300, 200, 0, 0));
+      expect(stylesOf(panel)).toEqual(["500px", "", "-99999px", "auto"]);
       await end();
       expect(stylesOf(panel)).toEqual(before);
     });

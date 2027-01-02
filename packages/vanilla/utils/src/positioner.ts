@@ -103,13 +103,35 @@ export class Positioner {
     const isBeside = askedSide === "inline-end";
 
     const style = getComputedStyle(panel);
-    freeWidth(panel, style);
     // `auto` is not always resolved, and then it is not known what to correct.
     if (Number.isNaN(parseFloat(style.left))) panel.style.left = "0px";
     if (Number.isNaN(parseFloat(style.top))) panel.style.top = "0px";
     const isRtl = style.direction === "rtl";
     const canScroll = style.overflowY !== "visible";
+    const isAtPoint = !around.width && !around.height;
     const scale = scaleAround(panel, style);
+    const map = mapAround(panel);
+    /** The `left` and `top` that put it there. It is corrected by how far it is now. */
+    const insetsAt = (left: number, top: number) => {
+      const rect = panel.getBoundingClientRect();
+      const own = ownTransform(panel, style);
+      const [dx, dy] = [left - rect.left, top - rect.top];
+      const { x, y } = turnBack(map, dx, dy) ?? { x: dx / scale.x, y: dy / scale.y };
+      return [toNumber(style.left) + x + own.x, toNumber(style.top) + y + own.y] as const;
+    };
+
+    // The automatic width comes from what `left` and `margin-right` leave of the container. With
+    // the same sum in every place, it is always the one that it has from the edge of its anchor.
+    const pageMarginRight = toNumber(pageStyleOf(panel, style, "margin-right"));
+    const [startLeft] = insetsAt(isBeside ? around.right : around.left, around.top);
+    const sum = startLeft + toNumber(style.marginLeft) + pageMarginRight;
+    if (isAtPoint) {
+      // It can be anywhere in the container, also where nothing is left.
+      writeStyle(panel, style, "margin-right", "-99999px");
+      writeStyle(panel, style, "right", "auto");
+    } else if (!isNear(toNumber(style.left) + toNumber(style.marginRight), sum)) {
+      setMarginRight(panel, style, sum - toNumber(style.left));
+    }
 
     const marginOf = (value: string, scale: number) => toNumber(value) * scale;
     const x = {
@@ -117,7 +139,7 @@ export class Positioner {
         around.left,
         around.right,
         marginOf(style.marginLeft, scale.x),
-        marginOf(pageStyleOf(panel, style, "margin-right"), scale.x),
+        pageMarginRight * scale.x,
       ),
       min: area.left,
       max: area.right,
@@ -152,16 +174,14 @@ export class Positioner {
 
     const other = OPPOSITE_SIDE[askedSide];
     const isOtherLarger = !isBeside && roomAt(other) > roomAt(askedSide);
+    if (canScroll || isAtPoint) {
+      limitSize(panel, style, "max-width", (area.right - area.left) / scale.x);
+    }
     if (canScroll) {
       // A panel beside its anchor is not limited by it, and can cover it.
       const largest = isBeside ? 0 : roomAt(isOtherLarger ? other : askedSide);
-      limitSize(panel, style, "max-width", (area.right - area.left) / scale.x);
-      limitSize(
-        panel,
-        style,
-        "max-height",
-        (largest > 0 ? largest : area.bottom - area.top) / scale.y,
-      );
+      const height = largest > 0 ? largest : area.bottom - area.top;
+      limitSize(panel, style, "max-height", height / scale.y);
     }
     let size = mainSize();
     const chosenSide =
@@ -176,14 +196,10 @@ export class Positioner {
       ) ?? askedAlign;
     const across = clamp(startOfEdge(chosenAlign, size), size, cross, gap);
 
-    const [left, top] = isBeside ? [along, across] : [across, along];
-    // It is corrected by how far it is from there. That is right in any containing block.
-    const rect = panel.getBoundingClientRect();
-    const own = ownTransform(panel, style);
-    const [dx, dy] = [left - rect.left, top - rect.top];
-    const back = turnBack(panel, dx, dy);
-    setInset(panel, "left", style.left, (back?.x ?? dx / scale.x) + own.x);
-    setInset(panel, "top", style.top, (back?.y ?? dy / scale.y) + own.y);
+    const [left, top] = isBeside ? insetsAt(along, across) : insetsAt(across, along);
+    setInset(panel, "left", left);
+    setInset(panel, "top", top);
+    if (!isAtPoint) setMarginRight(panel, style, sum - parseFloat(panel.style.left));
     setAttribute(panel, "data-side", chosenSide);
     setAttribute(panel, "data-align", chosenAlign);
   }
@@ -317,15 +333,6 @@ async function restoreAfterExit(panel: HTMLElement): Promise<void> {
 }
 
 /**
- * In a narrow container, the automatic width depends on `left`, and `left` on the width. This leaves
- * room for all of it. With a `right` of the page, the panel would fill that room.
- */
-function freeWidth(panel: HTMLElement, style: CSSStyleDeclaration): void {
-  writeStyle(panel, style, "margin-right", "-99999px");
-  writeStyle(panel, style, "right", "auto");
-}
-
-/**
  * Makes the panel fit in `available`, which is in its own pixels, and not larger than the page lets
  * it be. A limit only changes to another one, or goes when it limits nothing: without it for a
  * moment, the panel would lose what the user scrolled to.
@@ -441,10 +448,20 @@ function parentOf(element: Element): Element | null {
 
 // Coordinates
 
-/** Skips subpixel changes, which come from rounding and would restart CSS transitions. */
-function setInset(el: HTMLElement, name: "left" | "top", current: string, delta: number) {
-  const value = toNumber(current) + delta;
-  if (!(Math.abs(parseFloat(el.style[name]) - value) < 0.1)) el.style[name] = `${value}px`;
+/** A subpixel difference comes from rounding, and to write it would restart CSS transitions. */
+function isNear(a: number, b: number): boolean {
+  return Math.abs(a - b) < 0.1;
+}
+
+function setInset(el: HTMLElement, name: "left" | "top", value: number) {
+  if (!isNear(parseFloat(el.style[name]), value)) el.style[name] = `${value}px`;
+}
+
+function setMarginRight(panel: HTMLElement, style: CSSStyleDeclaration, value: number) {
+  const name = "margin-right";
+  const own = ownStyleOf(panel, name)?.own ?? "";
+  if (isNear(toNumber(pageStyleOf(panel, style, name)), value)) restoreStyles(panel, name);
+  else if (!isNear(parseFloat(own), value)) writeStyle(panel, style, name, `${value}px`);
 }
 
 function setAttribute(el: HTMLElement, name: string, value: string) {
@@ -482,11 +499,10 @@ function isStraight({ a, b, c, d }: DOMMatrix): boolean {
 }
 
 /**
- * A distance on the screen, in the coordinates of `el`. Returns null unless its ancestors mirror it
- * or turn it by more than 45 degrees: each correction that ignores that moves it further away.
+ * A distance on the screen, before what `map` does to it. Returns null unless that mirrors it or
+ * turns it by more than 45 degrees: each correction that ignores it moves the panel further away.
  */
-function turnBack(el: Element, x: number, y: number): DOMPoint | null {
-  const map = mapAround(el);
+function turnBack(map: DOMMatrix, x: number, y: number): DOMPoint | null {
   if (map.a >= Math.abs(map.b) && map.d >= Math.abs(map.c)) return null;
   // With `w: 0` it is a distance and not a point.
   return map.inverse().transformPoint({ x, y, z: 0, w: 0 });
