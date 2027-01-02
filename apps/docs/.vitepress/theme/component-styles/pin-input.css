@@ -1,5 +1,6 @@
 /**
- * Docs demo styles: pin-input
+ * Shared demo styles: pin-input
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 /* Override any global .demo-area input rule that breaks pin slots */

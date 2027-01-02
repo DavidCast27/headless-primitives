@@ -1,5 +1,6 @@
 /**
- * Docs demo styles: radio-group
+ * Shared demo styles: radio-group
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 .demo-radio-group-container {

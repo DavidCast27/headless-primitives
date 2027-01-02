@@ -4,24 +4,6 @@
  * when a fix makes it pass, and nothing that passed before gets one.
  */
 export const partsFailures: Record<string, Record<string, string>> = {
-  dialog: {
-    "M1 one by one": "a late panel has no role and no state until it opens",
-    "M1 together": "a late panel has no role and no state until it opens",
-    "M2 content": "a new panel opens with no role, under the backdrop",
-  },
-
-  "alert-dialog": {
-    "M1 one by one": "a late panel has no role and no state until it opens",
-    "M1 together": "a late panel has no role and no state until it opens",
-    "M2 content": "a new panel opens with no role, under the backdrop",
-  },
-
-  drawer: {
-    "M1 one by one": "a late title and description do not name the panel",
-    "M1 together": "a late panel has no role and no state until it opens",
-    "M2 content": "a new panel opens with no role, under the backdrop",
-  },
-
   popover: {
     "M1 one by one": "a late title and description do not name the panel",
     "M4 at rest": "a copy repeats the ids, and its parts refer to those of the original",
