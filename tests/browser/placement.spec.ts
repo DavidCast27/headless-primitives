@@ -362,6 +362,123 @@ for (const [name, css, dir] of [
   });
 }
 
+// A panel that cannot scroll covers its trigger when it has no room. The next click there can be the
+// second one of a double click, or the one of a user who the hover was faster than.
+test.describe("menubar, a click where a panel has just covered the trigger", () => {
+  const items = (count: number, value: string) =>
+    Array.from({ length: count }, (_, i) => {
+      return `<hp-menubar-item value="${value}-${i}">Item ${i}</hp-menubar-item>`;
+    }).join("");
+
+  /** Time only goes on with `clock.runFor()`: the browsers are not always fast enough. */
+  async function loadMenubar(page: Page) {
+    await page.clock.install({ time: 0 });
+    await page.setViewportSize({ width: 400, height: 400 });
+    const markup = `
+      <style>
+        hp-menubar { position: absolute; left: 190px; top: 190px; display: flex }
+        [role="menuitem"] { height: 30px; box-sizing: border-box }
+        hp-menubar-sub-trigger { width: 180px }
+        hp-menubar-sub-content { width: 250px }
+      </style>
+      <hp-menubar aria-label="Main">
+        <hp-menubar-menu value="file">
+          <hp-menubar-trigger id="file">File</hp-menubar-trigger>
+          <hp-menubar-content>
+            <hp-menubar-sub>
+              <hp-menubar-sub-trigger id="more">More</hp-menubar-sub-trigger>
+              <hp-menubar-sub-content>${items(3, "more")}</hp-menubar-sub-content>
+            </hp-menubar-sub>
+          </hp-menubar-content>
+        </hp-menubar-menu>
+        <hp-menubar-menu value="edit">
+          <hp-menubar-trigger id="edit">Edit</hp-menubar-trigger>
+          <hp-menubar-content>${items(10, "edit")}</hp-menubar-content>
+        </hp-menubar-menu>
+      </hp-menubar>`;
+    await loadPage(page, markup, ["menubar"]);
+    await page.clock.pauseAt(1000);
+    await page.evaluate(() => {
+      document.addEventListener("hp-select", (event) => {
+        document.body.dataset.selected = (event as CustomEvent<{ value: string }>).detail.value;
+      });
+    });
+    const centerOf = async (id: string) => {
+      const { x, y, width, height } = (await page.locator(id).boundingBox())!;
+      return [x + width / 2, y + height / 2] as const;
+    };
+    const open = page.locator('[role="menu"][data-state="open"]');
+    const checkIsCovered = async (point: readonly [number, number], value: string) => {
+      const over = await page.evaluate(([x, y]) => {
+        return document.elementFromPoint(x, y)?.closest("[value]")?.getAttribute("value");
+      }, point);
+      expect(over, "what is over the trigger").toContain(value);
+    };
+    const checkNothingHappens = async (count: number) => {
+      await page.clock.runFor(100);
+      await expect(page.locator("body")).not.toHaveAttribute("data-selected");
+      await expect(open).toHaveCount(count);
+    };
+    return { centerOf, checkIsCovered, checkNothingHappens };
+  }
+
+  test("a double click chooses nothing", async ({ page }) => {
+    const menu = await loadMenubar(page);
+    const point = await menu.centerOf("#edit");
+    await page.mouse.click(...point);
+    await page.clock.runFor(300);
+    await menu.checkIsCovered(point, "edit-");
+    await page.mouse.click(...point, { clickCount: 2 });
+    await menu.checkNothingHappens(1);
+  });
+
+  test("one click after the hover opened it chooses nothing", async ({ page }) => {
+    const menu = await loadMenubar(page);
+    await page.mouse.click(...(await menu.centerOf("#file")));
+    await page.clock.runFor(1000);
+    const point = await menu.centerOf("#edit");
+    await page.mouse.move(...point);
+    await page.clock.runFor(300);
+    await menu.checkIsCovered(point, "edit-");
+    await page.mouse.click(...point);
+    await menu.checkNothingHappens(1);
+  });
+
+  test("one click on the trigger of a submenu chooses nothing", async ({ page }) => {
+    const menu = await loadMenubar(page);
+    await page.mouse.click(...(await menu.centerOf("#file")));
+    await page.clock.runFor(1000);
+    const point = await menu.centerOf("#more");
+    await page.mouse.move(...point);
+    // The hover opens it after 100ms.
+    await page.clock.runFor(400);
+    await menu.checkIsCovered(point, "more-");
+    await page.mouse.click(...point);
+    await menu.checkNothingHappens(2);
+  });
+
+  test("the keyboard chooses at once", async ({ page }) => {
+    await loadMenubar(page);
+    await page.locator("#edit").focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("body")).toHaveAttribute("data-selected", "edit-0");
+  });
+
+  test.describe("on a touch screen", () => {
+    test.use({ hasTouch: true });
+    test("a second tap chooses nothing", async ({ page }) => {
+      const menu = await loadMenubar(page);
+      const point = await menu.centerOf("#edit");
+      await page.touchscreen.tap(...point);
+      await page.clock.runFor(400);
+      await menu.checkIsCovered(point, "edit-");
+      await page.touchscreen.tap(...point);
+      await menu.checkNothingHappens(1);
+    });
+  });
+});
+
 // P11: the component writes inline styles to make it fit, over the ones of the page.
 for (const subject of panelsOf("P11")) {
   const title = "once closed, it has the inline styles of the page";

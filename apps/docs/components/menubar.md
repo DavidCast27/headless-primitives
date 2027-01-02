@@ -509,6 +509,10 @@ Coloca el menubar junto a un `hp-toolbar`, no dentro: el toolbar se queda con la
 
 Por eso un panel nunca se acorta. Si no cabe ni debajo ni encima de su trigger, se desplaza y puede cubrirlo: se cierra con `Escape`, con `Tab` o con un clic fuera. Si es más alto que la parte visible, se queda junto a su trigger, y para ver el resto hay que desplazar la página o el contenedor.
 
+Durante el primer medio segundo, un clic donde está el trigger cubierto no elige ningún item, así que un doble clic no activa nada. Después elige el item que hay encima.
+
+Si un menú no tiene submenús, puedes dar a su panel `overflow-y: auto`. Entonces se acorta al lado con más espacio, tiene scroll y no cubre el trigger.
+
 Un contenedor que recorta limita el espacio de los paneles. La hoja opcional de diálogo pone `overflow-y: auto` en `hp-dialog-content`, así que los menús abiertos dentro de `hp-dialog` se quedan dentro de la caja, y cubren el trigger si no caben a su lado.
 
 Si el contenido del diálogo **siempre cabe en la ventana**, puedes quitar el recorte:

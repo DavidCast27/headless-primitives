@@ -573,6 +573,87 @@ describe("MenuController", () => {
       expect(onActivate).toHaveBeenCalledTimes(1);
     });
 
+    describe("where the panel covers its trigger", () => {
+      const AREA = new DOMRect(100, 100, 50, 20);
+      const click = (item: HTMLElement, init: MouseEventInit = {}) =>
+        item.dispatchEvent(
+          new MouseEvent("click", {
+            bubbles: true,
+            detail: 1,
+            clientX: 120,
+            clientY: 110,
+            ...init,
+          }),
+        );
+
+      function openOverTrigger(options: Partial<MenuControllerOptions> = {}) {
+        const menu = createMenu(["A"], options);
+        menu.trigger.getBoundingClientRect = () => AREA;
+        menu.controller.open();
+        return menu;
+      }
+
+      it("does not activate the item with a click that was for the trigger", () => {
+        const { controller, items, onActivate } = openOverTrigger();
+        click(items[0], { detail: 2 });
+        vi.advanceTimersByTime(499);
+        click(items[0]);
+        expect(onActivate).not.toHaveBeenCalled();
+        expect(controller.isOpen).toBe(true);
+      });
+
+      it("activates it once the user had time to see the panel", () => {
+        const { controller, items, onActivate } = openOverTrigger();
+        vi.advanceTimersByTime(501);
+        click(items[0]);
+        expect(onActivate).toHaveBeenCalledExactlyOnceWith(items[0], "pointer");
+        controller.close();
+        controller.open();
+        click(items[0]);
+        expect(onActivate).toHaveBeenCalledTimes(1);
+      });
+
+      it("activates it at once with a click next to the trigger", () => {
+        const { items, onActivate } = openOverTrigger();
+        click(items[0], { clientY: 130 });
+        expect(onActivate).toHaveBeenCalledTimes(1);
+      });
+
+      // Of a screen reader, or of `click()`. Enter and Space are keys here, and not clicks.
+      it("activates it at once with a click without a pointer, and with the keyboard", () => {
+        const { items, onActivate } = openOverTrigger();
+        click(items[0], { detail: 0 });
+        items[0].focus();
+        press("Enter");
+        press(" ");
+        expect(onActivate.mock.calls.map(([, source]) => source)).toEqual([
+          "pointer",
+          "enter",
+          "space",
+        ]);
+      });
+
+      it("activates it at once in a panel at a point, whose trigger is an area", () => {
+        const anchor = () => new DOMRect(120, 110, 0, 0);
+        const { items, onActivate } = openOverTrigger({ anchor });
+        click(items[0]);
+        expect(onActivate).toHaveBeenCalledTimes(1);
+      });
+
+      it("counts the trigger of a submenu", () => {
+        const { root, share, shareTrigger } = createNestedMenus();
+        shareTrigger.getBoundingClientRect = () => AREA;
+        root.controller.open();
+        vi.advanceTimersByTime(1000);
+        share.controller.open();
+        click(share.items[0]);
+        expect(share.onActivate).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(501);
+        click(share.items[0]);
+        expect(share.onActivate).toHaveBeenCalledTimes(1);
+      });
+    });
+
     it("leaves no listener on an item after its click", () => {
       const { controller, items } = createMenu(["A"]);
       const add = vi.spyOn(items[0], "addEventListener");

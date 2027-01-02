@@ -6,6 +6,8 @@ import { Positioner } from "./positioner.js";
 const TYPEAHEAD_RESET_MS = 500;
 const SUBMENU_OPEN_DELAY_MS = 100;
 const SUBMENU_CLOSE_DELAY_MS = 300;
+/** For this long after a panel opens over its trigger, a click there is still for the trigger. */
+const COVERED_TRIGGER_MS = 500;
 const BOTTOM_START_GAP_PX = 4;
 const inputs = (...types: string[]) => types.map((type) => `input[type="${type}"]`).join(", ");
 const TOGGLE_INPUT = inputs("checkbox", "radio");
@@ -16,7 +18,7 @@ const ENTER_PRESSES = `${BUTTON}, a[href]`;
 const INPUT_WITH_VERTICAL_ARROWS = `input[list], ${inputs("date", "datetime-local", "month", "number", "range", "time", "week")}`;
 const NAVIGATION_KEYS = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"];
 
-/** Clicks that already activated an item. Shared, because a click can outlive its controller. */
+/** Clicks that are done with. Shared, because a click can outlive its controller. */
 const activatingClicks = new WeakSet<Event>();
 
 /** Finds elements by the start of their text as the user types. */
@@ -122,6 +124,7 @@ export class MenuController {
   private _typeahead = new Typeahead();
   private _lifetime = new AbortController();
   private _openScope: AbortController | null = null;
+  private _openedAt = 0;
   /** On the root. A panel that its layer closes meanwhile waits in `_pendingClose`. */
   private _isActivating = false;
   private _pendingClose: { reason: LayerCloseReason; event?: Event } | null = null;
@@ -199,6 +202,7 @@ export class MenuController {
       const scope = new AbortController();
       this._openScope = scope;
       this._isOpen = true;
+      this._openedAt = performance.now();
       this._layer.open();
       this._options.onOpenChange(true);
       // The callback may have closed the panel again.
@@ -402,6 +406,10 @@ export class MenuController {
   private _handleClickCapture = (event: MouseEvent): void => {
     const item = this._itemFrom(event.target);
     if (!item) return;
+    if (this._isForTrigger(event)) {
+      activatingClicks.add(event);
+      return;
+    }
     const activate = (current: Event) => {
       if (current !== event || !this._isOpen || !isEnabled(item)) return;
       activatingClicks.add(event);
@@ -410,6 +418,18 @@ export class MenuController {
     item.addEventListener("click", activate);
     setTimeout(() => item.removeEventListener("click", activate));
   };
+
+  /**
+   * Whether the user clicked where the trigger is, before seeing that the panel covers it: with a
+   * double click, or after the hover opened the panel. A click of the keyboard has no `detail`.
+   */
+  private _isForTrigger({ detail, timeStamp, clientX, clientY }: MouseEvent): boolean {
+    const { trigger, anchor } = this._options;
+    if (!detail || !trigger || anchor) return false;
+    if (timeStamp - this._openedAt > COVERED_TRIGGER_MS) return false;
+    const { left, top, right, bottom } = trigger.getBoundingClientRect();
+    return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
+  }
 
   /** For a listener of the item that enabled it, or that led to a new controller for the panel. */
   private _handleClick = (event: MouseEvent): void => {
