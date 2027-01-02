@@ -102,13 +102,12 @@ describe("parts that replace others", () => {
   it.each([
     ["trigger", TRIGGER],
     ["content", CONTENT],
-  ])("a new %s works at once, and the old one loses the generated id", async (name, markup) => {
+  ])("a new %s works at once, and repeats no id of the old one", async (name, markup) => {
     const [one] = itemsOf(await mount(accordion(item("open"))));
     const old = one.querySelector<HTMLElement>(`hp-accordion-${name}`)!;
     old.replaceWith(html(markup));
     expectWorking(one, true);
     document.body.append(old);
-    expect(old.id).toBe("");
     expectNoRepeatedIds();
   });
 
@@ -126,7 +125,7 @@ describe("parts that replace others", () => {
     );
     const { trigger, content } = partsOf(one);
     content.remove();
-    expect(trigger.getAttribute("aria-controls")).not.toBe("panel");
+    expect(trigger.hasAttribute("aria-controls")).toBe(false);
     one.append(content);
     expectWorking(one, false);
     trigger.remove();
@@ -134,7 +133,67 @@ describe("parts that replace others", () => {
   });
 });
 
+describe("parts that are moved or copied to another item", () => {
+  it.each(["", 'id="mine"'])(
+    "a content in an item with no trigger has no label (%s)",
+    async (attributes) => {
+      const trigger = `<hp-accordion-trigger ${attributes}></hp-accordion-trigger>`;
+      const [first, second] = itemsOf(
+        await mount(accordion(item("", trigger + CONTENT) + item("", ""))),
+      );
+      const { content } = partsOf(first);
+      append(second, content);
+      expect(content.hasAttribute("aria-labelledby")).toBe(false);
+      append(second, html(TRIGGER));
+      expectWorking(second, false);
+      expectNoRepeatedIds();
+    },
+  );
+
+  it("a copy of the first trigger, as the second of another, does not repeat the id", async () => {
+    const [first, second] = itemsOf(await mount(accordion(item() + item())));
+    second.append(partsOf(first).trigger.cloneNode(true));
+    expectWorking(first, false);
+    expectWorking(second, false);
+    expectNoRepeatedIds();
+  });
+
+  it.each(["trigger", "content"] as const)("a copy of the %s in its item too", async (name) => {
+    const [one] = itemsOf(await mount());
+    const part = partsOf(one)[name];
+    for (const add of ["after", "before"] as const) {
+      part[add](part.cloneNode(true) as HTMLElement);
+      expectWorking(one, false);
+      expectNoRepeatedIds();
+    }
+  });
+
+  it("a copy of an item with no trigger has no label", async () => {
+    const root = await mount();
+    const copy = itemsOf(root)[0].cloneNode(true) as HeadlessAccordionItem;
+    partsOf(copy).trigger.remove();
+    root.append(copy);
+    expect(partsOf(copy).content.hasAttribute("aria-labelledby")).toBe(false);
+  });
+});
+
+it("an item writes nothing on its parts once it is out of the page", async () => {
+  const root = await mount();
+  const { content } = partsOf(root);
+  root.remove();
+  content.removeAttribute("data-state");
+  await frame();
+  expect(content.hasAttribute("data-state")).toBe(false);
+  document.body.append(root);
+  expect(content.getAttribute("data-state")).toBe("closed");
+});
+
 describe("ids of the parts", () => {
+  it("a content with no trigger has one, for a button of the page", async () => {
+    const { content } = partsOf(await mount(accordion(item("", CONTENT))));
+    expect(content.id).not.toBe("");
+  });
+
   it.each(["", "open", 'value="faq"', 'value="faq" open'])(
     "are its own in a copy (%s)",
     async (attributes) => {

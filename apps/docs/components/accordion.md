@@ -280,7 +280,7 @@ Panel individual dentro del acordeón.
 
 Al borrar `value` con `null`, `undefined`, `""` o quitando el atributo, el panel vuelve al valor generado que tenía. El valor generado no se escribe en el atributo.
 
-Los `id` generados del trigger y del contenido no dependen de `value` y no forman parte de la API: si necesitas un `id` estable, escribe el tuyo.
+Los `id` generados del trigger y del contenido no dependen de `value` y no forman parte de la API: si necesitas un `id` estable, escribe el tuyo. Un `id` tuyo con la forma de los que genera la librería, que es `hp-` seguido de un UUID, como el que devuelve `uid()`, se reemplaza.
 
 #### Eventos
 
@@ -325,7 +325,7 @@ Botón que controla la visibilidad del contenido del panel.
 
 - `role="button"` — Asignado automáticamente si no se especifica.
 - `aria-expanded` — Sincronizado con el estado `open` del panel.
-- `aria-controls` — Referencia al ID del contenido.
+- `aria-controls` — Referencia al ID del contenido. Solo lo escribe el componente cuando el contenido existe.
 - `id` — Se genera uno en el primer trigger del panel cuando no escribes el tuyo.
 - `aria-disabled` — `"true"` mientras el trigger está deshabilitado y, con `single-panel`, también en el trigger del panel abierto, que no se puede contraer. En ese segundo caso el trigger no está deshabilitado: conserva el foco, el `tabindex` y la navegación con flechas, y un `aria-disabled` propio, escrito antes de abrir el panel, no se sobrescribe. Un `aria-disabled="true"` escrito mientras el panel está abierto no se distingue del que añade el componente y se quita al cerrarlo: para deshabilitar un trigger usa `disabled`.
 - `data-hp-locked` — Presente solo en ese segundo caso, cuando el componente añadió `aria-disabled`. Para dar estilo a los triggers deshabilitados usa `[disabled]`, o excluye este atributo: `[aria-disabled="true"]:not([data-hp-locked])`.

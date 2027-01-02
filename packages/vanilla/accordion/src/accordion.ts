@@ -4,10 +4,10 @@ import {
   customElement,
   ensureId,
   mirrorAttribute,
-  ownPart,
   ownParts,
   removeFalse,
   reportPart,
+  setReference,
   syncTriggerTabindex,
   toBoolean,
 } from "@headless-primitives/utils";
@@ -103,18 +103,6 @@ function resolveOwner(
   const around = findAround(target as Node, container.localName + kinds);
   const owner = !around ? container : around.localName === container.localName ? around : null;
   eventOwners.set(event, { target, owner, slotted: !around });
-}
-
-/**
- * Gives `part` the id that its root generates, and takes it from `last`, which had it before. The
- * id of the author stays. One that came with a copy or from another root does not.
- */
-function passId(id: string, last: HTMLElement | null, part: HTMLElement | null) {
-  if (last !== part && last?.id === id) last.removeAttribute("id");
-  const old = part?.id;
-  // ensureId() replaces only an id that was generated for another element.
-  if (part && old !== id && (!old || ensureId(part) !== old)) part.id = id;
-  return part;
 }
 
 @customElement("hp-accordion")
@@ -265,10 +253,6 @@ export class HeadlessAccordionItem extends HeadlessElement {
     names: ["hp-accordion-trigger", "hp-accordion-content"],
     onChange: () => this._sync(),
   });
-  // The ones of the last sync.
-  private _labelTrigger: HTMLElement | null = null;
-  private _labelId?: string;
-  private _content: HTMLElement | null = null;
 
   connectedCallback() {
     super.connectedCallback();
@@ -374,36 +358,28 @@ export class HeadlessAccordionItem extends HeadlessElement {
 
   private _sync() {
     const triggers = ownParts<HeadlessAccordionTrigger>(this, "hp-accordion-trigger");
-    const content = ownPart(this, "hp-accordion-content");
-    const label = triggers[0] ?? null;
-    // Not from `value`, which a copy and the items of another accordion can have too.
-    const triggerId = `hp-accordion-trigger-${this.hpId}`;
-    const contentId = `hp-accordion-content-${this.hpId}`;
+    const contents = ownParts(this, "hp-accordion-content");
+    const [content] = contents;
 
-    // The first trigger labels the content, and only that one gets the generated id.
-    this._labelTrigger = passId(triggerId, this._labelTrigger, label);
-    this._content = passId(contentId, this._content, content);
+    // The ids that came with a copy are replaced. Of the triggers with no id, only the first one
+    // gets one, because it labels the content.
+    for (const part of [...triggers, ...contents]) {
+      if (part.id || part === content) ensureId(part);
+    }
 
     for (const trigger of triggers) {
-      // A copy of the first one.
-      if (trigger !== label && trigger.id === triggerId) trigger.removeAttribute("id");
       trigger.setAttribute("aria-expanded", String(this.open));
-      trigger.setAttribute("aria-controls", content?.id ?? contentId);
+      setReference(trigger, "aria-controls", content);
       // Added to the own `disabled` of each trigger, which stays as the consumer set it.
       trigger.setInheritedDisabled?.(this.disabled);
-      trigger.syncLocked?.();
     }
 
     if (content) {
       if (!content.hasAttribute("role")) content.setAttribute("role", "region");
-      if (label) content.setAttribute("aria-labelledby", label.id);
-      else if (content.getAttribute("aria-labelledby") === this._labelId) {
-        content.removeAttribute("aria-labelledby");
-      }
+      setReference(content, "aria-labelledby", triggers[0]);
       content.setAttribute("data-hp-panel", "");
       content.setAttribute("data-state", this.open ? "open" : "closed");
     }
-    this._labelId = label?.id;
   }
 }
 

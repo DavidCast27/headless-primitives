@@ -75,6 +75,27 @@ describe("parts that arrive after the collapsible", () => {
     expectWorking(root, true);
   });
 
+  it.each([null, undefined, ""])("are enabled when disabled is cleared with %j", async (value) => {
+    const root = await mount(collapsible(undefined, "disabled"));
+    Object.assign(root, { disabled: value });
+    expect(root.disabled).toBe(false);
+    expect((partsOf(root).triggers[0] as HTMLElement & { disabled: unknown }).disabled).toBe(false);
+  });
+
+  it("of a class that extends ours, with another tag name, work too", async () => {
+    const Content = customElements.get("hp-collapsible-content")!;
+    if (!customElements.get("my-content")) {
+      customElements.define("my-content", class extends Content {});
+    }
+    const root = await mount(collapsible(TRIGGER));
+    append(root, document.createElement("my-content"));
+    const content = root.querySelector("my-content")!;
+    expect(content.getAttribute("data-state")).toBe("closed");
+    expect(partsOf(root).triggers[0].getAttribute("aria-controls")).toBe(content.id);
+    root.open = true;
+    expect(content.getAttribute("data-state")).toBe("open");
+  });
+
   it.each([null, undefined, ""])("are closed when open is cleared with %j", async (value) => {
     const root = await mount(collapsible(undefined, "open"));
     Object.assign(root, { open: value });
@@ -112,13 +133,12 @@ describe("parts that replace others", () => {
   it.each([
     ["trigger", TRIGGER],
     ["content", CONTENT],
-  ])("a new %s works at once, and the old one loses the generated id", async (name, markup) => {
+  ])("a new %s works at once, and repeats no id of the old one", async (name, markup) => {
     const root = await mount(collapsible(undefined, "open"));
     const old = root.querySelector<HTMLElement>(`hp-collapsible-${name}`)!;
     old.replaceWith(html(markup));
     expectWorking(root, true);
     document.body.append(old);
-    expect(old.id).toBe("");
     expectNoRepeatedIds();
   });
 
@@ -141,11 +161,16 @@ describe("parts that replace others", () => {
       content,
     } = partsOf(root);
     content.remove();
-    expect(trigger.getAttribute("aria-controls")).not.toBe("panel");
+    expect(trigger.hasAttribute("aria-controls")).toBe(false);
     root.append(content);
     expectWorking(root, false);
     trigger.remove();
     expect(content.hasAttribute("aria-labelledby")).toBe(false);
+  });
+
+  it("a content with no trigger has an id, for a button of the page", async () => {
+    const { content } = partsOf(await mount(collapsible(CONTENT)));
+    expect(content.id).not.toBe("");
   });
 
   it("keeps an aria-labelledby of the author on a content with no trigger", async () => {
@@ -154,6 +179,21 @@ describe("parts that replace others", () => {
     );
     expect(partsOf(root).content.getAttribute("aria-labelledby")).toBe("title");
   });
+
+  it.each(["", 'id="mine"'])(
+    "a content that moves to a collapsible with no trigger has no label (%s)",
+    async (attributes) => {
+      const trigger = `<hp-collapsible-trigger ${attributes}></hp-collapsible-trigger>`;
+      await mount(collapsible(trigger + CONTENT) + collapsible(""));
+      const [first, second] = document.querySelectorAll<HeadlessCollapsible>("hp-collapsible");
+      const { content } = partsOf(first);
+      append(second, content);
+      expect(content.hasAttribute("aria-labelledby")).toBe(false);
+      append(second, html(TRIGGER));
+      expectWorking(second, false);
+      expectNoRepeatedIds();
+    },
+  );
 
   it("links the ones of two collapsibles that exchange them", async () => {
     await mount(collapsible() + collapsible(undefined, "open"));
@@ -202,6 +242,32 @@ describe("a copy of a collapsible", () => {
     }
   });
 
+  it("of a content in the same collapsible does not repeat the id", async () => {
+    const root = await mount();
+    const { content } = partsOf(root);
+    for (const add of ["after", "before"] as const) {
+      content[add](content.cloneNode(true) as HTMLElement);
+      expectWorking(root, false);
+      expectNoRepeatedIds();
+    }
+  });
+
+  it("of the first trigger, as the second of another, does not repeat the id", async () => {
+    await mount(collapsible() + collapsible());
+    const [first, second] = document.querySelectorAll<HeadlessCollapsible>("hp-collapsible");
+    second.append(partsOf(first).triggers[0].cloneNode(true));
+    expectWorking(first, false);
+    expectWorking(second, false);
+    expectNoRepeatedIds();
+  });
+
+  it("with no trigger has no label", async () => {
+    const copy = (await mount()).cloneNode(true) as HeadlessCollapsible;
+    partsOf(copy).triggers[0].remove();
+    document.body.append(copy);
+    expect(partsOf(copy).content.hasAttribute("aria-labelledby")).toBe(false);
+  });
+
   it("keeps the one inside apart", async () => {
     const inner = collapsible(undefined, "open");
     const root = await mount(
@@ -227,7 +293,18 @@ describe("a collapsible that moves", () => {
     expect(root.outerHTML).toBe(before);
   });
 
-  it("gives its id to a trigger that replaced another while it was out of the page", async () => {
+  it("writes nothing on its parts once it is out of the page", async () => {
+    const root = await mount();
+    const { content } = partsOf(root);
+    root.remove();
+    content.removeAttribute("data-state");
+    await frame();
+    expect(content.hasAttribute("data-state")).toBe(false);
+    document.body.append(root);
+    expect(content.getAttribute("data-state")).toBe("closed");
+  });
+
+  it("links a trigger that replaced another while it was out of the page", async () => {
     const root = await mount();
     const [old] = partsOf(root).triggers;
     root.remove();

@@ -3,9 +3,9 @@ import {
   Parts,
   customElement,
   ensureId,
-  ownPart,
   ownParts,
   reportPart,
+  setReference,
   syncTriggerTabindex,
   toBoolean,
 } from "@headless-primitives/utils";
@@ -25,18 +25,6 @@ function findAround(node: Node, selector: string): Element | null {
     if (found) return found;
   }
   return null;
-}
-
-/**
- * Gives `part` the id that its root generates, and takes it from `last`, which had it before. The
- * id of the author stays. One that came with a copy or from another root does not.
- */
-function passId(id: string, last: HTMLElement | null, part: HTMLElement | null) {
-  if (last !== part && last?.id === id) last.removeAttribute("id");
-  const old = part?.id;
-  // ensureId() replaces only an id that was generated for another element.
-  if (part && old !== id && (!old || ensureId(part) !== old)) part.id = id;
-  return part;
 }
 
 // A class that extends one of ours can have another tag name.
@@ -73,10 +61,6 @@ export class HeadlessCollapsible extends HeadlessElement {
     names: [TRIGGER, CONTENT],
     onChange: () => this._sync(),
   });
-  // The ones of the last sync.
-  private _labelTrigger: HTMLElement | null = null;
-  private _labelId?: string;
-  private _content: HTMLElement | null = null;
 
   connectedCallback() {
     super.connectedCallback();
@@ -137,34 +121,28 @@ export class HeadlessCollapsible extends HeadlessElement {
 
   private _sync() {
     const triggers = ownParts<HeadlessCollapsibleTrigger>(this, TRIGGER);
-    const content = ownPart(this, CONTENT);
-    const label = triggers[0] ?? null;
-    const triggerId = `hp-collapsible-trigger-${this.hpId}`;
-    const contentId = `hp-collapsible-content-${this.hpId}`;
+    const contents = ownParts(this, CONTENT);
+    const [content] = contents;
 
-    // The first trigger labels the content, and only that one gets the generated id.
-    this._labelTrigger = passId(triggerId, this._labelTrigger, label);
-    this._content = passId(contentId, this._content, content);
+    // The ids that came with a copy are replaced. Of the triggers with no id, only the first one
+    // gets one, because it labels the content.
+    for (const part of [...triggers, ...contents]) {
+      if (part.id || part === content) ensureId(part);
+    }
 
     for (const trigger of triggers) {
-      // A copy of the first one.
-      if (trigger !== label && trigger.id === triggerId) trigger.removeAttribute("id");
       trigger.setAttribute("aria-expanded", String(this._open));
-      trigger.setAttribute("aria-controls", content?.id ?? contentId);
+      setReference(trigger, "aria-controls", content);
       // Added to the own `disabled` of each trigger, which stays as the consumer set it.
       trigger.setInheritedDisabled?.(this._disabled);
     }
 
     if (content) {
       if (!content.hasAttribute("role")) content.setAttribute("role", "region");
-      if (label) content.setAttribute("aria-labelledby", label.id);
-      else if (content.getAttribute("aria-labelledby") === this._labelId) {
-        content.removeAttribute("aria-labelledby");
-      }
+      setReference(content, "aria-labelledby", triggers[0]);
       content.setAttribute("data-hp-panel", "");
       content.setAttribute("data-state", this._open ? "open" : "closed");
     }
-    this._labelId = label?.id;
   }
 }
 
