@@ -85,8 +85,10 @@ export interface ListSubject {
     /** Whether they stop at a disabled item, so that a screen reader can say that it is there. */
     reachesDisabled: boolean;
     /**
-     * Where the user is after the current item is removed. "start": where the list puts them when
-     * it opens. "panel": on the panel of the menu, where the keys still work.
+     * Where the user is after the current item is removed. "neighbour": on the next one that can be
+     * used, or on the one before if there is none after it. "start": where the list puts them when
+     * it opens, which is the first item here. "panel": on the panel of the menu, where the keys
+     * still work.
      */
     afterRemoval: "neighbour" | "start" | "panel";
   };
@@ -251,8 +253,9 @@ const radioGroupInToolbar: ListSubject = {
     `<hp-toolbar id="${id}" label="Format">${radios(id, "", scene)}</hp-toolbar>`,
   expects: { ...radioGroup.expects, selects: false },
   skip: {},
-  // The others are the ones of the group and of the toolbar.
-  only: { K: ["K7"] },
+  // The others are the ones of the group and of the toolbar. In K4, up and down go through the
+  // radios and select none, as WAI-ARIA says for a radio group in a toolbar.
+  only: { K: ["K4", "K7"] },
 };
 
 const accordion: ListSubject = {
@@ -329,7 +332,7 @@ const toolbar: ListSubject = {
   expects: { ...ROVING, direction: "horizontal", otherArrows: "page" },
   skip: {
     K10: NO_SELECTION,
-    K11: "a field or a list in it gives it more items, as its docs say",
+    K11: "what is in it is one of its items, and a text field that is one loses its caret keys today",
     K12: NO_TYPEAHEAD,
     K13: NO_TEXT,
     K14: REAL_FOCUS,
