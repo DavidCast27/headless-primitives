@@ -1,4 +1,5 @@
 import {
+  FormAssociatedElement,
   HeadlessElement,
   Layer,
   customElement,
@@ -71,11 +72,12 @@ function isOnControl(event: Event, item: Element): boolean {
 }
 
 @customElement("hp-select")
-export class HeadlessSelect extends HeadlessElement {
+export class HeadlessSelect extends FormAssociatedElement {
   private _value: string | null = null;
+  /** The value when it first connects. `undefined` until then. */
+  private _defaultValue: string | null | undefined;
   private _open = false;
   private _prevOpen = false;
-  private _hiddenInput: HTMLInputElement | null = null;
   private _trigger: HeadlessSelectTrigger | null = null;
   private _content: HeadlessSelectContent | null = null;
   private _valueDisplay: HeadlessSelectValue | null = null;
@@ -114,29 +116,20 @@ export class HeadlessSelect extends HeadlessElement {
   // choice of the user.
   private _keyChoice: string | null = null;
 
-  private _disabled = false;
-  private _name = "";
+  private _wasDisabled = false;
+  private _required = false;
   private _placeholder = "";
 
+  /** Only for assistive technologies: the form is sent without a value too. */
   @property({ type: Boolean, reflect: true })
-  get disabled(): boolean {
-    return this._disabled;
+  get required(): boolean {
+    return this._required;
   }
-  set disabled(v: boolean) {
-    this._disabled = Boolean(v);
-    this._syncDisabled();
+  set required(v: boolean) {
+    this._required = Boolean(v);
+    if (this._required) this._trigger?.setAttribute("aria-required", "true");
+    else this._trigger?.removeAttribute("aria-required");
   }
-
-  @property({ type: String, reflect: true, useDefault: true })
-  get name(): string {
-    return this._name;
-  }
-  set name(v: string) {
-    this._name = v ?? "";
-    this._syncSelection();
-  }
-
-  @property({ type: Boolean, reflect: true }) required = false;
 
   @property({ type: String, reflect: true, useDefault: true })
   get placeholder(): string {
@@ -161,17 +154,20 @@ export class HeadlessSelect extends HeadlessElement {
     return this._value;
   }
   set value(v: string | null) {
-    this._value = v;
+    // React clears a property with null or undefined.
+    this._value = v ?? null;
     this._sync();
   }
 
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "select");
+    // The attribute follows the value, so it does not keep the default.
+    if (this._defaultValue === undefined) this._defaultValue = this._value;
     this._setupRefs();
-    this._ensureHiddenInput();
     this._bind();
     this.addEventListener("mousedown", this._onMouseDown);
+    this.addEventListener("click", this._onClick);
     // Moved, or removed and added again, while open: it stays open.
     this._layer.reconnect();
     this._sync();
@@ -185,6 +181,19 @@ export class HeadlessSelect extends HeadlessElement {
     this._positioning?.abort();
   }
 
+  override formDisabledCallback() {
+    this._syncDisabled();
+  }
+
+  // As with a native select, neither of these reports a change.
+  formResetCallback() {
+    this.value = this._defaultValue ?? null;
+  }
+
+  formStateRestoreCallback(state: string, mode?: "restore" | "autocomplete") {
+    this.value = mode === "autocomplete" ? state : JSON.parse(state);
+  }
+
   private _setupRefs() {
     this._trigger = this.querySelector("hp-select-trigger");
     this._content = this.querySelector("hp-select-content");
@@ -192,15 +201,6 @@ export class HeadlessSelect extends HeadlessElement {
     // Without the ones of a nested hp-select, which has its own value and its own highlight.
     const items = this.querySelectorAll<HeadlessSelectItem>("hp-select-item");
     this._items = Array.from(items).filter((item) => item.closest("hp-select") === this);
-  }
-
-  private _ensureHiddenInput() {
-    if (!this._hiddenInput) {
-      this._hiddenInput = document.createElement("input");
-      this._hiddenInput.type = "hidden";
-      this._hiddenInput.setAttribute("data-hp-select-hidden-input", "");
-      this.appendChild(this._hiddenInput);
-    }
   }
 
   private _bind() {
@@ -333,10 +333,10 @@ export class HeadlessSelect extends HeadlessElement {
     return clip;
   }
 
-  /** Whether the select or its trigger is disabled. */
-  private _isDisabled(): boolean {
+  /** Whether the user can not use it: the select or its trigger is disabled. */
+  private _isBlocked(): boolean {
     // The property of the trigger is ahead of its attribute, which Lit reflects later.
-    return this._disabled || !!this._trigger?.disabled;
+    return this.isDisabled || !!this._trigger?.disabled;
   }
 
   /** Whether `e` comes from this select and not from one nested in it. */
@@ -348,14 +348,20 @@ export class HeadlessSelect extends HeadlessElement {
     return root === this;
   }
 
+  // The browser and hp-label send the click on a label to the select itself. As in a native
+  // select, it takes the focus and does not open.
+  private _onClick = (e: Event) => {
+    if (e.target === this && !this._isBlocked() && !this._isFocusIn(this)) this._trigger?.focus();
+  };
+
   private _onTriggerClick = (e: Event) => {
-    if (this._isDisabled()) return;
+    if (this._isBlocked()) return;
     e.stopPropagation();
     this.toggle();
   };
 
   private _onTriggerKeyDown = (e: KeyboardEvent) => {
-    if (this._isDisabled()) {
+    if (this._isBlocked()) {
       this._onListboxKeyDown(e);
       return;
     }
@@ -385,7 +391,7 @@ export class HeadlessSelect extends HeadlessElement {
 
   private _onListboxKeyDown = (e: KeyboardEvent) => {
     if (!this.open || !this._isOwn(e)) return;
-    if (this._isDisabled()) {
+    if (this._isBlocked()) {
       // Code can open the list of a disabled select. It takes no other key, but the list must
       // not stay open behind the focus that leaves.
       if (e.key === "Tab") this._leaveWithTab(e);
@@ -475,7 +481,7 @@ export class HeadlessSelect extends HeadlessElement {
 
   private _onItemClick = (e: Event) => {
     const item = e.currentTarget as HeadlessSelectItem;
-    if (!this._isOwn(e) || item.disabled || this._isDisabled()) return;
+    if (!this._isOwn(e) || item.disabled || this._isBlocked()) return;
     // A label around the select would click a button in the trigger, and that opens the list
     // again. The browser does not do it for a click on a control, which needs its click.
     if (this.closest("label") && !isOnControl(e, item)) e.preventDefault();
@@ -671,10 +677,25 @@ export class HeadlessSelect extends HeadlessElement {
   }
 
   private _syncDisabled() {
+    const isDisabled = this.isDisabled;
+    const isNew = isDisabled && !this._wasDisabled;
+    this._wasDisabled = isDisabled;
+    this._syncFormValue();
+    // `Layer` does it for the `disabled` of the select, and does not know of the fieldset.
+    if (isNew && !this.disabled) this.open = false;
     if (!this._trigger) return;
     // Also the trigger's own state: hp-toolbar skips items by aria-disabled.
-    const disabled = this._disabled || this._trigger.hasAttribute("disabled");
+    const disabled = isDisabled || this._trigger.hasAttribute("disabled");
     this._trigger.setAttribute("aria-disabled", String(disabled));
+    this._trigger["_syncTabStop"]?.();
+  }
+
+  private _syncFormValue() {
+    // An empty value is the one of an option, such as "None", or what the page writes to clear it.
+    const isEmpty = this._value === "" && !this._currentItem();
+    const entry = this.isDisabled || isEmpty ? null : this._value;
+    // As JSON: a browser does not give a null back, and the value of the markup would return.
+    this.setFormValue(entry, JSON.stringify(this._value));
   }
 
   private _sync() {
@@ -682,18 +703,14 @@ export class HeadlessSelect extends HeadlessElement {
     this._setupRefs();
     this._bindParts();
 
-    // form integration
-    if (this._hiddenInput) {
-      this._hiddenInput.name = this.name || "";
-      this._hiddenInput.value = this._value ?? "";
-    }
-
     // trigger ARIA/state
     if (this._trigger) {
       this._trigger.setAttribute("role", "combobox");
       this._trigger.setAttribute("aria-expanded", String(this._open));
-      this._syncDisabled();
+      // Not removed here: the page may have written its own.
+      if (this._required) this._trigger.setAttribute("aria-required", "true");
     }
+    this._syncDisabled();
 
     // On close, the items leave the tab order before the panel is marked closed. Tab from
     // the trigger must not stop on an item of a panel that fades out, and the browser takes
@@ -788,7 +805,7 @@ export class HeadlessSelect extends HeadlessElement {
 
   // Public API
   openSelect(edge?: "first" | "last") {
-    if (this.disabled) return;
+    if (this.isDisabled) return;
     this.open = true;
     if (edge) this._moveToEdge(edge);
   }
@@ -819,10 +836,7 @@ export class HeadlessSelect extends HeadlessElement {
     for (const item of this._items) {
       item.setAttribute("aria-selected", String(item.value === this._value));
     }
-    if (this._hiddenInput) {
-      this._hiddenInput.name = this._name || "";
-      this._hiddenInput.value = this._value ?? "";
-    }
+    this._syncFormValue();
     if (this._valueDisplay) {
       const label = this._currentLabel();
       this._valueDisplay.textContent = label ?? this.placeholder ?? "";
@@ -836,6 +850,7 @@ export class HeadlessSelectTrigger extends HeadlessElement {
   private _root: HeadlessSelect | null = null;
 
   private _disabled = false;
+  private _isOutOfTabOrder = false;
 
   @property({ type: Boolean, reflect: true })
   get disabled(): boolean {
@@ -852,11 +867,13 @@ export class HeadlessSelectTrigger extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "select-trigger");
-    if (!this.hasAttribute("tabindex") && !this.disabled) {
-      this.setAttribute("tabindex", "0");
+    this._syncTabStop();
+    if (!this._isOutOfTabOrder) {
+      if (!this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
+    } else if (this.hasAttribute("tabindex")) {
+      // With `disabled` set before `tabindex`, the attribute callback ran too early
+      syncTriggerTabindex(this, true);
     }
-    // With `disabled` set before `tabindex`, the attribute callback ran too early
-    if (this.disabled) syncTriggerTabindex(this, true);
     const root = this.closest<HeadlessSelect>("hp-select");
     if (root !== this._root) this._root?.["_syncParts"]?.();
     this._root = root;
@@ -877,8 +894,17 @@ export class HeadlessSelectTrigger extends HeadlessElement {
     } else {
       this.removeAttribute("aria-disabled");
     }
-    syncTriggerTabindex(this, next !== null);
+    this._syncTabStop();
     this.closest<HeadlessSelect>("hp-select")?.["_syncDisabled"]?.();
+  }
+
+  private _syncTabStop() {
+    const root = this.closest<HeadlessSelect>("hp-select");
+    const isOut = this.hasAttribute("disabled") || !!root?.["isDisabled"];
+    // Only on a change: while it is enabled, the tabindex belongs to the author or a container.
+    if (isOut === this._isOutOfTabOrder) return;
+    this._isOutOfTabOrder = isOut;
+    syncTriggerTabindex(this, isOut);
   }
 }
 
