@@ -484,6 +484,94 @@ describe("HpPinInput moved or cloned", () => {
   });
 });
 
+describe("a click on a box of hp-pin-input", () => {
+  let pin: HeadlessPinInput;
+  let box: HTMLInputElement;
+  const selection = () => [box.selectionStart, box.selectionEnd];
+
+  beforeEach(() => {
+    pin = document.createElement("hp-pin-input") as HeadlessPinInput;
+    document.body.replaceChildren(pin);
+    box = pin.querySelectorAll("input")[1];
+    box.value = "7";
+    box.focus();
+    // Where a press can leave the caret.
+    box.setSelectionRange(1, 1);
+  });
+  afterEach(() => document.body.replaceChildren());
+
+  it.each(["text", "password"])("selects its text, with type=%s", (type) => {
+    box.type = type;
+    box.setSelectionRange(1, 1);
+    box.click();
+    expect(selection()).toEqual([0, 1]);
+  });
+
+  it("keeps the selection when the main button goes up", () => {
+    const release = (target: HTMLElement, button = 0) => {
+      const event = new MouseEvent("mouseup", { button, bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(release(box)).toBe(true);
+    expect(release(box, 2)).toBe(false);
+    expect(release(pin.querySelector("input")!)).toBe(false);
+    expect(release(pin)).toBe(false);
+  });
+
+  it("selects nothing in a box without the focus, or in another input", () => {
+    pin.querySelector("input")!.focus();
+    box.setSelectionRange(1, 1);
+    box.click();
+    expect(selection()).toEqual([1, 1]);
+
+    box = document.createElement("input");
+    box.value = "mine";
+    pin.append(box);
+    box.focus();
+    box.setSelectionRange(2, 2);
+    box.click();
+    expect(selection()).toEqual([2, 2]);
+  });
+});
+
+// As an SMS or a password manager can do.
+describe("a code that is written into one box of hp-pin-input", () => {
+  function write(index: number, text: string, before = "", init: InputEventInit = {}) {
+    const pin = document.createElement("hp-pin-input") as HeadlessPinInput;
+    document.body.replaceChildren(pin);
+    const boxes = Array.from(pin.querySelectorAll("input"));
+    Array.from(before).forEach((character, position) => (boxes[position].value = character));
+    const events: string[] = [];
+    for (const name of ["hp-change", "hp-complete"]) {
+      pin.addEventListener(name, (e) => events.push(`${name}:${(e as CustomEvent).detail.value}`));
+    }
+    boxes[index].value = text;
+    boxes[index].dispatchEvent(new InputEvent("input", { bubbles: true, ...init }));
+    const values = boxes.map((box) => box.value || "_").join("");
+    return { values, events, focused: boxes.indexOf(document.activeElement as HTMLInputElement) };
+  }
+  afterEach(() => document.body.replaceChildren());
+
+  it.each([
+    ["all of it", 0, "1234", "1234", 3],
+    ["one with other characters", 0, "G-12 34", "1234", 3],
+    ["a longer one", 0, "123456", "1234", 3],
+    ["a shorter one", 0, "123", "123_", 3],
+    ["one from another box", 1, "123", "_123", 3],
+  ])("is spread as a paste: %s", (_, index, text, values, focused) => {
+    const code = values.replaceAll("_", "");
+    const events = [`hp-change:${code}`];
+    if (code.length === 4) events.push(`hp-complete:${code}`);
+    expect(write(index, text)).toEqual({ values, events, focused });
+  });
+
+  it("is not one when a character replaces another, or in a composition", () => {
+    expect(write(1, "29", "123").values).toBe("193_");
+    expect(write(0, "1234", "", { isComposing: true }).values).toBe("4___");
+  });
+});
+
 describe("properties that a framework clears", () => {
   let pin: HeadlessPinInput;
   const changes: string[] = [];
