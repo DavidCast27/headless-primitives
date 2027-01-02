@@ -1,13 +1,12 @@
 import { deepActiveElement } from "./composed-tree.js";
 import { isComposing } from "./keyboard.js";
 import { Layer, type LayerCloseReason } from "./layer.js";
+import { isForCoveredTrigger } from "./covered-trigger.js";
 import { Positioner } from "./positioner.js";
 
 const TYPEAHEAD_RESET_MS = 500;
 const SUBMENU_OPEN_DELAY_MS = 100;
 const SUBMENU_CLOSE_DELAY_MS = 300;
-/** For this long after a panel opens over its trigger, a click there is still for the trigger. */
-const COVERED_TRIGGER_MS = 500;
 const BOTTOM_START_GAP_PX = 4;
 const inputs = (...types: string[]) => types.map((type) => `input[type="${type}"]`).join(", ");
 const TOGGLE_INPUT = inputs("checkbox", "radio");
@@ -419,16 +418,10 @@ export class MenuController {
     setTimeout(() => item.removeEventListener("click", activate));
   };
 
-  /**
-   * Whether the user clicked where the trigger is, before seeing that the panel covers it: with a
-   * double click, or after the hover opened the panel. A click of the keyboard has no `detail`.
-   */
-  private _isForTrigger({ detail, timeStamp, clientX, clientY }: MouseEvent): boolean {
+  /** A panel at a point has no trigger that it can cover. */
+  private _isForTrigger(event: MouseEvent): boolean {
     const { trigger, anchor } = this._options;
-    if (!detail || !trigger || anchor) return false;
-    if (timeStamp - this._openedAt > COVERED_TRIGGER_MS) return false;
-    const { left, top, right, bottom } = trigger.getBoundingClientRect();
-    return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
+    return !!trigger && !anchor && isForCoveredTrigger(event, trigger, this._openedAt);
   }
 
   /** For a listener of the item that enabled it, or that led to a new controller for the panel. */

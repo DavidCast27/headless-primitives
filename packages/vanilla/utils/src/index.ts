@@ -6,6 +6,7 @@ export * from "./uid.js";
 export * from "./custom-element.js";
 export * from "./overlay-position.js";
 export * from "./positioner.js";
+export * from "./covered-trigger.js";
 export { closeOverlaysIn, dismissOverlayOnTopIn } from "./old-layers.js";
 export * from "./menu-controller.js";
 export * from "./trigger-tabindex.js";
