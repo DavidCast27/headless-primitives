@@ -3,11 +3,12 @@
 **Status:** Accepted
 **Date:** 2026-12-30
 **Deciders:** David Castrillón
-**Related issues:** [#129](https://github.com/DavidCast27/headless-primitives/issues/129), [#134](https://github.com/DavidCast27/headless-primitives/issues/134)
+**Related issues:** [#129](https://github.com/DavidCast27/headless-primitives/issues/129), [#134](https://github.com/DavidCast27/headless-primitives/issues/134), [#251](https://github.com/DavidCast27/headless-primitives/issues/251)
+**Updated:** 2027-01-02 — `name` y `disabled` pasan a la clase base, y `hp-select` la usa
 
 ## Context
 
-`hp-radio-group`, `hp-checkbox` y `hp-switch` declaran `name` en sus tipos, pero no envían nada con el formulario. `hp-select` y `hp-color-picker` sí lo hacen, con un `<input type="hidden">` que crean como hijo.
+Al tomar esta decisión, `hp-radio-group`, `hp-checkbox` y `hp-switch` declaraban `name` en sus tipos, pero no enviaban nada con el formulario. `hp-select` y `hp-color-picker` sí lo hacían, con un `<input type="hidden">` que creaban como hijo.
 
 La primera implementación de `hp-radio-group` usó ese mismo input. En Light DOM (ADR 0002), el input queda entre los hijos del consumidor, y las pruebas en Chromium 149 mostraron que otros se lo encuentran: frameworks, otros componentes y el propio consumidor.
 
@@ -15,15 +16,17 @@ La primera implementación de `hp-radio-group` usó ese mismo input. En Light DO
 
 Un componente que guarda un valor que un formulario puede enviar participa mediante `ElementInternals`, con la clase base `FormAssociatedElement` de `@headless-primitives/utils`. Nunca crea un `<input type="hidden">`.
 
-| Tema            | Decisión                                                                                               |
-| --------------- | ------------------------------------------------------------------------------------------------------ |
-| Forma           | Clase base que extiende `HeadlessElement`                                                              |
-| `name`          | Propiedad reflejada de cada componente. El setter escribe el atributo, porque el navegador lee de ahí  |
-| Nada que enviar | `setFormValue(null)`                                                                                   |
-| Reset           | Vuelve al valor que tenía al conectarse por primera vez, si el atributo sigue al valor actual          |
-| Fieldset        | `<fieldset disabled>` y `hp-fieldset` deshabilitado cuentan igual, sin cambiar el `disabled` del autor |
-| `required`      | Solo escribe `aria-required`, hasta que se decida si debe bloquear el envío                            |
-| Sin la API      | El componente funciona y no envía nada. La librería no incluye ni importa un polyfill                  |
+| Tema            | Decisión                                                                                                                     |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Forma           | Clase base que extiende `HeadlessElement`                                                                                    |
+| `name`          | Propiedad reflejada de la clase base. El setter escribe el atributo, porque el navegador lee de ahí                          |
+| `disabled`      | También de la clase base. El componente lee `isDisabled`, que suma los fieldsets, y se actualiza en `formDisabledCallback()` |
+| Valor           | De cada componente, con su tipo y su valor inicial. Llama a `setFormValue()` cuando cambia el valor o `isDisabled`           |
+| Nada que enviar | `setFormValue(null)`. Sin valor no hay entrada: un `hp-select` sin valor no envía `name=`                                    |
+| Reset           | Vuelve al valor que tenía al conectarse por primera vez, si el atributo sigue al valor actual                                |
+| Fieldset        | `<fieldset disabled>` y `hp-fieldset` deshabilitado cuentan igual, sin cambiar el `disabled` del autor                       |
+| `required`      | Solo escribe `aria-required`, hasta que se decida si debe bloquear el envío                                                  |
+| Sin la API      | El componente funciona y no envía nada. La librería no incluye ni importa un polyfill                                        |
 
 ### Componentes con un input nativo visible
 
@@ -48,7 +51,8 @@ Si el valor no es el texto de un solo input, pertenece al componente y se aplica
 - ❌ El elemento pasa a ser etiquetable: un clic en su `<label>` nativo también genera un `click` en el componente.
 - ❌ `disabled` pasa a significar algo para el navegador: el elemento coincide con `:disabled` y, en Chromium, los `click`, `dblclick`, `mousedown` y `mouseup` del ratón que ocurren dentro no llegan al elemento ni a la página. Un `hp-select` abierto no se cierra con un clic ahí, igual que con un `<button disabled>`.
 - ❌ happy-dom no tiene `attachInternals`: los tests usan `packages/vanilla/utils/test/fake-internals.ts`, y el comportamiento real se comprueba en un navegador.
-- ❌ Conviven dos mecanismos hasta que `hp-select` y `hp-color-picker` migren, cada uno en su propio issue.
+- ❌ El control es el componente y no la parte que recibe el foco. Un `<label>` le da nombre a `hp-select`, no a su trigger, y su clic llega al componente, que mueve el foco al trigger.
+- ❌ Conviven dos mecanismos hasta que `hp-color-picker` migre ([#252](https://github.com/DavidCast27/headless-primitives/issues/252)).
 
 ## Alternatives Considered
 
@@ -58,7 +62,7 @@ Si el valor no es el texto de un solo input, pertenece al componente y se aplica
 
 - React 19 descarta el HTML del servidor y vuelve a crear el árbol si el componente tiene `name` y no tiene hijos, lo normal en un checkbox o un switch.
 - `hp-field` lo toma como el control y pone ahí el nombre accesible. `hp-toolbar` le escribe `tabindex`.
-- `cloneNode(true)` lo copia. Un `hp-select` con `name` clonado dentro de su formulario envía tres entradas en total, no dos.
+- `cloneNode(true)` lo copia. Un `hp-select` con `name` clonado dentro de su formulario enviaba tres entradas en total, no dos.
 - `hp-fieldset` y el componente escriben el mismo `disabled`. Si el valor cambia con el fieldset deshabilitado, se envía.
 
 ### 2. Un mixin o funciones sueltas en lugar de una clase base

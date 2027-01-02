@@ -78,18 +78,14 @@ describe("entry of hp-select in the FormData of its form", () => {
     expect(entries(form)).toEqual([]);
   });
 
-  it.each([
-    ["the user", (select: HeadlessSelect) => select.querySelectorAll("hp-select-item")[1]],
-    ["select()", (select: HeadlessSelect) => void select.select("b")],
-    ["value", (select: HeadlessSelect) => void (select.value = "b")],
-    ["the attribute", (select: HeadlessSelect) => select.setAttribute("value", "b")],
+  it.each<[string, (select: HeadlessSelect) => void]>([
+    ["the user", (select) => select.querySelectorAll<HTMLElement>("hp-select-item")[1].click()],
+    ["select()", (select) => select.select("b")],
+    ["value", (select) => (select.value = "b")],
+    ["the attribute", (select) => select.setAttribute("value", "b")],
   ])("follows %s at once", async (_, act) => {
     const { form, select } = await mount();
-    const item = act(select);
-    if (item) {
-      select.open = true;
-      (item as HTMLElement).click();
-    }
+    act(select);
     expect(entries(form)).toEqual([["x", "b"]]);
     select.clear();
     expect(entries(form)).toEqual([]);
