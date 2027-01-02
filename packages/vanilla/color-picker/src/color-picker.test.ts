@@ -195,6 +195,15 @@ describe("hp-color-picker", () => {
       expect(picker.style.getPropertyValue("--hp-color-hue")).toBe("120");
     });
 
+    it("stops writing once removed, and catches up when it comes back", () => {
+      const picker = mountPicker('value="#ff0000"');
+      picker.remove();
+      picker.value = "#00ff00";
+      expect(picker.style.getPropertyValue("--hp-color-value")).toBe("#ff0000");
+      document.body.append(picker);
+      expect(picker.style.getPropertyValue("--hp-color-value")).toBe("#00ff00");
+    });
+
     it("reflects disabled and exposes data-disabled", async () => {
       const picker = mountPicker();
       picker.disabled = true;

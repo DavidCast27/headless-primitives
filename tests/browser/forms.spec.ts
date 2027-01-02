@@ -206,6 +206,30 @@ test("hp-color-picker goes back to the color of the markup on a reset, with no e
   expect(await events(page)).toEqual([]);
 });
 
+test("a reset while hp-color-picker is dragged emits nothing until the next move", async ({
+  page,
+}) => {
+  await load(page, `<form>${picker()}</form>`, ["color-picker"]);
+  await set(page, "#picker", { value: "#00ff00" });
+  const box = (await page.locator(TRACK).boundingBox())!;
+  const reset = () => page.evaluate(() => document.querySelector("form")!.reset());
+
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  expect(await events(page)).toEqual(["hp-input"]);
+  await reset();
+  await page.mouse.up();
+  expect([await color(page), await events(page)]).toEqual(["#ff0000", ["hp-input"]]);
+
+  await page.mouse.down();
+  await reset();
+  await page.mouse.move(box.x + box.width / 3, box.y + box.height / 2);
+  expect(await color(page)).toBe("#00ff00");
+  await page.mouse.up();
+  expect(await events(page)).toEqual(["hp-input", "hp-input", "hp-input", "hp-change"]);
+  expect(await sent(page)).toBe("x=%2300ff00");
+});
+
 test("hp-color-picker sends one entry from a clone, and from outside of the form", async ({
   page,
 }) => {

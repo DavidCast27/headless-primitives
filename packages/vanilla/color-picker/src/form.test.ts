@@ -236,6 +236,28 @@ describe("reset of the form around hp-color-picker", () => {
     expect(picker.value).toBe("rgb(255 0 0)");
   });
 
+  it("ends the drag in course with no event, and the next move starts from there", async () => {
+    const { form, picker, hue } = await mount();
+    const track = hue.closest<HTMLElement>("[data-hp-color-slider-track]")!;
+    track.getBoundingClientRect = () => new DOMRect(0, 0, 100, 10);
+    const pointer = (target: EventTarget, type: string, clientX: number) =>
+      target.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX }));
+    picker.value = "#00ff00";
+
+    pointer(track, "pointerdown", 50);
+    form.reset();
+    const events = eventsOf(picker);
+    pointer(document, "pointerup", 50);
+    expect([picker.value, events]).toEqual(["#ff0000", []]);
+
+    pointer(track, "pointerdown", 50);
+    form.reset();
+    events.length = 0;
+    pointer(document, "pointermove", 50);
+    pointer(document, "pointerup", 50);
+    expect([picker.value, events]).toEqual(["#00ffff", ["hp-input", "hp-change"]]);
+  });
+
   it("drops the text that is not applied, also when the picker has form=id", async () => {
     const { other, picker, text } = await mount();
     picker.setAttribute("form", "other");
@@ -354,6 +376,12 @@ describe("a click that a label sends to hp-color-picker", () => {
     picker.click();
     expect(document.activeElement).toBe(saturation);
     expect([picker.value, events]).toEqual(["#ff0000", []]);
+  });
+
+  it("is not the one on a part, which moves no focus", async () => {
+    const { preview } = await mount();
+    preview.click();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("focuses the input of the area that is in the tab order", async () => {

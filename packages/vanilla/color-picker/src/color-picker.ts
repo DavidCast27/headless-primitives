@@ -88,6 +88,8 @@ export class HeadlessColorPicker extends FormAssociatedElement {
 
   // As with a native control, neither of these reports a change.
   formResetCallback() {
+    // Or the end of a drag in course would report the reset as its change.
+    this._state.cancelUserChange();
     if (this._defaultChannels) this._state.set(this._defaultChannels);
   }
 
