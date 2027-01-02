@@ -70,6 +70,6 @@ test("derives the two brand colours that have no token from the accent", () => {
 
 test("leaves out a colour that has no value", () => {
   const css = vitepressColors(bridge, false, (token) => (token === "--hp-bg" ? " " : "red"));
-  assert.ok(!("--vp-c-bg" in declarations(css)));
+  assert.doesNotMatch(css, /--vp-c-bg:/);
   assert.equal(declarations(css)["--vp-c-bg-elv"], "red");
 });

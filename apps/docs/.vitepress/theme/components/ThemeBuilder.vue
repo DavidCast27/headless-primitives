@@ -761,13 +761,14 @@ async function copyOverridesCSS() {
 }
 
 // Se calcula al copiar: el modo de la página puede haber cambiado desde que se leyeron los valores
-// por defecto. Un color sin editar sale con el valor que VitePress tiene ahora.
+// por defecto. Un color sin editar sale con el valor que VitePress tiene ahora. Uno editado se lee de
+// la página y no del campo: así un var() sale resuelto, porque en otro sitio no existiría.
 async function copyVitepressColors() {
   const page = document.documentElement;
   const dark = page.classList.contains("dark");
   const pageStyles = getComputedStyle(page);
   const css = vitepressColors(bridgeCss, dark, (token, variable) =>
-    isModified(token) ? tokenValues.value[token] : pageStyles.getPropertyValue(variable),
+    pageStyles.getPropertyValue(isModified(token) ? token : variable),
   );
 
   clearTimeout(vitepressCopyTimeout);

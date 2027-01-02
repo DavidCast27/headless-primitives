@@ -61,7 +61,9 @@ Si documentas tu sistema de diseño con VitePress, haz clic en **Copiar colores 
 | `--vp-c-divider`, `--vp-c-border`                 | `--hp-border`, `--hp-border-strong`                      |
 | `--vp-c-text-1`, `--vp-c-text-2`, `--vp-c-text-3` | `--hp-text`, `--hp-text-secondary`, `--hp-text-disabled` |
 
-Los demás tokens no se exportan, y las variables de VitePress que no están en la tabla conservan su valor. Por ejemplo, el fondo de la barra lateral y de los bloques de código es `--vp-c-bg-alt`.
+Los demás tokens no se exportan. Las variables de VitePress que no dependen de las de la tabla conservan su valor: por ejemplo `--vp-c-bg-alt`, el fondo de la barra lateral y de los bloques de código.
+
+VitePress usa `--vp-c-brand-2` al pasar el puntero tanto por los enlaces como por el botón de marca, que tiene texto blanco: en modo oscuro, un `--hp-accent-hover` claro se lee bien en un enlace, pero puede dejar poco contraste en el botón.
 
 Pega el bloque en el CSS de tu tema, después de importar el tema por defecto:
 
