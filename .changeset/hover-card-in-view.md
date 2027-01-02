@@ -2,10 +2,10 @@
 "@headless-primitives/hover-card": minor
 ---
 
-`hp-hover-card-content` stays where the user can see it, and follows the direction of the text.
+`hp-hover-card-content` follows the direction of the text, and finds its place inside more containers.
 
 - **From right to left**, `align="start"` is the right edge of the trigger, and `align="end"` the left one. From left to right nothing changes.
-- A card that fits in the window, but neither below nor above its trigger, moves into view and can cover the trigger. Before, its end was out of the window. For half a second after it opens, a press or a click there reaches nothing in the card: it was for the link of the trigger.
+- It never covers its trigger, so the link always works. As before, a card that has room neither below nor above stays below, with its end out of the window.
 - Inside a container that cuts it, such as a dialog that scrolls, it looks for room in the part that is seen.
 - While the page scrolls, it stays on its side of the trigger as long as it fits there. Before, it went back below as soon as it could.
 - Inside a scaled ancestor its entry animation starts at the right side.

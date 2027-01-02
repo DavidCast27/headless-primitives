@@ -237,7 +237,7 @@ Si tu CSS está dentro de un `@layer`, como las utilidades de Tailwind v4, `base
 
 El content se queda a 8px de los lados de la ventana y se abre hacia arriba si no cabe debajo. Dentro de un contenedor con `transform` que recorta, como un `hp-dialog` con scroll, se queda en la parte visible del contenedor.
 
-Si cabe en la ventana, pero ni debajo ni encima del trigger, se desplaza y puede cubrirlo. Se cierra con `Escape` o con un clic fuera. Durante el primer medio segundo, un clic donde está el trigger cubierto no pulsa nada del content, así que un doble clic no activa un botón sin querer. Después pulsa lo que hay encima.
+Si cabe en la ventana, pero ni debajo ni encima del trigger, se desplaza y puede cubrirlo. Se cierra con `Escape` o con un clic fuera. Durante el primer medio segundo, un clic donde está el trigger cubierto no pulsa nada del content, así que un doble clic no activa un botón sin querer, ni un segundo toque mueve un slider. Después pulsa lo que hay encima.
 
 Si es más alto que la parte visible, se queda junto al trigger. Con `overflow-y: auto` en `hp-popover-content`, en cambio, se acorta al lado con más espacio, tiene scroll y no cubre el trigger. Ese `overflow` recorta los paneles que se abren dentro, como el de un `hp-select`.
 

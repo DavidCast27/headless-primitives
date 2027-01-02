@@ -237,7 +237,7 @@ Si tu CSS está dentro de un `@layer`, como las utilidades de Tailwind v4, `base
 
 La tarjeta se queda a 8px de los lados de la ventana y se abre hacia arriba si no cabe debajo. Dentro de un contenedor con `transform` que recorta, como un `hp-dialog` con scroll, se queda en la parte visible del contenedor.
 
-Si cabe en la ventana, pero ni debajo ni encima del trigger, se desplaza y puede cubrirlo. Durante el primer medio segundo, un clic donde está el trigger cubierto no pulsa nada de la tarjeta, así que quien iba a pulsar el enlace no abre otro. Después pulsa lo que hay encima: para que el enlace del trigger quede siempre a mano, usa tarjetas bajas. Si es más alta que la parte visible, se queda junto al trigger.
+Si no cabe ni debajo ni encima, se queda debajo del trigger y su final queda fuera de la ventana. Nunca cubre el trigger, así que el enlace siempre se puede pulsar. El scroll de la página no cierra la tarjeta y permite ver el resto.
 
 ## Accesibilidad
 
