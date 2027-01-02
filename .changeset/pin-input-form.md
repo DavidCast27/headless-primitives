@@ -14,4 +14,5 @@ What changes for a page that already uses it:
 - A click on a `<label>` or `hp-label` with `for` focuses the first box. A `<label>` around the pin input still does.
 - In an `hp-change` listener, `data-state` is already the new one.
 - A disabled pin input ignores a paste. Before, one that was pasted into a box that was disabled while it had the focus was written.
+- A press on a full box selects its character, so the next one replaces it. Before, the press could leave the caret after the text, and the box ignored what was typed: on a second press in Chromium, and on the first one in WebKit. For this, the `mouseup` on a box that has the focus is now `defaultPrevented`.
 - The entry needs Chrome 77, Firefox 98 or Safari 16.4. In an older browser the pin input works and sends nothing. The forms guide of the docs has an optional polyfill.

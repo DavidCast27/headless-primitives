@@ -484,6 +484,57 @@ describe("HpPinInput moved or cloned", () => {
   });
 });
 
+describe("a click on a box of hp-pin-input", () => {
+  let pin: HeadlessPinInput;
+  let box: HTMLInputElement;
+  const selection = () => [box.selectionStart, box.selectionEnd];
+
+  beforeEach(() => {
+    pin = document.createElement("hp-pin-input") as HeadlessPinInput;
+    document.body.replaceChildren(pin);
+    box = pin.querySelectorAll("input")[1];
+    box.value = "7";
+    box.focus();
+    // Where a press can leave the caret.
+    box.setSelectionRange(1, 1);
+  });
+  afterEach(() => document.body.replaceChildren());
+
+  it.each(["text", "password"])("selects its text, with type=%s", (type) => {
+    box.type = type;
+    box.setSelectionRange(1, 1);
+    box.click();
+    expect(selection()).toEqual([0, 1]);
+  });
+
+  it("keeps the selection when the main button goes up", () => {
+    const release = (target: HTMLElement, button = 0) => {
+      const event = new MouseEvent("mouseup", { button, bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(release(box)).toBe(true);
+    expect(release(box, 2)).toBe(false);
+    expect(release(pin.querySelector("input")!)).toBe(false);
+    expect(release(pin)).toBe(false);
+  });
+
+  it("selects nothing in a box without the focus, or in another input", () => {
+    pin.querySelector("input")!.focus();
+    box.setSelectionRange(1, 1);
+    box.click();
+    expect(selection()).toEqual([1, 1]);
+
+    box = document.createElement("input");
+    box.value = "mine";
+    pin.append(box);
+    box.focus();
+    box.setSelectionRange(2, 2);
+    box.click();
+    expect(selection()).toEqual([2, 2]);
+  });
+});
+
 // As an SMS or a password manager can do.
 describe("a code that is written into one box of hp-pin-input", () => {
   function write(index: number, text: string, before = "", init: InputEventInit = {}) {

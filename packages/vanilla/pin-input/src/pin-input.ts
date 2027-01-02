@@ -29,6 +29,7 @@ export class HeadlessPinInput extends FormAssociatedElement {
     super();
     // It is read-only: one that the page assigned before the definition would hide it.
     Reflect.deleteProperty(this, "value");
+    this.addEventListener("mouseup", this._onMouseup);
     this.addEventListener("click", this._onClick);
   }
 
@@ -170,15 +171,29 @@ export class HeadlessPinInput extends FormAssociatedElement {
     slot.addEventListener("focus", this._onFocus, { signal: this.signal });
   }
 
-  // The browser and hp-label send the click on a label to the component itself.
+  // A full box takes a character only while its text is selected, and a press on selected text
+  // puts the caret there when the button goes up.
+  private _onMouseup = (e: MouseEvent) => {
+    if (e.button === 0 && this._focusedBox(e)) e.preventDefault();
+  };
+
   private _onClick = (e: MouseEvent) => {
-    if (e.target !== this || this.isDisabled) return;
+    if (this.isDisabled) return;
+    // Any other press has already put the caret.
+    this._focusedBox(e)?.select();
+    // The browser and hp-label send the click on a label to the component itself.
+    if (e.target !== this) return;
     // A press between the boxes is not one on a label, unless the label is around them.
     if (this._isOnBackground(e) && !this.closest("label")) return;
     // An hp-label around the boxes also sends the click on one of them.
     if (this.contains(this._root.activeElement)) return;
     this._slots[0]?.focus();
   };
+
+  /** The box of the event, if it has the focus. */
+  private _focusedBox(e: Event): HTMLInputElement | undefined {
+    return this._slots.find((slot) => slot === e.target && slot === this._root.activeElement);
+  }
 
   /** Whether the user pressed the component itself. The click of a label has the point of the label. */
   private _isOnBackground({ isTrusted, clientX, clientY }: MouseEvent): boolean {

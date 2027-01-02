@@ -602,6 +602,26 @@ test("a box of hp-pin-input that is pressed in an <hp-label> is the one that is 
   expect(await sent(page)).toBe("x=1294");
 });
 
+// The browser can put the caret after the text, where a box that is full takes no character.
+for (const [name, clicks] of [
+  ["one press", 1],
+  ["a second press", 2],
+] as const) {
+  test(`${name} on a full box of hp-pin-input lets the user replace its character`, async ({
+    page,
+  }) => {
+    await load(page, `<form>${pin()}</form>`, ["pin-input"]);
+    await typeCode(page, "1234");
+    for (let i = 0; i < clicks; i++) {
+      await box(page, 2).click();
+      // Not a double click, which selects the text by itself.
+      await page.waitForTimeout(600);
+    }
+    await page.keyboard.type("9");
+    expect(await sent(page)).toBe("x=1294");
+  });
+}
+
 // The click that hp-label sends has no place in the page, and reads as the corner.
 test("an <hp-label> focuses hp-pin-input also in the corner of the page", async ({ page }) => {
   const markup = `${pin(`style="position: fixed; top: 0; left: 0; padding: 20px"`)}
