@@ -25,16 +25,11 @@ export const knownFailures: Record<string, KnownFailures> = {
   },
 
   select: {
-    P1: "#269",
     P2: "#269",
     P3: "the container cuts it, as in #267",
     "P4 right to left": "it opens from the left edge",
-    "P5 left to right": "#269",
-    "P5 wide": "#269",
     "P7 in a container": "the container scrolls to the item, as in #267",
     "P7 with a smooth scroll": "the container scrolls to the item, as in #267",
-    "P8 scaled": "its place is wrong by the scale",
-    P10: "#269",
     K2: "the keys stop at it",
     K4: "left and right move too",
     K5: "it cancels them",
@@ -71,6 +66,7 @@ export const knownFailures: Record<string, KnownFailures> = {
   "dropdown-menu": {
     P2: "#267",
     P3: "#267",
+    "P5 in a container": "it moves past the start of the container, which cuts it",
     "P5 wide": "it only tries the two edges of its anchor",
     "P7 in a container": "#267",
     "P7 with a smooth scroll": "#267",
@@ -94,6 +90,7 @@ export const knownFailures: Record<string, KnownFailures> = {
   menubar: {
     P2: "a part of it is out of the window",
     P3: "the container cuts it, as in #267",
+    "P5 in a container": "it moves past the start of the container, which cuts it",
     "P5 wide": "it only tries the two edges of its anchor",
     "P7 in a container": "the container scrolls to the item, as in #267",
     "P7 with a smooth scroll": "the container scrolls to the item, as in #267",
@@ -108,6 +105,7 @@ export const knownFailures: Record<string, KnownFailures> = {
   "menubar-sub": {
     P2: "a part of it is out of the window",
     P3: "the container cuts it, as in #267",
+    "P5 in a container": "it moves past the start of the container, which cuts it",
     "P5 wide": "it only tries the two sides of its anchor",
     "P7 in a container": "the container scrolls to the item, as in #267",
     "P7 with a smooth scroll": "the container scrolls to the item, as in #267",

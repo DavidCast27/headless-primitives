@@ -41,6 +41,10 @@ function findGroupAround(toggle: Element): Element | null {
   return null;
 }
 
+// A toggle of an older package only knows its attribute, and a fieldset does not disable it.
+const isDisabled = (toggle: HeadlessToggle) =>
+  toggle["_isDisabledInGroup"] ?? toggle.hasAttribute("disabled");
+
 const isShown = (el: Element) =>
   !el.closest("[inert]") && (el.checkVisibility?.({ checkVisibilityCSS: true }) ?? true);
 
@@ -182,7 +186,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
     const toggles = this._getToggles();
     const stop = this._findTabStop(toggles);
     for (const toggle of toggles) {
-      if (toggle !== stop && toggle.hasAttribute("disabled")) {
+      if (toggle !== stop && isDisabled(toggle)) {
         toggle.removeAttribute("tabindex");
         continue;
       }
@@ -193,7 +197,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
 
   private _findTabStop(toggles: HeadlessToggle[]): HeadlessToggle | undefined {
     if (this.hasAttribute("disabled")) return undefined;
-    const enabled = toggles.filter((t) => !t.hasAttribute("disabled"));
+    const enabled = toggles.filter((t) => !isDisabled(t));
     const shown = enabled.filter(isShown);
     // In a hidden group, keep one for when it is shown
     const usable = shown.length > 0 ? shown : enabled;
@@ -285,7 +289,7 @@ export class HeadlessToggleGroup extends HeadlessElement {
     // Focusing a toggle that is not usable does nothing, so navigation would get
     // stuck on it.
     const toggles = this._getToggles().filter(
-      (t) => !t.hasAttribute("disabled") && (t === event.target || isShown(t)),
+      (t) => !isDisabled(t) && (t === event.target || isShown(t)),
     );
     const currentIndex = toggles.indexOf(event.target as HeadlessToggle);
     if (currentIndex === -1) return;
