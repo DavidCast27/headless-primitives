@@ -95,3 +95,34 @@ test("a control inside a disabled hp-button hears the click, and does nothing", 
   expect(await log(page)).toEqual(["link", "inner"]);
   await expect(page.locator("#host")).toHaveAttribute("aria-pressed", "false");
 });
+
+for (const how of ["property", "attribute"]) {
+  test(`a checkbox that disables its hp-toggle by ${how} keeps the focus`, async ({ page }) => {
+    const markup = `
+      <hp-toggle-group type="multiple">
+        <hp-toggle id="host" value="a"><input type="checkbox" id="check" checked /></hp-toggle>
+        <hp-toggle value="b">B</hp-toggle>
+      </hp-toggle-group>`;
+    await loadPage(page, markup, ["toggle-group"]);
+    await page.evaluate((how) => {
+      const host = document.getElementById("host") as HTMLElement & { disabled: boolean };
+      const check = document.getElementById("check") as HTMLInputElement;
+      check.addEventListener("change", () => {
+        if (how === "property") host.disabled = !check.checked;
+        else host.toggleAttribute("disabled", !check.checked);
+      });
+    }, how);
+    const check = page.locator("#check");
+    await check.focus();
+    for (const isOn of [false, true]) {
+      await page.keyboard.press("Space");
+      await expect(check).toBeChecked({ checked: isOn });
+      // The group moves the focus in a microtask, and the tab stop in the next frame.
+      await page.evaluate(async () => {
+        for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
+      });
+      await expect(check).toBeFocused();
+      expect(await page.locator("#host").getAttribute("aria-disabled")).toBe(isOn ? null : "true");
+    }
+  });
+}
