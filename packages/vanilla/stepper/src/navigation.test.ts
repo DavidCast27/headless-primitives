@@ -147,9 +147,9 @@ describe("keyboard of hp-stepper", () => {
       const stepper = await setup({ attributes: "linear" });
       el("d").focus();
 
-      press("Enter");
+      expect(press("Enter").defaultPrevented).toBe(false);
 
-      expect(stepper.value).toBe(0);
+      expect([focused(), stepper.value]).toEqual(["d", 0]);
     });
   });
 

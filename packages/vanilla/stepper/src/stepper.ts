@@ -347,7 +347,7 @@ export class Stepper extends HeadlessElement {
     const current = this._focus.itemOf(event);
     if (!current) return;
     // The focus can be on a step that is not active. A key of a button in the step is its own.
-    const selects = event.target === current && isSelectKey(event);
+    const selects = event.target === current && isSelectKey(event) && !isUnreachable(current);
     const next = selects ? current : this._navigation.next(event, current);
     if (next === undefined) return;
     event.preventDefault();
