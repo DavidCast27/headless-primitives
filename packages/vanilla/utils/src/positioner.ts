@@ -61,6 +61,8 @@ export class Positioner {
   private _align = new Kept<Align>();
   /** Where nothing clips the panel. */
   private _visibleArea: Area | null = null;
+  /** Whether the last place is inside of it, also if a transition has not taken the panel there. */
+  private _isInView = false;
 
   constructor(options: PositionOptions) {
     this._options = options;
@@ -243,6 +245,7 @@ export class Positioner {
     const staysInX = isAtPoint || overlaps(around, area);
     const hasRoom = canFit(heightOf(), y) && (side !== null || isBeside || canScroll);
     const staysInY = staysInX && (isAtPoint || hasRoom);
+    this._isInView = staysInX && staysInY;
     const chosenSide = side ?? (isOtherLarger && hasRoom ? other : askedSide);
     let along = startOfSide(chosenSide, size);
     if (isBeside ? staysInX : staysInY) along = clamp(along, size, main);
@@ -269,10 +272,13 @@ export class Positioner {
     const content = this._panel;
     if (!visible || !content || !isStraight(mapAround(content))) return false;
     const { left, top, right, bottom } = content.getBoundingClientRect();
-    // An entry animation still moves the panel. One that is further away is not where it should be.
-    const slack = content.getAnimations?.().length ? ENTRY_ANIMATION_PX : 1;
-    if (left < visible.left - slack || right > visible.right + slack) return false;
-    if (top < visible.top - slack || bottom > visible.bottom + slack) return false;
+    const isMoving = Boolean(content.getAnimations?.().length);
+    // On its way to a place in view, the browser would scroll the page to where it is now.
+    if (!isMoving || !this._isInView) {
+      const slack = isMoving ? ENTRY_ANIMATION_PX : 1;
+      if (left < visible.left - slack || right > visible.right + slack) return false;
+      if (top < visible.top - slack || bottom > visible.bottom + slack) return false;
+    }
 
     // The browser leaves this room too. A sticky label or footer covers that part of the panel.
     const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(content);
@@ -300,6 +306,7 @@ export class Positioner {
     this._side.current = undefined;
     this._align.current = undefined;
     this._visibleArea = null;
+    this._isInView = false;
     if (panel) placedBy.set(panel, this);
     if (last && placedBy.get(last) === this) {
       placedBy.delete(last);

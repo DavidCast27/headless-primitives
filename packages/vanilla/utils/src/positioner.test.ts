@@ -1355,12 +1355,20 @@ describe("Positioner", () => {
       expect(positioner.scrollTo(items[0])).toBe(false);
     });
 
-    it("does not count the little that an entry animation moves the panel", () => {
+    it("does not count where a transition has the panel, on its way to a place in view", () => {
       const { panel, items, positioner } = openList();
       panel.getAnimations = () => [{} as Animation];
-      panel.style.top = "230px";
+      panel.style.top = "900px";
+      expect(positioner.scrollTo(items[19]!)).toBe(true);
+      expect(panel.scrollTop).toBe(520);
+    });
+
+    it("does not count the little that an entry animation moves the others", () => {
+      const { panel, items, positioner } = openList(10, { overflow: "visible" });
+      panel.getAnimations = () => [{} as Animation];
+      panel.style.top = "-10px";
       expect(positioner.scrollTo(items[0]!)).toBe(true);
-      panel.style.top = "240px";
+      panel.style.top = "-20px";
       expect(positioner.scrollTo(items[0]!)).toBe(false);
     });
 
