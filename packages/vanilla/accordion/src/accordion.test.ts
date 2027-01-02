@@ -154,7 +154,7 @@ describe("Accordion", () => {
     /** Fails unless the trigger and the content of `id` name each other and carry its state. */
     function expectOwnParts(id: string, open: boolean) {
       expect(expanded(`${id}-trigger`), `aria-expanded of ${id}-trigger`).toEqual([String(open)]);
-      expect(content(id).id).toBe(`hp-accordion-content-${get(id).value}`);
+      expect(content(id).id).not.toBe("");
       expect(attr(`${id}-trigger`, "aria-controls")).toBe(content(id).id);
       expect(content(id).getAttribute("aria-labelledby")).toBe(`${id}-trigger`);
       expect(content(id).getAttribute("data-state")).toBe(open ? "open" : "closed");
@@ -171,20 +171,21 @@ describe("Accordion", () => {
       const [trigger, panel] = Array.from(root.children) as HTMLElement[];
       const attributes = (el: Element) =>
         Object.fromEntries(Array.from(el.attributes, (each) => [each.name, each.value]));
+      expect([trigger.id, panel.id]).not.toContain("");
       const triggerAttributes = {
         "data-hp-component": "accordion-trigger",
         role: "button",
-        id: `hp-accordion-trigger-${root.value}`,
+        id: trigger.id,
         "aria-expanded": "false",
-        "aria-controls": `hp-accordion-content-${root.value}`,
+        "aria-controls": panel.id,
       };
       expect(attributes(root)).toEqual({ "data-hp-component": "accordion-item" });
       expect(attributes(trigger)).toEqual({ ...triggerAttributes, tabindex: "0" });
       expect(attributes(panel)).toEqual({
         "data-hp-component": "accordion-content",
         role: "region",
-        id: `hp-accordion-content-${root.value}`,
-        "aria-labelledby": `hp-accordion-trigger-${root.value}`,
+        id: panel.id,
+        "aria-labelledby": trigger.id,
         "data-hp-panel": "",
         "data-state": "closed",
       });
@@ -264,12 +265,14 @@ describe("Accordion", () => {
       const root = document.querySelector("hp-accordion-item") as any;
       const panel = root.querySelector("hp-accordion-content") as HTMLElement;
       const triggers = () => Array.from(root.querySelectorAll("hp-accordion-trigger")) as any[];
-      expect(triggers().map((each) => each.id)).toEqual([`hp-accordion-trigger-${root.value}`, ""]);
-      expect(panel.getAttribute("aria-labelledby")).toBe(`hp-accordion-trigger-${root.value}`);
+      const generated = triggers()[0].id;
+      expect(generated).not.toBe("");
+      expect(triggers().map((each) => each.id)).toEqual([generated, ""]);
+      expect(panel.getAttribute("aria-labelledby")).toBe(generated);
 
       root.open = true;
       await raf();
-      expect(triggers().map((each) => each.id)).toEqual([`hp-accordion-trigger-${root.value}`, ""]);
+      expect(triggers().map((each) => each.id)).toEqual([generated, ""]);
       expect(triggers().map((each) => each.getAttribute("aria-expanded"))).toEqual([
         "true",
         "true",
@@ -307,7 +310,7 @@ describe("Accordion", () => {
       expect(disabled("t1", "t2")).toEqual([false, true]);
     });
 
-    it("takes the generated id back from a trigger that moved into a nested item", async () => {
+    it("labels each content with its own trigger after one moves into a nested item", async () => {
       document.body.innerHTML = accordion(
         item(
           "outer",
@@ -318,21 +321,21 @@ describe("Accordion", () => {
       );
       await raf();
       const [first, second] = Array.from(document.querySelectorAll<HTMLElement>("[data-trigger]"));
-      const generated = `hp-accordion-trigger-${get("outer").value}`;
-      expect([first.id, second.id]).toEqual([generated, ""]);
+      expect(content("outer").getAttribute("aria-labelledby")).toBe(first.id);
+      expect(second.id).toBe("");
 
       get("inner").prepend(first);
+      expect(second.id).not.toBe("");
+      expect(second.id).not.toBe(first.id);
       get("outer").open = true;
-      expect([first.id, second.id]).toEqual(["", generated]);
-      expect(content("outer").getAttribute("aria-labelledby")).toBe(generated);
+      expect(content("outer").getAttribute("aria-labelledby")).toBe(second.id);
 
       get("inner").open = true;
-      expect(first.id).toBe(`hp-accordion-trigger-${get("inner").value}`);
       expect(content("inner").getAttribute("aria-labelledby")).toBe(first.id);
       expect(get("inner-trigger").getAttribute("aria-expanded")).toBe("true");
     });
 
-    it("moves the generated id to a trigger added before the one that had it", async () => {
+    it("labels the content with a trigger added before the one that did it", async () => {
       document.body.innerHTML = accordion(
         item(
           "root",
@@ -342,21 +345,23 @@ describe("Accordion", () => {
       );
       await raf();
       const root = get("root");
-      const generated = `hp-accordion-trigger-${root.value}`;
       const ids = () =>
         Array.from(root.querySelectorAll("hp-accordion-trigger"), (each: any) => each.id);
-      expect(ids()).toEqual([generated]);
+      const [old] = ids();
+      expect(content("root").getAttribute("aria-labelledby")).toBe(old);
 
       root.prepend(document.createElement("hp-accordion-trigger"));
       root.open = true;
-      expect(ids()).toEqual([generated, ""]);
-      expect(content("root").getAttribute("aria-labelledby")).toBe(generated);
+      expect(ids()).toEqual([expect.stringMatching(/./), old]);
+      expect(ids()[0]).not.toBe(old);
+      expect(content("root").getAttribute("aria-labelledby")).toBe(ids()[0]);
 
       // An id that the author wrote over the generated one stays.
       root.firstElementChild.id = "mine";
       root.prepend(document.createElement("hp-accordion-trigger"));
       root.open = false;
-      expect(ids()).toEqual([generated, "mine", ""]);
+      expect(ids().slice(1)).toEqual(["mine", old]);
+      expect(content("root").getAttribute("aria-labelledby")).toBe(ids()[0]);
     });
 
     it("writes to its own trigger when a nested accordion comes first", async () => {
@@ -510,7 +515,7 @@ describe("Accordion", () => {
       expectOwnParts("outer", false);
       expectOwnParts("inner", false);
 
-      // Later than the frame after connection, they are synced with the next change of state.
+      // Later than the frame after connection.
       content("outer").insertAdjacentHTML(
         "afterbegin",
         accordion(item("late", parts("late"), "open")),
@@ -556,12 +561,16 @@ describe("Accordion", () => {
       expectOwnParts("outer", true);
       expect(innerTrigger.getAttribute("aria-expanded")).toBe("true");
       expect(innerTrigger.getAttribute("aria-controls")).toBe(
-        `hp-accordion-content-${inner.value}`,
+        inner.querySelector("hp-accordion-content").id,
       );
     });
 
     describe("with an id of the author on the content", () => {
-      const generated = (id: string) => `hp-accordion-content-${get(id).value}`;
+      /** The id that the content has, which is not one of the author. */
+      const generated = (id: string) => {
+        expect(["", "first", "second", "late", "new"]).not.toContain(content(id).id);
+        return content(id).id;
+      };
       const withId = (id: string, contentId: string, nested = "") => `
         <hp-accordion-trigger id="${id}-trigger"></hp-accordion-trigger>
         <hp-accordion-content data-content="${id}" id="${contentId}">${nested}</hp-accordion-content>`;
@@ -612,7 +621,7 @@ describe("Accordion", () => {
           item("root", `<hp-accordion-trigger id="root-trigger"></hp-accordion-trigger>`),
         );
         await raf();
-        expect(attr("root-trigger", "aria-controls")).toBe(generated("root"));
+        expect(get("root-trigger").hasAttribute("aria-controls")).toBe(false);
 
         get("root").insertAdjacentHTML(
           "beforeend",

@@ -7,8 +7,4 @@ export class HeadlessTreeGroup extends HeadlessElement {
     this.setAttribute("data-hp-component", "tree-group");
     if (!this.hasAttribute("role")) this.setAttribute("role", "group");
   }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-  }
 }

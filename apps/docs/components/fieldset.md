@@ -188,7 +188,7 @@ Contenedor raíz con `role="group"` y propagación de `disabled`.
 - `role="group"` — Asignado si no se especifica.
 - `aria-disabled` — Sincronizado con `disabled`.
 - `data-state` — `"disabled"` | `"enabled"`.
-- `aria-labelledby` — Asignado por `hp-fieldset-legend`.
+- `aria-labelledby` — Asignado por `hp-fieldset-legend` si no se especifica. También reemplaza una referencia a un `id` con la forma de los que genera la librería.
 
 ### `hp-fieldset-legend`
 
@@ -196,7 +196,7 @@ Leyenda accesible del grupo.
 
 #### Atributos gestionados automáticamente
 
-- `id` — Se asigna `{baseId}-legend` si no se especifica.
+- `id` — Se asigna `{baseId}-legend` si no se especifica. Un `id` tuyo con la forma de los que genera la librería, que es `hp-` seguido de un UUID, como el que devuelve `uid()`, se reemplaza.
 - `aria-disabled="false"` — Asignado si no se especifica. Evita que los lectores de pantalla anuncien como deshabilitados los controles de la leyenda.
 
 ## Controles deshabilitados
