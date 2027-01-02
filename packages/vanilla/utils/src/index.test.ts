@@ -319,9 +319,39 @@ describe("Utils", () => {
       expect(tab()).toBe("x");
     });
 
-    it("leaves focus where it was when nothing in the container takes it", () => {
+    it("focuses the container when nothing in it takes the focus, and gives it back", () => {
       outside.focus();
+      container = document.createElement("div");
+      container.innerHTML = "<p>Text</p>";
+      document.body.append(container);
+      const focus = vi.spyOn(container, "focus");
+      const trap = trapFocusIn(container);
+
+      expect(document.activeElement).toBe(container);
+      // The page stays where the user left it.
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+      trap.deactivate();
+      expect(document.activeElement?.id).toBe("outside");
+      expect(container.hasAttribute("tabindex")).toBe(false);
+    });
+
+    it("brings focus that left back to the container when nothing in it takes the focus", () => {
       mount("<p>Text</p>");
+      outside.focus();
+      expect(document.activeElement).toBe(container);
+
+      leaveFocusOnBody();
+      tab();
+      expect(document.activeElement).toBe(container);
+    });
+
+    it("leaves focus where it was when its container does not take it either", () => {
+      outside.focus();
+      container = document.createElement("div");
+      document.body.append(container);
+      // An inert container, which happy-dom would focus.
+      container.focus = () => {};
+      trapFocusIn(container);
 
       expect(document.activeElement?.id).toBe("outside");
     });
@@ -434,7 +464,10 @@ describe("Utils", () => {
         outside.focus();
         mount('<button id="h1"></button><button id="h2"></button>', ["h1", "h2"]);
 
-        expect([tab(), shiftTab()]).toEqual(["outside", "outside"]);
+        for (const press of [tab, shiftTab]) {
+          press();
+          expect(document.activeElement).toBe(container);
+        }
       });
 
       it("stops on a tab stop that passes the focus on to another element", () => {

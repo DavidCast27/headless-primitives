@@ -163,6 +163,31 @@ describe("hp-toolbar tab stop — which item gets it", () => {
     expect(stops()).not.toContain("r1");
   });
 
+  const group = `<div role="radiogroup">
+    <div id="r1" role="radio"></div>
+    <div id="r2" role="radio" aria-checked="true"></div>
+  </div>`;
+
+  it("enters a group at its start through the checked item, also while it is hidden", async () => {
+    container.hidden = true;
+    await mount(group + buttons("x"));
+    expect(stops()).toEqual(["r2"]);
+  });
+
+  it("enters a group through its checked item when the one before leaves while hidden", async () => {
+    await mount(buttons("x") + group);
+    expect(stops()).toEqual(["x"]);
+    container.hidden = true;
+    get("x").remove();
+    await settle();
+    expect(stops()).toEqual(["r2"]);
+  });
+
+  it("enters a group through its first item when the checked one cannot be used", async () => {
+    await mount(group.replace('id="r2"', 'id="r2" hidden') + buttons("x"));
+    expect(stops()).toEqual(["r1"]);
+  });
+
   it.each([
     `<div role="dialog">${buttons("m")}</div>`,
     `<div role="alertdialog">${buttons("m")}</div>`,

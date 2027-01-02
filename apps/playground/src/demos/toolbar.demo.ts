@@ -1,4 +1,5 @@
 import { ComponentDemo } from "../types";
+import "@demo-styles/toolbar.css";
 import "../styles/toolbar.css";
 
 export const toolbarDemo: ComponentDemo = {
