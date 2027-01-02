@@ -8,6 +8,11 @@ import {
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 
+// Until it is defined, a toolbar does nothing for the group. Not with `:defined`, which happy-dom
+// does not know.
+const findToolbar = (group: Element) =>
+  customElements.get("hp-toolbar") ? group.closest("hp-toolbar") : null;
+
 // What hp-toolbar counts as a popup. It has its own tab stops, also inside a toolbar.
 const POPUP =
   "[role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], dialog, [popover]";
@@ -49,10 +54,8 @@ export class HeadlessRadioGroup extends FormAssociatedElement {
     list: this._list,
     mode: () => (this._toolbar ? "focus-only" : "tab-stop"),
     // APG: the checked radio, or the first one while none is. Not the last one used.
-    entry: () => {
-      const usable = this._getRadios().filter((radio) => this._navigation.isUsable(radio));
-      return usable.find((radio) => this._isSelected(radio)) ?? usable[0];
-    },
+    entry: () =>
+      this._findChecked() ?? this._getRadios().find((radio) => this._navigation.isUsable(radio)),
     itemValue: (item) => valueOf(item as HeadlessRadio),
   });
 
@@ -150,8 +153,8 @@ export class HeadlessRadioGroup extends FormAssociatedElement {
 
   private _syncRadios() {
     this._getRadios().forEach((radio) => radio.setChecked?.(this._isSelected(radio)));
+    this._focus.sync();
     if (this._toolbar) this._moveToolbarStop();
-    else this._focus.sync();
     // As with native radios, a checked radio that is disabled is not sent. In a disabled
     // group, all of them are.
     const isSent = this._getRadios().some((each) => this._isSelected(each) && !isDisabled(each));
@@ -162,10 +165,16 @@ export class HeadlessRadioGroup extends FormAssociatedElement {
     return valueOf(radio) === this._value;
   }
 
+  /** The checked radio, if the user can go to it. */
+  private _findChecked(): HeadlessRadio | undefined {
+    return this._getRadios().find(
+      (radio) => this._isSelected(radio) && this._navigation.isUsable(radio),
+    );
+  }
+
   /** The toolbar around the group, which then owns the tab stop and some of the keys. */
   private get _toolbar(): Element | null {
-    // Until it is defined, it does nothing for the group.
-    const toolbar = this.closest("hp-toolbar:defined");
+    const toolbar = findToolbar(this);
     return toolbar?.contains(this.closest(POPUP)) ? null : toolbar;
   }
 
@@ -173,11 +182,8 @@ export class HeadlessRadioGroup extends FormAssociatedElement {
   // The user enters through the checked one.
   private _moveToolbarStop() {
     if (this._focus.current) return;
-    const radios = this._getRadios();
-    const stop = radios.find((radio) => radio.getAttribute("tabindex") === "0");
-    const checked = radios.find(
-      (radio) => this._isSelected(radio) && this._navigation.isUsable(radio),
-    );
+    const stop = this._getRadios().find((radio) => radio.getAttribute("tabindex") === "0");
+    const checked = this._findChecked();
     if (!stop || !checked || stop === checked) return;
     stop.setAttribute("tabindex", "-1");
     checked.setAttribute("tabindex", "0");
@@ -211,6 +217,9 @@ export class HeadlessRadioGroup extends FormAssociatedElement {
     const next = this._navigation.next(event, radio) as HeadlessRadio | null | undefined;
     if (next === undefined) return;
     event.preventDefault();
+    // A toolbar around the popup of the group would also move the focus, and out of the popup
+    // from the last radio.
+    if (!isInToolbar && findToolbar(this)) event.stopPropagation();
     if (!next) return;
     this._focus.move(next);
     // APG: in a toolbar the user goes past the radios to reach the other items.
