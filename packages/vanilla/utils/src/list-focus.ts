@@ -207,11 +207,12 @@ export class ListFocus {
 
   private _remember(item: HTMLElement, focused: Element, items: HTMLElement[]) {
     const { itemValue } = this._options;
-    this._lastUsed = item;
     const entries = items.map((each) => ({ item: each, value: itemValue?.(each) ?? null }));
     const isNew = this._place?.item !== item;
     this._place = { item, focused, entries };
+    // `markUsed()` can have named another one since this one got the focus.
     if (!isNew) return;
+    this._lastUsed = item;
     this._isInView = true;
     this._viewObserver?.disconnect();
     // jsdom does not have it.
@@ -255,9 +256,9 @@ export class ListFocus {
       const tabindex = item === stop ? "0" : "-1";
       const written = item.getAttribute("tabindex");
       if (written === tabindex || !hasConnected(item)) continue;
-      // Some components take it away while they are disabled, so that a click does not focus them.
-      if (written === null && isItemDisabled(this._options.list, item)) continue;
-      item.setAttribute("tabindex", tabindex);
+      // Without it, a click does not focus a disabled item. A component can keep its own "-1" there.
+      if (isItemDisabled(this._options.list, item)) item.removeAttribute("tabindex");
+      else item.setAttribute("tabindex", tabindex);
     }
   }
 

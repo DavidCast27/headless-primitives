@@ -174,8 +174,8 @@ describe("the tab stop", () => {
     expect(tabStops()).toEqual(["b"]);
   });
 
-  it("leaves a disabled item without a tabindex if its component took it away", () => {
-    setup({}, `<i id="a"></i><i id="b" disabled></i><i id="c" disabled tabindex="0"></i>`);
+  it("gives no tabindex to a disabled item, and leaves it the -1 of its component", () => {
+    setup({}, `<i id="a"></i><i id="b" disabled></i><i id="c" disabled tabindex="-1"></i>`);
     expect($("#b").hasAttribute("tabindex")).toBe(false);
     expect($("#c").getAttribute("tabindex")).toBe("-1");
   });
@@ -238,6 +238,28 @@ describe("the tab stop", () => {
     const { focus } = setup();
     focus.markUsed($("#c"));
     expect(tabStops()).toEqual(["c"]);
+  });
+
+  it("is that item after the focus leaves another one", async () => {
+    const { focus } = setup();
+    focus.move($("#b"));
+    focus.markUsed($("#d"));
+    await settle();
+    await nextFrame();
+    expect(tabStops()).toEqual(["b"]);
+    $("#after").focus();
+    expect(tabStops()).toEqual(["d"]);
+  });
+
+  it("is taken from a disabled item, also if the page writes it there", async () => {
+    setup();
+    $("#b").setAttribute("disabled", "");
+    $("#b").removeAttribute("tabindex");
+    $("#b").setAttribute("tabindex", "0");
+    await settle();
+    await nextFrame();
+    expect(tabStops()).toEqual(["a"]);
+    expect($("#b").hasAttribute("tabindex")).toBe(false);
   });
 
   it("writes only on two items when the focus goes from one to another", async () => {
