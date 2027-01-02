@@ -236,6 +236,8 @@ for (const subject of subjectsOf("M6")) {
         await use(check, outer, control, { to: 1, name: "the outer one" });
         await checkLooks(check, inner, control, 0, "the inner one, before it is used");
         await use(check, inner, control, { name: "the inner one" });
+        // Where it was after the first step
+        if (subject.isInnerInItem) await outer.part("trigger").focus();
         await checkLooks(check, outer, control, 1, "the outer one, after the inner one is used");
         await use(check, outer, control, { from: 2, name: "the outer one" });
       }),
