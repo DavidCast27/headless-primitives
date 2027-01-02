@@ -335,6 +335,23 @@ describe("Positioner", () => {
       }
     });
 
+    it("writes no margin while a transition moves the panel", () => {
+      const panel = panelWith({ ...narrow(900), container: 250 });
+      place(panel, at(900, 200));
+      const { left, marginRight } = panel.style;
+      const { x, y } = panel.getBoundingClientRect();
+      // Halfway, and both of them a little rounded.
+      panel.getBoundingClientRect = () => new DOMRect(x + 10, y, 250, 100);
+      compute(panel, {
+        left: `${parseFloat(left) + 10}px`,
+        marginRight: `${parseFloat(marginRight) - 10.05}px`,
+      });
+      const write = vi.spyOn(panel.style, "setProperty");
+      nextFrame();
+      expect(write).not.toHaveBeenCalled();
+      expect([panel.style.left, panel.style.marginRight]).toEqual([left, marginRight]);
+    });
+
     it("keeps it when it opens again", async () => {
       const panel = panelWith({ ...narrow(900), container: 250, margin: [0, 10, 0, 0] });
       const positioner = place(panel, at(900, 200));
@@ -719,6 +736,12 @@ describe("Positioner", () => {
       });
       place(tall, at(110, 100, 0, 0), beside);
       expect(placeOf(tall)).toEqual([110, 50, "inline-end", "start"]);
+      // And from 100 to 300.
+      const scene = { parent: scrollBox(0.5), origin: { x: 100, y: 50 }, scale: 0.5 };
+      const wide = panelWith({ width: 1000, height: 100, ...scene });
+      place(wide, at(150, 60));
+      expect(wide.style.maxWidth).toBe("400px");
+      expect(placeOf(wide)).toEqual([100, 80, "bottom", "start"]);
     });
 
     it("does not count the overflow of the body, which is the one of the window", () => {
