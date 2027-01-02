@@ -128,8 +128,8 @@ export class Positioner {
     const isRtl = style.direction === "rtl";
     const canScroll = style.overflowY !== "visible";
     const isAtPoint = !around.width && !around.height;
-    const scale = scaleAround(panel, style);
     const map = mapAround(panel);
+    const scale = scaleAround(panel, style, map);
     /** The `left` and `top` that put it there. It is corrected by how far it is now. */
     const insetsAt = (left: number, top: number) => {
       const rect = panel.getBoundingClientRect();
@@ -574,12 +574,14 @@ function setAttribute(el: HTMLElement, name: string, value: string) {
 }
 
 /** The scale that the ancestors give to `el`, without the one of its own entry animation. */
-function scaleAround(el: HTMLElement, style: CSSStyleDeclaration) {
+function scaleAround(el: HTMLElement, style: CSSStyleDeclaration, map: DOMMatrix | null) {
   const rect = el.getBoundingClientRect();
-  const own = ownTransform(el, style);
+  const { scaleX, scaleY } = ownTransform(el, style);
+  const { a = 1, b = 0, c = 0, d = 1 } = map ?? {};
+  // A closed panel can have a scale of 0, and then no size to measure.
   return {
-    x: scaleOf(rect.width, el.offsetWidth * own.scaleX),
-    y: scaleOf(rect.height, el.offsetHeight * own.scaleY),
+    x: scaleX ? scaleOf(rect.width, el.offsetWidth * scaleX) : Math.hypot(a, b),
+    y: scaleY ? scaleOf(rect.height, el.offsetHeight * scaleY) : Math.hypot(c, d),
   };
 }
 

@@ -1202,6 +1202,17 @@ describe("Positioner", () => {
       expect(isShort.getAttribute("data-side")).toBe("top");
     });
 
+    it("knows the scale of an ancestor while its own one is 0", () => {
+      const parent = el();
+      compute(parent, { transform: "matrix(0.5, 0, 0, 0.5, 0, 0)" });
+      const own = { css: { scale: "0", transformOrigin: "100px 50px" }, scale: 0, x: 100, y: 50 };
+      const panel = panelWith({ ...size, parent, scale: 0.5, own });
+      // It has room for the 50px that it is going to have, and not for 100.
+      place(panel, at(300, 600));
+      expect([panel.style.left, panel.style.top]).toEqual(["600px", "1240px"]);
+      expect(panel.getAttribute("data-side")).toBe("bottom");
+    });
+
     it("takes an anchor of its width up to the edge of the window for room", () => {
       const panel = panelWith({ width: 333.6, height: 100 });
       place(panel, at(1000 - 333.6, 200, 333.6));
