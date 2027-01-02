@@ -178,6 +178,79 @@ describe("hp-fieldset-legend in a copy, or in another fieldset", () => {
     expect(fieldset.getAttribute("aria-labelledby")).toBe(`${fieldset.baseId}-legend`);
   });
 
+  /**
+   * Puts a legend in a connected fieldset. While something connects, happy-dom repeats the last
+   * answer of querySelectorAll(), unless something is written before.
+   */
+  const add = (fieldset: Element, id: string, where: "append" | "prepend" = "append") => {
+    const legend = document.createElement("hp-fieldset-legend");
+    legend.id = id;
+    fieldset.toggleAttribute("data-written");
+    fieldset[where](legend);
+    return legend;
+  };
+  const nameOf = (fieldset: Element) => fieldset.getAttribute("aria-labelledby");
+
+  it("is not named by a legend with an id of the author that left, and is by the next one", () => {
+    const fieldset = mount(`<hp-fieldset-legend id="first"></hp-fieldset-legend>`);
+    expect(nameOf(fieldset)).toBe("first");
+    legendOf(fieldset).remove();
+    expect(nameOf(fieldset)).toBeNull();
+    add(fieldset, "second");
+    expect(nameOf(fieldset)).toBe("second");
+    add(fieldset, "third", "prepend");
+    expect(nameOf(fieldset)).toBe("third");
+    legendOf(fieldset).remove();
+    expect(nameOf(fieldset)).toBe("second");
+  });
+
+  it("names the fieldset where a legend with an id of the author moves", () => {
+    const first = mount(`<hp-fieldset-legend id="mine"></hp-fieldset-legend>`);
+    const second = document.createElement("hp-fieldset");
+    document.body.append(second);
+    second.toggleAttribute("data-written");
+    second.append(legendOf(first));
+    expect(nameOf(first)).toBeNull();
+    expect(nameOf(second)).toBe("mine");
+  });
+
+  it("forgets in a copy the legend that leaves it", () => {
+    const original = mount(`<hp-fieldset-legend id="mine"></hp-fieldset-legend>`);
+    const copy = original.cloneNode(true) as HeadlessFieldset;
+    document.body.append(copy);
+    legendOf(copy).remove();
+    expect(nameOf(copy)).toBeNull();
+    expect(nameOf(original)).toBe("mine");
+  });
+
+  it("keeps the aria-labelledby of the author when legends come and go", () => {
+    const fieldset = mount("", 'aria-labelledby="title"');
+    const legend = add(fieldset, "mine");
+    expect(nameOf(fieldset)).toBe("title");
+    legend.remove();
+    expect(nameOf(fieldset)).toBe("title");
+  });
+
+  it("keeps what another component added next to its legend", () => {
+    const fieldset = mount(LEGEND);
+    fieldset.setAttribute("aria-labelledby", `label ${nameOf(fieldset)}`);
+    legendOf(fieldset).remove();
+    expect(nameOf(fieldset)).toBe("label");
+  });
+
+  it("gives each of two legends its own id", () => {
+    const fieldset = mount(LEGEND + LEGEND);
+    const ids = Array.from(fieldset.children, (legend) => legend.id);
+    expect(new Set(ids).size).toBe(2);
+    expect(nameOf(fieldset)).toBe(ids[0]);
+  });
+
+  it("does not take the legend of a fieldset inside", () => {
+    const fieldset = mount(`<hp-fieldset>${LEGEND}</hp-fieldset>`);
+    expect(nameOf(fieldset)).toBeNull();
+    expect(nameOf(fieldset.querySelector("hp-fieldset")!)).toBe(legendOf(fieldset).id);
+  });
+
   it("gives a legend that moves the id of the fieldset where it is now", () => {
     const first = mount(LEGEND);
     const second = document.createElement("hp-fieldset") as HeadlessFieldset;

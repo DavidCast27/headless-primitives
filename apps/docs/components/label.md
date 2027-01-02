@@ -136,5 +136,5 @@ Asocia texto al control con ID `for`: en click enfoca y dispara `click` en el de
 Un `<label>` nativo solo se asocia con controles nativos y con los componentes que usan [`ElementInternals`](/guide/forms): `hp-checkbox`, `hp-color-picker`, `hp-pin-input`, `hp-radio-group`, `hp-select`, `hp-slider` y `hp-switch`. `hp-label` funciona con cualquier componente:
 
 - **Click to Focus**: Traslada el foco al control referenciado por `for`.
-- **aria-labelledby**: Si el destino no tiene `aria-labelledby`, lo vincula automáticamente con el `id` de la etiqueta.
+- **aria-labelledby**: Si el destino no tiene `aria-labelledby`, lo vincula automáticamente con el `id` de la etiqueta. Si ya tiene uno, se respeta. El vínculo se quita cuando la etiqueta sale de la página o cambia su `for`.
 - **No Selection**: Previene selección accidental de texto en doble-click.
