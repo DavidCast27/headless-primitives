@@ -1,4 +1,4 @@
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import { FormAssociatedElement, customElement } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { SliderOrientation } from "./types.js";
 
@@ -31,13 +31,14 @@ const GENERATED_LABEL_ID = /^hp-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}-labe
 const FIELDSET_MARK = "data-hp-fieldset-disabled";
 
 @customElement("hp-slider")
-export class HeadlessSlider extends HeadlessElement {
+export class HeadlessSlider extends FormAssociatedElement {
   // The value that was asked for: see `_value`.
   private _requested = 0;
+  /** What was asked for when it first connects. `undefined` until then. */
+  private _defaultRequested: number | undefined;
   private _min = 0;
   private _max = 100;
   private _step = 1;
-  private _disabled = false;
   private _orientation: SliderOrientation = "horizontal";
   private _label = "";
   private _showValue = false;
@@ -52,6 +53,8 @@ export class HeadlessSlider extends HeadlessElement {
   private _output: HTMLOutputElement | null = null;
   private _dragging = false;
   private _dragPointerId: number | null = null;
+  /** The form was reset during the drag, and no move has changed the value since. */
+  private _isResetInDrag = false;
   private _mirroringMax = false;
 
   // ── Public API ──────────────────────────────────────────────────────────────
@@ -106,14 +109,13 @@ export class HeadlessSlider extends HeadlessElement {
     this._sync();
   }
 
-  @property({ type: Boolean, reflect: true })
-  get disabled(): boolean {
-    return this._disabled;
+  override get disabled(): boolean {
+    return super.disabled;
   }
-  set disabled(v: boolean) {
+  override set disabled(v: boolean) {
+    // Before the change: a listener of hp-change finds the slider enabled.
     if (v) this._commitDrag();
-    this._disabled = v;
-    this._sync();
+    super.disabled = v;
   }
 
   @property({ type: String })
@@ -169,8 +171,10 @@ export class HeadlessSlider extends HeadlessElement {
 
     // A slider that is moved keeps its state: the attributes only say where it started.
     if (!this._rail) this._readAttributes();
+    this._defaultRequested ??= this._requested;
 
     this._connectParts();
+    this.addEventListener("click", this._onClick);
     this._sync();
     requestAnimationFrame(() => this._sync());
   }
@@ -187,8 +191,6 @@ export class HeadlessSlider extends HeadlessElement {
 
     const rawValue = this.getAttribute("value");
     if (rawValue !== null) this._value = toValue(rawValue) ?? 0;
-
-    if (this.hasAttribute("disabled")) this._disabled = true;
 
     const rawOrientation = this.getAttribute("orientation") as SliderOrientation;
     if (rawOrientation === "vertical") this._orientation = "vertical";
@@ -207,6 +209,21 @@ export class HeadlessSlider extends HeadlessElement {
     this._releaseDrag();
   }
 
+  override formDisabledCallback() {
+    if (this.isDisabled) this._commitDrag();
+    this._sync();
+  }
+
+  // As with a native range, neither of these reports a change.
+  formResetCallback() {
+    this._isResetInDrag = this._dragging;
+    this.value = this._defaultRequested ?? 0;
+  }
+
+  formStateRestoreCallback(state: string) {
+    this.value = Number(state);
+  }
+
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
     // The property already has what _mirrorMax() writes.
     if (name === "max" && this._mirroringMax) return;
@@ -216,9 +233,6 @@ export class HeadlessSlider extends HeadlessElement {
     if (old === next || !this.isConnected) return;
 
     switch (name) {
-      case "disabled":
-        this._disabled = next !== null;
-        break;
       case "orientation":
         this._orientation = next === "vertical" ? "vertical" : "horizontal";
         break;
@@ -326,8 +340,21 @@ export class HeadlessSlider extends HeadlessElement {
 
   // ── Event Handlers ────────────────────────────────────────────────────────
 
+  // The browser and hp-label send the click on a label to the slider itself. As with a native
+  // range, it takes the focus.
+  private _onClick = (e: MouseEvent) => {
+    if (e.target !== this || this.isDisabled || this._isOnBackground(e)) return;
+    this._thumb?.focus();
+  };
+
+  /** Whether the user pressed the slider itself. The click of a label has the point of the label. */
+  private _isOnBackground({ isTrusted, clientX, clientY }: MouseEvent): boolean {
+    const root = this.getRootNode() as Document | ShadowRoot;
+    return isTrusted && this.contains(root.elementFromPoint(clientX, clientY));
+  }
+
   private _onKeydown = (e: KeyboardEvent) => {
-    if (this._disabled) return;
+    if (this.isDisabled) return;
 
     let newValue = this._value;
     const bigStep = this._step * 10;
@@ -371,7 +398,7 @@ export class HeadlessSlider extends HeadlessElement {
   };
 
   private _onPointerdown = (e: PointerEvent) => {
-    if (this._disabled) return;
+    if (this.isDisabled) return;
     // One pointer drags at a time: another finger on the slider does not take the drag over.
     if (this._dragging && e.pointerId !== this._dragPointerId) return;
     e.preventDefault();
@@ -386,6 +413,7 @@ export class HeadlessSlider extends HeadlessElement {
     // The thumb captures the pointer, so its events keep coming wherever it goes, and they
     // bubble to the document.
     this._dragging = true;
+    this._isResetInDrag = false;
     this._dragPointerId = e.pointerId;
     document.addEventListener("pointermove", this._onPointermove);
     document.addEventListener("pointerup", this._onPointerup);
@@ -402,6 +430,7 @@ export class HeadlessSlider extends HeadlessElement {
     if (!this._isDragPointer(e)) return;
     const newValue = this._valueFromPointer(e);
     if (newValue !== null && newValue !== this._value) {
+      this._isResetInDrag = false;
       this._value = newValue;
       this._sync();
       this.emit("input", { value: this._value });
@@ -411,8 +440,7 @@ export class HeadlessSlider extends HeadlessElement {
   private _onPointerup = (e: PointerEvent) => {
     if (!this._isDragPointer(e)) return;
     this._releaseDrag();
-    this._keepChosenValue();
-    this.emit("change", { value: this._value });
+    this._reportDrag();
   };
 
   // Only for a pointer that was taken away: after a release or a cancel the drag has already
@@ -427,8 +455,8 @@ export class HeadlessSlider extends HeadlessElement {
   }
 
   /**
-   * Ends a drag that no release will end, because the slider is about to be disabled, and commits
-   * the value it reached: `hp-input` has already reported it.
+   * Ends a drag that no release will end, because the slider is disabled, and commits the value
+   * it reached: `hp-input` has already reported it.
    */
   private _commitDrag() {
     const pointerId = this._dragPointerId;
@@ -439,6 +467,12 @@ export class HeadlessSlider extends HeadlessElement {
     } catch {
       // It rejects a pointer that is not active, such as the one of a synthetic event.
     }
+    this._reportDrag();
+  }
+
+  /** Reports the value of a drag that has ended, unless it is the one of a reset. */
+  private _reportDrag() {
+    if (this._isResetInDrag) return;
     this._keepChosenValue();
     this.emit("change", { value: this._value });
   }
@@ -587,20 +621,21 @@ export class HeadlessSlider extends HeadlessElement {
     if (!this._thumb) return;
 
     const pct = this.percentage;
+    const isDisabled = this.isDisabled;
 
     this._thumb.setAttribute("aria-valuemin", String(this._min));
     this._thumb.setAttribute("aria-valuemax", String(this._max));
     this._thumb.setAttribute("aria-valuenow", String(this._value));
     this._thumb.setAttribute("aria-valuetext", `${this._value}${this._valueSuffix}`);
     this._thumb.setAttribute("aria-orientation", this._orientation);
-    this._thumb.setAttribute("tabindex", this._disabled ? "-1" : "0");
+    this._thumb.setAttribute("tabindex", isDisabled ? "-1" : "0");
 
     this.style.setProperty("--hp-slider-percentage", `${pct}%`);
 
     this.setAttribute("data-orientation", this._orientation);
     this.setAttribute("data-value", String(this._value));
 
-    if (this._disabled) {
+    if (isDisabled) {
       this.setAttribute("aria-disabled", "true");
       this.setAttribute("data-disabled", "true");
     } else {
@@ -612,5 +647,8 @@ export class HeadlessSlider extends HeadlessElement {
     if (this._output) {
       this._output.textContent = `${this._value}${this._valueSuffix}`;
     }
+
+    // The state is what was asked for: the range can arrive after the browser restores it.
+    this.setFormValue(isDisabled ? null : String(this._value), String(this._requested));
   }
 }
