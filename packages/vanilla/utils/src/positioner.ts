@@ -123,9 +123,12 @@ export class Positioner {
     };
 
     // The automatic width comes from what `left` and `margin-right` leave of the container. With
-    // the same sum in every place, it is always the one that it has from the edge of its anchor.
+    // the same sum in every place, it is always the one that it has from the edge of its anchor. The
+    // container of a fixed panel is the window, where an anchor can be next to the right edge: that
+    // one always has the width that it has from the left edge.
     const pageMarginRight = toNumber(pageStyleOf(panel, style, "margin-right"));
-    const [startLeft] = insetsAt(isBeside ? around.right : around.left, around.top);
+    const edge = isBeside ? around.right : around.left;
+    const [startLeft] = insetsAt(style.position === "fixed" ? area.left : edge, around.top);
     const sum = startLeft + toNumber(style.marginLeft) + pageMarginRight;
     if (isAtPoint) {
       // It can be anywhere in the container, also where nothing is left.

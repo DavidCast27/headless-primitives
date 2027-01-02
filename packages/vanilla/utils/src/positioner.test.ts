@@ -345,6 +345,17 @@ describe("Positioner", () => {
       expect([...placeOf(panel), widthOf(panel)]).toEqual(before);
     });
 
+    // Its container is the window, and not an element as wide as the anchor.
+    it("is as wide as its content near the edge of the window, when it is fixed", () => {
+      const panel = panelWith({ width: 600, height: 100, container: 1000 });
+      compute(panel, { position: "fixed" });
+      place(panel, at(900, 200));
+      for (let frame = 0; frame < 3; frame++) {
+        expect([...placeOf(panel), widthOf(panel)]).toEqual([380, 220, "bottom", "end", 600]);
+        nextFrame();
+      }
+    });
+
     it("does not depend on where a point is", () => {
       const panel = panelWith(narrow(300));
       place(panel, at(340, 200, 0, 0), beside);
