@@ -6,8 +6,9 @@
  * markup has it.
  */
 export const fixtures = [
-  // Checked and with a name, so that the form sends them. Before the fieldset, which has a switch.
+  // With a name, and checked, so that the form sends them. Before the fieldset, which has a switch.
   `<hp-checkbox name="n" checked=""></hp-checkbox>`,
+  `<hp-slider name="n"></hp-slider>`,
   `<hp-switch name="n" checked=""></hp-switch>`,
   // Inside its group, a toggle takes `pressed` from it, and a color element the color.
   `<hp-toggle value="a">A</hp-toggle>`,
@@ -28,7 +29,7 @@ export const fixtures = [
     <hp-carousel-dot index="0"></hp-carousel-dot><hp-carousel-dot index="1"></hp-carousel-dot><hp-carousel-dot index="2"></hp-carousel-dot>
   </hp-carousel>`,
   `<hp-collapsible><hp-collapsible-trigger>A</hp-collapsible-trigger><hp-collapsible-content>a</hp-collapsible-content></hp-collapsible>`,
-  `<hp-color-picker>
+  `<hp-color-picker name="n">
     <hp-color-area></hp-color-area><hp-color-slider></hp-color-slider><hp-color-input></hp-color-input>
   </hp-color-picker>`,
   `<hp-combobox>
@@ -84,7 +85,7 @@ export const fixtures = [
     <hp-scroll-area-viewport><hp-scroll-area-content>Text</hp-scroll-area-content></hp-scroll-area-viewport>
     <hp-scroll-area-scrollbar><hp-scroll-area-thumb></hp-scroll-area-thumb></hp-scroll-area-scrollbar>
   </hp-scroll-area>`,
-  `<hp-select>
+  `<hp-select name="n" value="a">
     <hp-select-trigger><hp-select-value></hp-select-value></hp-select-trigger>
     <hp-select-content><hp-select-item value="a">Apple</hp-select-item><hp-select-item value="b">Banana</hp-select-item></hp-select-content>
   </hp-select>`,
@@ -186,6 +187,7 @@ export const declarations: Record<string, Declaration> = {
   "hp-color-input.format": oneOf("rgb", "hsl", "hex"),
   "hp-color-input.label": text("Accent"),
   "hp-color-input.value": color,
+  "hp-color-picker.form": form,
   "hp-color-picker.format": oneOf("rgb", "hsl"),
   "hp-color-picker.value": color,
   "hp-color-slider.channel": oneOf("alpha", "saturation", "brightness"),
@@ -236,9 +238,11 @@ export const declarations: Record<string, Declaration> = {
   },
   "hp-scroll-area-scrollbar.orientation": oneOf("horizontal"),
   "hp-scroll-area.orientation": oneOf("horizontal", "both"),
+  "hp-select.form": form,
   "hp-select.value": text("b"),
   "hp-separator.orientation": oneOf("vertical"),
   "hp-skeleton.as": text("circle"),
+  "hp-slider.form": form,
   "hp-slider.orientation": oneOf("vertical"),
   "hp-stepper.orientation": oneOf("vertical"),
   // There are three steps, so 3 is not one.

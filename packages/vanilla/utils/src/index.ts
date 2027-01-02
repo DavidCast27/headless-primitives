@@ -5,6 +5,7 @@ export * from "./focusable.js";
 export * from "./uid.js";
 export * from "./custom-element.js";
 export * from "./overlay-position.js";
+export * from "./positioner.js";
 export { closeOverlaysIn, dismissOverlayOnTopIn } from "./old-layers.js";
 export * from "./menu-controller.js";
 export * from "./trigger-tabindex.js";
@@ -13,6 +14,8 @@ export * from "./property-values.js";
 export * from "./layer.js";
 export * from "./keyboard.js";
 export * from "./parts.js";
+export { ListNavigation, type ListOptions } from "./list-navigation.js";
+export * from "./list-focus.js";
 export * from "./focus-trap.js";
 export * from "./modal.js";
 

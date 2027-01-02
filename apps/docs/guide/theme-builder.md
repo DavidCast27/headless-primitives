@@ -21,7 +21,7 @@ El constructor está dividido en dos paneles:
 
 ## Generar tu CSS
 
-Una vez que hayas ajustado los tokens a tu gusto, tienes dos opciones para exportar el CSS:
+Una vez que hayas ajustado los tokens a tu gusto, tienes tres opciones para exportarlo:
 
 ### 1. Solo las sobreescrituras (recomendado)
 
@@ -31,7 +31,7 @@ Haz clic en el botón **Copiar** dentro del panel "CSS generado (solo sobreescri
 
 Haz clic en **Copiar CSS completo** en la barra de cabecera. Esto incluye todos los tokens, incluso los que no modificaste, lo que es útil si quieres un archivo de tema autocontenido.
 
-Pega el bloque copiado en el archivo CSS de tu proyecto, normalmente el mismo que importa `@headless-primitives/styles`:
+Pega el bloque de cualquiera de estas dos opciones en el archivo CSS de tu proyecto, normalmente el mismo que importa `@headless-primitives/styles`:
 
 ```css
 /* tu-archivo.css */
@@ -48,6 +48,57 @@ Pega el bloque copiado en el archivo CSS de tu proyecto, normalmente el mismo qu
 ```
 
 Todos los tokens están en `:root`, por lo que se aplican en cascada a todos los componentes `hp-*` automáticamente. Consulta la [referencia completa de tokens](@styles — Capa de Theming](./styles-theming.md)) para conocer la lista completa y sus garantías de contraste WCAG.
+
+### 3. Colores de VitePress
+
+Si documentas tu sistema de diseño con VitePress, haz clic en **Copiar colores de VitePress** en la barra de cabecera. Copia los colores del tema como variables `--vp-c-*`, para que el sitio use tu marca, tus fondos, tus textos y tus bordes:
+
+| Variable de VitePress                             | Sale de                                                  |
+| ------------------------------------------------- | -------------------------------------------------------- |
+| `--vp-c-brand-1`, `--vp-c-brand-2`                | `--hp-accent`, `--hp-accent-hover`                       |
+| `--vp-c-brand-3`, `--vp-c-brand-soft`             | Se calculan a partir de `--hp-accent`                    |
+| `--vp-c-bg`, `--vp-c-bg-elv`, `--vp-c-bg-soft`    | `--hp-bg`, `--hp-surface`, `--hp-bg-subtle`              |
+| `--vp-c-divider`, `--vp-c-border`                 | `--hp-border`, `--hp-border-strong`                      |
+| `--vp-c-text-1`, `--vp-c-text-2`, `--vp-c-text-3` | `--hp-text`, `--hp-text-secondary`, `--hp-text-disabled` |
+
+Los demás tokens no se exportan. Las variables de VitePress que no dependen de las de la tabla conservan su valor: por ejemplo `--vp-c-bg-alt`, el fondo de la barra lateral y de los bloques de código.
+
+VitePress usa `--vp-c-brand-2` al pasar el puntero tanto por los enlaces como por el botón de marca, que tiene texto blanco: en modo oscuro, un `--hp-accent-hover` claro se lee bien en un enlace, pero puede dejar poco contraste en el botón.
+
+Pega el bloque en el CSS de tu tema, después de importar el tema por defecto:
+
+```ts
+// .vitepress/theme/index.ts
+import DefaultTheme from "vitepress/theme";
+import "./custom.css"; // pega aquí el bloque
+
+export default DefaultTheme;
+```
+
+#### Modo claro y modo oscuro
+
+VitePress tiene colores distintos para cada modo, así que el bloque copiado solo cambia **el modo en el que está esta página** al copiar: usa `:root:not(.dark)` en modo claro y `.dark` en modo oscuro. El otro modo conserva sus colores. El botón **Oscuro** de la vista previa no influye.
+
+Para cambiar los dos modos:
+
+1. Edita los colores en modo claro, copia el bloque y pégalo en tu CSS.
+2. Cambia esta página a modo oscuro con el interruptor del sitio y recárgala, para empezar con los valores de ese modo. Al recargar se pierden los cambios del editor.
+3. Edita los colores, copia el segundo bloque y pégalo debajo del primero.
+
+```css
+/* .vitepress/theme/custom.css */
+:root:not(.dark) {
+  --vp-c-brand-1: #7c3aed;
+  /* ... */
+}
+
+.dark {
+  --vp-c-brand-1: #c4b5fd;
+  /* ... */
+}
+```
+
+`--vp-c-brand-soft` y, en modo oscuro, `--vp-c-brand-3` usan `color-mix()`, que necesita Chrome 111, Firefox 113, Safari 16.2 o una versión posterior.
 
 ---
 

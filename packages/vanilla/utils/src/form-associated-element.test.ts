@@ -25,6 +25,9 @@ class TestControl extends FormAssociatedElement {
   get blocked() {
     return this.isInDisabledFieldset;
   }
+  get off() {
+    return this.isDisabled;
+  }
 }
 
 function mount(html: string) {
@@ -95,6 +98,34 @@ describe("FormAssociatedElement", () => {
     expect(control.hasAttribute("form")).toBe(false);
     control.form = 7;
     expect(control.getAttribute("form")).toBe("7");
+  });
+});
+
+describe("name and disabled of FormAssociatedElement", () => {
+  beforeEach(installFakeInternals);
+  afterEach(removeFakeInternals);
+
+  it("are in the attributes at once, where the form reads them", () => {
+    const { form, control } = mount(`<form>${CONTROL}</form>`);
+    control.send("a");
+    control.name = "tier";
+    expect(entries(form)).toEqual([["tier", "a"]]);
+    control.disabled = true;
+    expect(entries(form)).toEqual([]);
+    control.disabled = false;
+    control.name = null as unknown as string;
+    expect([control.name, entries(form)]).toEqual(["", []]);
+  });
+
+  it("report a change of disabled, and isDisabled also counts the fieldset", () => {
+    const { control } = mount(`<hp-fieldset>${CONTROL}</hp-fieldset>`);
+    expect(control.off).toBe(false);
+    control.disabled = true;
+    expect(control.disabledCalls).toHaveBeenCalled();
+    expect(control.off).toBe(true);
+    control.disabled = false;
+    control.parentElement!.setAttribute("disabled", "");
+    expect([control.off, control.disabled]).toEqual([true, false]);
   });
 });
 

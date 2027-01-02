@@ -1090,6 +1090,222 @@ describe("Stepper Components", () => {
     });
   });
 
+  // --- parts that arrive late, or take the place of another ---
+
+  describe("parts that change after it connects", () => {
+    const microtask = () => new Promise<void>((resolve) => queueMicrotask(resolve));
+
+    function create(name: string) {
+      return document.createElement(`hp-stepper-${name}`);
+    }
+
+    async function mount(value = 1) {
+      const root = createStepper(value);
+      await waitForUpdate(root);
+      const events: unknown[] = [];
+      for (const type of ["hp-change", "hp-complete"]) {
+        root.addEventListener(type, (e) => events.push((e as CustomEvent).detail));
+      }
+      return { root, events };
+    }
+
+    it.each([
+      [0, "hidden", "true"],
+      [1, "active", "false"],
+    ])("sets up a panel that replaces panel %i, without a frame", async (index, state, hidden) => {
+      const { root, events } = await mount();
+      const panel = create("panel");
+      root.querySelectorAll("hp-stepper-panel")[index].replaceWith(panel);
+      await microtask();
+
+      expect(panel.getAttribute("data-state")).toBe(state);
+      expect(panel.getAttribute("aria-hidden")).toBe(hidden);
+      expect(panel.getAttribute("data-index")).toBe(String(index));
+      expect(events).toEqual([]);
+    });
+
+    it("shows the panel of the active step when it arrives some frames after the step", async () => {
+      const root = document.createElement("hp-stepper") as Stepper;
+      document.body.append(root);
+      root.append(create("list"));
+      root.firstElementChild!.append(create("item"));
+      await waitForUpdate(root);
+      await waitForUpdate(root);
+
+      const panel = create("panel");
+      root.append(panel);
+      await waitForUpdate(root);
+
+      expect(panel.getAttribute("data-state")).toBe("active");
+      expect(panel.getAttribute("aria-hidden")).toBe("false");
+    });
+
+    it("sets up a list and the buttons that arrive late", async () => {
+      const { root } = await mount(2);
+      root.orientation = "vertical";
+      const [list, prev, next, finish] = ["list", "prev", "next", "finish"].map(create);
+      list.append(...root.querySelectorAll("hp-stepper-item"));
+      root.querySelector("hp-stepper-list")!.replaceWith(list);
+      root.querySelector("hp-stepper-prev")!.replaceWith(prev);
+      root.querySelector("hp-stepper-next")!.replaceWith(next);
+      root.append(finish);
+      await microtask();
+
+      expect(list.getAttribute("aria-orientation")).toBe("vertical");
+      const disabled = [prev, next, finish].map((button) => button.getAttribute("aria-disabled"));
+      expect(disabled).toEqual(["false", "true", "false"]);
+    });
+
+    it("sends one hp-change when the active step leaves, and none when it syncs again", async () => {
+      const { root, events } = await mount(2);
+      root.querySelectorAll("hp-stepper-item")[2].remove();
+      expect(events).toEqual([]);
+      await microtask();
+      expect(events).toEqual([{ value: 1, prev: 2 }]);
+
+      root.remove();
+      document.body.append(root);
+      await waitForUpdate(root);
+      expect(events).toEqual([{ value: 1, prev: 2 }]);
+    });
+
+    describe("after complete()", () => {
+      const states = (root: Stepper, selector: string, name = "data-state") =>
+        Array.from(root.querySelectorAll(selector), (el) => el.getAttribute(name));
+
+      function expectCompleted(root: Stepper, count: number) {
+        const all = (value: string) => Array.from({ length: count }, () => value);
+        expect(states(root, "hp-stepper-item")).toEqual(all("completed"));
+        expect(states(root, "hp-stepper-item", "aria-selected")).toEqual(all("false"));
+        expect(states(root, "hp-stepper-panel")).toEqual(all("hidden"));
+        expect(states(root, "hp-stepper-panel", "aria-hidden")).toEqual(all("true"));
+        for (const button of ["prev", "next", "finish"]) {
+          expect(states(root, `hp-stepper-${button}`, "aria-disabled")).toEqual(["true"]);
+        }
+        expect(root.value).toBe(3);
+        expect(root.getAttribute("data-state")).toBe("completed");
+      }
+
+      it("stays completed when a render replaces all the parts", async () => {
+        const { root, events } = await mount(2);
+        root.append(create("finish"));
+        const html = root.innerHTML;
+        root.complete();
+        root.innerHTML = html;
+        await microtask();
+        expectCompleted(root, 3);
+        expect(events).toEqual([{ steps: 3 }]);
+      });
+
+      it.each([1, 2])("activates none of %i steps that arrive", async (count) => {
+        const { root, events } = await mount(2);
+        root.append(create("finish"));
+        root.complete();
+        for (let i = 0; i < count; i++) {
+          root.querySelector("hp-stepper-list")!.append(create("item"));
+          root.append(create("panel"));
+        }
+        await microtask();
+        expectCompleted(root, 3 + count);
+        expect(events).toEqual([{ steps: 3 }]);
+      });
+
+      it("activates a step that arrived later when it is assigned", async () => {
+        const { root } = await mount(2);
+        root.complete();
+        const list = root.querySelector("hp-stepper-list")!;
+        list.append(create("item"), create("item"));
+        root.append(create("panel"), create("panel"));
+        await microtask();
+        root.value = 3;
+        expect(states(root, "hp-stepper-item").slice(2)).toEqual([
+          "completed",
+          "active",
+          "pending",
+        ]);
+        expect(states(root, "hp-stepper-panel")[3]).toBe("active");
+      });
+
+      it("shows a step again when it is assigned", async () => {
+        const { root } = await mount(2);
+        root.complete();
+        root.value = 0;
+        expect(states(root, "hp-stepper-panel")).toEqual(["active", "hidden", "hidden"]);
+      });
+    });
+
+    it.each([
+      ["list", "aria-orientation", "vertical"],
+      ["finish", "aria-disabled", "false"],
+    ])("is ready without a frame when its %s connects after it", async (name, attribute, value) => {
+      const { root } = await mount(2);
+      root.orientation = "vertical";
+      if (name === "finish") root.append(create("finish"));
+      await microtask();
+      // A browser connects the stepper first and then the parts in it. happy-dom does the opposite.
+      const part = root.querySelector(`hp-stepper-${name}`) as Stepper;
+      part.connectedCallback();
+      expect(part.getAttribute(attribute)).not.toBe(value);
+      await microtask();
+      expect(part.getAttribute(attribute)).toBe(value);
+    });
+
+    it("does nothing while it is out of the page", async () => {
+      const { root } = await mount(0);
+      root.remove();
+      const item = create("item");
+      root.querySelector("hp-stepper-list")!.append(item);
+      await microtask();
+      expect(item.hasAttribute("data-index")).toBe(false);
+    });
+
+    it("waits for more steps when fewer take the place of all", async () => {
+      const { root, events } = await mount(2);
+      root.querySelector("hp-stepper-list")!.replaceChildren(create("item"), create("item"));
+      await microtask();
+      expect(root.value).toBe(1);
+      root.querySelector("hp-stepper-list")!.append(create("item"));
+      await microtask();
+      expect(root.value).toBe(2);
+      expect(events).toEqual([]);
+    });
+
+    it("ignores the parts that arrive in a stepper inside a panel", async () => {
+      const { root: outer, events } = await mount(0);
+      const inner = createStepper(1);
+      outer.querySelector("hp-stepper-panel")!.append(inner);
+      await waitForUpdate(outer);
+      inner.querySelector("hp-stepper-list")!.append(create("item"));
+      inner.append(create("panel"));
+      await waitForUpdate(outer);
+
+      const states = Array.from(outer.children).map((part) => part.getAttribute("data-state"));
+      expect(states.slice(1, 4)).toEqual(["active", "hidden", "hidden"]);
+      expect(inner.lastElementChild!.getAttribute("data-index")).toBe("3");
+      expect(events).toEqual([]);
+    });
+  });
+
+  it.each([null, undefined, "", NaN, "abc", 1.5, -1, 3])(
+    "goTo(%j) does nothing: it is not a step",
+    async (index) => {
+      const root = createStepper(1);
+      await waitForUpdate(root);
+      const changes: Event[] = [];
+      root.addEventListener("hp-change", (e) => changes.push(e));
+      root.goTo(index as number);
+      expect(root.value).toBe(1);
+      expect(changes).toEqual([]);
+    },
+  );
+
+  it("goTo() takes the index as text", async () => {
+    const root = createStepper(0);
+    await waitForUpdate(root);
+    root.goTo("2" as unknown as number);
+    expect(root.value).toBe(2);
+  });
+
   // --- data-index attribute ---
 
   it("sets data-index on items and panels", async () => {

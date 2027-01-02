@@ -74,8 +74,6 @@ Never use `updated()` or `willUpdate()` for ARIA/state sync.
 
 **Closing rules:** `tests/browser/layers*.spec.ts` check in a real browser how every component that opens over the page closes. Register a new package in `subjects/layers.ts` (`layers`, or `notLayers` with the reason). `known-failures.ts` lists what fails today: remove the line when a change fixes it, and never add one for something that worked.
 
-**Parts rules:** `tests/browser/parts.spec.ts` checks that every component with parts works when they arrive late or are replaced, and after it is moved, copied, nested in another of its kind, or removed and added again. Register a new package in `subjects/parts.ts` (`parts`, or `noParts` with the reason). What fails today is in `known-failures-parts.ts`, with the same rule as above.
-
 ## Key References
 
 - `AGENTS.md` — comprehensive rules for AI agents (Spanish)

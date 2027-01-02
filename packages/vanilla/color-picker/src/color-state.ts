@@ -12,6 +12,10 @@ import type { ColorChannels, ColorFormat } from "./types.js";
 export class ColorState {
   private _channels: ColorChannels = { ...DEFAULT_CHANNELS };
   private _listeners = new Set<() => void>();
+  private _gestureStart: ColorChannels | null = null;
+
+  /** `report` emits the event of a change made by the user. */
+  constructor(private _report: (type: "input" | "change") => void = () => {}) {}
 
   get channels(): ColorChannels {
     return { ...this._channels };
@@ -46,6 +50,26 @@ export class ColorState {
   resolve(value: string): ColorChannels | null {
     const parsed = parseColor(value);
     return parsed && preserveAchromatic(parsed, this._channels);
+  }
+
+  /** Applies a user-driven change and reports `input` when the color changed. */
+  applyUserChange(partial: Partial<ColorChannels>): void {
+    const previous = this.channels;
+    if (!this.set(partial)) return;
+    this._gestureStart ??= previous;
+    this._report("input");
+  }
+
+  /** Ends the gesture and reports `change` when it moved the color. */
+  commitUserChange(): void {
+    const start = this._gestureStart;
+    this._gestureStart = null;
+    if (start && !channelsEqual(start, this._channels)) this._report("change");
+  }
+
+  /** Forgets the gesture without reporting. The color stays. */
+  cancelUserChange(): void {
+    this._gestureStart = null;
   }
 
   subscribe(listener: () => void): () => void {

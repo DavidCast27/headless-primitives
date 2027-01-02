@@ -153,7 +153,7 @@ bun add @headless-primitives/select
 - ⌨️ Navegación completa: flechas, `Home`, `End`, `Escape`, `Enter`/`Space`, `Tab`.
 - ♿️ `role="combobox"`, `role="listbox"`, `role="option"`, `aria-expanded` y `aria-selected` automáticos.
 - 🎨 Sin estilos visuales (Headless) — posicionamiento computado automático.
-- 📋 Integración con formularios HTML via `<input type="hidden">` generado.
+- 📋 Participa en formularios HTML mediante `name` y `value`, sin añadir elementos a la página.
 - 🔒 Items deshabilitados individualmente.
 
 ## Anatomía
@@ -170,6 +170,92 @@ bun add @headless-primitives/select
 </hp-select>
 ```
 
+## Formularios
+
+Con `name`, el select participa en su formulario como un `<select>` nativo: se envía su `name` con su `value`.
+
+::: code-group
+
+```html [index.html]
+<form id="order">
+  <hp-select name="fruit" value="apple">
+    <hp-select-trigger aria-label="Fruta">
+      <hp-select-value></hp-select-value>
+    </hp-select-trigger>
+    <hp-select-content>
+      <hp-select-item value="apple">Manzana</hp-select-item>
+      <hp-select-item value="banana">Plátano</hp-select-item>
+    </hp-select-content>
+  </hp-select>
+  <button type="submit">Guardar</button>
+</form>
+```
+
+```js [main.js]
+const form = document.querySelector("#order");
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  new FormData(form).get("fruit"); // "apple"
+});
+```
+
+:::
+
+La entrada sigue los cambios de `name`, `value` y `disabled`, también los que hace el código. No se envía nada cuando el select:
+
+- no tiene `name`;
+- no tiene valor: `value` es `null`, o es `""` y ningún item tiene ese valor;
+- está deshabilitado, por su propio `disabled` o por un `<fieldset disabled>` o un `hp-fieldset` deshabilitado que lo contiene.
+
+El envío usa `ElementInternals`, disponible desde Chrome 77, Firefox 98 y Safari 16.4. En un navegador sin esa API, el select funciona, pero no envía nada. La [guía de formularios](/guide/forms) explica cómo añadir un polyfill.
+
+Las versiones anteriores creaban un `<input type="hidden" data-hp-select-hidden-input>` dentro del select. Ya no existe: para leer el valor usa `select.value` o `new FormData(form).get(name)`, y para saber cuándo cambia, el evento `hp-change`.
+
+### Etiquetas
+
+Un clic en un `<label>` nativo, con `for` o alrededor del select, lleva el foco al trigger y no abre la lista, como en un `<select>`. `hp-label` con `for` hace lo mismo. Un `<label>` que rodea también otro control pertenece solo al primero.
+
+Ninguno de los dos le da nombre accesible al trigger, que es el elemento que se anuncia. Usa [`hp-field`](/components/field), o `aria-labelledby` o `aria-label` en `hp-select-trigger`.
+
+### `required` y validación
+
+`required` solo escribe `aria-required="true"` en el trigger, para que las tecnologías de asistencia anuncien el select como obligatorio. **No valida nada**: un formulario con un select `required` sin valor se envía igualmente, y `form.checkValidity()` devuelve `true`. Compruébalo en tu código:
+
+```js
+form.addEventListener("submit", (event) => {
+  if (!new FormData(form).get("fruit")) {
+    event.preventDefault();
+    // Muestra el error y mueve el foco al trigger.
+  }
+});
+```
+
+### Restablecer el formulario
+
+`form.reset()` devuelve el select al valor que tenía cuando se añadió al documento por primera vez, aunque no tenga `name`. Al volver atrás en el historial, el navegador restaura el último valor. Ninguno de los dos casos emite `hp-change`: si guardas el valor en tu aplicación, actualízalo en un `setTimeout` dentro del evento `reset` del formulario, porque durante el evento, `select.value` todavía es el anterior. Una microtarea no basta: con un clic en el botón de restablecer, se ejecuta antes del cambio. React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
+
+Cambiar después el atributo `value` no cambia el valor inicial, y una copia hecha con `cloneNode()` toma como valor inicial el que tenía el select al copiarlo.
+
+### Select deshabilitado
+
+Para el navegador, es un control de formulario deshabilitado: coincide con `:disabled` y, en Chromium, los eventos `click`, `dblclick`, `mousedown` y `mouseup` del ratón que ocurren dentro no llegan al select ni al resto de la página. Por eso, un clic ahí no cierra otro popup abierto.
+
+Si el select tiene el foco cuando se deshabilita, lo pierde, como uno nativo, y no lo recupera al habilitarlo: por ejemplo, si un listener de `hp-change` lo deshabilita mientras guarda.
+
+### Hidratación
+
+El select escribe el texto elegido, o el `placeholder`, en `hp-select-value`. Si el componente se carga antes de la hidratación, React 19 encuentra un texto que no está en el HTML del servidor y vuelve a crear el árbol. Escribe ese mismo texto en el servidor, que así también se ve antes de cargar el JavaScript:
+
+```jsx
+<hp-select name="fruit" value="apple">
+  <hp-select-trigger>
+    <hp-select-value>Manzana</hp-select-value>
+  </hp-select-trigger>
+  {/* … */}
+</hp-select>
+```
+
 ## API Reference
 
 ### `hp-select`
@@ -178,14 +264,15 @@ Contenedor raíz con gestión de estado y formularios.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo             | Por Defecto | Descripción                                             |
-| -------------------- | ---------------- | ----------- | ------------------------------------------------------- |
-| `value`              | `string \| null` | `null`      | Valor seleccionado.                                     |
-| `open`               | `boolean`        | `false`     | Estado abierto/cerrado.                                 |
-| `disabled`           | `boolean`        | `false`     | Deshabilita el select. Cierra la lista si está abierta. |
-| `name`               | `string`         | `""`        | Nombre para integración con formularios.                |
-| `placeholder`        | `string`         | `""`        | Texto cuando no hay selección.                          |
-| `required`           | `boolean`        | `false`     | Campo requerido en formularios.                         |
+| Atributo / Propiedad | Tipo                      | Por Defecto | Descripción                                                                                             |
+| -------------------- | ------------------------- | ----------- | ------------------------------------------------------------------------------------------------------- |
+| `value`              | `string \| null`          | `null`      | Valor seleccionado, y lo que se envía con el formulario.                                                |
+| `open`               | `boolean`                 | `false`     | Estado abierto/cerrado.                                                                                 |
+| `disabled`           | `boolean`                 | `false`     | Deshabilita el select y lo quita del orden de `Tab`. Cierra la lista si está abierta. No se envía nada. |
+| `name`               | `string`                  | `""`        | Nombre con el que se envía el select. Sin `name`, no se envía nada. Ver [Formularios](#formularios).    |
+| `form`               | `HTMLFormElement \| null` | `null`      | Formulario del select. El atributo `form="id"` elige uno que no lo contiene.                            |
+| `placeholder`        | `string`                  | `""`        | Texto cuando no hay selección.                                                                          |
+| `required`           | `boolean`                 | `false`     | Escribe `aria-required="true"` en el trigger. No valida el formulario.                                  |
 
 #### Métodos
 
@@ -220,7 +307,7 @@ La lista se cierra cuando el foco pasa del select a un elemento de fuera, tambi�
 
 #### Cierre al deshabilitar
 
-La lista se cierra al deshabilitar el select o su trigger, y `hp-close` se emite una vez. Si la abres por código con el select o el trigger deshabilitado, pulsar un item no cambia el valor.
+La lista se cierra al deshabilitar el select, su trigger o un fieldset que lo contiene, y `hp-close` se emite una vez. Si la abres por código con el select o el trigger deshabilitado, pulsar un item no cambia el valor.
 
 #### Al moverlo en el DOM
 
@@ -242,10 +329,11 @@ Botón que abre/cierra el popup.
 
 - `role="combobox"` — Siempre presente.
 - `aria-expanded` — `"true"` | `"false"`.
-- `aria-disabled` — Sincronizado con `disabled`.
+- `aria-disabled` — `"true"` si el trigger o el select tienen `disabled`, o dentro de un fieldset deshabilitado.
+- `aria-required` — Presente con `required` en el select.
 - `aria-controls` — ID del content.
 - `aria-activedescendant` — ID del item activo. Solo está presente mientras la lista está abierta.
-- `tabindex="0"` — Siempre focusable.
+- `tabindex="0"` — Valor por defecto si no hay otro. Se retira mientras está deshabilitado, y después vuelve el que tenía.
 
 ### `hp-select-value`
 
@@ -312,6 +400,6 @@ Al elegir un item, el foco ya está en el trigger cuando se emite `hp-change`. S
 
 Si la página cancela `Tab` con `preventDefault()` antes de que llegue al select, la lista sigue abierta y no se selecciona nada.
 
-Dentro de un `<label>` que contiene el select, el clic que elige un item queda cancelado: si no, el `<label>` pulsaría el botón del trigger y abriría la lista otra vez. El clic en un enlace, un botón o un campo dentro del item no se cancela.
+Dentro de un `<label>` que contiene el select, el clic que elige un item queda cancelado: si no, en un navegador sin `ElementInternals` el `<label>` pulsaría el botón del trigger y abriría la lista otra vez. El clic en un enlace, un botón o un campo dentro del item no se cancela.
 
 `Escape` cierra un solo nivel: si el select está dentro de un `hp-popover` o un `hp-dialog`, el primer `Escape` cierra la lista y el siguiente, el contenedor. Si un elemento del select usa la tecla antes y la cancela con `preventDefault()`, la lista sigue abierta.

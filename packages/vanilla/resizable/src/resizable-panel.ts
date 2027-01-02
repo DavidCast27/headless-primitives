@@ -1,4 +1,4 @@
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import { HeadlessElement, customElement, ensureId } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import { parentHost, type ResizeHost } from "./host.js";
 import { createConfig, type PanelConfig } from "./layout.js";
@@ -83,7 +83,7 @@ export class HeadlessResizablePanel extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "resizable-panel");
-    if (!this.id) this.id = this.hpId;
+    ensureId(this);
     this._host = parentHost(this);
     this._sync();
   }
@@ -96,7 +96,7 @@ export class HeadlessResizablePanel extends HeadlessElement {
   attributeChangedCallback(name: string, old: string | null, value: string | null) {
     super.attributeChangedCallback(name, old, value);
     if (name !== "id" || !this.isConnected) return;
-    if (!this.id) this.id = this.hpId;
+    ensureId(this);
     this._host?.sync?.(); // the handles next to it refer to the id
   }
 
