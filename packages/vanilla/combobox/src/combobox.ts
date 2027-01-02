@@ -14,6 +14,21 @@ const GAP = 6;
 
 const HIGHLIGHT_KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
 const CONTROLS = "a[href], button, input, select, textarea, label";
+/** What takes its own press inside the field: also what the page makes focusable. */
+const PRESSABLE = `${CONTROLS}, summary, [tabindex], [contenteditable]`;
+
+/** The inputs in which the user writes text. The browser says "text" for a type that is not valid. */
+const TEXT_TYPES = ["text", "search", "email", "tel", "url"];
+
+/** The attributes that only the input in use has. */
+const WRITTEN = [
+  "role",
+  "aria-expanded",
+  "aria-autocomplete",
+  "aria-controls",
+  "aria-activedescendant",
+  "aria-disabled",
+];
 
 const CUTS = /auto|scroll|hidden|clip|overlay/;
 
@@ -40,17 +55,31 @@ function holdsFixed(style: CSSStyleDeclaration): boolean {
   });
 }
 
-/** Whether a press inside `option` is on a control in it, also in a shadow root. */
-function isOnControl(event: MouseEvent, option: Element): boolean {
+function textInputsOf(element: Element): HTMLInputElement[] {
+  return Array.from(element.querySelectorAll("input")).filter((input) =>
+    TEXT_TYPES.includes(input.type),
+  );
+}
+
+/** What a press inside `around` is on, from the inside out, also in a shadow root. */
+function pressedIn(event: MouseEvent, around: Element): Element[] {
   const path = event.composedPath();
   return path
-    .slice(0, path.indexOf(option))
-    .some((node) => node instanceof Element && node.matches(CONTROLS));
+    .slice(0, path.indexOf(around))
+    .filter((node): node is Element => node instanceof Element);
+}
+
+/** Whether a press inside `option` is on a control in it. */
+function isOnControl(event: MouseEvent, option: Element): boolean {
+  return pressedIn(event, option).some((element) => element.matches(CONTROLS));
 }
 
 @customElement("hp-combobox-input")
 export class HeadlessComboboxInput extends HeadlessElement {
   private _input: HTMLInputElement | null = null;
+  /** The input that this element added, which gives way to one of the page. */
+  private _addedInput: HTMLInputElement | null = null;
+  private _observer: MutationObserver = new MutationObserver(() => this._syncInput());
   private _disabled = false;
 
   @property({ type: Boolean, reflect: true })
@@ -66,27 +95,48 @@ export class HeadlessComboboxInput extends HeadlessElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this._ensureInput();
-    this._sync();
+    this._observer.observe(this, { childList: true, subtree: true, attributeFilter: ["type"] });
+    this._useInput(this._findInput());
+    // The parser and some frameworks add the children after the element.
+    queueMicrotask(() => this._syncInput());
+    document.addEventListener("DOMContentLoaded", () => this._syncInput(), { signal: this.signal });
   }
 
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._observer.disconnect();
+  }
+
+  /** The `<input>` in which the user writes. `null` while the one of the page can still arrive. */
   get nativeInput(): HTMLInputElement | null {
     return this._input;
   }
 
-  private _ensureInput() {
-    if (this._input) return;
-    const input = this.querySelector("input[type='text']") as HTMLInputElement | null;
-    if (input) {
-      this._input = input;
-      return;
-    }
+  private _findInput(): HTMLInputElement | null {
+    const inputs = textInputsOf(this);
+    return inputs.find((input) => input !== this._addedInput) ?? inputs[0] ?? null;
+  }
 
-    const created = document.createElement("input");
-    created.type = "text";
-    created.autocomplete = "off";
-    this.appendChild(created);
-    this._input = created;
+  private _syncInput() {
+    if (!this.isConnected) return;
+    let input = this._findInput();
+    if (!input && document.readyState !== "loading") {
+      input = this._addedInput = document.createElement("input");
+      input.type = "text";
+      input.autocomplete = "off";
+      this.append(input);
+    }
+    if (input !== this._input) this._useInput(input);
+  }
+
+  private _useInput(input: HTMLInputElement | null) {
+    if (input !== this._addedInput) {
+      this._addedInput?.remove();
+      this._addedInput = null;
+    }
+    this._input = input;
+    this._sync();
+    this.closest<HeadlessCombobox>("hp-combobox")?.["_syncParts"]?.();
   }
 
   private _sync() {
@@ -150,7 +200,7 @@ export class HeadlessCombobox extends HeadlessElement {
   private _contentObserver: MutationObserver = new MutationObserver(() => {
     if (this._open) this._resetPosition();
   });
-  private _isInputBound = false;
+  private _boundInput: HTMLInputElement | null = null;
   private _isContentBound = false;
   private _isSelecting = false;
   private _suppressFocusOpen = false;
@@ -158,6 +208,8 @@ export class HeadlessCombobox extends HeadlessElement {
   private _isWindowAway = false;
   /** The last Tab, during its task: the browser moves the focus in it. */
   private _tab: KeyboardEvent | null = null;
+  /** During the task of an Escape in the input: what it changes does not open the list. */
+  private _isEscaping = false;
   private _prevOpen = false;
   /**
    * What contained the combobox, and was not closed, at a press that began in it. Null once
@@ -240,17 +292,14 @@ export class HeadlessCombobox extends HeadlessElement {
     window.addEventListener("blur", this._onWindowBlur);
     window.addEventListener("focus", this._onWindowFocus);
     window.addEventListener("keydown", this._onWindowKeyDown, { capture: true });
+    this.addEventListener("mousedown", this._onMouseDown);
     this.setAttribute("data-hp-component", "combobox");
     this._setupRefs();
     this._bind();
     // Moved, or removed and added again, while open: it stays open.
     this._layer.reconnect();
     this._sync();
-    requestAnimationFrame(() => {
-      this._setupRefs();
-      this._bind();
-      this._sync();
-    });
+    requestAnimationFrame(() => this._syncParts());
   }
 
   disconnectedCallback() {
@@ -270,18 +319,33 @@ export class HeadlessCombobox extends HeadlessElement {
     this._inputControl = this.querySelector("hp-combobox-input");
     this._content = this.querySelector("hp-combobox-content");
     this._options = Array.from(this.querySelectorAll("hp-combobox-option"));
-    this._inputElement =
-      this._inputControl?.nativeInput ||
-      (this.querySelector("input[type='text']") as HTMLInputElement | null);
+    this._inputElement = this._inputControl
+      ? (this._inputControl.nativeInput ?? null)
+      : (textInputsOf(this)[0] ?? null);
+  }
+
+  /** Called by hp-combobox-input too, when it has another input. */
+  private _syncParts() {
+    this._setupRefs();
+    this._bind();
+    this._sync();
   }
 
   private _bind() {
-    if (this._inputElement && !this._isInputBound) {
-      this._inputElement.addEventListener("input", this._onInput);
-      this._inputElement.addEventListener("keydown", this._onInputKeyDown);
-      this._inputElement.addEventListener("focus", this._onInputFocus);
-      this._inputElement.addEventListener("click", this._onInputClick);
-      this._isInputBound = true;
+    if (this._inputElement !== this._boundInput) {
+      const listeners = {
+        input: this._onInput,
+        keydown: this._onInputKeyDown,
+        focus: this._onInputFocus,
+        click: this._onInputClick,
+      };
+      for (const [name, listener] of Object.entries(listeners) as [string, EventListener][]) {
+        this._boundInput?.removeEventListener(name, listener);
+        this._inputElement?.addEventListener(name, listener);
+      }
+      // The one of before can stay in the page, for example when its type is no longer one of text.
+      for (const name of WRITTEN) this._boundInput?.removeAttribute(name);
+      this._boundInput = this._inputElement;
     }
 
     if (this._content && !this._isContentBound) {
@@ -402,7 +466,7 @@ export class HeadlessCombobox extends HeadlessElement {
     if (!this._inputElement) return;
     this._inputValue = this._inputElement.value;
     this._keyChoice = null;
-    if (!this._open) {
+    if (!this._open && !this._isEscaping) {
       this.open = true;
     } else {
       // With fewer options the page may not be as tall, and scrolls back.
@@ -419,6 +483,26 @@ export class HeadlessCombobox extends HeadlessElement {
   // The input that has the focus already gets no `focus` with a press.
   private _onInputClick = () => {
     if (!this._open) this.open = true;
+  };
+
+  // What the user sees as the field is hp-combobox-input, with its padding. A press around the
+  // input is one on it: without this, the browser would take the focus to the page.
+  private _onMouseDown = (event: MouseEvent) => {
+    const field = this._inputControl;
+    const input = this._inputElement;
+    if (event.defaultPrevented || this._isDisabled) return;
+    if (!field || !input || !event.composedPath().includes(field)) return;
+    const isOnOther = pressedIn(event, field).some(
+      (element) =>
+        element.matches(PRESSABLE) &&
+        !(element instanceof HTMLLabelElement && element.control === input),
+    );
+    if (isOnOther) return;
+    event.preventDefault();
+    input.focus({ preventScroll: true });
+    // As with a click on the input, which opens the list also when it has the focus already.
+    const { activeElement } = this.getRootNode() as Document | ShadowRoot;
+    if (event.button === 0 && activeElement === input && !this._open) this.open = true;
   };
 
   // The browser sends `focus` to the input again when the user comes back to the window, right
@@ -456,6 +540,9 @@ export class HeadlessCombobox extends HeadlessElement {
   }
 
   private _onInputKeyDown = (event: KeyboardEvent) => {
+    // The browser removes the text of a search input with Escape, and sends `input` in this task.
+    this._isEscaping = event.key === "Escape";
+    if (this._isEscaping) setTimeout(() => (this._isEscaping = false));
     if (this.disabled || isComposing(event)) return;
     const key = event.key;
     if (key === "ArrowDown") {
@@ -663,9 +750,14 @@ export class HeadlessCombobox extends HeadlessElement {
       option.setAttribute("aria-selected", String(option.value === this._value));
     }
 
-    if (this._inputElement) {
-      this._inputElement.value = this._inputValue;
-    }
+    this._writeText();
+  }
+
+  // Not the text that is already there: an email or a URL gives its text without the space that
+  // the user has just typed at its end, and writing that would remove it.
+  private _writeText() {
+    const input = this._inputElement;
+    if (input && input.value !== this._inputValue) input.value = this._inputValue;
   }
 
   private get _isDisabled(): boolean {
@@ -696,7 +788,7 @@ export class HeadlessCombobox extends HeadlessElement {
       this._inputElement.setAttribute("aria-expanded", String(this._open));
       this._inputElement.setAttribute("aria-autocomplete", "list");
       this._inputElement.setAttribute("aria-controls", this._content?.id || "");
-      this._inputElement.value = this._inputValue;
+      this._writeText();
     }
 
     if (this._content) {

@@ -155,7 +155,8 @@ const withoutPosition = (style: string) =>
  * - the attribute of each property, because a value can be written there and be the default.
  */
 function stateOf(form: HTMLFormElement): string[] {
-  const ignored = /^(id|aria-(controls|labelledby|describedby|activedescendant)|data-highlighted)$/;
+  const ignored =
+    /^(id|aria-(controls|labelledby|describedby|activedescendant)|data-(highlighted|side|align))$/;
   const state = Array.from(form.querySelectorAll("*")).flatMap((element, position) => {
     const { elementProperties } = element.constructor as ReactiveElementClass;
     const own = new Set<string>();

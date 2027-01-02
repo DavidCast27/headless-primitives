@@ -1,5 +1,5 @@
 import { ComponentDemo } from "../types";
-import "../styles/popover.css";
+import "@demo-styles/popover.css";
 
 export const popoverDemo: ComponentDemo = {
   title: "Popover primitive",
