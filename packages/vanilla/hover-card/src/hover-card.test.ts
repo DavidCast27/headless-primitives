@@ -1299,6 +1299,31 @@ describe("position", () => {
     expect(isOpen()).toBe(true);
   });
 
+  it("is placed once more when it closes", () => {
+    openByHover();
+    const moved = [new DOMRect(300, 60, 80, 20)];
+    trigger.getClientRects = () => moved as unknown as DOMRectList;
+    card.open = false;
+    expect(at()).toEqual(["300px", "88px"]);
+  });
+
+  it("gives its content no click that was for the trigger under it", () => {
+    const button = document.createElement("button");
+    const onClick = vi.fn();
+    button.addEventListener("click", onClick);
+    content.append(button);
+    const click = () => {
+      const init = { bubbles: true, cancelable: true, detail: 1, clientX: 310, clientY: 110 };
+      button.dispatchEvent(new MouseEvent("click", init));
+    };
+    openByHover();
+    click();
+    expect(onClick).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(501);
+    click();
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
   it("stays open when the page scrolls or the window is resized", () => {
     openByHover();
     document.dispatchEvent(new Event("scroll"));
