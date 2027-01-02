@@ -1,5 +1,6 @@
 /**
- * Docs demo styles: toolbar
+ * Shared demo styles: toolbar
+ * Used by the docs and the playground (through the @demo-styles alias).
  */
 
 .demo-toolbar {
@@ -110,8 +111,8 @@
   align-items: center;
   gap: 2px;
   padding: 4px;
-  background: var(--hp-surface, var(--vp-c-bg));
-  border: 1px solid var(--hp-border, var(--vp-c-divider));
+  background: var(--hp-surface);
+  border: 1px solid var(--hp-border);
   border-radius: 8px;
 }
 
@@ -176,7 +177,7 @@
 }
 
 .demo-tb-sep {
-  background: var(--hp-border, var(--vp-c-divider));
+  background: var(--hp-border);
   flex-shrink: 0;
 }
 
@@ -213,8 +214,8 @@
   transform: translateX(-50%);
   white-space: nowrap;
   padding: 4px 8px;
-  background: var(--hp-text, var(--vp-c-text-1));
-  color: var(--hp-surface, var(--vp-c-bg));
+  background: var(--hp-text);
+  color: var(--hp-surface);
   font-size: 11px;
   border-radius: 4px;
   pointer-events: none;
@@ -234,8 +235,8 @@
   margin: 0;
   padding: 4px;
   list-style: none;
-  background: var(--hp-surface-raised, var(--vp-c-bg-elv));
-  border: 1px solid var(--hp-border, var(--vp-c-divider));
+  background: var(--hp-surface);
+  border: 1px solid var(--hp-border);
   border-radius: 8px;
   box-shadow: var(--hp-shadow-md);
   min-width: 160px;
@@ -252,7 +253,7 @@
 
 .demo-tb-menu-sep {
   height: 1px;
-  background: var(--hp-border, var(--vp-c-divider));
+  background: var(--hp-border);
   margin: 4px 0;
 }
 
@@ -263,7 +264,7 @@
 .demo-tb-search {
   height: 30px;
   padding: 0 10px;
-  border: 1px solid var(--hp-border, var(--vp-c-divider));
+  border: 1px solid var(--hp-border);
   border-radius: 5px;
   font-size: 13px;
   font-family: inherit;
@@ -275,7 +276,7 @@
 
 .demo-tb-tip-text {
   font-size: 13px;
-  color: var(--vp-c-text-2);
+  color: var(--vp-c-text-2, var(--hp-text-secondary));
   padding-top: 8px;
   line-height: 1.6;
 }
