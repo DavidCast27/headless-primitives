@@ -1,6 +1,6 @@
 /**
- * A control inside a disabled hp-button or hp-toggle, with real input: only the button is
- * disabled, and not what is in it.
+ * A control inside a disabled hp-toggle or hp-button, with real input. What is in a disabled
+ * toggle still works. In a disabled button only the listeners of the control itself run.
  */
 import { expect, test, type Page } from "@playwright/test";
 import { loadPage } from "./lib/page.js";
@@ -9,7 +9,7 @@ const content = `
   <i id="icon">*</i>
   <input type="checkbox" id="check"><label id="label" for="check">Label</label>
   <a id="link" href="#linked">Link</a>
-  <button id="inner" type="button">Inner</button>`;
+  <button id="inner">Send</button>`;
 
 const style = `<style>
   #host { display: flex; width: 300px; height: 40px }
@@ -22,14 +22,27 @@ async function click(page: Page, id: string) {
   await page.mouse.click(Math.round(box.x) + 10, Math.round(box.y) + 10);
 }
 
-const changes = (page: Page) => page.evaluate(() => (window as unknown as { log: string[] }).log);
+const log = (page: Page) => page.evaluate(() => (window as unknown as { log: string[] }).log);
+
+/** Shows `markup` in a form. The log gets the clicks that a control hears, and what they do. */
+async function load(page: Page, markup: string, packages: string[]) {
+  await loadPage(page, `<form>${markup}</form>${style}`, packages);
+  await page.evaluate(() => {
+    const entries: string[] = [];
+    Object.assign(window, { log: entries });
+    addEventListener("hp-change", () => entries.push("hp-change"));
+    addEventListener("submit", (event) => {
+      event.preventDefault();
+      entries.push("submit");
+    });
+    for (const id of ["link", "inner", "icon"]) {
+      document.getElementById(id)!.addEventListener("click", () => entries.push(id));
+    }
+  });
+  await expect(page.locator("#host")).toHaveAttribute("aria-disabled", "true");
+}
 
 for (const { name, packages, markup } of [
-  {
-    name: "hp-button",
-    packages: ["button"],
-    markup: `<hp-button id="host" aria-pressed="false" disabled>${content}</hp-button>`,
-  },
   {
     name: "hp-toggle",
     packages: ["toggle"],
@@ -47,17 +60,7 @@ for (const { name, packages, markup } of [
   },
 ]) {
   test(`a control inside a disabled ${name} works, and the rest does not`, async ({ page }) => {
-    await loadPage(page, markup + style, packages);
-    await page.evaluate(() => {
-      const log: string[] = [];
-      Object.assign(window, { log });
-      addEventListener("hp-change", () => log.push("hp-change"));
-      document.getElementById("inner")!.addEventListener("click", () => log.push("inner"));
-      document.getElementById("host")!.addEventListener("click", ({ target }) => {
-        if ((target as Element).id === "icon") log.push("icon");
-      });
-    });
-    await expect(page.locator("#host")).toHaveAttribute("aria-disabled", "true");
+    await load(page, markup, packages);
     const check = page.locator("#check");
     await click(page, "check");
     await expect(check).toBeChecked();
@@ -70,7 +73,25 @@ for (const { name, packages, markup } of [
     await expect(page).toHaveURL(/#linked$/);
     await click(page, "inner");
     await click(page, "icon");
-    expect(await changes(page)).toEqual(["inner"]);
+    expect(await log(page)).toEqual(["link", "inner", "submit"]);
     await expect(page.locator("#host")).toHaveAttribute("aria-pressed", "false");
   });
 }
+
+test("a control inside a disabled hp-button hears the click, and does nothing", async ({
+  page,
+}) => {
+  const markup = `<hp-button id="host" aria-pressed="false" disabled>${content}</hp-button>`;
+  await load(page, markup, ["button"]);
+  const check = page.locator("#check");
+  for (const id of ["check", "label", "link", "inner", "icon"]) await click(page, id);
+  for (const id of ["check", "link", "inner"]) {
+    await page.locator(`#${id}`).focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+  }
+  await expect(check).not.toBeChecked();
+  expect(page.url()).not.toContain("#linked");
+  expect(await log(page)).toEqual(["link", "inner"]);
+  await expect(page.locator("#host")).toHaveAttribute("aria-pressed", "false");
+});

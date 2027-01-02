@@ -4,8 +4,8 @@ const CONTROLS =
 
 /**
  * Whether the event comes from a control inside `host`, such as a checkbox, its label or a link,
- * and not from `host` itself, its text or an icon. A disabled button must not stop those events:
- * only the button is disabled, and not what is in it.
+ * and not from `host` itself, its text or an icon. For a disabled host: its own clicks run no
+ * listener, and the ones of the control run at least the listeners on that control.
  *
  * @internal
  */

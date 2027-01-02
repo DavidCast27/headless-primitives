@@ -181,4 +181,4 @@ Como un `<button>` nativo, también queda deshabilitado dentro de un `<fieldset 
 
 Mientras está deshabilitado, los clics no llegan a los listeners de `click` del botón ni a los de los elementos que lo contienen. Solo se ejecutan los listeners de la fase de captura de esos contenedores, y los que se añadieron al propio botón con captura antes de que el elemento quedara definido (el paquete se cargó después, o el elemento viene de un `<template>` y aún no estaba en el documento).
 
-El contenido del botón no queda deshabilitado: un enlace o un checkbox dentro de él siguen funcionando. Esos clics sí llegan a los listeners del botón y de sus contenedores; comprueba `event.target` si solo esperas los del botón.
+Un enlace, un checkbox u otro control dentro del botón tampoco hace nada mientras el botón está deshabilitado. Sus clics llegan a los listeners del propio control y del botón, pero no a los de los elementos que contienen el botón.

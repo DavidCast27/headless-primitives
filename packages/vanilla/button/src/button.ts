@@ -76,19 +76,20 @@ export class HeadlessButton extends HeadlessElement {
     if (this._isDisabled !== this._wasDisabled) this._sync();
   };
 
-  // What is inside the button is not disabled.
+  // A control inside the button hears its own clicks, and `_onClick` stops them after that.
   private _blockClick = (e: MouseEvent) => {
     if (!this._isDisabled || isFromInnerControl(e, this)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
   };
 
-  private _onClick = () => {
-    if (!this._isDisabled) this._togglePressed();
+  private _onClick = (e: MouseEvent) => {
+    if (!this._isDisabled) return this._togglePressed();
+    e.preventDefault();
+    e.stopPropagation();
   };
 
   private _onKeyDown = (e: KeyboardEvent) => {
-    if (this._isDisabled && e.target !== this) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       this.click();

@@ -6,4 +6,4 @@
 
 While the button is disabled, in any of these ways, a click on it no longer runs the `click` listeners that are on the button itself. The exception is a capture listener added before the element is upgraded (the package loads later, or the element comes from a `<template>` and is not in the document yet). When it is enabled again, it gets back the `tabindex` that it had, and not always `0`.
 
-A control inside the button, such as a checkbox or a link, is not disabled: it works with the mouse and the keyboard, and its clicks reach the page. Before, a button with `disabled` stopped the clicks and the keys `Enter` and `Space` of what it has inside.
+The listeners of a control inside the button, such as a link, still run with its clicks, but the control does nothing.
