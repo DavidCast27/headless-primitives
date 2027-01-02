@@ -54,10 +54,13 @@ Las reglas de cierre (Escape, clic fuera, `Tab`, devolución del foco...) son la
 
 Las reglas de posición de los paneles que se colocan con código (si no cabe se abre por el otro lado, no sale de la ventana, sigue a su trigger, respeta la dirección del texto...) están en `placement.spec.ts`. Comprueban con `elementFromPoint()` lo que se ve, no solo los rectángulos.
 
+Las reglas del teclado de las listas (las flechas saltan lo que no se puede usar y siguen la dirección del texto, hay un solo tab stop, el foco no se pierde cuando se quita su item...) están en `navigation.spec.ts`. Una lista es cualquier grupo de items que se recorre con las flechas, tenga el foco el item o lo nombre `aria-activedescendant`.
+
 Los tests no nombran ningún componente:
 
 - **`subjects/layers.ts`** describe cada uno: su HTML, cómo se abre y las diferencias que son una decisión de diseño. Un paquete nuevo se añade ahí, a `layers` o a `notLayers` con el motivo. Si no está, falla `coverage.spec.ts`. `expects.contains` dice si dentro puede ir cualquier otro; si no, `holds` nombra los pocos que sí y el motivo.
 - **`subjects/panels.ts`** describe cada panel: junto a qué se coloca, hacia dónde se abre y si puede tener scroll. Un paquete nuevo que se abre sobre la página se añade también ahí, a `panels` o a `notPanels` con el motivo. Los que están en `notLayers` porque son parte de la página ya cuentan.
+- **`subjects/lists.ts`** describe cada lista: su HTML, sus flechas y las diferencias que son una decisión de diseño, como no dar la vuelta al llegar al final. Todo paquete nuevo se añade ahí, a `lists` o a `notLists` con el motivo.
 - **`known-failures.ts`** lista lo que falla hoy, con su issue o su motivo. Un test de la lista tiene que fallar: si tu cambio lo arregla, la CI falla hasta que borres su línea. No añadas una línea para algo que antes funcionaba.
 
 Si un test falla en la CI, el job `Browser Tests` guarda el informe en el artefacto `playwright-report`.
