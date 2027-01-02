@@ -1,6 +1,7 @@
 /** The rules that a component keeps when its parts come late, move, are copied or are nested. */
 import { expect, test } from "@playwright/test";
 import { ruleGroup } from "./lib/cells.js";
+import { EMPTY } from "./lib/layer.js";
 import {
   controlOf,
   copy,
@@ -35,6 +36,11 @@ async function checkLooks(
   await check.poll(looks, { message, intervals }).toEqual(control[step]!.parts);
 }
 
+/** Checks that nothing was sent since the last `forgetEvents()`. */
+async function checkNoEvents(check: typeof expect, component: PartsOnPage) {
+  check((await component.finalPicture()).events, "events that no user caused").toEqual([]);
+}
+
 /** Uses it as its user does, and checks that each step does the same as in the control. */
 async function use(
   check: typeof expect,
@@ -49,6 +55,10 @@ async function use(
       .poll(() => component.picture(), { message: `${name}, after step ${step}`, intervals })
       .toEqual(control[step]);
   }
+  // An event that comes twice can come a moment later. Here it is seen only if it comes within two
+  // frames of the last step, and not after a timer.
+  await nextFrames(component.page);
+  check(await component.picture(), `${name}, a moment after step ${to}`).toEqual(control[to]);
 }
 
 // M1: the root connects empty and gets its parts later.
@@ -90,9 +100,11 @@ for (const subject of subjectsOf("M3")) {
     ...cell(subject, "M3", "at rest", "it works after a move", async ({ page, judge }) => {
       const control = await controlOf(page, subject);
       const component = await showParts(page, subject);
+      await forgetEvents(page);
       await move(page, "#stage", "#destination");
       const check = judge();
       await checkLooks(check, component, control, 0, "after the move");
+      await checkNoEvents(check, component);
       await use(check, component, control);
     }),
   );
@@ -102,10 +114,17 @@ for (const subject of subjectsOf("M3")) {
       const control = await controlOf(page, subject);
       const component = await showParts(page, subject);
       await use(expect, component, control, { to: 1 });
+      await forgetEvents(page);
       await move(page, "#stage", "#destination");
+      if (subject.isClosedByMove) {
+        // Chromium sends the events of the pointer again by itself, and that opens it.
+        await page.mouse.move(...EMPTY);
+        await component.act(1);
+      }
       const check = judge();
       const step = subject.isResetByMove ? 0 : 1;
       await checkLooks(check, component, control, step, "after the move");
+      if (!subject.isClosedByMove) await checkNoEvents(check, component);
       await use(check, component, control, { from: 2 });
       await use(check, component, control, { to: 1 });
     }),
@@ -200,6 +219,7 @@ for (const subject of subjectsOf("M5")) {
 for (const subject of subjectsOf("M6")) {
   for (const way of ["after the trigger", "before the trigger"]) {
     const isSlotFirst = way === "before the trigger";
+    if (subject.isTriggerLast && !isSlotFirst) continue;
     test(
       ...cell(subject, "M6", way, "two nested ones work", async ({ page, judge }) => {
         const control = await controlOf(page, subject);
@@ -224,10 +244,12 @@ for (const subject of subjectsOf("M7")) {
       const control = await controlOf(page, subject);
       const component = await showParts(page, subject);
       await use(expect, component, control);
+      await forgetEvents(page);
       await removeAndAdd(component);
       await removeAndAdd(component);
       const check = judge();
       await checkLooks(check, component, control, control.length - 1, "after it is added again");
+      await checkNoEvents(check, component);
       await use(check, component, control);
     }),
   );

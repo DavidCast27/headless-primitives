@@ -138,8 +138,6 @@ export const partsFailures: Record<string, Record<string, string>> = {
     "M2 trigger": "a new scrollbar has no state until the first scroll",
     "M4 at rest": "a copy repeats the ids, and its parts refer to those of the original",
     "M4 in use": "a copy repeats the ids, and its parts refer to those of the original",
-    "M6 after the trigger": "it moves the scrollbar of the one inside, and not its own",
-    "M6 before the trigger": "it moves the scrollbar of the one inside, and not its own",
   },
 
   toast: {

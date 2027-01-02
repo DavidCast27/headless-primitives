@@ -42,11 +42,8 @@ function pictureOf(root: Element): Picture {
     if (!element) return "NOTHING";
     return ownerOf(element) === root ? `<${nameOf(element)}>` : "ANOTHER COMPONENT";
   };
-  const { visibility } = getComputedStyle(root);
-  const isHidden = (element: Element) => {
-    const style = getComputedStyle(element);
-    return style.display === "none" || style.visibility !== visibility;
-  };
+  // Not with `getComputedStyle()`: in WebKit it can be out of date inside of `display: none`.
+  const isHidden = (element: Element) => !element.checkVisibility({ visibilityProperty: true });
 
   const own = [root, ...root.querySelectorAll("*")].filter((element) => ownerOf(element) === root);
   const parts = own.map((element) => {
@@ -79,7 +76,8 @@ const IN_PAGE = `<script>{
   const dispatch = EventTarget.prototype.dispatchEvent;
   EventTarget.prototype.dispatchEvent = function (event) {
     // What the pointer passes over, and how many times there is a scroll, is not always the same.
-    if (this instanceof Element && /^hp-(?!scroll$|highlight$)/.test(event.type)) {
+    // \`hp-item-open\` is how an item tells its accordion that it is open, also when it arrives.
+    if (this instanceof Element && /^hp-(?!scroll$|highlight$|item-open$)/.test(event.type)) {
       const detail = JSON.stringify(event.detail, (_, value) =>
         value instanceof Element ? "element" : value,
       );
@@ -197,6 +195,8 @@ const SLOT_FIRST = `<script>{
 
 /** Shows one in the page, in a document that had no other. */
 export async function showParts(page: Page, subject: PartsSubject, scene: Scene = {}) {
+  const isMoved =
+    scene.isSlotFirst && !subject.isTriggerLast && !subject.markup.includes(EARLY_SLOT);
   await page.goto("about:blank");
   await loadPage(
     page,
@@ -204,10 +204,21 @@ export async function showParts(page: Page, subject: PartsSubject, scene: Scene 
     <div id="stage">${scene.isEmpty ? "" : markupOf(subject, scene)}</div>
     <div id="destination"></div>
     <div id="copies"></div>
-    ${scene.isSlotFirst && !subject.markup.includes(EARLY_SLOT) ? SLOT_FIRST : ""}`,
+    ${isMoved ? SLOT_FIRST : ""}`,
     [subject.package],
   );
   await nextFrames(page);
+  if (scene.nested && subject.markup.includes(" @trigger")) {
+    const isFirst = await page.evaluate(() => {
+      const [inner, trigger] = ["inner-root", "outer-trigger"].map(
+        (name) => document.querySelector(`[data-part="${name}"]`)!,
+      );
+      return Boolean(inner!.compareDocumentPosition(trigger!) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    if (isFirst !== Boolean(scene.isSlotFirst)) {
+      throw new Error(`The one inside "${subject.name}" is on the other side of its trigger`);
+    }
+  }
   return new PartsOnPage(page, subject);
 }
 
@@ -276,7 +287,13 @@ export async function controlOf(page: Page, subject: PartsSubject): Promise<Pict
       await expect(parts.part(name), `step ${index + 1}`).toHaveAttribute(attribute, value);
     }
     if (removes) await expect(parts.part(removes)).toHaveCount(0);
-    pictures.push(await parts.finalPicture());
+    const picture = await parts.finalPicture();
+    // With a control that did nothing, one that does not work would pass.
+    const isSame = JSON.stringify(picture.parts) === JSON.stringify(pictures.at(-1)!.parts);
+    if (isSame && picture.events.length === 0) {
+      throw new Error(`Step ${index + 1} of "${subject.name}" does nothing`);
+    }
+    pictures.push(picture);
   }
   controls.set(subject, pictures);
   return pictures;

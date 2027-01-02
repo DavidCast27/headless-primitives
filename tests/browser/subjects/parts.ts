@@ -37,6 +37,10 @@ export interface PartsSubject {
   steps: Step[];
   /** The attributes of the root, or of its parts, say what the first step did. So a copy has it. */
   isCopiedInUse?: true;
+  /** It closes when it is moved, by design. */
+  isClosedByMove?: true;
+  /** It makes its trigger itself, always after what is inside. So M6 has only that way. */
+  isTriggerLast?: true;
   /** The browser undoes the first step in everything that is moved. */
   isResetByMove?: true;
   /** The property of the root that has its value, if it is not `value`. */
@@ -158,6 +162,7 @@ const tooltip: PartsSubject = {
     { act: hover("trigger"), shows: isOpen },
     { act: leave, shows: isClosed },
   ],
+  isClosedByMove: true,
   skip: {},
 };
 
@@ -189,6 +194,8 @@ const select: PartsSubject = {
         <hp-select-item @banana value="banana">Banana</hp-select-item>
       </hp-select-content>
     </hp-select>`,
+  // Its list cuts off what does not fit, and then the list of the one inside is out of reach.
+  css: `hp-select-content { overflow: visible; max-height: none; }`,
   steps: [
     { act: click("trigger"), shows: isOpen },
     { act: click("banana"), shows: ["banana", "aria-selected", "true"] },
@@ -211,6 +218,8 @@ const combobox: PartsSubject = {
         <hp-combobox-option @banana value="banana">Banana</hp-combobox-option>
       </hp-combobox-content>
     </hp-combobox>`,
+  // Its list cuts off what does not fit, and then the list of the one inside is out of reach.
+  css: `hp-combobox-content { overflow: visible; max-height: none; }`,
   steps: [
     { act: click("field"), shows: isOpen },
     { act: click("banana"), shows: isClosed },
@@ -449,6 +458,7 @@ const tree: PartsSubject = {
   package: "tree",
   markup: `
     <hp-tree @root aria-label="Files">
+      <early-inner></early-inner>
       <hp-tree-item @trigger value="src"><span @src>src</span>
         <hp-tree-group @content>
           <hp-tree-item @index value="index">index.ts<inner></inner></hp-tree-item>
@@ -497,12 +507,12 @@ const carousel: PartsSubject = {
   package: "carousel",
   markup: `
     <hp-carousel @root>
+      <hp-carousel-previous @previous>Previous</hp-carousel-previous>
+      <hp-carousel-next @trigger>Next</hp-carousel-next>
       <hp-carousel-content @content>
         <hp-carousel-item @first>First</hp-carousel-item>
         <hp-carousel-item @second>Second<inner></inner></hp-carousel-item>
       </hp-carousel-content>
-      <hp-carousel-previous @previous>Previous</hp-carousel-previous>
-      <hp-carousel-next @trigger>Next</hp-carousel-next>
       <hp-carousel-dot @first-dot index="0">1</hp-carousel-dot>
       <hp-carousel-dot @second-dot index="1">2</hp-carousel-dot>
     </hp-carousel>`,
@@ -631,6 +641,7 @@ const callout: PartsSubject = {
     },
   ],
   isCopiedInUse: true,
+  isTriggerLast: true,
   skip: {},
 };
 
@@ -646,12 +657,12 @@ const scrollArea: PartsSubject = {
   package: "scroll-area",
   markup: `
     <hp-scroll-area @root>
-      <hp-scroll-area-viewport @content>
-        <hp-scroll-area-content @rows><inner></inner></hp-scroll-area-content>
-      </hp-scroll-area-viewport>
       <hp-scroll-area-scrollbar @trigger orientation="vertical">
         <hp-scroll-area-thumb @thumb></hp-scroll-area-thumb>
       </hp-scroll-area-scrollbar>
+      <hp-scroll-area-viewport @content>
+        <hp-scroll-area-content @rows><inner></inner></hp-scroll-area-content>
+      </hp-scroll-area-viewport>
     </hp-scroll-area>`,
   css: `
     hp-scroll-area { position: relative; height: 200px; }
