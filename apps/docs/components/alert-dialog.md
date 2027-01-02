@@ -298,7 +298,7 @@ Al abrir, el foco aterriza en `<hp-alert-dialog-cancel>` siguiendo la recomendac
 
 ### Partes que llegan después
 
-El trigger, el backdrop, el content, el título y la descripción pueden añadirse, quitarse o reemplazarse en cualquier momento, también con el alert dialog abierto, como hacen React y Vue con una parte condicional. Un content que llega con el alert dialog abierto se muestra abierto y recibe el foco. Si se reemplazó el trigger que tenía el foco al abrir, al cerrar lo recibe el nuevo.
+El trigger, el backdrop, el content, el título y la descripción pueden añadirse, quitarse o reemplazarse en cualquier momento, también con el alert dialog abierto, como hacen React y Vue con una parte condicional. Un content que llega con el alert dialog abierto se muestra abierto y recibe el foco, salvo en dos casos: si otro modal está abierto encima, el foco se queda en ese, y si la página ya enfocó un elemento dentro del content, como hace `autoFocus` en React, se queda en él. Al cerrar, el foco vuelve al elemento que lo tenía al abrir. Si ya no está en la página, lo recibe el trigger.
 
 ## Ejemplos
 
