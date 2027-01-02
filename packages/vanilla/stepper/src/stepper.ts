@@ -205,6 +205,7 @@ export class Stepper extends HeadlessElement {
     if (this._pending !== null && this._pending < total) {
       this._value = this._pending;
       this._pending = null;
+      this._doneValue = null;
     } else if (this._done) {
       return false;
     } else if (this._reported < total) {

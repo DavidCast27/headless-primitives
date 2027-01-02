@@ -1210,6 +1210,22 @@ describe("Stepper Components", () => {
         expect(events).toEqual([{ steps: 3 }]);
       });
 
+      it("activates a step that arrived later when it is assigned", async () => {
+        const { root } = await mount(2);
+        root.complete();
+        const list = root.querySelector("hp-stepper-list")!;
+        list.append(create("item"), create("item"));
+        root.append(create("panel"), create("panel"));
+        await microtask();
+        root.value = 3;
+        expect(states(root, "hp-stepper-item").slice(2)).toEqual([
+          "completed",
+          "active",
+          "pending",
+        ]);
+        expect(states(root, "hp-stepper-panel")[3]).toBe("active");
+      });
+
       it("shows a step again when it is assigned", async () => {
         const { root } = await mount(2);
         root.complete();
