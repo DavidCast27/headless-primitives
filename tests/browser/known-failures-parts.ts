@@ -87,16 +87,6 @@ export const partsFailures: Record<string, Record<string, string>> = {
     "M6 before the trigger": "its control takes the label and the description of the one inside",
   },
 
-  stepper: {
-    "M2 content": "a new panel has no `aria-hidden` until the first use",
-  },
-
-  tree: {
-    "M1 one by one": "with late items, none of them is a tab stop",
-    "M1 together": "with late items, none of them is a tab stop",
-    "M2 trigger": "with a new first item, none of them is a tab stop",
-  },
-
   toolbar: {
     "M1 one by one": "each late item is a tab stop until the first key",
     "M1 together": "each late item is a tab stop until the first key",
