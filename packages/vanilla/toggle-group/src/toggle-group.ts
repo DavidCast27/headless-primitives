@@ -36,6 +36,9 @@ function syncDisabled(toggle: HeadlessToggle) {
 // of an older package do not call `_handleToggleChange()`.
 const togglesReport = "_reportToGroup" in HeadlessToggle.prototype;
 
+// On a group whose `aria-disabled` it wrote, and not the author. A copy brings both.
+const DISABLED_MARKER = "data-hp-auto-disabled";
+
 // How many times the entries are computed at once for the toggles that change in the same task.
 // Each time reads the whole group, so hundreds of toggles added one by one would take too long.
 const CHANGES_AT_ONCE = 20;
@@ -102,9 +105,6 @@ export class HeadlessToggleGroup extends FormAssociatedElement {
   private _isStale = false;
   private _isWaiting = false;
   private _isUpdating = false;
-  // Whether the group wrote its `aria-disabled`, and not the author. Unknown until it is known to
-  // be enabled: a copy of a disabled group brings the one that the group wrote.
-  private _ownsAriaDisabled?: boolean;
 
   private _list: ListOptions = {
     root: this,
@@ -236,13 +236,12 @@ export class HeadlessToggleGroup extends FormAssociatedElement {
 
   private _syncAriaDisabled() {
     if (this.isDisabled) {
-      this._ownsAriaDisabled ??= true;
       if (this.getAttribute("aria-disabled") === "true") return;
-      this._ownsAriaDisabled = true;
       this.setAttribute("aria-disabled", "true");
-    } else {
-      if (this._ownsAriaDisabled) this.removeAttribute("aria-disabled");
-      this._ownsAriaDisabled = false;
+      this.setAttribute(DISABLED_MARKER, "");
+    } else if (this.hasAttribute(DISABLED_MARKER)) {
+      this.removeAttribute("aria-disabled");
+      this.removeAttribute(DISABLED_MARKER);
     }
   }
 
@@ -269,7 +268,7 @@ export class HeadlessToggleGroup extends FormAssociatedElement {
 
   // A toggle calls it when it arrives, leaves, or changes its value or whether it is disabled.
   // Not private: TypeScript would not see that it is used.
-  protected _handleToggleChange(toggle: HeadlessToggle) {
+  protected _handleToggleChange(toggle: HeadlessToggle, isLeaving = false) {
     if (this._isUpdating) return;
     const isOwn = toggle.closest("hp-toggle-group") === this;
     const isPressed = isOwn && this._value.includes(toggle.value);
@@ -278,6 +277,11 @@ export class HeadlessToggleGroup extends FormAssociatedElement {
     if (!isPressed && !toggle.pressed && !this._sent.has(toggle)) return;
     if (isOwn && toggle.pressed !== isPressed) toggle.setPressed(isPressed);
     this._syncSoon();
+    // It only moves, and connects again in its new place: the entries have to follow that order.
+    if (isLeaving && isOwn) {
+      this._sent.delete(toggle);
+      return;
+    }
     // Of many that arrive or leave together, only the first one is news: the group read them all.
     const isSent = isPressed && !isDisabled(toggle) && !!this.name && !this.isDisabled;
     if (this._sent.get(toggle) === (isSent ? toggle.value : undefined)) return;

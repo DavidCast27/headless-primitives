@@ -304,6 +304,9 @@ describe("toggles of hp-toggle-group that change", () => {
     await Promise.resolve();
     expect(reads.mock.calls.length).toBeLessThan(40);
     expect(entries(form)).toHaveLength(50);
+    // The limit is for one task: the next one starts again.
+    all[150].remove();
+    expect(entries(form)).toHaveLength(49);
   });
 
   it("one that goes to another group takes the state of that one", async () => {
@@ -624,6 +627,20 @@ describe("aria-disabled of hp-toggle-group", () => {
     group.disabled = true;
     group.disabled = false;
     expect(group.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("removes the one that came with a copy from a disabled fieldset", async () => {
+    document.body.innerHTML = `
+      <fieldset disabled><hp-toggle-group name="x">${toggles}</hp-toggle-group></fieldset>`;
+    await settle();
+    const group = document.querySelector("hp-toggle-group") as HeadlessToggleGroup;
+    expect(group.getAttribute("aria-disabled")).toBe("true");
+    const copy = group.cloneNode(true) as HeadlessToggleGroup;
+    document.body.append(copy);
+    expect(copy.hasAttribute("aria-disabled")).toBe(false);
+    await settle();
+    expect(copy.hasAttribute("aria-disabled")).toBe(false);
+    expect(copy.querySelector("[aria-disabled]")).toBeNull();
   });
 
   it("removes the one that came with the copy of a disabled group", async () => {

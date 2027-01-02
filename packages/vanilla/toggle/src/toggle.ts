@@ -10,7 +10,7 @@ import { property } from "lit/decorators.js";
 /** What a toggle uses of the `hp-toggle-group` around it, once that is defined. */
 type ToggleGroup = Element & {
   value?: string[];
-  _handleToggleChange?(toggle: Element): void;
+  _handleToggleChange?(toggle: Element, isLeaving: boolean): void;
 };
 
 /**
@@ -125,7 +125,7 @@ class ToggleElement extends HeadlessElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._reportToGroup();
+    this._reportToGroup(true);
     this._connectedGroup = null;
     this.removeEventListener("click", this._handleClick);
     this.removeEventListener("keydown", this._handleKeyDown);
@@ -201,8 +201,8 @@ class ToggleElement extends HeadlessElement {
 
   // The group decides whether this toggle is pressed, and sends its value with the form.
   // One of an older version, or not defined yet, does not have the method.
-  private _reportToGroup() {
-    this._connectedGroup?.["_handleToggleChange"]?.(this);
+  private _reportToGroup(isLeaving = false) {
+    this._connectedGroup?.["_handleToggleChange"]?.(this, isLeaving);
   }
 
   // A press by the user. `hp-toggle-press` follows `hp-change`, so a listener

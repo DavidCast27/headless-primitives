@@ -393,6 +393,40 @@ test("the entries of hp-toggle-group follow its toggles at once", async ({ page 
   await expect(page.locator("#group hp-toggle")).toHaveAttribute("data-state", "on");
 });
 
+test("the entries of hp-toggle-group follow the order of its toggles", async ({ page }) => {
+  await load(page, `<form>${toggles(`name="x" type="multiple" value="a,b,c"`)}</form>`, [
+    "toggle-group",
+  ]);
+  const orders = await page.evaluate(() => {
+    const group = document.getElementById("group") as HTMLElement & {
+      moveBefore?(node: Node, child: Node | null): void;
+    };
+    const toggle = (id: string) => document.getElementById(id)!;
+    const moves = [
+      () => group.append(toggle("a")),
+      () => group.insertBefore(toggle("c"), toggle("b")),
+      () => group.append(...Array.from(group.children).reverse()),
+      () => {
+        const wrapper = document.createElement("div");
+        group.prepend(wrapper);
+        wrapper.append(toggle("c"));
+      },
+      () => {
+        // Not every browser has it.
+        if (group.moveBefore) group.moveBefore(toggle("a"), null);
+        else group.append(toggle("a"));
+      },
+    ];
+    return moves.map((move) => {
+      move();
+      const inPage = Array.from(group.querySelectorAll("hp-toggle"), ({ id }) => id).join("");
+      return { inPage, inForm: new FormData(document.forms[0]).getAll("x").join("") };
+    });
+  });
+  const expected = ["bca", "cba", "abc", "cab", "cba"];
+  expect(orders).toEqual(expected.map((order) => ({ inPage: order, inForm: order })));
+});
+
 // The toggles are upgraded first here, and the group only presses them two frames later.
 test("a toggle that leaves hp-toggle-group as soon as it is defined is not sent", async ({
   page,
