@@ -215,7 +215,7 @@ export class Positioner {
     const other = OPPOSITE_SIDE[askedSide];
     const isOtherLarger = !isBeside && roomAt(other) > roomAt(askedSide);
     if (canScroll || isAtPoint) {
-      limitSize(panel, style, "max-width", (area.right - area.left) / scale.x);
+      limitSize(panel, style, "max-width", widthOf() / scale.x, (area.right - area.left) / scale.x);
     }
     const chooseAlign = () => {
       const size = crossSize();
@@ -232,7 +232,7 @@ export class Positioner {
       // A panel beside its anchor is not limited by it, and can cover it.
       const largest = isBeside ? 0 : roomAt(isOtherLarger ? other : askedSide);
       const height = largest > 0 ? largest : area.bottom - area.top;
-      limitSize(panel, style, "max-height", height / scale.y);
+      limitSize(panel, style, "max-height", heightOf() / scale.y, height / scale.y);
     }
     let size = mainSize();
     const side = this._side.choose(askedSide, other, (side) =>
@@ -390,18 +390,18 @@ async function restoreAfterExit(panel: HTMLElement): Promise<void> {
 }
 
 /**
- * Makes the panel fit in `available`, which is in its own pixels, and not larger than the page lets
- * it be. A limit only changes to another one, or goes when it limits nothing: without it for a
+ * Makes the panel fit in `available`, and not larger than the page lets it be. Both `size`, the one
+ * that it has, and `available` are in its own pixels, with their fractions. A limit only changes to another one, or goes when it limits nothing: without it for a
  * moment, the panel would lose what the user scrolled to.
  */
 function limitSize(
   panel: HTMLElement,
   style: CSSStyleDeclaration,
   name: "max-width" | "max-height",
+  size: number,
   available: number,
 ): void {
   const isWidth = name === "max-width";
-  const size = isWidth ? panel.offsetWidth : panel.offsetHeight;
   const inner = () => parseFloat(isWidth ? style.width : style.height);
   // Without any visible part there is nothing to fit in.
   if (available <= 0 || (size <= available && !ownStyleOf(panel, name))) return;
@@ -409,7 +409,7 @@ function limitSize(
   const exact = available - (size - (inner() || size));
   const last = parseFloat(/[\d.]+(?=px\)?$)/.exec(ownStyleOf(panel, name)?.own ?? "")?.[0] ?? "");
   // In a scaled ancestor, 189 is 188.9999 in some frames: the last limit stays if it is as good.
-  const isAsGood = last < exact + 0.01 && last > exact - 1.01;
+  const isAsGood = last < exact + 0.05 && last > exact - 1.01;
   const limit = isAsGood ? last : Math.max(0, Math.floor(exact));
   const ofPage = pageStyleOf(panel, style, name);
   const isPercent = ofPage.includes("%");

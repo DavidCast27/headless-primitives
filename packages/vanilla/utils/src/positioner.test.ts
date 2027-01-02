@@ -107,7 +107,7 @@ function panelWith(layout: PanelLayout): HTMLElement {
   Object.defineProperties(panel, {
     offsetParent: { configurable: true, value: "offsetParent" in layout ? null : parent },
     offsetWidth: { get: () => Math.round(width()) },
-    offsetHeight: { get: layOut },
+    offsetHeight: { configurable: true, get: layOut },
     clientHeight: { get: height },
     scrollHeight: { get: () => Math.max(layout.height, height()) },
     scrollTop: {
@@ -831,6 +831,24 @@ describe("Positioner", () => {
         compute(panel, { maxHeight: "320px", height: "300px" });
         place(panel, at(300, 250, 80, 180));
         expect(panel.style.maxHeight).toBe("270px");
+      });
+
+      // `offsetHeight` is rounded, and the computed height is not.
+      it("writes one limit while a transition takes the panel to it", () => {
+        let current = 320;
+        const panel = panelWith({ width: 200, height: 328 });
+        const layout = vi.spyOn(panel, "offsetHeight", "get");
+        layout.mockImplementation(() => Math.round(current + 8));
+        const rect = panel.getBoundingClientRect();
+        panel.getBoundingClientRect = () => new DOMRect(rect.x, rect.y, 200, current + 8);
+        compute(panel, { height: () => `${current}px`, maxHeight: () => `${current}px` });
+        const positioner = place(panel, at(300, 317, 80, 283));
+        const limits = new Set([panel.style.maxHeight]);
+        for (current of [319.783, 319.171, 318.96, 318.385, 317.87]) {
+          positioner.update();
+          limits.add(panel.style.maxHeight);
+        }
+        expect([...limits]).toEqual(["309px"]);
       });
 
       it("limits a `max-height` in percent, and does not go over it", () => {
