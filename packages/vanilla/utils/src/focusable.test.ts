@@ -36,6 +36,20 @@ describe("canTakeFocus()", () => {
     expect(canTakeFocus($("#it"))).toBe(false);
   });
 
+  it("reads `disabled` of a custom element only if it takes part in forms", () => {
+    customElements.define("x-plain", class extends HTMLElement {});
+    customElements.define(
+      "x-in-form",
+      class extends HTMLElement {
+        static formAssociated = true;
+      },
+    );
+    document.body.innerHTML = "<x-plain disabled></x-plain><x-in-form disabled></x-in-form>";
+    answer(":disabled", (element) => element.hasAttribute("disabled"));
+    expect(canTakeFocus($("x-plain"))).toBe(true);
+    expect(canTakeFocus($("x-in-form"))).toBe(false);
+  });
+
   it("is false for a button in a disabled fieldset", () => {
     document.body.innerHTML = "<fieldset disabled><button id='it'></button></fieldset>";
     answer(":disabled", (element) => element.closest("fieldset[disabled]") !== null);
