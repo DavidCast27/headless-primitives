@@ -770,8 +770,8 @@ describe("when the focused item leaves", () => {
     const INSIDE = `<i id="a"></i><i id="b"><input id="in"></i><i id="c"></i>`;
 
     /** Focuses the field in the second item, and disables that item. */
-    async function disable(options: Parameters<typeof setup>[0] = {}) {
-      const list = setup(options, INSIDE);
+    async function disable(options: Parameters<typeof setup>[0] = {}, html = INSIDE) {
+      const list = setup(options, html);
       $("#in").focus();
       $("#b").setAttribute("disabled", "");
       await settle();
@@ -835,6 +835,94 @@ describe("when the focused item leaves", () => {
       expect(tabStops()).toEqual(["c"]);
     });
 
+    it("goes to the next item when the second control that the user goes to is removed", async () => {
+      await disable({}, INSIDE.replace('</i><i id="c"', `<button id="in2"></button>$&`));
+      $("#in2").focus();
+      await settle();
+      expect(focused()).toBe("in2");
+      $("#in2").remove();
+      await settle();
+      expect(focused()).toBe("c");
+    });
+
+    it("goes to the next item also if the item was disabled when the user came", async () => {
+      setup({}, INSIDE);
+      $("#b").setAttribute("disabled", "");
+      $("#in").focus();
+      await settle();
+      $("#b").remove();
+      await settle();
+      expect(focused()).toBe("c");
+    });
+
+    it("leaves the tab stop on the last item used, and not on the disabled one", async () => {
+      const { focus } = setup({}, INSIDE);
+      $("#b").setAttribute("disabled", "");
+      focus.move($("#c"));
+      $("#in").focus();
+      $("#after").focus();
+      expect(tabStops()).toEqual(["c"]);
+    });
+
+    it("goes to the next item when a custom element that has it is disabled", async () => {
+      await disable({}, INSIDE.replace(/<input(.*?)>/, "<hp-control$1></hp-control>"));
+      // As hp-button does. The browser does not know that it is disabled.
+      Object.assign($("#in"), { disabled: true }).setAttribute("aria-disabled", "true");
+      await settle();
+      expect(focused()).toBe("c");
+    });
+
+    it("goes to the item, and not with the control, when that moves to another item", async () => {
+      setup({}, INSIDE);
+      $("#in").focus();
+      $("#c").append($("#in"));
+      await settle();
+      expect(focused()).toBe("b");
+    });
+
+    it("goes to the item when the control leaves a shadow root inside it", async () => {
+      setup({}, INSIDE);
+      const inner = document.createElement("button");
+      $("#b").attachShadow({ mode: "open" }).append(inner);
+      inner.focus();
+      await settle();
+      inner.blur();
+      inner.remove();
+      await settle();
+      expect(focused()).toBe("b");
+    });
+
+    it("leaves it on a control that is disabled and keeps it, while the item works", async () => {
+      setup({}, INSIDE);
+      $("#in").focus();
+      await settle();
+      // The browser takes it only from its own controls.
+      Object.assign($("#in"), { disabled: true });
+      $("#b").setAttribute("data-changed", "");
+      await settle();
+      expect(focused()).toBe("in");
+    });
+
+    it("does nothing when a control is hidden and its item works", async () => {
+      vi.spyOn(Element.prototype, "checkVisibility").mockImplementation(function (this: Element) {
+        return !this.closest("[hidden]");
+      });
+      setup({}, INSIDE);
+      $("#in").focus();
+      await settle();
+      $("#in").hidden = true;
+      $("#in").blur();
+      await settle();
+      expect(focused()).toBe("body");
+    });
+
+    it("goes back to it when the disabled item moves", async () => {
+      const { root } = await disable();
+      root.append($("#b"));
+      await settle();
+      expect(focused()).toBe("in");
+    });
+
     it("goes to the next item if the item itself has it", async () => {
       const { focus } = await disable();
       $("#b").removeAttribute("disabled");
@@ -842,6 +930,151 @@ describe("when the focused item leaves", () => {
       $("#b").setAttribute("disabled", "");
       await settle();
       expect(focused()).toBe("c");
+    });
+  });
+
+  describe("when the user or the page takes it away", () => {
+    const INSIDE = `<i id="a"></i><i id="b"><u id="text"></u><input id="in"></i><i id="c"></i>`;
+    const press = (target: string, isStopped = false) => {
+      const stop = (event: Event) => event.stopPropagation();
+      if (isStopped) $(target).addEventListener("mousedown", stop, { once: true });
+      $(target).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, composed: true }));
+      (document.activeElement as HTMLElement).blur();
+    };
+    const WAYS: [string, () => void, string][] = [
+      ["a press on the text of the item", () => press("#text"), "body"],
+      ["a press outside that the page stops", () => press("#after", true), "body"],
+      ["blur()", () => (document.activeElement as HTMLElement).blur(), "body"],
+      // A browser runs the microtasks between the two, and the list does not hear of the press.
+      [
+        "a press in a frame",
+        () => {
+          (document.activeElement as HTMLElement).blur();
+          queueMicrotask(() => queueMicrotask(() => $("#after").focus()));
+        },
+        "after",
+      ],
+    ];
+    const CHANGES: [string, (element: HTMLElement) => void][] = [
+      ["disabled", (element) => element.toggleAttribute("disabled", true)],
+      ["hidden", (element) => (element.hidden = true)],
+      ["inert", (element) => (element.inert = true)],
+    ];
+
+    beforeEach(() => {
+      vi.spyOn(Element.prototype, "checkVisibility").mockImplementation(function (this: Element) {
+        return !this.closest("[hidden]");
+      });
+    });
+
+    /** Whether an item gets the focus meanwhile, also if something else has it at the end. */
+    async function check(leave: () => void, expected: string, items: string[] = []) {
+      const got: string[] = [];
+      const listener = ({ target }: FocusEvent) => got.push((target as Element).id);
+      $("#list").addEventListener("focusin", listener);
+      leave();
+      await settle();
+      expect([focused(), ...got]).toEqual([expected, ...items]);
+    }
+
+    it.each(WAYS)("from a control in a disabled item, with %s", async (_, leave, expected) => {
+      setup({}, INSIDE);
+      $("#in").focus();
+      $("#b").setAttribute("disabled", "");
+      await settle();
+      await check(leave, expected);
+      await nextTask();
+      // The user has left: what happens there now does not bring it back.
+      $("#b").remove();
+      await settle();
+      expect(focused()).toBe(expected);
+    });
+
+    describe.each(WAYS)("with %s", (_, leave, expected) => {
+      for (const id of ["b", "in"]) {
+        it.each(CHANGES)(`from #${id}, which the page then makes %s`, async (_, change) => {
+          const { focus } = setup({}, INSIDE);
+          focus.move($("#b"));
+          $(`#${id}`).focus();
+          if (id === "in") $("#b").setAttribute("disabled", "");
+          await settle();
+          // Before the list hears that the focus left.
+          $(`#${id}`).addEventListener("blur", () => change($(`#${id}`)));
+          await check(leave, expected);
+        });
+      }
+    });
+
+    it("stays on the disabled item when the user presses it", async () => {
+      setup({}, INSIDE);
+      $("#in").focus();
+      $("#b").setAttribute("disabled", "");
+      await settle();
+      // Some components keep a tabindex on it, and the browser focuses it.
+      await check(() => $("#b").focus(), "b", ["b"]);
+    });
+
+    it.each(["b", "in"])("from #%s, which the page removes when it hears of it", async (id) => {
+      const { focus } = setup({}, INSIDE);
+      focus.move($("#b"));
+      $(`#${id}`).focus();
+      await settle();
+      $(`#${id}`).blur();
+      // A browser runs the microtasks before the next listener.
+      await Promise.resolve();
+      $("#b").remove();
+      await settle();
+      expect(focused()).toBe("body");
+    });
+
+    it("but not if the page gives it back at once", async () => {
+      const { focus } = setup({}, INSIDE);
+      focus.move($("#b"));
+      $("#b").blur();
+      $("#b").focus();
+      await settle();
+      $("#b").setAttribute("disabled", "");
+      await settle();
+      expect(focused()).toBe("c");
+    });
+
+    it("but not if only the window lost the focus before the item is disabled", async () => {
+      const { focus } = setup({}, INSIDE);
+      focus.move($("#b"));
+      $("#b").dispatchEvent(new FocusEvent("blur"));
+      await settle();
+      // In a window without the focus, the browser takes it without an event.
+      const stop = (event: Event) => event.stopImmediatePropagation();
+      for (const type of ["blur", "focusout"]) window.addEventListener(type, stop, true);
+      $("#b").setAttribute("disabled", "");
+      $("#b").blur();
+      for (const type of ["blur", "focusout"]) window.removeEventListener(type, stop, true);
+      await settle();
+      expect(focused()).toBe("c");
+    });
+
+    it.each(CHANGES)("but not if the item was %s before", async (_, change) => {
+      const { focus } = setup({}, INSIDE);
+      focus.move($("#b"));
+      change($("#b"));
+      $("#b").blur();
+      await settle();
+      expect(focused()).toBe("c");
+    });
+
+    it("but not if the item is moved or removed, which some browsers tell as a blur", async () => {
+      for (const [change, expected] of [
+        [() => $("#b").remove(), "c"],
+        [() => $("#list").append($("#b")), "c"],
+      ] as const) {
+        const { focus } = setup({}, INSIDE);
+        focus.move($("#b"));
+        $("#b").blur();
+        change();
+        $("#b")?.setAttribute("disabled", "");
+        await settle();
+        expect(focused()).toBe(expected);
+      }
     });
   });
 
