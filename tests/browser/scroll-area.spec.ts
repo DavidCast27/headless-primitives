@@ -494,6 +494,66 @@ test.describe("the state before the first scroll", () => {
     expect(ids).toBe("other");
   });
 
+  test("is written when the content arrives after the other parts", async ({ page }) => {
+    await show(page, AREA);
+    await page.locator("#area hp-scroll-area-content").evaluate(async (content) => {
+      const viewport = content.parentElement!;
+      content.remove();
+      document.getElementById("area")!.append(document.getElementById("area-scrollbar")!);
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      viewport.append(content);
+    });
+    await nextFrames(page);
+    expect(await overflowOf(page, "area")).toEqual(scrolledTo(0));
+  });
+
+  test.describe("in an area without a box", () => {
+    const setDisplay = (page: Page, display: string) =>
+      page.evaluate((value) => (document.getElementById("area")!.style.display = value), display);
+
+    test("stays as it was when a part connects", async ({ page }) => {
+      await show(page, AREA);
+      await page.locator("#area-viewport").evaluate((viewport) => (viewport.scrollTop = 100));
+      await nextFrames(page);
+      await setDisplay(page, "none");
+      await page.evaluate(() => {
+        const area = document.getElementById("area")!;
+        area.append(document.createElement("hp-scroll-area-corner"));
+        area.append(document.getElementById("area-scrollbar")!);
+      });
+      await nextFrames(page);
+      // Still hidden: when it is shown, some browsers take it back to its start.
+      expect(await overflowOf(page, "area")).toEqual({ ...scrolledTo(100), thumb: 0 });
+    });
+
+    test("is right with syncScrollbars() once the area is shown", async ({ page }) => {
+      await show(page, AREA.replace('style="', 'style="display: none; '));
+      const scrollbar = page.locator("#area-scrollbar");
+      await expect(scrollbar).toHaveAttribute("aria-controls", "area-viewport");
+      // A scrollbar must have a value.
+      await expect(scrollbar).toHaveAttribute("aria-valuenow", "0");
+      expect((await overflowOf(page, "area")).attributes).toEqual([]);
+
+      await setDisplay(page, "");
+      await page.evaluate(() => {
+        const viewport = document.getElementById("area-viewport") as HTMLElement & {
+          syncScrollbars(): void;
+        };
+        viewport.syncScrollbars();
+      });
+      expect(await overflowOf(page, "area")).toEqual(scrolledTo(0));
+    });
+
+    test("is not confused with one of zero size", async ({ page }) => {
+      await show(page, AREA.replace("height: 300px", "height: 0px"));
+      expect(await overflowOf(page, "area")).toMatchObject({
+        attributes: ["data-has-overflow-y", "data-overflow-y-end"],
+        end: "600px",
+        state: "visible",
+      });
+    });
+  });
+
   test("is not the one of the outer area in an inner one", async ({ page }) => {
     const inner = nestable("inner", "vertical", { size: 120 });
     await show(page, nestable("outer", "vertical", { inside: inner }));

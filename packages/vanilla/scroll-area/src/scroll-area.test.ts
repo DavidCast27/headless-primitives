@@ -758,6 +758,32 @@ describe("HeadlessScrollArea", () => {
       expect(hScrollbar.getAttribute("aria-controls")).toBe(other.id);
     });
 
+    it("is written again when the content arrives after the other parts", async () => {
+      const { root, viewport, content, vScrollbar } = mount();
+      content.remove();
+      Object.defineProperty(viewport, "scrollHeight", { configurable: true, value: 200 });
+      await raf();
+      expect(vScrollbar.getAttribute("data-state")).toBe("hidden");
+
+      Object.defineProperty(viewport, "scrollHeight", { configurable: true, value: 800 });
+      viewport.append(content);
+      await raf();
+      expect(vScrollbar.getAttribute("data-state")).toBe("visible");
+      expect(root.hasAttribute("data-overflow-y-end")).toBe(true);
+    });
+
+    // As with fake timers that are taken away before they run.
+    it("does not wait for the frame of another area, which can be lost", async () => {
+      const lost = vi.spyOn(globalThis, "requestAnimationFrame").mockReturnValue(0);
+      mount();
+      expect(lost).toHaveBeenCalled();
+      lost.mockRestore();
+      const { root, vScrollbar } = mount();
+      await raf();
+      expect(vScrollbar.getAttribute("data-state")).toBe("visible");
+      expect(root.hasAttribute("data-overflow-y-end")).toBe(true);
+    });
+
     it("reads all the areas before it writes one", async () => {
       const areas = [mount(), mount()];
       const steps: string[] = [];

@@ -34,12 +34,30 @@ function viewportOf(part: HTMLElement): HTMLElement | null {
 }
 
 /**
+ * Whether the element has a box, which can be of zero size. Without one, as with `display: none`,
+ * it has no sizes to read. jsdom gives no boxes at all: there, every element has one.
+ */
+const hasBox = (element: HTMLElement) =>
+  element.getClientRects().length > 0 || !element.checkVisibility;
+
+/**
  * Reads the state of an area, and returns what writes it. They are apart because a read after a
  * write makes the browser do the layout again.
  */
 function readArea(root: HTMLElement): () => void {
   const viewport = ownPart(root, "hp-scroll-area-viewport");
   if (!viewport) return () => {};
+  const scrollbars = ownParts<HeadlessScrollAreaScrollbar>(root, "hp-scroll-area-scrollbar");
+  const writeReferences = () => {
+    for (const scrollbar of scrollbars) {
+      setReference(scrollbar, "aria-controls", viewport);
+      scrollbar.setAttribute("aria-valuemin", "0");
+      // ARIA asks for a value, also in an area that is still hidden.
+      if (!scrollbar.hasAttribute("aria-valuenow")) scrollbar.setAttribute("aria-valuenow", "0");
+    }
+  };
+  // The state from before it was hidden stays.
+  if (!hasBox(viewport)) return writeReferences;
 
   const { scrollTop, scrollHeight, clientHeight, scrollWidth, clientWidth } = viewport;
   const maxY = scrollHeight - clientHeight;
@@ -59,31 +77,28 @@ function readArea(root: HTMLElement): () => void {
     seen: clientWidth / scrollWidth,
   };
 
-  const scrollbars = ownParts<HeadlessScrollAreaScrollbar>(root, "hp-scroll-area-scrollbar").map(
-    (scrollbar) => {
-      const isVertical = scrollbar.orientation === "vertical";
-      const axis = isVertical ? y : x;
-      const track = isVertical ? scrollbar.clientHeight : scrollbar.clientWidth;
-      const length = Math.max(20, axis.seen * track);
-      // The CSS puts the thumb at the side where the content of the scrollbar starts, which can be
-      // another one than that of the viewport.
-      const origin = isVertical ? 0 : Number(startsAtRight(scrollbar));
-      const offset = (axis.place - origin) * (track - length);
-      const thumb = scrollbar.querySelector<HTMLElement>("hp-scroll-area-thumb");
-      return { scrollbar, thumb, isVertical, axis, length, offset };
-    },
-  );
+  const bars = scrollbars.map((scrollbar) => {
+    const isVertical = scrollbar.orientation === "vertical";
+    const axis = isVertical ? y : x;
+    const track = isVertical ? scrollbar.clientHeight : scrollbar.clientWidth;
+    const length = Math.max(20, axis.seen * track);
+    // The CSS puts the thumb at the side where the content of the scrollbar starts, which can be
+    // another one than that of the viewport.
+    const origin = isVertical ? 0 : Number(startsAtRight(scrollbar));
+    const offset = (axis.place - origin) * (track - length);
+    const thumb = scrollbar.querySelector<HTMLElement>("hp-scroll-area-thumb");
+    return { scrollbar, thumb, isVertical, axis, length, offset };
+  });
   const corner = ownPart(root, "hp-scroll-area-corner");
 
   return () => {
-    for (const { scrollbar, thumb, isVertical, axis, length, offset } of scrollbars) {
+    writeReferences();
+    for (const { scrollbar, thumb, isVertical, axis, length, offset } of bars) {
       if (thumb) {
         thumb.style[isVertical ? "height" : "width"] = `${length}px`;
         thumb.style.transform = `translate${isVertical ? "Y" : "X"}(${offset}px)`;
       }
       scrollbar.setAttribute("data-state", axis.max > 0 ? "visible" : "hidden");
-      setReference(scrollbar, "aria-controls", viewport);
-      scrollbar.setAttribute("aria-valuemin", "0");
       scrollbar.setAttribute("aria-valuenow", String(Math.round(axis.now)));
       scrollbar.setAttribute("aria-valuemax", String(Math.round(axis.max)));
     }
@@ -104,20 +119,19 @@ function readArea(root: HTMLElement): () => void {
 const waiting = new Set<HTMLElement>();
 
 /**
- * Updates the area of `part` before the next paint, when all its parts are there. The areas that
- * wait for the same frame are all read before one is written.
+ * Updates the area of `part` in the next frame, when all its parts are there. The first frame that
+ * comes updates all the areas that wait, and reads them all before it writes one. Each area asks
+ * for its own frame, so one that never comes does not stop the others.
  */
 function updateSoon(part: HTMLElement): void {
   const root = part.closest<HTMLElement>("hp-scroll-area");
-  if (!root) return;
-  if (!waiting.size) {
-    requestAnimationFrame(() => {
-      const roots = Array.from(waiting).filter((area) => area.isConnected);
-      waiting.clear();
-      for (const write of roots.map(readArea)) write();
-    });
-  }
+  if (!root || waiting.has(root)) return;
   waiting.add(root);
+  requestAnimationFrame(() => {
+    const roots = Array.from(waiting).filter((area) => area.isConnected);
+    waiting.clear();
+    for (const write of roots.map(readArea)) write();
+  });
 }
 
 /**
@@ -225,6 +239,7 @@ export class HeadlessScrollAreaContent extends HeadlessElement {
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "scroll-area-content");
+    updateSoon(this);
   }
 }
 
