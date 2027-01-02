@@ -772,6 +772,44 @@ describe("HeadlessScrollArea", () => {
       expect(root.hasAttribute("data-overflow-y-end")).toBe(true);
     });
 
+    describe("without a box", () => {
+      /** As with `display: none`. happy-dom gives a box to every element. */
+      function hide(viewport: HTMLElement) {
+        Object.assign(viewport, { getClientRects: () => [], checkVisibility: () => false });
+        for (const name of Object.keys(SIZES)) {
+          Object.defineProperty(viewport, name, { configurable: true, value: 0 });
+        }
+      }
+
+      it("is the one of an area with nothing to scroll, without sizes", async () => {
+        const { root, viewport, vScrollbar, vThumb, corner } = mount();
+        hide(viewport);
+        await raf();
+        expect(vScrollbar.getAttribute("data-state")).toBe("hidden");
+        expect(vScrollbar.getAttribute("aria-controls")).toBe(viewport.id);
+        expect(vScrollbar.getAttribute("aria-valuenow")).toBe("0");
+        expect(vScrollbar.getAttribute("aria-valuemax")).toBe("0");
+        expect(corner.getAttribute("data-state")).toBe("hidden");
+        expect(vThumb.style.height).toBe("");
+        expect(root.getAttributeNames().filter((name) => name.includes("overflow"))).toEqual([]);
+        expect(viewport.style.getPropertyValue("--scroll-area-overflow-y-end")).toBe("");
+      });
+
+      it("stays as it was in an area that is hidden later", async () => {
+        const { root, viewport, vScrollbar, vThumb } = mount();
+        viewport.scrollTop = 150;
+        await raf();
+        hide(viewport);
+        root.append(vScrollbar);
+        await raf();
+        expect(vScrollbar.getAttribute("data-state")).toBe("visible");
+        expect(vScrollbar.getAttribute("aria-valuenow")).toBe("150");
+        expect(vScrollbar.getAttribute("aria-valuemax")).toBe("600");
+        expect(vThumb.style.height).toBe("50px");
+        expect(root.hasAttribute("data-overflow-y-start")).toBe(true);
+      });
+    });
+
     // As with fake timers that are taken away before they run.
     it("does not wait for the frame of another area, which can be lost", async () => {
       const lost = vi.spyOn(globalThis, "requestAnimationFrame").mockReturnValue(0);

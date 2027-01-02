@@ -237,7 +237,7 @@ El inicio del texto es la izquierda, o la derecha con `dir="rtl"`. Consulta [Tex
 
 Estos atributos, y las variables CSS del viewport, están desde antes del primer scroll: se escriben cuando el área o una de sus partes llega a la página, y en cada scroll. El componente no observa el tamaño, así que hay casos en los que debes llamar a `syncScrollbars()` del viewport:
 
-- **Un área que estaba oculta al cargar**, como la de un diálogo cerrado o la de un panel de pestañas sin seleccionar: llámalo cuando se muestre. Mientras está oculta con `display: none` no tiene tamaño, y no se escribe su estado. Lo mismo si cambias sus partes mientras está oculta.
+- **Un área que estaba oculta al cargar**, como la de un diálogo cerrado o la de un panel de pestañas sin seleccionar: llámalo cuando se muestre. Mientras está oculta con `display: none` no tiene tamaño, y su estado no cambia. Lo mismo si cambias sus partes mientras está oculta.
 - **Un contenido que crece o se reduce sin un scroll**, como una lista a la que añades o quitas elementos. También si cambia el tamaño del área.
 
 ### `hp-scroll-area-viewport`

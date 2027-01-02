@@ -530,8 +530,8 @@ test.describe("the state before the first scroll", () => {
       await show(page, AREA.replace('style="', 'style="display: none; '));
       const scrollbar = page.locator("#area-scrollbar");
       await expect(scrollbar).toHaveAttribute("aria-controls", "area-viewport");
-      // A scrollbar must have a value.
       await expect(scrollbar).toHaveAttribute("aria-valuenow", "0");
+      await expect(scrollbar).toHaveAttribute("aria-valuemax", "0");
       expect((await overflowOf(page, "area")).attributes).toEqual([]);
 
       await setDisplay(page, "");
@@ -543,6 +543,29 @@ test.describe("the state before the first scroll", () => {
       });
       expect(await overflowOf(page, "area")).toEqual(scrolledTo(0));
     });
+
+    // The scrollbar has nothing to show yet, and is over the edge of the content.
+    for (const orientation of ["vertical", "horizontal"]) {
+      test(`lets the ${orientation} edge be pressed once it is shown`, async ({ page }) => {
+        const button = `<button id="button" style="display: block; width: 100%; height: 250px">Save</button>`;
+        const markup = nestable("area", orientation, { inside: button });
+        await show(page, markup.replace('style="', 'style="display: none; '));
+        await setDisplay(page, "");
+        await nextFrames(page);
+        await page.locator("#button").evaluate((button) => {
+          button.addEventListener("click", () => (button.textContent = "Saved"));
+        });
+
+        const { x, y, width, height } = await boxOf(page, "#area");
+        if (orientation === "vertical") await page.mouse.click(x + width - 4, y + 100);
+        else await page.mouse.click(x + 100, y + height - 4);
+        await expect(page.locator("#button")).toHaveText("Saved");
+        const scrolled = await page
+          .locator("#area-viewport")
+          .evaluate(({ scrollTop, scrollLeft }) => [scrollTop, scrollLeft]);
+        expect(scrolled).toEqual([0, 0]);
+      });
+    }
 
     test("is not confused with one of zero size", async ({ page }) => {
       await show(page, AREA.replace("height: 300px", "height: 0px"));

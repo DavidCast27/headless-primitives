@@ -40,6 +40,12 @@ function viewportOf(part: HTMLElement): HTMLElement | null {
 const hasBox = (element: HTMLElement) =>
   element.getClientRects().length > 0 || !element.checkVisibility;
 
+function setMissing(element: HTMLElement, attributes: Record<string, string>) {
+  for (const [name, value] of Object.entries(attributes)) {
+    if (!element.hasAttribute(name)) element.setAttribute(name, value);
+  }
+}
+
 /**
  * Reads the state of an area, and returns what writes it. They are apart because a read after a
  * write makes the browser do the layout again.
@@ -48,16 +54,28 @@ function readArea(root: HTMLElement): () => void {
   const viewport = ownPart(root, "hp-scroll-area-viewport");
   if (!viewport) return () => {};
   const scrollbars = ownParts<HeadlessScrollAreaScrollbar>(root, "hp-scroll-area-scrollbar");
+  const corner = ownPart(root, "hp-scroll-area-corner");
   const writeReferences = () => {
     for (const scrollbar of scrollbars) {
       setReference(scrollbar, "aria-controls", viewport);
       scrollbar.setAttribute("aria-valuemin", "0");
-      // ARIA asks for a value, also in an area that is still hidden.
-      if (!scrollbar.hasAttribute("aria-valuenow")) scrollbar.setAttribute("aria-valuenow", "0");
     }
   };
-  // The state from before it was hidden stays.
-  if (!hasBox(viewport)) return writeReferences;
+  if (!hasBox(viewport)) {
+    // The state from before it was hidden stays. Without one, there is nothing to scroll yet: the
+    // CSS takes a scrollbar that is `hidden` out of the way of the content.
+    return () => {
+      writeReferences();
+      for (const scrollbar of scrollbars) {
+        setMissing(scrollbar, {
+          "data-state": "hidden",
+          "aria-valuenow": "0",
+          "aria-valuemax": "0",
+        });
+      }
+      if (corner) setMissing(corner, { "data-state": "hidden" });
+    };
+  }
 
   const { scrollTop, scrollHeight, clientHeight, scrollWidth, clientWidth } = viewport;
   const maxY = scrollHeight - clientHeight;
@@ -89,7 +107,6 @@ function readArea(root: HTMLElement): () => void {
     const thumb = scrollbar.querySelector<HTMLElement>("hp-scroll-area-thumb");
     return { scrollbar, thumb, isVertical, axis, length, offset };
   });
-  const corner = ownPart(root, "hp-scroll-area-corner");
 
   return () => {
     writeReferences();
