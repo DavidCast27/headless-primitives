@@ -297,7 +297,7 @@ function restoreStyles(panel: HTMLElement, names?: string[]): void {
 /** The panel would change its size while it fades out. */
 async function restoreAfterExit(panel: HTMLElement): Promise<void> {
   // The transition starts with the state that the component writes once this has ended.
-  null;
+  await Promise.resolve();
   const animations = panel.getAnimations?.() ?? [];
   if (animations.length) await Promise.allSettled(animations.map(({ finished }) => finished));
   if (!placedBy.has(panel)) restoreStyles(panel);
