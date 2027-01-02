@@ -1,4 +1,9 @@
-import { HeadlessElement, customElement } from "@headless-primitives/utils";
+import {
+  HeadlessElement,
+  customElement,
+  mirrorAttribute,
+  toBoolean,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { HeadlessTree } from "./tree.js";
 
@@ -9,12 +14,16 @@ export class HeadlessTreeItem extends HeadlessElement {
   private _selected = false;
   private _expanded = false;
 
-  @property({ type: String, reflect: true, useDefault: true })
+  // Not reflected by Lit, which would write a generated value too.
+  @property({ type: String })
   get value(): string {
     return this._value;
   }
   set value(v: string) {
-    this._value = v ?? "";
+    const isEmpty = (v ?? "") === "";
+    mirrorAttribute(this, "value", isEmpty ? null : String(v));
+    // Before the first connection, connectedCallback() generates it.
+    this._value = !isEmpty ? v : this.isConnected ? this.hpId : "";
   }
 
   @property({ type: Boolean, reflect: true })
@@ -40,9 +49,9 @@ export class HeadlessTreeItem extends HeadlessElement {
     return this._expanded;
   }
   set expanded(v: boolean) {
-    this._expanded = v;
+    this._expanded = toBoolean(v);
     this._sync();
-    if (v) this._returnTabStop();
+    if (this._expanded) this._returnTabStop();
     else this._takeTabStop();
   }
 
@@ -50,8 +59,8 @@ export class HeadlessTreeItem extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "tree-item");
     if (!this.hasAttribute("role")) this.setAttribute("role", "treeitem");
-    // Written to the private field so that a generated value is not reflected.
-    if (!this._value) this._value = this.hpId;
+    // Not for 0, which is a value.
+    if (this._value === "") this._value = this.hpId;
     this.setAttribute("tabindex", "-1");
     this.addEventListener("click", this._handleClick);
     this.addEventListener("keydown", this._handleKeyDown);
@@ -186,10 +195,10 @@ export class HeadlessTreeItem extends HeadlessElement {
   private _returnTabStop() {
     const tree = this._getTree() as HeadlessTree | null;
     // In multi-select the tab stop does not follow the selection
-    if (!tree?.selected || tree.multiSelect) return;
+    if (!tree || tree.selected === "" || tree.multiSelect) return;
     const items = this._getVisibleItems();
     const selected = items.find(
-      (item) => item.selected && item.value === tree.selected && this.contains(item),
+      (item) => item.selected && _hasValue(item, tree.selected) && this.contains(item),
     );
     if (!selected) return;
     for (const item of items) item.setAttribute("tabindex", item === selected ? "0" : "-1");
@@ -264,6 +273,15 @@ export class HeadlessTreeItem extends HeadlessElement {
     this.setAttribute("aria-posinset", String(posinset));
     this.setAttribute("aria-setsize", String(setsize));
   }
+}
+
+/**
+ * Whether the item has that value. One of the two can be a number, and the other its text.
+ *
+ * @internal
+ */
+export function _hasValue(item: HeadlessTreeItem, value: string): boolean {
+  return String(item.value) === String(value);
 }
 
 /**
