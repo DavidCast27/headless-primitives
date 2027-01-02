@@ -9,9 +9,7 @@ import { property } from "lit/decorators.js";
 export class HeadlessSwitch extends FormAssociatedElement {
   private _checked = false;
   private _defaultChecked: boolean | null = null;
-  private _name = "";
   private _value = "";
-  private _disabled = false;
   private _wasDisabled = false;
   private _required = false;
 
@@ -32,16 +30,6 @@ export class HeadlessSwitch extends FormAssociatedElement {
     if (this.isConnected) this._sync();
   }
 
-  @property({ type: String, reflect: true, useDefault: true })
-  get name(): string {
-    return this._name;
-  }
-  set name(v: string) {
-    this._name = v ?? "";
-    // Now, and not when Lit reflects it: the form reads the attribute.
-    if ((this.getAttribute("name") ?? "") !== this._name) this.setAttribute("name", this._name);
-  }
-
   /** What the form gets while the switch is checked. Without one, it gets "on". */
   @property({ type: String, reflect: true, useDefault: true })
   get value(): string {
@@ -50,22 +38,6 @@ export class HeadlessSwitch extends FormAssociatedElement {
   set value(v: string) {
     this._value = v ?? "";
     if (this.isConnected) this._sync();
-  }
-
-  /** The state of the switch itself. A disabled fieldset around it does not change it. */
-  @property({ type: Boolean, reflect: true })
-  get disabled(): boolean {
-    return this._disabled;
-  }
-  set disabled(v: boolean) {
-    this._disabled = Boolean(v);
-    // As in name.
-    this.toggleAttribute("disabled", this._disabled);
-    if (this.isConnected) this._syncDisabled();
-  }
-
-  private get _isDisabled(): boolean {
-    return this._disabled || this.isInDisabledFieldset;
   }
 
   @property({ type: Boolean, reflect: true })
@@ -85,7 +57,7 @@ export class HeadlessSwitch extends FormAssociatedElement {
     this._defaultChecked ??= this._checked;
     this._syncDisabled();
     // Only the default: a tabindex of the author or of a container such as hp-toolbar stays.
-    if (!this._isDisabled && !this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
+    if (!this.isDisabled && !this.hasAttribute("tabindex")) this.setAttribute("tabindex", "0");
     this.addEventListener("click", this._handleClick);
     this.addEventListener("keydown", this._handleKeyDown);
   }
@@ -110,14 +82,14 @@ export class HeadlessSwitch extends FormAssociatedElement {
   }
 
   toggle() {
-    if (this._isDisabled) return;
+    if (this.isDisabled) return;
     const newChecked = !this._checked;
     this.checked = newChecked;
     this.emit("change", { checked: newChecked });
   }
 
   private _syncDisabled() {
-    const isDisabled = this._isDisabled;
+    const isDisabled = this.isDisabled;
     // Only on a change: while it is enabled, the tabindex belongs to the author or a container.
     if (isDisabled !== this._wasDisabled) syncTriggerTabindex(this, isDisabled);
     this._wasDisabled = isDisabled;
@@ -127,7 +99,7 @@ export class HeadlessSwitch extends FormAssociatedElement {
   private _sync() {
     this.setAttribute("aria-checked", String(this._checked));
     this.setAttribute("data-state", this._checked ? "checked" : "unchecked");
-    if (this._isDisabled) {
+    if (this.isDisabled) {
       this.setAttribute("aria-disabled", "true");
     } else {
       this.removeAttribute("aria-disabled");
@@ -137,7 +109,7 @@ export class HeadlessSwitch extends FormAssociatedElement {
     } else {
       this.removeAttribute("aria-required");
     }
-    const isSent = this._checked && !this._isDisabled;
+    const isSent = this._checked && !this.isDisabled;
     this.setFormValue(isSent ? this._value || "on" : null, String(this._checked));
   }
 
@@ -147,7 +119,7 @@ export class HeadlessSwitch extends FormAssociatedElement {
   };
 
   private _handleKeyDown = (e: KeyboardEvent) => {
-    if (this._isDisabled) return;
+    if (this.isDisabled) return;
     if (e.key === " " || e.key === "Enter") {
       e.preventDefault();
       this.toggle();
