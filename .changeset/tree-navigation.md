@@ -4,7 +4,7 @@
 
 `hp-tree` no longer loses the user of the keyboard.
 
-- When the focused item is removed or hidden, the focus goes to the next one that can be used, or to the one before if there is none. When the page renders the items again, it goes to the new one with the same `value`, and when an item closes over the focused one, to the item that closes. Before, it went to `<body>`.
+- When the focused item is removed, the focus goes to the next one that can be used, or to the one before if there is none. When the page renders the items again, it goes to the new one with the same `value`. When an item closes over the focused one, it goes to the item that closes, and when the focused one is hidden inside another, to the one that holds it. Before, it went to `<body>`.
 - The keys skip the items that are hidden or `inert`. Before, they did not get past them, and `Tab` could not enter the tree if its first or its selected item was hidden.
 - While the focus is in the tree, its tab stop is the focused item, so `Tab` and `Shift+Tab` always leave the tree. Before, they could stop at the selected item first. From outside, `Tab` enters through the selected item as before. If none is selected, or with `multi-select`, it enters through the last one that had the focus, and not through the first.
 - From right to left, `ArrowLeft` opens an item and goes into it, and `ArrowRight` closes it and goes to its parent. Before, they were reversed.

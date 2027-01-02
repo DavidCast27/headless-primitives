@@ -258,7 +258,7 @@ export class HeadlessTree extends HeadlessElement {
     // `ListFocus` writes only on the items that the keys reach
     const reached = new Set(this._getVisibleItems());
     for (const item of items) {
-      if (!reached.has(item) && item.getAttribute("tabindex") !== "-1") {
+      if (item.getAttribute("tabindex") === "0" && !reached.has(item)) {
         item.setAttribute("tabindex", "-1");
       }
     }

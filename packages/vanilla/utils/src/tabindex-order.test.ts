@@ -127,7 +127,6 @@ const KNOWN: Record<string, string> = {
   "hp-tab": "role tab, not an item of hp-toolbar",
   "hp-stepper-item": "role tab, not an item of hp-toolbar",
   "hp-tag": "role row, not an item of hp-toolbar",
-  "hp-tree-item": "role treeitem, not an item of hp-toolbar",
   "hp-radio": "in a radiogroup, where hp-toolbar does not read the order",
   "hp-dropdown-menu-item": "tabindex -1, in a menu",
   // The item writes its tabindex before its own `data-hp-component`
