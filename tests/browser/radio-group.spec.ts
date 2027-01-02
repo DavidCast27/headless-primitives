@@ -132,9 +132,9 @@ for (const [way, options] of [
   ["the toolbar is defined first", {}],
   ["the group is defined first", { packages: ["radio-group", "toolbar"] }],
   ["the page inserts them later", { late: true }],
-] as const) {
+] satisfies [string, Parameters<typeof show>[2]][]) {
   test(`Tab stops once in a toolbar with a group: ${way}`, async ({ page }) => {
-    await show(page, toolbar(group("c") + button("last")), { ...options });
+    await show(page, toolbar(group("c") + button("last")), options);
     // Through the checked radio, and not the first one.
     expect(await stops(page, "Tab")).toEqual(["c"]);
     expect(await stops(page, "Shift+Tab")).toEqual(["c"]);

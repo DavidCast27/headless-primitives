@@ -150,6 +150,10 @@ export const knownFailures: Record<string, KnownFailures> = {
     "K11 a field": "it takes the keys of a field in an item",
   },
 
+  "radio-group": {},
+
+  "radio-group in a toolbar": {},
+
   accordion: {
     "K1 disabled": "the keys do not get past it",
     K2: "the keys do not get past it",
