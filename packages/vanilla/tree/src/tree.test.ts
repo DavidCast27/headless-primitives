@@ -1169,6 +1169,49 @@ describe("properties that a framework clears", () => {
     }
   });
 
+  it.each(["before", "after"])(
+    "keeps 0 as its value and selects it, set %s it connects",
+    async (moment) => {
+      const { tree, item } = mount("expanded");
+      const child = item.querySelector("hp-tree-item") as HeadlessTreeItem;
+      const expectSelected = (root: HeadlessTree, value: unknown) => {
+        const selected = root.querySelectorAll<HeadlessTreeItem>(
+          'hp-tree-item[aria-selected="true"]',
+        );
+        expect(Array.from(selected).map((each) => each.value)).toEqual([value]);
+        expect(Array.from(root.getSelectedValues())).toEqual([value]);
+        expect(selected[0].getAttribute("tabindex")).toBe("0");
+        expect(root.querySelectorAll('hp-tree-item[tabindex="0"]')).toHaveLength(1);
+      };
+      const assign = () => {
+        Object.assign(child, { value: 0 });
+        Object.assign(tree, { selected: 0 });
+      };
+      tree.remove();
+      child.remove();
+      if (moment === "before") assign();
+      item.querySelector("hp-tree-group")!.append(child);
+      document.body.append(tree);
+      if (moment === "after") assign();
+      await new Promise(requestAnimationFrame);
+      expectSelected(tree, 0);
+      expect(child.getAttribute("value")).toBe("0");
+
+      item.expanded = false;
+      item.expanded = true;
+      expectSelected(tree, 0);
+
+      document.body.append(tree);
+      await new Promise(requestAnimationFrame);
+      expectSelected(tree, 0);
+
+      const copy = tree.cloneNode(true) as HeadlessTree;
+      document.body.append(copy);
+      await new Promise(requestAnimationFrame);
+      expectSelected(copy, "0");
+    },
+  );
+
   // Vue writes the text: it finds no property with the name of the attribute.
   it('reads multi-select="false" as false and removes it', async () => {
     const { tree } = mount("");

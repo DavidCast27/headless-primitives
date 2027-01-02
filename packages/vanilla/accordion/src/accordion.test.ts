@@ -1286,6 +1286,26 @@ describe("properties that a framework clears", () => {
     expect(item.getAttribute("value")).toBe("7");
   });
 
+  it.each(["before", "after"])("keeps 0 as its value, set %s it connects", async (moment) => {
+    const { accordion, item, trigger } = mount("");
+    item.remove();
+    if (moment === "before") item.value = 0;
+    accordion.append(item);
+    if (moment === "after") item.value = 0;
+    accordion.append(item);
+    await item.updateComplete;
+    expect(item.value).toBe(0);
+    expect(item.getAttribute("value")).toBe("0");
+    const values: unknown[] = [];
+    item.addEventListener("hp-change", (e: CustomEvent) => values.push(e.detail.value));
+    trigger.click();
+    expect(values).toEqual([0]);
+
+    const copy = item.cloneNode(true);
+    accordion.append(copy);
+    expect(copy.value).toBe("0");
+  });
+
   // Vue writes the text: it finds no property with the name of the attribute.
   it('reads single-panel="false" as false and removes it', async () => {
     const { accordion } = mount("");

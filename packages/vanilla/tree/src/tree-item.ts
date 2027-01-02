@@ -59,7 +59,8 @@ export class HeadlessTreeItem extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "tree-item");
     if (!this.hasAttribute("role")) this.setAttribute("role", "treeitem");
-    if (!this._value) this._value = this.hpId;
+    // Not for 0, which is a value.
+    if (this._value === "") this._value = this.hpId;
     this.setAttribute("tabindex", "-1");
     this.addEventListener("click", this._handleClick);
     this.addEventListener("keydown", this._handleKeyDown);
@@ -194,7 +195,7 @@ export class HeadlessTreeItem extends HeadlessElement {
   private _returnTabStop() {
     const tree = this._getTree() as HeadlessTree | null;
     // In multi-select the tab stop does not follow the selection
-    if (!tree?.selected || tree.multiSelect) return;
+    if (!tree || tree.selected === "" || tree.multiSelect) return;
     const items = this._getVisibleItems();
     const selected = items.find(
       (item) => item.selected && _hasValue(item, tree.selected) && this.contains(item),

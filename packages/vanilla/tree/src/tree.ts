@@ -92,7 +92,7 @@ export class HeadlessTree extends HeadlessElement {
   private _selectByValue(value: string) {
     const allItems = this._getItems();
     this._selectedValues.clear();
-    if (value) this._selectedValues.add(value);
+    if (value !== "") this._selectedValues.add(value);
     this._updateSelection(allItems.find((item) => _hasValue(item, value)) ?? null);
   }
 
@@ -148,7 +148,7 @@ export class HeadlessTree extends HeadlessElement {
     this._updateTabindex(selectedItem ?? visibleItems[0]);
 
     // Apply pre-selected value from attribute
-    if (this.selected && !this.multiSelect) {
+    if (this.selected !== "" && !this.multiSelect) {
       const target = visibleItems.find((i) => _hasValue(i, this.selected));
       if (target) {
         target.selected = true;

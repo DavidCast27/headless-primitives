@@ -259,7 +259,8 @@ export class HeadlessAccordionItem extends HeadlessElement {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "accordion-item");
     this.setInheritedDisabled(isInDisabledAccordion(this));
-    if (!this._value) this._value = this.hpId;
+    // Not for 0, which is a value.
+    if (this._value === "") this._value = this.hpId;
     this._triggerId = `hp-accordion-trigger-${this.value}`;
     this._contentId = `hp-accordion-content-${this.value}`;
     // The trigger of a collapsible emits the same event, which is for its collapsible.
