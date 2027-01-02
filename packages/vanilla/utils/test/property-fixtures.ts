@@ -32,7 +32,7 @@ export const fixtures = [
   `<hp-color-picker name="n">
     <hp-color-area></hp-color-area><hp-color-slider></hp-color-slider><hp-color-input></hp-color-input>
   </hp-color-picker>`,
-  `<hp-combobox>
+  `<hp-combobox name="n" value="a">
     <hp-combobox-input></hp-combobox-input>
     <hp-combobox-content><hp-combobox-option value="a">Apple</hp-combobox-option><hp-combobox-option value="b">Banana</hp-combobox-option></hp-combobox-content>
   </hp-combobox>`,
@@ -193,6 +193,7 @@ export const declarations: Record<string, Declaration> = {
   "hp-color-slider.channel": oneOf("alpha", "saturation", "brightness"),
   "hp-color-slider.value": color,
   "hp-color-swatch.value": { ...color, ignores: "wrong" },
+  "hp-combobox.form": form,
   "hp-combobox.value": text("b"),
   // The next item became the active one, and it stays active.
   "hp-command-item.disabled": { value: true, leavesTrace: true },

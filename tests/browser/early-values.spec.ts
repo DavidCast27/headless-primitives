@@ -83,6 +83,24 @@ test("hp-color-picker takes a value and a name set early", async ({ page }) => {
   expect(await changes(page)).toEqual([]);
 });
 
+test("hp-combobox shows a value and sends a name set early", async ({ page }) => {
+  const markup = `<hp-combobox value="a">
+    <hp-combobox-input><input /></hp-combobox-input>
+    <hp-combobox-content>
+      <hp-combobox-option value="a">Apple</hp-combobox-option>
+      <hp-combobox-option value="b">Banana</hp-combobox-option>
+    </hp-combobox-content>
+  </hp-combobox>`;
+  const combobox = await load(page, "combobox", markup, `element.value = "b"; element.name = "n"`);
+  await expect(combobox.locator("input")).toHaveValue("Banana");
+  expect(await sent(page)).toBe("n=b");
+  // As in a native control, the default is what the markup says.
+  await page.evaluate(() => (document.getElementById("form") as HTMLFormElement).reset());
+  await expect(combobox.locator("input")).toHaveValue("Apple");
+  expect(await sent(page)).toBe("n=a");
+  expect(await changes(page)).toEqual([]);
+});
+
 const CONTROLS = [
   ["checkbox", `<hp-checkbox name="n" checked>Accept</hp-checkbox>`, "n=on"],
   ["switch", `<hp-switch name="n" checked>Sound</hp-switch>`, "n=on"],
@@ -94,6 +112,11 @@ const CONTROLS = [
   [
     "select",
     `<hp-select name="n" value="a"><hp-select-trigger></hp-select-trigger></hp-select>`,
+    "n=a",
+  ],
+  [
+    "combobox",
+    `<hp-combobox name="n" value="a"><hp-combobox-input></hp-combobox-input></hp-combobox>`,
     "n=a",
   ],
   ["slider", `<hp-slider name="n" value="30"></hp-slider>`, "n=30"],
