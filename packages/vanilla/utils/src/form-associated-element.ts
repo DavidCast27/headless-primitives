@@ -10,12 +10,12 @@ const attached = new WeakMap<Element, ElementInternals>();
  * component adds no element of its own to the page. The browser supplies the rest: the
  * `form` attribute, `form.elements`, and the callbacks for reset, disabled and restore.
  *
- * A subclass has a reflected `name`, calls `setFormValue()` whenever its value or its state
- * changes, and implements the callbacks that it needs.
+ * It has `name` and `disabled`. A subclass has the value: it calls `setFormValue()` whenever
+ * the value or `isDisabled` changes, and implements the callbacks that it needs.
  *
  * The browser reads `name` and `disabled` from the attributes, and Lit writes those a
- * microtask later. A subclass writes them in the setter, so that a form that is sent right
- * after the change sees it.
+ * microtask later. The setters write them, so that a form that is sent right after the change
+ * sees it.
  *
  * Without the API (Safari before 16.4, happy-dom, a server) the element keeps working and
  * sends nothing.
@@ -36,6 +36,38 @@ export class FormAssociatedElement extends HeadlessElement {
     const internals = attached.get(this) ?? this.attachInternals?.();
     if (internals) attached.set(this, internals);
     return internals;
+  }
+
+  private _name = "";
+  private _disabled = false;
+
+  /** The name of the entry in the form. Without one, the form sends nothing. */
+  @property({ type: String, reflect: true, useDefault: true })
+  get name(): string {
+    return this._name;
+  }
+  set name(v: string) {
+    this._name = v ?? "";
+    // Now, and not when Lit reflects it: the form reads the attribute.
+    if ((this.getAttribute("name") ?? "") !== this._name) this.setAttribute("name", this._name);
+  }
+
+  /** The state of the element itself. A disabled fieldset around it does not change it. */
+  @property({ type: Boolean, reflect: true })
+  get disabled(): boolean {
+    return this._disabled;
+  }
+  set disabled(v: boolean) {
+    this._disabled = Boolean(v);
+    // As in name.
+    this.toggleAttribute("disabled", this._disabled);
+    // The browser calls it only with the API, and not inside a disabled <fieldset>.
+    this.formDisabledCallback();
+  }
+
+  /** Whether its own `disabled` or a fieldset around it disables the element. */
+  protected get isDisabled(): boolean {
+    return this._disabled || this.isInDisabledFieldset;
   }
 
   /** The form that the element belongs to, or `null`. */
@@ -71,9 +103,9 @@ export class FormAssociatedElement extends HeadlessElement {
   }
 
   /**
-   * Runs when the `disabled` attribute or a fieldset around the element may have disabled or
-   * enabled it. Read the state from the own `disabled` and `isInDisabledFieldset`: the browser
-   * passes an argument, but it does not count `hp-fieldset`.
+   * Runs when `disabled` or a fieldset around the element may have disabled or enabled it, also
+   * before it connects. Read the state from `isDisabled`: the browser passes an argument, but it
+   * does not count `hp-fieldset`.
    */
   formDisabledCallback() {}
 

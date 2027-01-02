@@ -424,7 +424,6 @@ describe("keyboard with focus on the trigger", () => {
     };
     const click = (target: Element) =>
       target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    const hiddenInput = () => select.querySelector("input[type=hidden]") as HTMLInputElement;
 
     // The names of the events of the select, from now on.
     function record() {
@@ -461,7 +460,6 @@ describe("keyboard with focus on the trigger", () => {
 
         expect(state()).toBe("closed");
         expect(select.value).toBeNull();
-        expect(hiddenInput().value).toBe("");
         expect(changes).toHaveLength(0);
         expect(events).toEqual(["hp-close"]);
       });
@@ -521,28 +519,8 @@ describe("keyboard with focus on the trigger", () => {
         pressTab(shiftKey);
 
         expect(select.value).toBe("y");
-        expect(hiddenInput().value).toBe("y");
         expect(state()).toBe("closed");
         expect(events).toEqual(["hp-close"]);
-      });
-
-      it.each(KEYS)("%s adds no value to the form", (_, shiftKey) => {
-        mount(THREE_ITEMS);
-        select.setAttribute("name", "fruit");
-        select.setAttribute("required", "");
-        const form = document.createElement("form");
-        document.body.append(form);
-        form.append(select);
-        trigger.focus();
-        click(trigger);
-        expect(state()).toBe("open");
-
-        pressTab(shiftKey);
-
-        // A browser gives the entry an empty value, as before the list opened. happy-dom
-        // leaves a hidden input without a value out of FormData.
-        expect(hiddenInput().name).toBe("fruit");
-        expect(new FormData(form).get("fruit") ?? "").toBe("");
       });
     });
 
@@ -558,7 +536,6 @@ describe("keyboard with focus on the trigger", () => {
 
         expect(event.defaultPrevented).toBe(false);
         expect(select.value).toBe("y");
-        expect(hiddenInput().value).toBe("y");
         expect(state()).toBe("closed");
         expect(document.activeElement).toBe(trigger);
         expect(changes).toHaveLength(1);
@@ -583,7 +560,6 @@ describe("keyboard with focus on the trigger", () => {
         pressTab(false);
 
         expect(select.value).toBe(value);
-        expect(hiddenInput().value).toBe(value);
         expect(changes).toHaveLength(1);
       });
 
@@ -673,7 +649,6 @@ describe("keyboard with focus on the trigger", () => {
         pressTab(false);
 
         expect(select.value).toBeNull();
-        expect(hiddenInput().value).toBe("");
         expect(state()).toBe("closed");
         expect(events).toEqual(["hp-close"]);
       });
@@ -2057,9 +2032,12 @@ describe("trigger and content that connect after the root", () => {
   describe("parts that move to another root", () => {
     let other: any;
 
+    // While a part that moves connects, happy-dom still answers querySelector() on the root from
+    // its cache, without that part. A browser has no such cache. Any change empties it.
     const mountOther = () => {
       other = document.createElement("hp-select");
       document.body.append(other);
+      other.append("");
     };
 
     const move = (part: HTMLElement) => {
@@ -2128,7 +2106,7 @@ describe("trigger and content that connect after the root", () => {
 });
 
 describe("properties changed after connection", () => {
-  it("updates the trigger, the form input, the placeholder and the items", async () => {
+  it("updates the trigger, the placeholder and the items", async () => {
     document.body.innerHTML = `
       <hp-select>
         <hp-select-trigger><hp-select-value></hp-select-value></hp-select-trigger>
@@ -2139,11 +2117,9 @@ describe("properties changed after connection", () => {
     // happy-dom connects the root before its children exist.
     await new Promise(requestAnimationFrame);
     select.disabled = true;
-    select.name = "fruit";
     select.placeholder = "Pick one";
     item.disabled = true;
     expect(select.querySelector("hp-select-trigger").getAttribute("aria-disabled")).toBe("true");
-    expect(select.querySelector("input[type=hidden]").name).toBe("fruit");
     expect(select.querySelector("hp-select-value").textContent).toBe("Pick one");
     expect(item.getAttribute("aria-disabled")).toBe("true");
   });

@@ -30,9 +30,8 @@ export const partsFailures: Record<string, Record<string, string>> = {
   },
 
   select: {
-    "M4 at rest": "a copy repeats the ids and the hidden input",
-    "M4 in use": "a copy repeats the ids and the hidden input",
-    "M5 copied": "a copy has two hidden inputs",
+    "M4 at rest": "a copy repeats the ids, and its parts refer to those of the original",
+    "M4 in use": "a copy repeats the ids, and its parts refer to those of the original",
     "M6 before the trigger": "it takes the trigger and the list of the one inside",
   },
 

@@ -225,7 +225,21 @@ Popup listbox que contiene las opciones filtrables.
 
 - `role="listbox"` — Identifica el contenedor como una lista de opciones.
 - `data-state` — `"open"` | `"closed"` para estilizado CSS.
+- `data-side` — `"bottom"` | `"top"`. El lado del campo en el que está la lista. Solo está presente mientras está abierta.
+- `data-align` — `"start"`. Solo está presente mientras la lista está abierta.
 - `aria-hidden` — Sincronizado con la visibilidad.
+
+#### Posición
+
+La lista se abre 6px debajo del campo y empieza en su borde izquierdo. El campo es `hp-combobox-input` con su borde, o el `<input>` si no hay `hp-combobox-input`. Si la lista no cabe debajo y sí encima, se abre encima. Si no cabe en ningún lado, o si un contenedor con `overflow` la cortaría por arriba, se queda debajo.
+
+Mientras el usuario escribe, la lista sigue en el mismo lado aunque el filtro la haga más corta. Solo cambia si deja de caber ahí.
+
+Si es más ancha que el campo y no cabe a la derecha, se mueve a la izquierda para no salir de la ventana. Dentro de un contenedor con `overflow` se mueve como mucho hasta el borde izquierdo de ese contenedor.
+
+El componente calcula `top` y `left`. Para separar más la lista usa `margin-top`, que cuenta cuando está debajo, y `margin-bottom`, que cuenta cuando está encima.
+
+El ancho es cosa del CSS. `base.css` da a la lista `min-width: 100%`, que es el ancho de `hp-combobox`, y puedes cambiarlo con tu propio `min-width`. Si el campo es más estrecho que `hp-combobox`, por ejemplo un `<input>` solo o con una etiqueta al lado, da a `hp-combobox` el ancho del campo o pon otro `min-width` a la lista. Sin `base.css`, añade `min-width: 100%`.
 
 ### `hp-combobox-option`
 
