@@ -160,7 +160,7 @@ Los ejemplos con imports usan el nombre del paquete, así que necesitan un bundl
 | `Space` / `Enter`              | Igual que el click                    | Los gestiona el grupo (sin `hp-toggle-press`)       |
 | `toggle()`                     | Alterna y emite `hp-change`           | Pide el cambio al grupo (emite `hp-toggle-press`)   |
 | Asignar `pressed`              | Cambia el estado                      | Se ignora: usa `group.value`                        |
-| Asignar `disabled` (propiedad) | Deshabilita                           | Solo bloquea el click: usa el atributo `disabled`   |
+| Asignar `disabled` (propiedad) | Deshabilita                           | Deshabilita                                         |
 | Asignar `disabled = false`     | Habilita                              | Retira el atributo solo si lo puso el propio toggle |
 | Rol                            | `button` + `aria-pressed`             | `radio` (`type="single"`) o `button` (`multiple`)   |
 | `tabindex`                     | `0` (`-1` dentro de `hp-toolbar`)     | Lo asigna el grupo: `0` en un solo toggle           |
@@ -171,9 +171,11 @@ Un `<fieldset disabled>` o un [`hp-fieldset`](/components/fieldset#controles-des
 
 Mientras un toggle está deshabilitado, los clics no llegan a sus listeners de `click` ni a los de los elementos que lo contienen. Solo se ejecutan los listeners de la fase de captura de esos contenedores, y los que se añadieron al propio toggle con captura antes de que el elemento quedara definido (el paquete se cargó después, o el elemento viene de un `<template>` y aún no estaba en el documento).
 
-`setPressed(valor)` cambia el estado sin emitir eventos en ambos modos; dentro de un grupo, la siguiente sincronización del grupo lo sobrescribe. Al pasar de suelto a un grupo, un toggle descarta su estado y toma el de `group.value`; al salir, conserva el estado visible.
+`setPressed(valor)` cambia el estado sin emitir eventos en ambos modos; dentro de un grupo, la siguiente sincronización del grupo lo sobrescribe. Al entrar en un grupo, desde fuera o desde otro grupo, un toggle descarta su estado y toma el de `group.value`; al salir, conserva el estado visible.
 
-Un toggle que se añade por primera vez a un grupo ya activo no toma `group.value` en ese momento: se sincroniza cuando `group.value` cambia, igual que en `toggle-group` 1.1.0. Hasta entonces, si se crea con `createElement`, la propiedad y el atributo `pressed` asignados antes de insertarlo se ignoran y queda sin presionar; si llega como HTML (por ejemplo con `insertAdjacentHTML`), se respeta el atributo `pressed` del marcado. El estado fijado con `setPressed()` o `toggle()` antes de la inserción sí se conserva.
+Un toggle que se añade a un grupo ya activo queda presionado si `group.value` contiene su `value`, y sin presionar si no, aunque tenga el atributo `pressed` o se haya usado `setPressed()` antes de insertarlo. Lo mismo ocurre cuando cambia su `value`.
+
+`hp-toggle` no envía nada con un formulario por sí solo. Un [`hp-toggle-group` con `name`](/components/toggle-group#formularios) envía los suyos.
 
 ## API Reference
 

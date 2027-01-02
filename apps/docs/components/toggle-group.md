@@ -143,6 +143,7 @@ bun add @headless-primitives/toggle-group
 - 🎨 Sin estilos visuales (Headless).
 - 🔀 Modo `single` (exclusivo) o `multiple`.
 - 📐 Orientación configurable (`horizontal` / `vertical`).
+- 📝 Envía los toggles presionados con el formulario, con `name`.
 
 ## Anatomía
 
@@ -152,6 +153,80 @@ bun add @headless-primitives/toggle-group
   <hp-toggle value="opt2"></hp-toggle>
 </hp-toggle-group>
 ```
+
+## Formularios
+
+Con `name`, el grupo participa en su formulario como un conjunto de controles nativos con el mismo `name`:
+
+- `type="multiple"`, como varios `<input type="checkbox">`: una entrada por cada toggle presionado, en el orden de la página.
+- `type="single"`, como varios `<input type="radio">`: una sola entrada.
+
+::: code-group
+
+```html [index.html]
+<form id="editor">
+  <hp-toggle-group name="format" type="multiple" value="bold,italic" aria-label="Formato">
+    <hp-toggle value="bold">B</hp-toggle>
+    <hp-toggle value="italic">I</hp-toggle>
+    <hp-toggle value="underline">U</hp-toggle>
+  </hp-toggle-group>
+  <button type="submit">Guardar</button>
+</form>
+```
+
+```js [main.js]
+const form = document.querySelector("#editor");
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  new FormData(form).getAll("format"); // ["bold", "italic"]
+});
+```
+
+:::
+
+Con `type="multiple"`, lee las entradas con `getAll()`: `get()` y `Object.fromEntries()` devuelven solo una.
+
+Las entradas siguen los cambios de `name`, `value`, `type` y `disabled`, y los de los toggles: los que se añaden, se quitan, se deshabilitan o cambian de `value`. Ya están actualizadas en `hp-change`. No se envía nada cuando el grupo:
+
+- no tiene `name`;
+- no tiene ningún toggle presionado;
+- está deshabilitado, por su propio `disabled` o por un `<fieldset disabled>` o un `hp-fieldset` deshabilitado que lo contiene.
+
+Tampoco se envía:
+
+- Un toggle presionado que está deshabilitado, como un checkbox nativo. Su valor sigue en `group.value`.
+- Un valor de `group.value` que no es el de ningún toggle. Si el toggle llega después, aparece presionado y se envía.
+
+Dos toggles con el mismo `value` se presionan a la vez y, con `type="multiple"`, envían una entrada cada uno. Con `type="single"` y varios valores en `value`, se envía solo el primero en el orden de la página.
+
+El grupo también aparece en `form.elements`, y el atributo `form="id"` lo asocia con un formulario que no lo contiene.
+
+El envío usa `ElementInternals`, disponible desde Chrome 77, Firefox 98 y Safari 16.4. En un navegador sin esa API, el grupo funciona, pero no envía nada. La [guía de formularios](/guide/forms) explica cómo añadir un polyfill.
+
+### `required` y validación
+
+`required` solo escribe `aria-required="true"`. **No valida nada**: un formulario con un grupo `required` sin selección se envía igualmente. Comprueba la selección en tu código, por ejemplo con `new FormData(form).has("format")`.
+
+### Etiquetas
+
+Un `<label>` nativo, con `for` o alrededor del grupo, le da nombre accesible. Un clic en él no presiona ningún toggle ni mueve el foco. `hp-label` con `for` hace lo mismo. Un `<label>` que rodea también otro control pertenece solo al primero.
+
+### Restablecer el formulario
+
+`form.reset()` devuelve el grupo al valor que tenía cuando se añadió al documento por primera vez, aunque no tenga `name`. Al volver atrás en el historial, el navegador restaura la última selección. Ninguno de los dos casos emite eventos: si guardas el valor en tu aplicación, actualízalo en un `setTimeout` dentro del evento `reset` del formulario, porque durante el evento, `group.value` todavía es el anterior. Una microtarea no basta: con un clic en el botón de restablecer, se ejecuta antes del cambio. React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
+
+Una copia hecha con `cloneNode()` toma como valor inicial el de su atributo `value`.
+
+### Grupo deshabilitado
+
+Dentro de un fieldset deshabilitado, el grupo queda deshabilitado igual que con `disabled`, y se anuncia así. Su propiedad `disabled` no cambia.
+
+Para el navegador, es un control de formulario deshabilitado y coincide con `:disabled`. En Chromium, los clics del mouse dentro de un grupo deshabilitado no llegan a la página, así que no cierran un popup abierto que espera el clic, como el de `hp-popover`.
+
+### Hidratación
+
+El grupo no añade elementos, así que se puede cargar antes o después de la hidratación. En el servidor, React no escribe `value` si es un array: pasa un texto (`value="bold,italic"`) para que el HTML ya tenga la selección, que también es el valor al que vuelve `form.reset()`.
 
 ## API Reference
 
@@ -166,7 +241,9 @@ Contenedor raíz con gestión de selección.
 | `type`               | `"single"` \| `"multiple"`     | `"single"`     | Modo de selección.                                                                                                                      |
 | `orientation`        | `"horizontal"` \| `"vertical"` | `"horizontal"` | Orientación del grupo.                                                                                                                  |
 | `disabled`           | `boolean`                      | `false`        | Deshabilita todo el grupo, también los toggles de grupos anidados. Al quitarlo, siguen deshabilitados los que lo estaban por su cuenta. |
-| `required`           | `boolean`                      | `false`        | Marca el grupo como requerido.                                                                                                          |
+| `required`           | `boolean`                      | `false`        | Marca el grupo como requerido. No valida el formulario.                                                                                 |
+| `name`               | `string`                       | `""`           | Nombre con el que se envía cada toggle presionado. Sin `name`, no se envía nada. Ver [Formularios](#formularios).                       |
+| `form`               | `HTMLFormElement \| null`      | `null`         | Formulario del grupo. El atributo `form="id"` elige uno que no lo contiene.                                                             |
 
 #### Propiedades
 
@@ -180,6 +257,8 @@ Al leer `value` se obtiene siempre un array. Al asignarlo también se acepta:
 - Un número, que equivale a su texto.
 - `null`, `undefined`, `false` o `""`, que dejan el grupo sin ningún toggle presionado.
 
+El atributo `value` da el valor inicial y después sigue a la propiedad. Escribirlo con el grupo ya en la página no cambia la selección: asigna la propiedad. Al mover el grupo a otro lugar, la selección se conserva.
+
 #### Eventos
 
 | Evento      | Detalle               | Descripción                 |
@@ -191,6 +270,7 @@ Al leer `value` se obtiene siempre un array. Al asignarlo también se acepta:
 - `role="group"` — Asignado si no se especifica.
 - `aria-orientation` — Sincronizado con `orientation`.
 - `aria-required` — Presente cuando `required` es `true`.
+- `aria-disabled` — Presente con `disabled` o dentro de un fieldset deshabilitado.
 
 ### `hp-toggle`
 

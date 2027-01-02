@@ -213,6 +213,7 @@ Un `hp-fieldset` deshabilita:
   - `hp-slider`
   - `hp-switch`
   - `hp-toggle`, también dentro de un `hp-toggle-group`
+  - `hp-toggle-group`
 
 Los elementos con un rol ARIA de control, como `<div role="checkbox">`, solo reciben `aria-disabled`: [su código tiene que comprobarlo](#diferencias-con-fieldset).
 

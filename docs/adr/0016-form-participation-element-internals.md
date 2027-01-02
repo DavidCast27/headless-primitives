@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-12-30
 **Deciders:** David Castrillón
-**Related issues:** [#129](https://github.com/DavidCast27/headless-primitives/issues/129), [#134](https://github.com/DavidCast27/headless-primitives/issues/134), [#251](https://github.com/DavidCast27/headless-primitives/issues/251), [#252](https://github.com/DavidCast27/headless-primitives/issues/252)
+**Related issues:** [#129](https://github.com/DavidCast27/headless-primitives/issues/129), [#134](https://github.com/DavidCast27/headless-primitives/issues/134), [#251](https://github.com/DavidCast27/headless-primitives/issues/251), [#252](https://github.com/DavidCast27/headless-primitives/issues/252), [#253](https://github.com/DavidCast27/headless-primitives/issues/253)
 **Updated:** 2027-01-02 — `name` y `disabled` pasan a la clase base, y `hp-select` y `hp-color-picker` la usan
 
 ## Context
@@ -23,6 +23,7 @@ Un componente que guarda un valor que un formulario puede enviar participa media
 | `disabled`      | También de la clase base. El componente lee `isDisabled`, que suma los fieldsets, y se actualiza en `formDisabledCallback()` |
 | Valor           | De cada componente, con su tipo y su valor inicial. Llama a `setFormValue()` cuando cambia el valor o `isDisabled`           |
 | Nada que enviar | `setFormValue(null)`. Sin valor no hay entrada: un `hp-select` sin valor no envía `name=`                                    |
+| Varios valores  | `setFormValue()` con un `FormData` que tiene una entrada por valor, y el estado como JSON. Es lo que hace `hp-toggle-group`  |
 | Reset           | Vuelve al valor que tenía al conectarse por primera vez                                                                      |
 | Fieldset        | `<fieldset disabled>` y `hp-fieldset` deshabilitado cuentan igual, sin cambiar el `disabled` del autor                       |
 | `required`      | Solo escribe `aria-required`, hasta que se decida si debe bloquear el envío                                                  |
