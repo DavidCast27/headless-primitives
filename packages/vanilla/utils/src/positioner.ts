@@ -358,7 +358,11 @@ function limitSize(
   // Without any visible part there is nothing to fit in.
   if (available <= 0 || (size <= available && !ownStyleOf(panel, name))) return;
   // With `box-sizing: content-box`, the limit does not count the padding and the border.
-  const limit = Math.max(0, Math.floor(available - (size - (inner() || size))));
+  const exact = available - (size - (inner() || size));
+  const last = parseFloat(/[\d.]+(?=px\)?$)/.exec(ownStyleOf(panel, name)?.own ?? "")?.[0] ?? "");
+  // In a scaled ancestor, 189 is 188.9999 in some frames: the last limit stays if it is as good.
+  const isAsGood = last < exact + 0.01 && last > exact - 1.01;
+  const limit = isAsGood ? last : Math.max(0, Math.floor(exact));
   const ofPage = pageStyleOf(panel, style, name);
   const isPercent = ofPage.includes("%");
   if (!isPercent && parseFloat(ofPage) <= limit) return restoreStyles(panel, name);

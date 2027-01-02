@@ -587,6 +587,36 @@ describe("Positioner", () => {
         expect(panel.scrollTop).toBe(400);
       });
 
+      // In a scaled ancestor, what should be 480 is 479.9999 in one frame and 480.0001 in the next.
+      it.each(["max-height", "max-width"])("keeps the %s while only rounding changes", (name) => {
+        let noise = 0.0001;
+        const box = el("position: relative; overflow-x: auto; overflow-y: auto");
+        // It starts out of the window: what is seen of it is 400x500.
+        box.getBoundingClientRect = () => new DOMRect(noise - 50, noise - 50, 450, 550);
+        Object.defineProperties(box, {
+          offsetWidth: { value: 450 },
+          offsetHeight: { value: 550 },
+          clientWidth: { value: 450 },
+          clientHeight: { value: 550 },
+        });
+        const panel = panelWith({ width: 1200, height: 900, parent: box });
+        place(panel, () => at(0, 0, 80, 20));
+        const limits = new Set<string>();
+        for (let frame = 0; frame < 4; frame++) {
+          noise = -noise;
+          nextFrame();
+          limits.add(panel.style.getPropertyValue(name));
+        }
+        expect([...limits]).toHaveLength(1);
+      });
+
+      it("limits a `max-height` in percent, and does not go over it", () => {
+        const panel = panelWith(tall);
+        compute(panel, { maxHeight: () => panel.style.maxHeight || "50%" });
+        place(panel, at(300, 200));
+        expect(panel.style.maxHeight).toBe("min(50%, 480px)");
+      });
+
       it("writes the limit once while nothing changes", () => {
         const panel = panelWith(tall);
         place(panel, at(300, 200));
