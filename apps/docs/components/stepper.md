@@ -214,7 +214,7 @@ Indicador individual de paso.
 - `aria-disabled` — `"true"` en modo lineal para pasos inalcanzables.
 - `data-state` — `"completed"` | `"active"` | `"pending"`.
 - `data-index` — Índice del paso.
-- `tabindex` — `0` para el activo, `-1` para los demás.
+- `tabindex` — `0` en el paso por el que entra `Tab` y `-1` en los demás. Consulta [Dónde entra `Tab`](#donde-entra-tab).
 
 ### `hp-stepper-panel`
 
@@ -238,11 +238,23 @@ Usa el patrón `tablist`/`tab`/`tabpanel` del W3C.
 
 Con el foco en un paso (`hp-stepper-item`):
 
-| Tecla                      | Acción          |
-| -------------------------- | --------------- |
-| `ArrowRight` / `ArrowDown` | Siguiente paso. |
-| `ArrowLeft` / `ArrowUp`    | Paso anterior.  |
-| `Home`                     | Primer paso.    |
-| `End`                      | Último paso.    |
+| Tecla                   | Acción                                                           |
+| ----------------------- | ---------------------------------------------------------------- |
+| `ArrowRight`            | Siguiente paso o, con texto de derecha a izquierda, el anterior. |
+| `ArrowLeft`             | Paso anterior o, con texto de derecha a izquierda, el siguiente. |
+| `ArrowDown` / `ArrowUp` | Siguiente paso / paso anterior.                                  |
+| `Home`                  | Primer paso.                                                     |
+| `End`                   | Último paso o, con `linear`, el último al que se puede ir.       |
+| `Enter` / `Space`       | Activa el paso con foco, si no lo está.                          |
 
-Fuera de los pasos, el stepper no usa estas teclas. En un campo de un panel mueven el cursor o cambian la opción, y las de un stepper dentro de un panel no llegan al de fuera.
+Las cuatro flechas funcionan en las dos orientaciones. Las flechas, `Home` y `End` mueven el foco y activan el paso al que llegan; después del último viene el primero. Omiten los pasos ocultos, los `inert` y los que `linear` no permite, y cuentan desde el paso con foco, que puede no ser el activo: por ejemplo, si la página cambia `value` mientras el usuario está en la lista. Con el wizard completado solo mueven el foco.
+
+Las teclas con `Alt`, `Ctrl` o `Meta` quedan para el navegador. Fuera de los pasos, el stepper no usa estas teclas. En un campo de texto, también dentro de un paso, mueven el cursor, y las de un stepper dentro de un panel no llegan al de fuera.
+
+### Dónde entra `Tab`
+
+La lista tiene una sola parada de `Tab` mientras algún paso se pueda usar. Es el paso activo. Si está oculto, o si el wizard está completado y ninguno está activo, es el último que tuvo el foco o, si no hay, el primero que se pueda usar.
+
+Al abrir un `<dialog>` nativo con `showModal()`, el navegador puede dar el foco al primer paso aunque el activo sea otro, y las flechas cuentan desde ahí. Para evitarlo, pon `autofocus` en el paso activo antes de abrirlo. Con `hp-dialog` no hace falta.
+
+Si el paso con foco se elimina o se oculta, o si deja de estar al alcance porque un stepper `linear` retrocede, el foco pasa al paso activo. Si ese no se puede usar, pasa al siguiente o, si no hay, al anterior, que recibe el foco pero no se activa: el usuario puede activarlo con `Enter` o `Space`.

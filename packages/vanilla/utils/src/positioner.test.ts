@@ -26,6 +26,8 @@ interface PanelLayout extends Box {
   isMirrored?: true;
   /** The `max-height` of the style sheet. */
   cssMaxHeight?: number;
+  /** The `max-height` of this moment, on its way to the inline one. */
+  transition?: number;
   /** The margins of the style sheet: top, right, bottom and left. */
   margin?: [number, number, number, number];
   /** Where it is while `left` and `top` are `auto`. */
@@ -79,7 +81,7 @@ function panelWith(layout: PanelLayout): HTMLElement {
   const { padding = 0 } = layout;
   const maxHeight = () => {
     const inline = px("max-height");
-    return Number.isNaN(inline) ? (layout.cssMaxHeight ?? Infinity) : inline;
+    return Number.isNaN(inline) ? (layout.cssMaxHeight ?? Infinity) : (layout.transition ?? inline);
   };
   const height = () => Math.min(layout.height, maxHeight() + padding);
   let scrollTop = 0;
@@ -96,6 +98,10 @@ function panelWith(layout: PanelLayout): HTMLElement {
     marginRight: marginRightOf,
     maxHeight: () => (maxHeight() === Infinity ? "none" : `${maxHeight()}px`),
     height: () => `${layOut() - padding}px`,
+    right: () => {
+      const taken = (px("left") || 0) + marginLeft + width() + parseFloat(marginRightOf());
+      return `${(layout.container ?? Infinity) - taken}px`;
+    },
     left: () => panel.style.left || (layout.staticPlace ? "auto" : "0px"),
     top: () => panel.style.top || (layout.staticPlace ? "auto" : "0px"),
     ...layout.own?.css,
@@ -103,7 +109,7 @@ function panelWith(layout: PanelLayout): HTMLElement {
   Object.defineProperties(panel, {
     offsetParent: { configurable: true, value: "offsetParent" in layout ? null : parent },
     offsetWidth: { get: () => Math.round(width()) },
-    offsetHeight: { get: layOut },
+    offsetHeight: { configurable: true, get: layOut },
     clientHeight: { get: height },
     scrollHeight: { get: () => Math.max(layout.height, height()) },
     scrollTop: {
@@ -333,11 +339,113 @@ describe("Positioner", () => {
       expect([panel.style.marginRight, panel.style.right]).toEqual(["", ""]);
     });
 
-    it("keeps it at another edge, where there would be more room for it", () => {
-      const panel = panelWith({ ...narrow(900), container: 250 });
-      place(panel, at(900, 200), { gap: 8 });
+    it("keeps it at the other edge of a container as wide as the anchor", () => {
+      const panel = panelWith(narrow(900));
+      place(panel, at(900, 200));
       for (let frame = 0; frame < 3; frame++) {
-        expect([...placeOf(panel), widthOf(panel)]).toEqual([730, 228, "bottom", "end", 250]);
+        expect([...placeOf(panel), widthOf(panel)]).toEqual([852, 220, "bottom", "end", 128]);
+        nextFrame();
+      }
+    });
+
+    // The left edge of the anchor leaves it 100px, and its right edge all the rest.
+    it.each([
+      ["at its end", 1000, 300],
+      ["before its end", 1010, 300],
+      ["in a small one", 110, 300],
+      ["at the end of a small one", 250, 250],
+    ])("has the room up to the right edge of the anchor: %s", (_, container, width) => {
+      const layout = { ...narrow(980 - Math.min(container, 980)), container };
+      if (container === 110) layout.origin = { x: 890, y: 0 };
+      const panel = panelWith(layout);
+      place(panel, at(900, 200));
+      for (let frame = 0; frame < 3; frame++) {
+        const expected = [980 - width, 220, "bottom", "end", width];
+        expect([...placeOf(panel), widthOf(panel)]).toEqual(expected);
+        nextFrame();
+      }
+    });
+
+    it("has no more than the room up to there", () => {
+      const panel = panelWith({ ...narrow(0), width: 3000, container: 1000 });
+      panel.style.direction = "rtl";
+      place(panel, at(700, 200));
+      for (let frame = 0; frame < 3; frame++) {
+        expect([...placeOf(panel), widthOf(panel)]).toEqual([0, 220, "bottom", "start", 780]);
+        nextFrame();
+      }
+    });
+
+    it("leaves the margins of the page free", () => {
+      const panel = panelWith({
+        ...narrow(0),
+        width: 3000,
+        container: 1000,
+        margin: [0, 30, 0, 10],
+      });
+      panel.style.direction = "rtl";
+      place(panel, at(700, 200));
+      expect([...placeOf(panel), widthOf(panel)]).toEqual([0, 220, "bottom", "start", 750]);
+    });
+
+    it("has the one of a container that starts out of the window only up to there", () => {
+      const panel = panelWith({
+        ...narrow(-500),
+        width: 3000,
+        container: 1480,
+        overflow: "visible",
+      });
+      panel.style.direction = "rtl";
+      place(panel, at(900, 200));
+      expect([...placeOf(panel), widthOf(panel)]).toEqual([0, 220, "bottom", "start", 980]);
+    });
+
+    it("goes to the edge where its lines are not wrapped", () => {
+      const panel = panelWith({ ...narrow(0), container: 1000 });
+      place(panel, at(800, 200));
+      expect([...placeOf(panel), widthOf(panel)]).toEqual([580, 220, "bottom", "end", 300]);
+    });
+
+    it("is not narrower than at the left edge", () => {
+      const panel = panelWith({ ...narrow(0), width: 500, container: 1000 });
+      panel.style.direction = "rtl";
+      place(panel, at(400, 200));
+      expect([...placeOf(panel), widthOf(panel)]).toEqual([400, 220, "bottom", "end", 500]);
+    });
+
+    it("does not alternate when it is too wide for both edges", () => {
+      const panel = panelWith({ ...narrow(0), width: 3000, minWidth: 600, container: 2000 });
+      panel.style.direction = "rtl";
+      place(panel, at(400, 200));
+      for (let frame = 0; frame < 4; frame++) {
+        expect([...placeOf(panel), widthOf(panel)]).toEqual([0, 220, "bottom", "start", 1000]);
+        nextFrame();
+      }
+    });
+
+    it("counts the left margin of the page as a part of the container", () => {
+      const panel = panelWith({ ...narrow(730), container: 250, margin: [0, 0, 0, 10] });
+      place(panel, at(900, 200));
+      expect([...placeOf(panel), widthOf(panel)]).toEqual([740, 220, "bottom", "end", 240]);
+    });
+
+    it("does not change beside the anchor", () => {
+      const panel = panelWith({ ...narrow(300), container: 300 });
+      place(panel, at(300, 200), { ...beside, align: () => "end" });
+      expect([...placeOf(panel), widthOf(panel)]).toEqual([380, 120, "inline-end", "end", 220]);
+    });
+
+    it("has it in a scaled ancestor too", () => {
+      const panel = panelWith({ ...narrow(900), minWidth: 250, scale: 0.5, container: 160 });
+      place(panel, at(900, 200));
+      expect(widthOf(panel)).toBe(300);
+    });
+
+    it("stays at the left edge, and as wide as there, without room for its lines at any", () => {
+      const panel = panelWith({ ...narrow(0), width: 900, container: 900 });
+      place(panel, at(300, 200));
+      for (let frame = 0; frame < 3; frame++) {
+        expect([...placeOf(panel), widthOf(panel)]).toEqual([300, 220, "bottom", "start", 600]);
         nextFrame();
       }
     });
@@ -346,9 +454,9 @@ describe("Positioner", () => {
       const panel = panelWith({ ...narrow(900), container: 250 });
       place(panel, at(900, 200));
       const { left, marginRight } = panel.style;
-      const { x, y } = panel.getBoundingClientRect();
+      const { x, y, width, height } = panel.getBoundingClientRect();
       // Halfway, and both of them a little rounded.
-      panel.getBoundingClientRect = () => new DOMRect(x + 10, y, 250, 100);
+      panel.getBoundingClientRect = () => new DOMRect(x + 10, y, width, height);
       Object.defineProperty(panel, "offsetLeft", { value: panel.offsetLeft + 10 });
       compute(panel, {
         left: `${parseFloat(left) + 10}px`,
@@ -361,10 +469,10 @@ describe("Positioner", () => {
     });
 
     it("keeps it when it opens again", async () => {
-      const panel = panelWith({ ...narrow(900), container: 250, margin: [0, 10, 0, 0] });
+      const panel = panelWith({ ...narrow(740), container: 240, margin: [0, 10, 0, 0] });
       const positioner = place(panel, at(900, 200));
       const before = [...placeOf(panel), widthOf(panel)];
-      expect(before).toEqual([730, 220, "bottom", "end", 240]);
+      expect(before).toEqual([740, 220, "bottom", "end", 230]);
       controller.abort();
       await settle();
       expect(panel.style.marginRight).toBe("");
@@ -540,6 +648,36 @@ describe("Positioner", () => {
       expect(placeOf(panel)).toEqual([300, 100, "bottom", "start"]);
     });
 
+    // The user scrolls the page to see the rest. The same place in the window would never show it.
+    it("leaves one that is taller than the window next to its anchor", () => {
+      const panel = panelWith({ width: 200, height: 701, overflow: "visible" });
+      let top = 500;
+      const positioner = place(panel, () => at(300, top), { gap: 8 });
+      expect(placeOf(panel)).toEqual([300, 528, "bottom", "start"]);
+      top = 100;
+      positioner.update();
+      expect(placeOf(panel)).toEqual([300, 128, "bottom", "start"]);
+
+      const submenu = panelWith({ width: 200, height: 701, overflow: "visible" });
+      place(submenu, at(900, 500), beside);
+      expect(placeOf(submenu)).toEqual([700, 500, "inline-start", "start"]);
+      const wide = panelWith({ width: 700, height: 701, overflow: "visible" });
+      place(wide, at(400, 500), beside);
+      expect(placeOf(wide)).toEqual([300, 500, "inline-end", "start"]);
+    });
+
+    it("shows the start of one at a point that is taller than the window", () => {
+      const panel = panelWith({ width: 200, height: 701, overflow: "visible" });
+      place(panel, at(300, 500, 0, 0), beside);
+      expect(placeOf(panel).slice(0, 2)).toEqual([300, 0]);
+    });
+
+    it("keeps one of the height of the window in it", () => {
+      const panel = panelWith({ width: 200, height: 700, overflow: "visible" });
+      place(panel, at(300, 500));
+      expect(placeOf(panel)[1]).toBe(0);
+    });
+
     it("moves one at a point away from it, and limits it to the window", () => {
       const panel = panelWith(tall);
       place(panel, at(300, 200, 0, 0), beside);
@@ -684,6 +822,43 @@ describe("Positioner", () => {
         expect(panel.style.maxHeight).toBe("270px");
       });
 
+      // `offsetHeight` is rounded, and the computed height is not.
+      it("writes one limit while a transition takes the panel to it", () => {
+        let current = 320;
+        const panel = panelWith({ width: 200, height: 328 });
+        const layout = vi.spyOn(panel, "offsetHeight", "get");
+        layout.mockImplementation(() => Math.round(current + 8));
+        const rect = panel.getBoundingClientRect();
+        panel.getBoundingClientRect = () => new DOMRect(rect.x, rect.y, 200, current + 8);
+        compute(panel, { height: () => `${current}px`, maxHeight: () => `${current}px` });
+        const positioner = place(panel, at(300, 317, 80, 283));
+        const limits = new Set([panel.style.maxHeight]);
+        for (current of [319.783, 319.171, 318.96, 318.385, 317.87]) {
+          positioner.update();
+          limits.add(panel.style.maxHeight);
+        }
+        expect([...limits]).toEqual(["309px"]);
+      });
+
+      // Without a limit for one frame, it would show all of it, and lose what is scrolled.
+      it("keeps the limit while a transition takes the panel to a larger one", () => {
+        const layout: PanelLayout = { ...tall };
+        const panel = panelWith(layout);
+        let top = 300;
+        const positioner = place(panel, () => at(300, top));
+        expect(panel.style.maxHeight).toBe("380px");
+        panel.scrollTop = 200;
+        layout.transition = 380;
+        layout.tallest = 0;
+        top = 200;
+        for (layout.transition of [380, 400, 440, 479]) {
+          positioner.update();
+          expect(panel.style.maxHeight).toBe("480px");
+        }
+        expect(layout.tallest).toBe(479);
+        expect(panel.scrollTop).toBe(200);
+      });
+
       it("limits a `max-height` in percent, and does not go over it", () => {
         const panel = panelWith(tall);
         compute(panel, { maxHeight: () => panel.style.maxHeight || "50%" });
@@ -820,6 +995,30 @@ describe("Positioner", () => {
       layout.width = 90;
       nextFrame();
       expect(placeOf(panel)).toEqual([890, 220, "bottom", "end"]);
+    });
+
+    it("goes out of view with its anchor", () => {
+      const panel = panelWith(size);
+      let [left, top] = [300, 200];
+      const positioner = place(panel, () => at(left, top));
+      top = -500;
+      positioner.update();
+      expect(placeOf(panel)).toEqual([300, -480, "bottom", "start"]);
+      top = 1500;
+      positioner.update();
+      expect(placeOf(panel)).toEqual([300, 1400, "top", "start"]);
+      [left, top] = [1500, 200];
+      positioner.update();
+      expect(placeOf(panel).slice(0, 2)).toEqual([1500, 220]);
+    });
+
+    it("leaves one that the page has in the flow as it is", () => {
+      const panel = panelWith({ ...size, height: 900 });
+      compute(panel, { position: "static" });
+      const positioner = place(panel, at(300, 200));
+      expect(panel.style.cssText).not.toMatch(/left|top|margin|max/);
+      expect(panel.hasAttribute("data-side")).toBe(false);
+      expect(positioner.scrollTo(el())).toBe(false);
     });
 
     it("leaves one that is not rendered where it is", () => {
@@ -1164,12 +1363,31 @@ describe("Positioner", () => {
       expect(positioner.scrollTo(items[0])).toBe(false);
     });
 
-    it("does not count the little that an entry animation moves the panel", () => {
+    it("does not count a part of a pixel out of view", () => {
+      const { panel, items, positioner } = openList();
+      // It is 480px high, and the window 700px.
+      panel.style.top = "220.9px";
+      expect(positioner.scrollTo(items[0])).toBe(true);
+      panel.style.top = "221.1px";
+      expect(positioner.scrollTo(items[0])).toBe(false);
+    });
+
+    it("does not count where a transition has the panel, on its way to a place in view", () => {
       const { panel, items, positioner } = openList();
       panel.getAnimations = () => [{} as Animation];
-      panel.style.top = "230px";
+      panel.style.top = "900px";
+      expect(positioner.scrollTo(items[19]!)).toBe(true);
+      expect(panel.scrollTop).toBe(520);
+    });
+
+    it("does not count the little that an entry animation moves the others", () => {
+      const { panel, items } = openList(10);
+      // Nothing of this anchor is seen, and the panel is at 3px from the top.
+      const positioner = place(panel, at(300, -25), { gap: 8 });
+      panel.getAnimations = () => [{} as Animation];
+      panel.style.top = "-10px";
       expect(positioner.scrollTo(items[0]!)).toBe(true);
-      panel.style.top = "240px";
+      panel.style.top = "-20px";
       expect(positioner.scrollTo(items[0]!)).toBe(false);
     });
 

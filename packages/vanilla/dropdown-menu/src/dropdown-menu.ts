@@ -427,7 +427,7 @@ export class HeadlessDropdownMenu extends HeadlessElement {
       );
     }
     this._isMovingWithList = true;
-    candidates.find((item) => item && !item.disabled)?.focus();
+    this._controller?.focusItem(candidates.find((item) => item && !item.disabled));
     if (!this._holdsFocus() || this._activeElement === this._content) this._focusEdge(this._edge);
     this._isMovingWithList = false;
   }

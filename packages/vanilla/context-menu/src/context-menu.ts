@@ -112,8 +112,6 @@ export class HeadlessContextMenu extends HeadlessElement {
       },
       anchor: () => new DOMRect(this._cursorX, this._cursorY, 0, 0),
       placement: "inline-end",
-      // Otherwise focus on an item scrolls a container of the trigger, and that closes the menu
-      keepVisible: true,
       scroll: "close",
       itemSelector: "hp-context-menu-item",
       returnFocus: () => this._previousFocus,
