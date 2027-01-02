@@ -1,5 +1,5 @@
 import {
-  HeadlessElement,
+  FormAssociatedElement,
   customElement,
   mirrorAttribute,
   toNumber,
@@ -17,12 +17,18 @@ function toLength(value: unknown): number {
 }
 
 @customElement("hp-pin-input")
-export class HeadlessPinInput extends HeadlessElement {
+export class HeadlessPinInput extends FormAssociatedElement {
   private _length = DEFAULT_LENGTH;
   private _type: PinInputType = "numeric";
   private _placeholder = DEFAULT_PLACEHOLDER;
-  private _disabled = false;
   private _slots: HTMLInputElement[] = [];
+
+  constructor() {
+    super();
+    // It is read-only: one that the page assigned before the definition would hide it.
+    Reflect.deleteProperty(this, "value");
+    this.addEventListener("click", this._onClick);
+  }
 
   // The attribute takes the number that its text starts with: "6px" is 6.
   @property({ converter: (text) => Number.parseInt(text ?? "", 10) })
@@ -60,15 +66,6 @@ export class HeadlessPinInput extends HeadlessElement {
     if (this.isConnected) this._sync();
   }
 
-  @property({ type: Boolean, reflect: true })
-  get disabled(): boolean {
-    return this._disabled;
-  }
-  set disabled(v: boolean) {
-    this._disabled = v;
-    if (this.isConnected) this._sync();
-  }
-
   /** Combined value of all filled slots */
   get value(): string {
     return this._slots.map((s) => s.value).join("");
@@ -76,10 +73,7 @@ export class HeadlessPinInput extends HeadlessElement {
 
   /** Clear all slots and reset focus to the first one */
   clear() {
-    for (const slot of this._slots) {
-      slot.value = "";
-    }
-    this._sync();
+    this._write("");
     this.emit("change", { value: "" });
     this._slots[0]?.focus();
   }
@@ -93,6 +87,31 @@ export class HeadlessPinInput extends HeadlessElement {
     this._connectSlots();
     this._sync();
     requestAnimationFrame(() => this._sync());
+  }
+
+  override formDisabledCallback() {
+    if (this.isConnected) this._sync();
+  }
+
+  formAssociatedCallback() {
+    if (this.isConnected) this._sync();
+  }
+
+  // As with a native control, neither of these reports a change.
+  formResetCallback() {
+    this._write("");
+  }
+
+  formStateRestoreCallback(state: string) {
+    this._write(state);
+  }
+
+  /** Writes each character in its box. A space, or no character, leaves the box empty. */
+  private _write(text: string) {
+    for (const [index, slot] of this._slots.entries()) {
+      slot.value = this._filterValue(text.charAt(index));
+    }
+    this._sync();
   }
 
   /** The generated inputs in this element, also the ones that a clone brought. */
@@ -147,6 +166,20 @@ export class HeadlessPinInput extends HeadlessElement {
     slot.addEventListener("focus", this._onFocus, { signal: this.signal });
   }
 
+  // The browser and hp-label send the click on a label to the component itself.
+  private _onClick = (e: MouseEvent) => {
+    if (e.target !== this || this.isDisabled) return;
+    // A press between the boxes is not one on a label, unless the label is around them.
+    if (this._isOnBackground(e) && !this.closest("label")) return;
+    this._slots[0].focus();
+  };
+
+  /** Whether the user pressed the component itself. The click of a label has the point of the label. */
+  private _isOnBackground({ isTrusted, clientX, clientY }: MouseEvent): boolean {
+    const root = this.getRootNode() as Document | ShadowRoot;
+    return isTrusted && this.contains(root.elementFromPoint(clientX, clientY));
+  }
+
   private _onFocus = (e: Event) => {
     const input = e.target as HTMLInputElement;
     input.select();
@@ -169,14 +202,13 @@ export class HeadlessPinInput extends HeadlessElement {
       input.value = input.value.slice(-1);
     }
 
+    this._sync();
     const currentValue = this.value;
     this.emit("change", { value: currentValue });
 
     if (input.value.length === 1 && idx < this._slots.length - 1) {
       this._slots[idx + 1].focus();
     }
-
-    this._sync();
 
     if (this._isComplete()) {
       this.emit("complete", { value: currentValue });
@@ -191,14 +223,14 @@ export class HeadlessPinInput extends HeadlessElement {
     if (e.key === "Backspace") {
       if (input.value.length > 0) {
         input.value = "";
-        this.emit("change", { value: this.value });
         this._sync();
+        this.emit("change", { value: this.value });
       } else if (idx > 0) {
         const prev = this._slots[idx - 1];
         prev.value = "";
+        this._sync();
         prev.focus();
         this.emit("change", { value: this.value });
-        this._sync();
       }
       e.preventDefault();
       return;
@@ -243,6 +275,7 @@ export class HeadlessPinInput extends HeadlessElement {
         this._slots[idx + i].value = chars[i];
       }
     }
+    this._sync();
 
     // Move focus to next empty slot or last filled
     const nextEmpty = this._slots.findIndex((s, i) => i >= idx && s.value === "");
@@ -254,7 +287,6 @@ export class HeadlessPinInput extends HeadlessElement {
 
     const currentValue = this.value;
     this.emit("change", { value: currentValue });
-    this._sync();
 
     if (this._isComplete()) {
       this.emit("complete", { value: currentValue });
@@ -277,21 +309,27 @@ export class HeadlessPinInput extends HeadlessElement {
   }
 
   private _sync() {
-    // Sync inputmode and placeholder on all slots
+    const { isDisabled } = this;
+    const form = this.getAttribute("form");
     for (const slot of this._slots) {
       slot.inputMode = this._type === "numeric" ? "numeric" : "text";
       slot.placeholder = this._placeholder.charAt(0);
-      slot.disabled = this._disabled;
+      slot.disabled = isDisabled;
+      // Enter in a box submits the form of the box, and its reset empties it.
+      mirrorAttribute(slot, "form", form);
     }
 
-    this.setAttribute("aria-disabled", String(this._disabled));
+    this.setAttribute("aria-disabled", String(isDisabled));
     this.setAttribute("data-state", this._isComplete() ? "complete" : "incomplete");
     this.setAttribute("data-type", this._type);
+    this.setFormValue(isDisabled ? null : this.value, this._stateToRestore);
+  }
 
-    if (this._disabled) {
-      this.setAttribute("aria-disabled", "true");
-    } else {
-      this.setAttribute("aria-disabled", "false");
-    }
+  /** What _write() takes, or `null` if the browser would not save a native input like the boxes. */
+  private get _stateToRestore(): string | null {
+    const isPrivate = this._slots.some(
+      (slot) => slot.type === "password" || slot.autocomplete === "off",
+    );
+    return isPrivate ? null : this._slots.map((slot) => slot.value || " ").join("");
   }
 }
