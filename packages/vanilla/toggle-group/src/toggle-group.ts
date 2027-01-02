@@ -100,7 +100,7 @@ export class HeadlessToggleGroup extends FormAssociatedElement {
   private _defaultValue: string[] | null = null;
   private _toggleObserver: MutationObserver | null = null;
   // The toggles that have an entry in the form, with its value.
-  private _sent = new Map<HeadlessToggle, string>();
+  private _sent = new Map<HeadlessToggle, string | null>();
   private _changes = 0;
   private _isStale = false;
   private _isWaiting = false;
@@ -279,7 +279,7 @@ export class HeadlessToggleGroup extends FormAssociatedElement {
     this._syncSoon();
     // It only moves, and connects again in its new place: the entries have to follow that order.
     if (isLeaving && isOwn) {
-      this._sent.delete(toggle);
+      if (this._sent.has(toggle)) this._sent.set(toggle, null);
       return;
     }
     // Of many that arrive or leave together, only the first one is news: the group read them all.

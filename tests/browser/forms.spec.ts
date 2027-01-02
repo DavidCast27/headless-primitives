@@ -427,6 +427,31 @@ test("the entries of hp-toggle-group follow the order of its toggles", async ({ 
   expect(orders).toEqual(expected.map((order) => ({ inPage: order, inForm: order })));
 });
 
+for (const { tag, packages } of [
+  { tag: "fieldset", packages: ["toggle-group"] },
+  { tag: "hp-fieldset", packages: ["toggle-group", "fieldset"] },
+]) {
+  for (const type of ["multiple", "single"]) {
+    test(`a toggle that moves into a disabled <${tag}> of its hp-toggle-group with ${type} is not sent`, async ({
+      page,
+    }) => {
+      const group = toggles(`name="x" type="${type}" value="a"`);
+      await load(page, `<form>${group}</form>`, packages);
+      expect(await sent(page)).toBe("x=a");
+      const atOnce = await page.evaluate((tag) => {
+        const fieldset = document.createElement(tag);
+        fieldset.setAttribute("disabled", "");
+        document.getElementById("group")!.append(fieldset);
+        fieldset.append(document.getElementById("a")!);
+        return new FormData(document.forms[0]).getAll("x");
+      }, tag);
+      expect(atOnce).toEqual([]);
+      await expect(page.locator("#a")).toHaveAttribute("aria-disabled", "true");
+      expect(await sent(page)).toBe("");
+    });
+  }
+}
+
 // The toggles are upgraded first here, and the group only presses them two frames later.
 test("a toggle that leaves hp-toggle-group as soon as it is defined is not sent", async ({
   page,

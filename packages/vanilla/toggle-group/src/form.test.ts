@@ -629,6 +629,17 @@ describe("aria-disabled of hp-toggle-group", () => {
     expect(group.getAttribute("aria-disabled")).toBe("true");
   });
 
+  it("keeps one that the author adds after the group was disabled", async () => {
+    const { group } = await mount();
+    group.disabled = true;
+    group.disabled = false;
+    expect(group.hasAttribute("aria-disabled")).toBe(false);
+    group.setAttribute("aria-disabled", "true");
+    group.disabled = true;
+    group.disabled = false;
+    expect(group.getAttribute("aria-disabled")).toBe("true");
+  });
+
   it("removes the one that came with a copy from a disabled fieldset", async () => {
     document.body.innerHTML = `
       <fieldset disabled><hp-toggle-group name="x">${toggles}</hp-toggle-group></fieldset>`;
