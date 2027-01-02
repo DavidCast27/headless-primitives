@@ -16,6 +16,8 @@ export * from "./property-values.js";
 export * from "./layer.js";
 export * from "./keyboard.js";
 export * from "./parts.js";
+export { ListNavigation, type ListOptions } from "./list-navigation.js";
+export * from "./list-focus.js";
 
 /**
  * Handles roving tabindex for a group of elements.
