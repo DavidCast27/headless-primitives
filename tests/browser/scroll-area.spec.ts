@@ -166,6 +166,19 @@ test.describe("the direction", () => {
     expect(await stateOf(page)).toEqual(ltr.end);
   });
 
+  test("can change around a viewport that has its own, with syncScrollbars()", async ({ page }) => {
+    await show(page, WIDE.replace('id="viewport"', 'id="viewport" dir="ltr"'));
+    await scrollTo(page, 400);
+    await page.evaluate(() => {
+      document.body.dir = "rtl";
+      const viewport = document.getElementById("viewport") as HTMLElement & {
+        syncScrollbars(): void;
+      };
+      viewport.syncScrollbars();
+    });
+    expect(await stateOf(page)).toEqual(DIRECTIONS.ltr.middle);
+  });
+
   test("keeps the value inside the range with fractional sizes", async ({ page }) => {
     const fractional = WIDE.replace("width: 400px", "width: 301.37px").replace(
       "1200px",
