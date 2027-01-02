@@ -2198,6 +2198,10 @@ describe("focus and dismissal", () => {
     });
 
     it("stays open on the scroll that brings the focused item into view", async () => {
+      // Where no scroll of the panel can show them.
+      for (const item of menu.querySelectorAll("hp-dropdown-menu-item")) {
+        item.getBoundingClientRect = () => new DOMRect(0, 5000, 80, 20);
+      }
       menu.openMenu();
       window.dispatchEvent(new Event("scroll"));
       expect(menu.open).toBe(true);
