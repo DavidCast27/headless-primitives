@@ -6,7 +6,7 @@ export interface PositionAnchor {
   getClientRects?(): ArrayLike<DOMRect>;
 }
 
-/** Everything but `gap` is read on each use, because it can change while the panel is open. */
+/** What is a function is read on each use, because it can change while the panel is open. */
 export interface PositionOptions {
   /** Must be `position: absolute` or `fixed`. */
   panel(): HTMLElement | null;
@@ -20,6 +20,11 @@ export interface PositionOptions {
   align?(): "start" | "end";
   /** The distance to the anchor in px. Defaults to 0. */
   gap?: number;
+  /**
+   * Never lines up with the other edge of the anchor: without room from its own one, it moves. It
+   * also stays `gap` away from the edges of the window on that axis.
+   */
+  keepsAlign?: boolean;
 }
 
 type Side = "top" | "bottom" | "inline-start" | "inline-end";
@@ -39,7 +44,7 @@ const ENTRY_ANIMATION_PX = 16;
  * - Without room on any of the two, a panel that can scroll gets a `max-height`, and does not cover
  *   its anchor. One with `overflow: visible` keeps its size, and covers it.
  * - Without room from its edge of the anchor, it lines up with the other one, or else moves as far
- *   as it needs.
+ *   as it needs. With `keepsAlign` it only moves.
  * - Two panels go with their anchor when the page scrolls, also out of view: one that is still
  *   taller than all that can be seen, and one whose anchor is out of view.
  *
@@ -92,7 +97,7 @@ export class Positioner {
   /** Places the panel now, and not in the next frame. Does nothing if it is not started. */
   update(): void {
     if (!this._signal) return;
-    const { gap = 0 } = this._options;
+    const { gap = 0, keepsAlign = false } = this._options;
     const panel = this._options.panel();
     const anchor = this._options.anchor();
     if (!this._signal) return;
@@ -109,7 +114,8 @@ export class Positioner {
     const style = getComputedStyle(panel);
     // The page shows it in the flow, for example in a narrow window: it has no place to look for.
     if (style.position === "static") return;
-    const area = clipArea(windowArea(), panel);
+    const view = windowArea();
+    const area = clipArea({ ...view }, panel);
     this._visibleArea = area;
     // `auto` is not always resolved, and then it is not known what to correct.
     if (Number.isNaN(parseFloat(style.left))) panel.style.left = "0px";
@@ -220,9 +226,9 @@ export class Positioner {
     }
     const chooseAlign = () => {
       const size = crossSize();
-      return this._align.choose(askedAlign, OPPOSITE_ALIGN[askedAlign], (align) =>
-        fits(startOfEdge(align, size), size, cross),
-      );
+      const fitsFrom = (align: Align) => fits(startOfEdge(align, size), size, cross);
+      const doesFit = keepsAlign ? () => true : fitsFrom;
+      return this._align.choose(askedAlign, OPPOSITE_ALIGN[askedAlign], doesFit);
     };
     // Its height depends on its width.
     if (!isBeside && !isAtPoint) {
@@ -252,6 +258,10 @@ export class Positioner {
     size = crossSize();
     let across = startOfEdge(chosenAlign, size);
     if (isBeside ? staysInY : staysInX) across = clamp(across, size, cross, gap);
+    if (keepsAlign) {
+      const [min, max] = isBeside ? [view.top, view.bottom] : [view.left, view.right];
+      across = moveInside(across, size, { min, max }, gap);
+    }
 
     const [left, top] = isBeside ? insetsAt(along, across) : insetsAt(across, along);
     setInset(panel, "left", left);
@@ -463,9 +473,13 @@ function canFit(size: number, { min, max }: Range): boolean {
   return size < max - min + 1;
 }
 
+/** Moves only what does not fit. That one is then `distance` away from the end. */
+function clamp(start: number, size: number, range: Range, distance = 0): number {
+  return fits(start, size, range) ? start : moveInside(start, size, range, distance);
+}
+
 /** The nearest start where it is inside, and that far from the ends if there is so much room. */
-function clamp(start: number, size: number, { min, max }: Range, distance = 0): number {
-  if (fits(start, size, { min, max })) return start;
+function moveInside(start: number, size: number, { min, max }: Range, distance: number): number {
   const margin = Math.max(0, Math.min(distance, (max - min - size) / 2));
   return Math.max(min + margin, Math.min(start, max - margin - size));
 }

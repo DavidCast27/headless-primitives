@@ -625,6 +625,55 @@ describe("Positioner", () => {
     });
   });
 
+  describe("with an edge that it keeps", () => {
+    const keeps = { keepsAlign: true, gap: 8 } satisfies Partial<PositionOptions>;
+    const end = { ...keeps, align: () => "end" } satisfies Partial<PositionOptions>;
+
+    it.each<[string, PositionAnchor, Partial<PositionOptions>, number, string]>([
+      ["lines up with it where there is room", at(300, 200), keeps, 300, "start"],
+      ["moves, and does not line up with the other one", at(900, 200), keeps, 792, "start"],
+      ["moves from the end edge too", at(20, 200), end, 8, "end"],
+      ["leaves the gap to the window also where it fits with less", at(3, 200), keeps, 8, "start"],
+      ["leaves it at the other side", at(717, 200), keeps, 717, "start"],
+      ["does not go out of view to the side with its anchor", at(-500, 200), keeps, 8, "start"],
+    ])("%s", (_, anchor, options, left, align) => {
+      const panel = panelWith(size);
+      place(panel, anchor, options);
+      expect(placeOf(panel)).toEqual([left, 228, "bottom", align]);
+      nextFrame();
+      expect(placeOf(panel)).toEqual([left, 228, "bottom", align]);
+    });
+
+    it("leaves no more gap than there is", () => {
+      const panel = panelWith({ width: 994, height: 100 });
+      place(panel, at(500, 200), keeps);
+      expect(placeOf(panel)[0]).toBe(3);
+    });
+
+    it("leaves no gap to a container, where its anchor can be at the edge", () => {
+      const panel = panelWith({ ...size, ...inBox() });
+      place(panel, at(101, 100), keeps);
+      expect(placeOf(panel)).toEqual([101, 128, "bottom", "start"]);
+    });
+
+    it("starts at the right edge from right to left, and moves", () => {
+      const panel = panelWith(size);
+      panel.style.direction = "rtl";
+      let left = 300;
+      const positioner = place(panel, () => at(left, 200), keeps);
+      expect(placeOf(panel)).toEqual([180, 228, "bottom", "start"]);
+      left = 20;
+      positioner.update();
+      expect(placeOf(panel)).toEqual([8, 228, "bottom", "start"]);
+    });
+
+    it("still goes to the other side", () => {
+      const panel = panelWith(size);
+      place(panel, at(900, 600), keeps);
+      expect(placeOf(panel)).toEqual([792, 492, "top", "start"]);
+    });
+  });
+
   describe("without room on either side", () => {
     const tall = { width: 200, height: 900 };
 
