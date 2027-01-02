@@ -84,7 +84,7 @@ export const fixtures = [
     <hp-scroll-area-viewport><hp-scroll-area-content>Text</hp-scroll-area-content></hp-scroll-area-viewport>
     <hp-scroll-area-scrollbar><hp-scroll-area-thumb></hp-scroll-area-thumb></hp-scroll-area-scrollbar>
   </hp-scroll-area>`,
-  `<hp-select>
+  `<hp-select name="n" value="a">
     <hp-select-trigger><hp-select-value></hp-select-value></hp-select-trigger>
     <hp-select-content><hp-select-item value="a">Apple</hp-select-item><hp-select-item value="b">Banana</hp-select-item></hp-select-content>
   </hp-select>`,
@@ -236,6 +236,7 @@ export const declarations: Record<string, Declaration> = {
   },
   "hp-scroll-area-scrollbar.orientation": oneOf("horizontal"),
   "hp-scroll-area.orientation": oneOf("horizontal", "both"),
+  "hp-select.form": form,
   "hp-select.value": text("b"),
   "hp-separator.orientation": oneOf("vertical"),
   "hp-skeleton.as": text("circle"),

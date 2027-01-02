@@ -2,7 +2,7 @@
 
 Estos componentes envían su valor con el formulario que los contiene cuando tienen `name`: `hp-checkbox`, `hp-radio-group`, `hp-switch`, `hp-select` y `hp-color-picker`. La página de cada componente dice qué envía y cuándo.
 
-`hp-checkbox`, `hp-radio-group` y `hp-switch` lo hacen con [`ElementInternals`](https://developer.mozilla.org/es/docs/Web/API/ElementInternals), la API del navegador para que un elemento propio participe en formularios. No añaden ningún `<input>` a la página. `hp-select` y `hp-color-picker` usan un `<input type="hidden">`, así que lo que sigue no los afecta.
+`hp-checkbox`, `hp-radio-group`, `hp-select` y `hp-switch` lo hacen con [`ElementInternals`](https://developer.mozilla.org/es/docs/Web/API/ElementInternals), la API del navegador para que un elemento propio participe en formularios. No añaden ningún `<input>` a la página. `hp-color-picker` usa un `<input type="hidden">`, así que lo que sigue no lo afecta.
 
 ## Navegadores
 
