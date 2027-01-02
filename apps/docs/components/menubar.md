@@ -294,7 +294,7 @@ La hoja reserva el espacio de las marcas en los paneles con ítems marcables. Es
 - ⌨️ Teclado completo según el patrón Menubar, con búsqueda por tecleo y soporte de derecha a izquierda.
 - 🗂️ Submenús anidados que se abren con teclado, clic o hover.
 - ☑️ Ítems de tipo checkbox y grupos de opciones excluyentes.
-- 📐 Paneles posicionados automáticamente, que cambian de lado o se desplazan para quedar dentro de la ventana y del contenedor.
+- 📐 Paneles posicionados automáticamente, que buscan sitio dentro de la ventana y del contenedor.
 - 🎨 Sin estilos visuales (Headless).
 
 ## Anatomía
