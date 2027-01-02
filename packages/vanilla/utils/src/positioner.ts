@@ -46,8 +46,8 @@ const ENTRY_ANIMATION_PX = 16;
  * width the same in every position. When it ends, the page gets its own values back of all of them
  * but `left` and `top`.
  *
- * Inside an ancestor that is scaled or has a `clip-path`, it looks at the window only. An ancestor
- * that is rotated or skewed is not supported.
+ * Inside an ancestor that is scaled, turned or skewed, or that has a `clip-path`, it looks at the
+ * window only. In a turned or skewed one, the box around the panel is what it places.
  */
 export class Positioner {
   private _options: PositionOptions;
@@ -105,15 +105,11 @@ export class Positioner {
     const askedAlign = align?.() ?? "start";
     const isBeside = askedSide === "inline-end";
 
-    // The automatic width depends on `left`, and `left` on the width. This leaves room for all of
-    // it. With a `right` of the page, the panel would fill that room.
-    writeStyle(panel, "margin-right", "-99999px");
-    writeStyle(panel, "right", "auto");
+    freeWidth(panel);
     const style = getComputedStyle(panel);
-    // Some browsers do not resolve `auto`, and then it is not known what to correct.
-    for (const name of ["left", "top"] as const) {
-      if (Number.isNaN(parseFloat(style[name]))) panel.style[name] = "0px";
-    }
+    // `auto` is not always resolved, and then it is not known what to correct.
+    if (Number.isNaN(parseFloat(style.left))) panel.style.left = "0px";
+    if (Number.isNaN(parseFloat(style.top))) panel.style.top = "0px";
     const isRtl = style.direction === "rtl";
     const canScroll = style.overflowY !== "visible";
     const scale = scaleAround(panel, style);
@@ -185,8 +181,11 @@ export class Positioner {
     // It is corrected by how far it is from there. That is right in any containing block.
     const rect = panel.getBoundingClientRect();
     const own = ownTransform(panel, style);
-    setInset(panel, "left", style.left, (left - rect.left) / scale.x + own.x);
-    setInset(panel, "top", style.top, (top - rect.top) / scale.y + own.y);
+    const [dx, dy] = [left - rect.left, top - rect.top];
+    // An ancestor that only moves it changes no distance.
+    const back = visible ? null : turnBack(panel, dx, dy);
+    setInset(panel, "left", style.left, (back?.x ?? dx / scale.x) + own.x);
+    setInset(panel, "top", style.top, (back?.y ?? dy / scale.y) + own.y);
     setAttribute(panel, "data-side", chosenSide);
     setAttribute(panel, "data-align", chosenAlign);
   }
@@ -231,6 +230,7 @@ export class Positioner {
     this._side.current = null;
     this._align.current = null;
     this._visibleArea = null;
+    this._limitedFor = "";
     if (panel) placedBy.set(panel, this);
     if (last && placedBy.get(last) === this) {
       placedBy.delete(last);
@@ -306,6 +306,15 @@ async function restoreAfterExit(panel: HTMLElement): Promise<void> {
 function hasLimits(panel: HTMLElement): boolean {
   const styles = ownStyles.get(panel);
   return LIMITS.some((name) => styles?.has(name));
+}
+
+/**
+ * In a narrow container, the automatic width depends on `left`, and `left` on the width. This leaves
+ * room for all of it. With a `right` of the page, the panel would fill that room.
+ */
+function freeWidth(panel: HTMLElement): void {
+  writeStyle(panel, "margin-right", "-99999px");
+  writeStyle(panel, "right", "auto");
 }
 
 /** Makes the panel fit in `available`, which is in its own pixels. */
@@ -424,6 +433,26 @@ function scaleAround(el: HTMLElement, style: CSSStyleDeclaration) {
     x: ancestorScale(rect.width, el.offsetWidth * own.scaleX),
     y: ancestorScale(rect.height, el.offsetHeight * own.scaleY),
   };
+}
+
+/**
+ * A distance on the screen, in the coordinates of `el`. Returns null unless its ancestors mirror it
+ * or turn it by more than 45 degrees: each correction that ignores that moves it further away.
+ */
+function turnBack(el: Element, x: number, y: number): DOMPoint | null {
+  let map = new DOMMatrix();
+  for (let box = parentOf(el); box; box = parentOf(box)) {
+    const { transform, rotate, scale, zoom } = getComputedStyle(box);
+    const own = transform && transform !== "none" ? new DOMMatrix(transform) : new DOMMatrix();
+    const [angle] = numbers(rotate);
+    const [sx = 1, sy = sx] = numbers(scale);
+    const size = parseFloat(zoom) || 1;
+    const around = new DOMMatrix().rotate(angle || 0).scale(sx * size, sy * size);
+    map = around.multiply(own).multiply(map);
+  }
+  if (map.a >= Math.abs(map.b) && map.d >= Math.abs(map.c)) return null;
+  // With `w: 0` it is a distance and not a point.
+  return map.inverse().transformPoint({ x, y, z: 0, w: 0 });
 }
 
 /** `offsetWidth` is an integer, so a difference below 1px is rounding and not a scale. */

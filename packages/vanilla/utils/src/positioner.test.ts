@@ -19,6 +19,8 @@ interface PanelLayout extends Box {
   origin?: { x: number; y: number };
   /** The scale of an ancestor. */
   scale?: number;
+  /** An ancestor turns it over, left to right. */
+  isMirrored?: true;
   /** The `max-height` of the style sheet. */
   cssMaxHeight?: number;
 }
@@ -57,9 +59,10 @@ function panelWith(layout: PanelLayout): HTMLElement {
     panel.scrollTop = options.top!;
   }) as typeof panel.scrollTo;
   panel.getBoundingClientRect = () => {
-    const { scale = 1 } = layout;
+    const { scale = 1, isMirrored } = layout;
+    const left = px("left") || 0;
     return new DOMRect(
-      origin.x + scale * (px("left") || 0),
+      origin.x + scale * (isMirrored ? -left - width() : left),
       origin.y + scale * (px("top") || 0),
       width() * scale,
       height() * scale,
@@ -515,6 +518,17 @@ describe("Positioner", () => {
       expect(placeOf(panel)).toEqual([300, 220, "bottom", "start"]);
     });
 
+    it("moves it the other way in an ancestor that mirrors it", () => {
+      const parent = el();
+      computed.set(parent, { transform: "matrix(-1, 0, 0, 1, 0, 0)" });
+      const origin = { x: 400, y: 100 };
+      const panel = panelWith({ ...size, parent, origin, isMirrored: true });
+      const positioner = place(panel, at(300, 200));
+      expect(placeOf(panel)).toEqual([300, 220, "bottom", "start"]);
+      positioner.update();
+      expect(placeOf(panel)).toEqual([300, 220, "bottom", "start"]);
+    });
+
     it("does not write a difference that comes from rounding", () => {
       const panel = panelWith(size);
       let left = 300;
@@ -586,6 +600,18 @@ describe("Positioner", () => {
       finish();
       await settle();
       expect(stylesOf(panel)).toEqual(["", "", "", ""]);
+    });
+
+    it("do not decide the side when it opens again while it fades out", () => {
+      // There is more room above, and it fits below.
+      const panel = panelWith({ width: 1200, height: 100 });
+      const positioner = place(panel, at(300, 400));
+      expect(panel.style.maxWidth).toBe("1000px");
+      expect(placeOf(panel)).toEqual([0, 420, "bottom", "start"]);
+      controller.abort();
+      controller = new AbortController();
+      positioner.start(controller.signal);
+      expect(placeOf(panel)).toEqual([0, 420, "bottom", "start"]);
     });
 
     it("come back after the last of two that placed the same panel", async () => {
