@@ -174,6 +174,44 @@ describe("when the focused trigger of hp-accordion leaves", () => {
     expect(get("b")).not.toBe(old);
   });
 
+  it("the focus goes to the new trigger with the same value, also if it is 0", async () => {
+    const group = await mount("");
+    const render = () => {
+      group.replaceChildren(
+        ...[0, 1, 2].map((value) => {
+          const each = document.createElement("hp-accordion-item") as HeadlessAccordionItem;
+          // As a framework does with the index of the item
+          Object.assign(each, { value });
+          each.innerHTML = `<hp-accordion-trigger id="t${value}"></hp-accordion-trigger>`;
+          return each;
+        }),
+      );
+    };
+    render();
+    await settle();
+    get("t0").focus();
+    render();
+    await settle();
+
+    expect(focused()).toBe("t0");
+  });
+
+  it("the focus stays on a checkbox of the header that disables its item", async () => {
+    await mount(item("a", { head: `<input type="checkbox" id="check" checked />` }) + item("b"));
+    get("check").focus();
+
+    for (const disabled of [true, false, true]) {
+      get<HeadlessAccordionItem>("a-item").disabled = disabled;
+      await settle();
+      expect(focused()).toBe("check");
+      expect(get("a").getAttribute("tabindex")).toBe(disabled ? null : "0");
+    }
+
+    get("a-item").remove();
+    await settle();
+    expect(focused()).toBe("b");
+  });
+
   it("the focus stays on the trigger of an item that moves", async () => {
     const group = await mount(item("a") + item("b") + item("c"));
     get("b").focus();
