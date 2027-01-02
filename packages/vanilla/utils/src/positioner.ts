@@ -498,23 +498,27 @@ function scaleAround(el: HTMLElement, style: CSSStyleDeclaration) {
   };
 }
 
-/** What the ancestors of `el` do to a distance in it. */
-function mapAround(el: Element): DOMMatrix {
-  let map = new DOMMatrix();
+/** What the ancestors of `el` do to a distance in it. Null if it is nothing, as in most pages. */
+function mapAround(el: Element): DOMMatrix | null {
+  let map: DOMMatrix | null = null;
   for (let box = parentOf(el); box; box = parentOf(box)) {
     const { transform, rotate, scale, zoom } = getComputedStyle(box);
+    const hasEffect = [transform, rotate, scale].some((value) => value && value !== "none");
+    if (!hasEffect && (zoom || "1") === "1") continue;
     const own = transform && transform !== "none" ? new DOMMatrix(transform) : new DOMMatrix();
     const [angle] = numbers(rotate);
     const [sx = 1, sy = sx] = numbers(scale);
     const size = parseFloat(zoom) || 1;
     const around = new DOMMatrix().rotate(angle || 0).scale(sx * size, sy * size);
-    map = around.multiply(own).multiply(map);
+    map = around.multiply(own).multiply(map ?? undefined);
   }
   return map;
 }
 
 /** Whether its horizontal and vertical lines stay like that, and in the same direction. */
-function isStraight({ a, b, c, d }: DOMMatrix): boolean {
+function isStraight(map: DOMMatrix | null): boolean {
+  if (!map) return true;
+  const { a, b, c, d } = map;
   return a > 0 && d > 0 && Math.max(Math.abs(b), Math.abs(c)) < 1e-6;
 }
 
@@ -522,8 +526,8 @@ function isStraight({ a, b, c, d }: DOMMatrix): boolean {
  * A distance on the screen, before what `map` does to it. Returns null unless that mirrors it or
  * turns it by more than 45 degrees: each correction that ignores it moves the panel further away.
  */
-function turnBack(map: DOMMatrix, x: number, y: number): DOMPoint | null {
-  if (map.a >= Math.abs(map.b) && map.d >= Math.abs(map.c)) return null;
+function turnBack(map: DOMMatrix | null, x: number, y: number): DOMPoint | null {
+  if (!map || (map.a >= Math.abs(map.b) && map.d >= Math.abs(map.c))) return null;
   // With `w: 0` it is a distance and not a point.
   return map.inverse().transformPoint({ x, y, z: 0, w: 0 });
 }
