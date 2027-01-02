@@ -336,6 +336,20 @@ describe("keyboard of hp-stepper", () => {
       expect(focused()).toBe("a");
     });
 
+    it("does it too when the focus is on a button inside the step", async () => {
+      const stepper = await setup({ attributes: 'linear value="2"' });
+      el("c").innerHTML = "<button id='inner'>Edit</button>";
+      el("inner").focus();
+
+      stepper.prev();
+      await settle();
+      expect(focused()).toBe("inner");
+
+      stepper.prev();
+      await settle();
+      expect(focused()).toBe("a");
+    });
+
     it("gives it to the one beside if the active step cannot be used", async () => {
       const stepper = await setup({ attributes: 'linear value="2"' });
       el("a").style.display = "none";
@@ -379,5 +393,30 @@ describe("keyboard of hp-stepper", () => {
 
       expect([focused(), stepper.value]).toEqual(["a", 0]);
     });
+
+    it("goes to the active step also when the focused one can still be reached", async () => {
+      const stepper = await setup({ attributes: 'linear value="2"' });
+      stepper.addEventListener("hp-change", () => (stepper.value = 1), { once: true });
+      el("c").focus();
+
+      press("ArrowRight");
+      await settle();
+
+      expect([focused(), stepper.value]).toEqual(["b", 1]);
+    });
+  });
+
+  it("does not take the focus after it has been out of the page", async () => {
+    const stepper = await setup({ attributes: 'value="2"' });
+    el("c").focus();
+    stepper.remove();
+    el("before").after(stepper);
+    await settle();
+    expect(focused()).toBe("body");
+
+    el("c").remove();
+    await settle();
+
+    expect(focused()).toBe("body");
   });
 });

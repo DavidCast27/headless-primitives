@@ -255,4 +255,6 @@ Las teclas con `Alt`, `Ctrl` o `Meta` quedan para el navegador. Fuera de los pas
 
 La lista tiene una sola parada de `Tab` mientras algún paso se pueda usar. Es el paso activo. Si está oculto, o si el wizard está completado y ninguno está activo, es el último que tuvo el foco o, si no hay, el primero que se pueda usar.
 
+Al abrir un `<dialog>` nativo con `showModal()`, el navegador puede dar el foco al primer paso aunque el activo sea otro, y las flechas cuentan desde ahí. Para evitarlo, pon `autofocus` en el paso activo antes de abrirlo. Con `hp-dialog` no hace falta.
+
 Si el paso con foco se elimina o se oculta, o si deja de estar al alcance porque un stepper `linear` retrocede, el foco pasa al paso activo. Si ese no se puede usar, pasa al siguiente o, si no hay, al anterior, que recibe el foco pero no se activa: el usuario puede activarlo con `Enter` o `Space`.
