@@ -6,7 +6,7 @@ function isInDisabledGroup(radio: Element): boolean {
   let group = radio.parentElement?.closest<HeadlessRadioGroup>("hp-radio-group");
   while (group) {
     // Before the upgrade there is only the attribute.
-    if (group["_isDisabled"] ?? group.hasAttribute("disabled")) return true;
+    if (group["isDisabled"] ?? group.hasAttribute("disabled")) return true;
     group = group.parentElement?.closest<HeadlessRadioGroup>("hp-radio-group");
   }
   return false;
@@ -16,8 +16,6 @@ function isInDisabledGroup(radio: Element): boolean {
 export class HeadlessRadioGroup extends FormAssociatedElement {
   private _value = "";
   private _defaultValue: string | null = null;
-  private _name = "";
-  private _disabled = false;
   private _required = false;
   private _orientation: "horizontal" | "vertical" = "vertical";
 
@@ -28,32 +26,6 @@ export class HeadlessRadioGroup extends FormAssociatedElement {
   set value(v: string) {
     this._value = v ?? "";
     if (this.isConnected) this._syncRadios();
-  }
-
-  @property({ type: String, reflect: true, useDefault: true })
-  get name(): string {
-    return this._name;
-  }
-  set name(v: string) {
-    this._name = v ?? "";
-    // Now, and not when Lit reflects it: the form reads the attribute.
-    if ((this.getAttribute("name") ?? "") !== this._name) this.setAttribute("name", this._name);
-  }
-
-  /** The state of the group itself. A disabled fieldset around it does not change it. */
-  @property({ type: Boolean, reflect: true })
-  get disabled(): boolean {
-    return this._disabled;
-  }
-  set disabled(v: boolean) {
-    this._disabled = Boolean(v);
-    // As in name.
-    this.toggleAttribute("disabled", this._disabled);
-    if (this.isConnected) this._updateRadios();
-  }
-
-  private get _isDisabled(): boolean {
-    return this._disabled || this.isInDisabledFieldset;
   }
 
   @property({ type: Boolean, reflect: true })
@@ -164,7 +136,7 @@ export class HeadlessRadioGroup extends FormAssociatedElement {
   };
 
   private _handleKeyDown = (event: KeyboardEvent) => {
-    if (this._isDisabled) return;
+    if (this.isDisabled) return;
     const radios = this._getRadios().filter((r) => !r.disabled);
     const currentIndex = radios.indexOf(event.target as HeadlessRadio);
     if (currentIndex === -1) return;
