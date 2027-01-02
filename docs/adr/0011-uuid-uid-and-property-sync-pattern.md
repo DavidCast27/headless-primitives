@@ -124,9 +124,14 @@ get value(): string { return this._value; }
 set value(v: string) { this._value = v; this._sync(); }
 ```
 
-El test `packages/vanilla/utils/src/reactive-properties.test.ts` comprueba en todos los paquetes que ningún elemento tape sus accessors y que a ningún campo le falte `useDefault`.
+El test `packages/vanilla/utils/src/reactive-properties.test.ts` comprueba en todos los paquetes que ningún elemento tape sus accessors y que a ningún campo le falte `useDefault`. También falla si un setter público no lleva `@property`: Lit no lo conoce, y un valor asignado antes de que el elemento esté definido lo taparía para siempre ([#288](https://github.com/DavidCast27/headless-primitives/issues/288)). Si el setter ya gestiona el atributo, se declara con `attribute: false`.
 
 El mismo test asigna a cada propiedad los valores con los que React y Vue la borran (`null`, `undefined`, `""` y `0`), otros de un tipo incorrecto, y uno anterior a que el elemento esté definido. Lo que falla hoy está en `packages/vanilla/utils/test/known-property-failures.ts`, una lista que solo se acorta. Si una propiedad nueva necesita que se declare un valor válido, el test falla e indica dónde.
+
+Para guardar el valor correcto, usa en el setter las funciones de `packages/vanilla/utils/src/property-values.ts`. Dos casos no se resuelven solo con el valor:
+
+- **Lit no puede reflejar la propiedad**: genera un valor que no debe escribirse, o admite `""` y Vue también la borra con `""`. El setter escribe el atributo con `mirrorAttribute()`, sin `reflect`.
+- **Booleano cuyo atributo tiene guion** (`single-panel`): Vue escribe `"false"` en el atributo. `removeFalse()` lo quita en `attributeChangedCallback()`.
 
 ---
 

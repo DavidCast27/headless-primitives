@@ -202,9 +202,13 @@ Elemento raíz que coordina el estado entre tabs y panels.
 
 #### Atributos / Propiedades
 
-| Atributo / Propiedad | Tipo     | Por Defecto     | Descripción                                                            |
-| -------------------- | -------- | --------------- | ---------------------------------------------------------------------- |
-| `value`              | `string` | primera pestaña | Valor de la pestaña activa. Si no se especifica, se activa la primera. |
+| Atributo / Propiedad | Tipo     | Por Defecto                | Descripción                 |
+| -------------------- | -------- | -------------------------- | --------------------------- |
+| `value`              | `string` | primera pestaña habilitada | Valor de la pestaña activa. |
+
+Sin `value`, se activa la primera pestaña que no tiene `disabled`. Es lo mismo si nunca lo asignas, si está vacío o si lo borras con `null`, `undefined`, `""` o quitando el atributo, y no emite `hp-change`. Mientras todas las pestañas están deshabilitadas no se activa ninguna.
+
+Un `value` que no corresponde a ninguna pestaña se conserva, y no se muestra ningún panel. Si más tarde añades una pestaña con ese `value`, se activa.
 
 #### Eventos
 
