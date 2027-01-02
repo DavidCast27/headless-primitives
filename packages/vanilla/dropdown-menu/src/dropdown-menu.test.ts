@@ -1308,10 +1308,13 @@ describe("items added or removed after connection", () => {
       expect(selections.map((detail) => detail.value)).toEqual(["t"]);
     });
 
-    it("does not scroll the page to the new item when the panel shows it", async () => {
+    it.each([
+      ["the same value", "a"],
+      ["another value", "p"],
+    ])("does not scroll the page to a new item with %s in view", async (_, value) => {
       await mount(TWO_ITEMS);
       menu.open = true;
-      const item = createItem("p");
+      const item = createItem(value);
       const focus = vi.spyOn(item, "focus");
       content.replaceChildren(item);
       await settle();

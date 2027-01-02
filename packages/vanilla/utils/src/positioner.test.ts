@@ -26,6 +26,8 @@ interface PanelLayout extends Box {
   isMirrored?: true;
   /** The `max-height` of the style sheet. */
   cssMaxHeight?: number;
+  /** The `max-height` of this moment, on its way to the inline one. */
+  transition?: number;
   /** The margins of the style sheet: top, right, bottom and left. */
   margin?: [number, number, number, number];
   /** Where it is while `left` and `top` are `auto`. */
@@ -79,7 +81,7 @@ function panelWith(layout: PanelLayout): HTMLElement {
   const { padding = 0 } = layout;
   const maxHeight = () => {
     const inline = px("max-height");
-    return Number.isNaN(inline) ? (layout.cssMaxHeight ?? Infinity) : inline;
+    return Number.isNaN(inline) ? (layout.cssMaxHeight ?? Infinity) : (layout.transition ?? inline);
   };
   const height = () => Math.min(layout.height, maxHeight() + padding);
   let scrollTop = 0;
@@ -838,6 +840,25 @@ describe("Positioner", () => {
         expect([...limits]).toEqual(["309px"]);
       });
 
+      // Without a limit for one frame, it would show all of it, and lose what is scrolled.
+      it("keeps the limit while a transition takes the panel to a larger one", () => {
+        const layout: PanelLayout = { ...tall };
+        const panel = panelWith(layout);
+        let top = 300;
+        const positioner = place(panel, () => at(300, top));
+        expect(panel.style.maxHeight).toBe("380px");
+        panel.scrollTop = 200;
+        layout.transition = 380;
+        layout.tallest = 0;
+        top = 200;
+        for (layout.transition of [380, 400, 440, 479]) {
+          positioner.update();
+          expect(panel.style.maxHeight).toBe("480px");
+        }
+        expect(layout.tallest).toBe(479);
+        expect(panel.scrollTop).toBe(200);
+      });
+
       it("limits a `max-height` in percent, and does not go over it", () => {
         const panel = panelWith(tall);
         compute(panel, { maxHeight: () => panel.style.maxHeight || "50%" });
@@ -1339,6 +1360,15 @@ describe("Positioner", () => {
       panel.style.top = "100px";
       expect(positioner.scrollTo(items[0])).toBe(true);
       panel.style.top = "260px";
+      expect(positioner.scrollTo(items[0])).toBe(false);
+    });
+
+    it("does not count a part of a pixel out of view", () => {
+      const { panel, items, positioner } = openList();
+      // It is 480px high, and the window 700px.
+      panel.style.top = "220.9px";
+      expect(positioner.scrollTo(items[0])).toBe(true);
+      panel.style.top = "221.1px";
       expect(positioner.scrollTo(items[0])).toBe(false);
     });
 
