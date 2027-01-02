@@ -180,3 +180,5 @@ Adhiere al [patrón WAI-ARIA APG para Button](https://www.w3.org/WAI/ARIA/apg/pa
 Como un `<button>` nativo, también queda deshabilitado dentro de un `<fieldset disabled>` o de un [`hp-fieldset`](/components/fieldset#controles-deshabilitados) deshabilitado, salvo en su primera leyenda. Su propiedad `disabled` no cambia.
 
 Mientras está deshabilitado, los clics no llegan a los listeners de `click` del botón ni a los de los elementos que lo contienen. Solo se ejecutan los listeners de la fase de captura de esos contenedores, y los que se añadieron al propio botón con captura antes de que el elemento quedara definido (el paquete se cargó después, o el elemento viene de un `<template>` y aún no estaba en el documento).
+
+El contenido del botón no queda deshabilitado: un enlace o un checkbox dentro de él siguen funcionando. Esos clics sí llegan a los listeners del botón y de sus contenedores; comprueba `event.target` si solo esperas los del botón.

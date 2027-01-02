@@ -144,15 +144,25 @@ describe("grouped hp-toggle", () => {
     expect(group.value).toEqual([]);
   });
 
-  test("an attribute written by someone else survives disabled = false", () => {
-    const t = document.createElement("hp-toggle") as HeadlessToggle;
-    document.body.appendChild(t);
-    t.disabled = true;
-    group.appendChild(t);
-    t.setAttribute("disabled", "");
+  // React does this after it hydrates: the attribute comes from the server.
+  test("disabled = false removes the attribute that the markup has, as outside of a group", () => {
+    group.innerHTML = `<hp-toggle value="c" disabled></hp-toggle>`;
+    const t = $("hp-toggle[value=c]");
     t.disabled = false;
-    expect(t.getAttribute("disabled")).toBe("");
-    expect(t.getAttribute("aria-disabled")).toBe("true");
+    expect(t.hasAttribute("disabled")).toBe(false);
+    expect(t.hasAttribute("aria-disabled")).toBe(false);
+    t.click();
+    expect(group.value).toEqual(["c"]);
+  });
+
+  test("disabled = false in a disabled group counts when the group is enabled", () => {
+    a.setAttribute("disabled", "");
+    group.setAttribute("disabled", "");
+    a.disabled = false;
+    expect(a.getAttribute("aria-disabled")).toBe("true");
+    group.removeAttribute("disabled");
+    expect(a.hasAttribute("disabled")).toBe(false);
+    expect(a.hasAttribute("aria-disabled")).toBe(false);
   });
 
   test("the group value wins over setPressed() and toggle() before the first insertion", () => {
