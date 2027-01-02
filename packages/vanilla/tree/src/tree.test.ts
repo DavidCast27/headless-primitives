@@ -901,7 +901,8 @@ describe("keyboard in nested items", () => {
       mount(
         `<hp-tree>${item("p", "expanded", item("a", "expanded", item("a1")))}${item("z")}</hp-tree>`,
       );
-      press("a1", "Enter");
+      // Not with the focus, which has the tab stop while it is in the tree
+      byId("a1").click();
       byId("a").expanded = false;
       byId("p").expanded = false;
 
@@ -913,7 +914,7 @@ describe("keyboard in nested items", () => {
 
     it("stays in multi-select, also with one item selected", () => {
       mount(`<hp-tree multi-select>${item("f")}${item("p", "expanded", item("a1"))}</hp-tree>`);
-      press("a1", "Enter");
+      byId("a1").click();
       byId("p").expanded = false;
       byId("p").expanded = true;
       expect(stops()).toEqual(["f"]);
@@ -1284,7 +1285,6 @@ describe("items that change after the tree connects", () => {
 
   it("gives the tab stop to the first item when the one that has it leaves", async () => {
     await mount([create("a"), create("b"), create("c")]);
-    byId("a").focus();
     byId("a").remove();
     await microtask();
     expect(stops()).toEqual(["b"]);
@@ -1706,8 +1706,8 @@ describe("items that change after the tree connects", () => {
     tree.append(create("b"));
     await microtask();
     expect(stops()).toEqual([]);
-    // One of the tree, and one of each item
-    expect(requestFrame).toHaveBeenCalledTimes(3);
+    // One of the tree, one of its `ListFocus`, and one of each item
+    expect(requestFrame).toHaveBeenCalledTimes(4);
     await frame();
     expect(stops()).toEqual(["a"]);
     expect(places("a", "b")).toEqual(["1,1,2", "1,2,2"]);
