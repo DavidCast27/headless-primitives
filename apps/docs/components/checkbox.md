@@ -209,9 +209,9 @@ form.addEventListener("submit", (event) => {
 
 ### Restablecer el formulario
 
-`form.reset()` devuelve el checkbox al estado que tenía cuando se añadió al documento por primera vez, también si era `"mixed"`, aunque no tenga `name`. Al volver atrás en el historial, el navegador restaura el último estado. Ninguno de los dos casos emite `hp-change`: si guardas el estado en tu aplicación, actualízalo en el evento `reset` del formulario. React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
+`form.reset()` devuelve el checkbox al estado que tenía cuando se añadió al documento por primera vez, también si era `"mixed"`, aunque no tenga `name`. Al volver atrás en el historial, el navegador restaura el último estado. Ninguno de los dos casos emite `hp-change`: si guardas el estado en tu aplicación, actualízalo en un `setTimeout` dentro del evento `reset` del formulario, porque durante el evento, `checked` todavía es el anterior. Una microtarea no basta: con un clic en el botón de restablecer, se ejecuta antes del cambio. React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
 
-Hay dos diferencias con un checkbox nativo: cambiar después el atributo `checked` no cambia el estado inicial, y una copia hecha con `cloneNode()` toma como estado inicial el que tenía el checkbox al copiarlo. Dentro del evento `reset`, `checked` todavía contiene el estado anterior.
+Hay dos diferencias con un checkbox nativo: cambiar después el atributo `checked` no cambia el estado inicial, y una copia hecha con `cloneNode()` toma como estado inicial el que tenía el checkbox al copiarlo.
 
 ### Checkbox deshabilitado
 

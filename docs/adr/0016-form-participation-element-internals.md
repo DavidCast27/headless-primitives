@@ -3,8 +3,8 @@
 **Status:** Accepted
 **Date:** 2026-12-30
 **Deciders:** David Castrillón
-**Related issues:** [#129](https://github.com/DavidCast27/headless-primitives/issues/129), [#134](https://github.com/DavidCast27/headless-primitives/issues/134), [#251](https://github.com/DavidCast27/headless-primitives/issues/251)
-**Updated:** 2027-01-02 — `name` y `disabled` pasan a la clase base, y `hp-select` la usa
+**Related issues:** [#129](https://github.com/DavidCast27/headless-primitives/issues/129), [#134](https://github.com/DavidCast27/headless-primitives/issues/134), [#251](https://github.com/DavidCast27/headless-primitives/issues/251), [#252](https://github.com/DavidCast27/headless-primitives/issues/252)
+**Updated:** 2027-01-02 — `name` y `disabled` pasan a la clase base, y `hp-select` y `hp-color-picker` la usan
 
 ## Context
 
@@ -51,8 +51,7 @@ Si el valor no es el texto de un solo input, pertenece al componente y se aplica
 - ❌ El elemento pasa a ser etiquetable: un clic en su `<label>` nativo también genera un `click` en el componente.
 - ❌ `disabled` pasa a significar algo para el navegador: el elemento coincide con `:disabled` y, en Chromium, los `click`, `dblclick`, `mousedown` y `mouseup` del ratón que ocurren dentro no llegan al elemento ni a la página. Un `hp-select` abierto no se cierra con un clic ahí, igual que con un `<button disabled>`.
 - ❌ happy-dom no tiene `attachInternals`: los tests usan `packages/vanilla/utils/test/fake-internals.ts`, y el comportamiento real se comprueba en un navegador.
-- ❌ El control es el componente y no la parte que recibe el foco. Un `<label>` le da nombre a `hp-select`, no a su trigger, y su clic llega al componente, que mueve el foco al trigger.
-- ❌ Conviven dos mecanismos hasta que `hp-color-picker` migre ([#252](https://github.com/DavidCast27/headless-primitives/issues/252)).
+- ❌ El control es el componente y no la parte que recibe el foco. Un `<label>` le da nombre a `hp-select`, no a su trigger, y su clic llega al componente, que mueve el foco al trigger. Un `<label>` alrededor de `hp-color-picker` tampoco nombra ya a su campo de texto.
 
 ## Alternatives Considered
 

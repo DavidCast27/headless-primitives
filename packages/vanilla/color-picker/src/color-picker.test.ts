@@ -118,7 +118,7 @@ describe("hp-color-picker", () => {
       picker.value = "#ff0000";
       picker.setChannels({ h: 120 });
       picker.format = "rgb";
-      picker.commitUserChange();
+      picker.colorState.commitUserChange();
       expect(events).toEqual([]);
     });
 
@@ -131,107 +131,59 @@ describe("hp-color-picker", () => {
         channels: { h: 120, s: 100, b: 100, a: 1 },
       };
 
-      picker.applyUserChange({ h: 120 });
-      picker.applyUserChange({ h: 120 });
+      picker.colorState.applyUserChange({ h: 120 });
+      picker.colorState.applyUserChange({ h: 120 });
       expect(events).toEqual([{ type: "hp-input", target: picker, detail }]);
 
-      picker.commitUserChange();
-      picker.commitUserChange();
+      picker.colorState.commitUserChange();
+      picker.colorState.commitUserChange();
       expect(events.slice(1)).toEqual([{ type: "hp-change", target: picker, detail }]);
     });
 
     it("emits no hp-change when the gesture returns to its starting color", () => {
       const picker = mountPicker('value="#ff0000"');
       const events = record(picker);
-      picker.applyUserChange({ h: 120 });
-      picker.applyUserChange({ h: 0 });
-      picker.commitUserChange();
+      picker.colorState.applyUserChange({ h: 120 });
+      picker.colorState.applyUserChange({ h: 0 });
+      picker.colorState.commitUserChange();
       expect(events.map((event) => event.type)).toEqual(["hp-input", "hp-input"]);
     });
 
     it("forgets a cancelled gesture but keeps its color", () => {
       const picker = mountPicker('value="#ff0000"');
       const events = record(picker);
-      picker.applyUserChange({ h: 120 });
-      picker.cancelUserChange();
-      picker.commitUserChange();
+      picker.colorState.applyUserChange({ h: 120 });
+      picker.colorState.cancelUserChange();
+      picker.colorState.commitUserChange();
       expect(events.map((event) => event.type)).toEqual(["hp-input"]);
       expect(picker.value).toBe("#00ff00");
+    });
+
+    it("emits no hp-change after a listener of hp-input removes it", () => {
+      const picker = mountPicker('value="#ff0000"');
+      const events = record(picker);
+      picker.addEventListener("hp-input", () => picker.remove());
+      picker.colorState.applyUserChange({ h: 120 });
+      picker.colorState.commitUserChange();
+      expect(events.map((event) => event.type)).toEqual(["hp-input"]);
     });
 
     it("does not let an ineffective change start a gesture", () => {
       const picker = mountPicker('value="#ff0000"');
       const events = record(picker);
-      picker.applyUserChange({ h: 0 });
+      picker.colorState.applyUserChange({ h: 0 });
       picker.value = "#0000ff";
-      picker.commitUserChange();
+      picker.colorState.commitUserChange();
       expect(events).toEqual([]);
     });
 
     it("compares channels, not strings", () => {
       const picker = mountPicker();
       const events = record(picker);
-      picker.applyUserChange({ h: 1 });
-      picker.commitUserChange();
+      picker.colorState.applyUserChange({ h: 1 });
+      picker.colorState.commitUserChange();
       expect(events.map((event) => event.type)).toEqual(["hp-input", "hp-change"]);
       expect(events[1].detail).toMatchObject({ value: "#000000", channels: { h: 1 } });
-    });
-  });
-
-  describe("form value", () => {
-    const inputsIn = (root: ParentNode) =>
-      root.querySelectorAll<HTMLInputElement>("input[type=hidden]");
-
-    function mountForm(attributes: string) {
-      const form = mount<HTMLFormElement>(
-        `<form><hp-color-picker ${attributes}></hp-color-picker></form>`,
-      );
-      return { form, picker: form.querySelector<HeadlessColorPicker>("hp-color-picker")! };
-    }
-
-    it("submits the current value under its name", () => {
-      const { form, picker } = mountForm('name="brand" value="#ff0000"');
-      expect(inputsIn(picker)).toHaveLength(1);
-      expect(inputsIn(picker)[0].hasAttribute("data-hp-color-picker-input")).toBe(true);
-      expect(new FormData(form).get("brand")).toBe("#ff0000");
-
-      picker.applyUserChange({ h: 120 });
-      expect(new FormData(form).get("brand")).toBe("#00ff00");
-      picker.format = "rgb";
-      expect(new FormData(form).get("brand")).toBe("rgb(0 255 0)");
-      picker.name = "accent";
-      expect(new FormData(form).get("brand")).toBeNull();
-      expect(new FormData(form).get("accent")).toBe("rgb(0 255 0)");
-    });
-
-    it("has no input without a name", () => {
-      const { picker } = mountForm('name="brand"');
-      picker.name = "";
-      expect(inputsIn(picker)).toHaveLength(0);
-      picker.setAttribute("name", "accent");
-      expect(inputsIn(picker)).toHaveLength(1);
-      picker.removeAttribute("name");
-      expect(picker.name).toBe("");
-      expect(inputsIn(picker)).toHaveLength(0);
-    });
-
-    it("disables the input with the picker", () => {
-      const { picker } = mountForm('name="brand" disabled');
-      expect(inputsIn(picker)[0].disabled).toBe(true);
-      picker.disabled = false;
-      expect(inputsIn(picker)[0].disabled).toBe(false);
-    });
-
-    it("does not duplicate the input when reconnected or cloned", async () => {
-      const { form, picker } = mountForm('name="brand"');
-      picker.remove();
-      form.append(picker);
-      await nextFrame();
-      expect(inputsIn(picker)).toHaveLength(1);
-
-      const clone = picker.cloneNode(true) as HeadlessColorPicker;
-      form.append(clone);
-      expect(inputsIn(clone)).toHaveLength(1);
     });
   });
 
@@ -241,6 +193,15 @@ describe("hp-color-picker", () => {
       expect(picker.style.getPropertyValue("--hp-color-value")).toBe("#00ff0080");
       expect(picker.style.getPropertyValue("--hp-color-opaque")).toBe("#00ff00");
       expect(picker.style.getPropertyValue("--hp-color-hue")).toBe("120");
+    });
+
+    it("stops writing once removed, and catches up when it comes back", () => {
+      const picker = mountPicker('value="#ff0000"');
+      picker.remove();
+      picker.value = "#00ff00";
+      expect(picker.style.getPropertyValue("--hp-color-value")).toBe("#ff0000");
+      document.body.append(picker);
+      expect(picker.style.getPropertyValue("--hp-color-value")).toBe("#00ff00");
     });
 
     it("reflects disabled and exposes data-disabled", async () => {
@@ -267,8 +228,8 @@ describe("ColorElement", () => {
     expect(probe.currentOwner).toBe(probe);
     expect(probe.value).toBe("#0000ff");
 
-    probe.currentOwner.applyUserChange({ h: 120 });
-    probe.currentOwner.commitUserChange();
+    probe.currentOwner.colorState.applyUserChange({ h: 120 });
+    probe.currentOwner.colorState.commitUserChange();
     expect(events.map((event) => event.type)).toEqual(["hp-input", "hp-change"]);
     expect(events[0].target).toBe(probe);
     expect(probe.style.getPropertyValue("--hp-color-value")).toBe("#00ff00");
@@ -281,7 +242,7 @@ describe("ColorElement", () => {
     expect(probe.currentOwner).toBe(picker);
     expect(probe.value).toBe("rgb(255 0 0)");
 
-    probe.currentOwner.applyUserChange({ h: 120 });
+    probe.currentOwner.colorState.applyUserChange({ h: 120 });
     expect(events).toHaveLength(1);
     expect(events[0].target).toBe(picker);
     expect(probe.value).toBe("rgb(0 255 0)");
@@ -369,7 +330,7 @@ describe("ColorElement", () => {
     expect(inner.value).toBe("#00ff00");
     expect(inner.hasAttribute("data-disabled")).toBe(false);
 
-    probeIn(inner).currentOwner.applyUserChange({ h: 240 });
+    probeIn(inner).currentOwner.colorState.applyUserChange({ h: 240 });
     expect(outerEvents.mock.calls).toEqual([[inner]]);
     expect(outer.value).toBe("#ff0000");
   });

@@ -207,6 +207,7 @@ Un `hp-fieldset` deshabilita:
 - Estos componentes, que leen el estado del fieldset. Su propiedad `disabled` no cambia:
   - `hp-button`
   - `hp-checkbox`
+  - `hp-color-picker`
   - `hp-radio-group`
   - `hp-select`
   - `hp-slider`

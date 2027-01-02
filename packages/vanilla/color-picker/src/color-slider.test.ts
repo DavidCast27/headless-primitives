@@ -482,7 +482,7 @@ describe("hp-color-slider", () => {
       expect(slider.hasAttribute("data-dragging")).toBe(false);
       pointer(document, "pointermove", 75);
       pointer(document, "pointerup", 75);
-      picker.commitUserChange();
+      picker.colorState.commitUserChange();
       expect(typesOf(events)).toEqual(["hp-input"]);
       expect(picker.channels.h).toBe(180);
     });
@@ -505,7 +505,7 @@ describe("hp-color-slider", () => {
       rangeOf(slider).value = "40";
       rangeOf(slider).dispatchEvent(new Event("input", { bubbles: true }));
       slider.remove();
-      picker.commitUserChange();
+      picker.colorState.commitUserChange();
       expect(typesOf(events)).toEqual(["hp-input"]);
     });
 
