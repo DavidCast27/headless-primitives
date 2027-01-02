@@ -75,6 +75,11 @@ export function findControl(holder: HTMLElement): HTMLElement | null {
   return first;
 }
 
+/** Whether its own `<legend>` names it, which an `aria-labelledby` would take away. */
+export const hasLegend = (control: HTMLElement) =>
+  control.localName === "fieldset" &&
+  Array.from(control.children).some(({ localName }) => localName === "legend");
+
 /** A name needs a role. A component of several controls that has none, such as a color picker, is a group. */
 export function giveRole(control: HTMLElement): void {
   if (control.hasAttribute("role") || !isFormComponent(control)) return;

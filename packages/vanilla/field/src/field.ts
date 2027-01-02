@@ -5,7 +5,7 @@ import {
   ownParts,
   reportPart,
 } from "@headless-primitives/utils";
-import { findControl, formComponentOf, giveRole, takeRole } from "./find-control.js";
+import { findControl, formComponentOf, giveRole, hasLegend, takeRole } from "./find-control.js";
 
 /** An id that a field generates. In a copy, or in an element that moved, it is the one of another. */
 const GENERATED_ID =
@@ -99,7 +99,9 @@ export class HeadlessField extends HeadlessElement {
     const [first, ...others] = controls;
     others.forEach(takeId);
     if (first) giveId(first, `${this.baseId}-control`);
-    for (const control of controls) this._link(control, { names, details });
+    for (const control of controls) {
+      this._link(control, { names: hasLegend(control) ? [] : names, details });
+    }
     this._syncLabels(first?.id ?? `${this.baseId}-control`);
   }
 

@@ -156,6 +156,22 @@ describe("the control of an hp-field", () => {
     expect(names).toEqual(["Digit 1", "Digit 2", "Saturation", "Brightness"]);
   });
 
+  it("leaves a fieldset with its legend, and describes it", async () => {
+    await mount(field(`<fieldset><legend>Billing</legend>${RADIOS}</fieldset>`));
+    const fieldset = get("fieldset");
+    expect(named()).toEqual([]);
+    expect(detailsOf(fieldset)).toBe("Once a month Choose one");
+    expect(get("hp-field-label").getAttribute("for")).toBe(fieldset.id);
+
+    const legend = get("legend");
+    legend.remove();
+    await settle();
+    expectControl(fieldset);
+    fieldset.prepend(legend);
+    await settle();
+    expect(named()).toEqual([]);
+  });
+
   it("is none when there are only hidden inputs", async () => {
     await mount(field(HIDDEN));
     expect(named()).toEqual([]);
