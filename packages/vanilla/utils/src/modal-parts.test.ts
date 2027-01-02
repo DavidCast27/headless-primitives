@@ -153,6 +153,21 @@ describe.each(kinds)("hp-$kind", ({ kind, openEvent, closeEvent }) => {
     expect(content.hasAttribute("data-hp-focus-trap")).toBe(false);
   });
 
+  it("leaves the focus in one that opened over it when its panel is replaced", async () => {
+    const below = await mount(create("trigger", "trigger"), panel("old"));
+    const over = await mount(panel("over", `<button></button><button id="second"></button>`));
+    byId("trigger").focus();
+    open(below);
+    open(over);
+    byId("second").focus();
+    byId("old").replaceWith(panel());
+    await microtask();
+    expectState(byId("panel"), "open");
+    expect(document.activeElement?.id).toBe("second");
+    close(over);
+    expect(byId("panel").contains(document.activeElement)).toBe(true);
+  });
+
   it("gives the focus to the trigger that replaced the one that opened it", async () => {
     const old = create("trigger", "old");
     const root = await mount(old, panel("old-panel"));

@@ -200,18 +200,23 @@ export class Modal {
   private _syncTrap() {
     const content = this._isOpen && !this._isAway ? this._content : null;
     if (content === this._trapped) return;
+    const { root, initialFocus } = this._options;
     const old = this._trap;
+    // When the content is replaced, another modal that opened over this one can have the focus.
+    const over = old && (deepActiveElement(root) as HTMLElement | null);
     this._trapped = content;
     this._trap = content && new FocusTrap(content);
     old?.deactivate();
 
-    const focused = deepActiveElement(this._options.root);
+    const focused = deepActiveElement(root);
     this._trap?.activate();
     // A focus handler of the page can close it, or open it again.
     if (!content || this._trapped !== content) return;
-    this._options.initialFocus?.()?.focus();
+    const holder = over?.closest('[aria-modal="true"][data-state="open"]');
+    if (holder && !isWithin(content, holder)) return over!.focus({ preventScroll: true });
+    initialFocus?.()?.focus();
     // Nothing inside took it. Left behind, the keys would go to what is there.
-    const isStill = focused === deepActiveElement(this._options.root);
+    const isStill = focused === deepActiveElement(root);
     if (isStill && !(focused && isWithin(focused, content))) content.focus({ preventScroll: true });
   }
 
