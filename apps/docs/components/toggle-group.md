@@ -216,7 +216,7 @@ Un `<label>` nativo, con `for` o alrededor del grupo, le da nombre accesible. Un
 
 `form.reset()` devuelve el grupo al valor que tenía cuando se añadió al documento por primera vez, aunque no tenga `name`. Al volver atrás en el historial, el navegador restaura la última selección. Ninguno de los dos casos emite eventos: si guardas el valor en tu aplicación, actualízalo en un `setTimeout` dentro del evento `reset` del formulario, porque durante el evento, `group.value` todavía es el anterior. Una microtarea no basta: con un clic en el botón de restablecer, se ejecuta antes del cambio. React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
 
-Una copia hecha con `cloneNode()` toma como valor inicial el de su atributo `value`.
+Una copia hecha con `cloneNode()` toma como valor inicial el de su atributo `value`. Si copias un grupo mientras su propio `disabled` está activo, los toggles de la copia siguen deshabilitados al habilitarla.
 
 ### Grupo deshabilitado
 
@@ -267,7 +267,7 @@ El atributo `value` da el valor inicial y después sigue a la propiedad. Escribi
 
 #### Atributos ARIA gestionados automáticamente
 
-- `role="group"` — Asignado si no se especifica.
+- `role` — `"radiogroup"` con `type="single"` y `"group"` con `type="multiple"`.
 - `aria-orientation` — Sincronizado con `orientation`.
 - `aria-required` — Presente cuando `required` es `true`.
 - `aria-disabled` — Presente con `disabled` o dentro de un fieldset deshabilitado.
