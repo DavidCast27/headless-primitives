@@ -120,3 +120,133 @@ test("a field without an input gets one when the page is parsed", async ({ page 
   await page.keyboard.type("ban");
   expect(await visibleOptions(page)).toEqual(["Banana"]);
 });
+
+/** A press `x` and `y` pixels from the corner of the element. Firefox and WebKit round others. */
+async function pointAt(page: Page, selector: string, x: number, y: number) {
+  const box = (await page.locator(selector).boundingBox())!;
+  const from = (start: number, size: number, offset: number) =>
+    Math.round(offset < 0 ? start + size + offset : start + offset);
+  return [from(box.x, box.width, x), from(box.y, box.height, y)] as const;
+}
+
+/** A field with room around its input, and controls of the page beside it. */
+const PADDED = `
+  <style>#field { padding: 20px; gap: 20px; width: 400px; height: 80px }</style>
+  ${combobox(`
+    <span id="icon">Fruit</span>
+    <input id="input" aria-label="Fruit">
+    <button type="button" id="clear" tabindex="0">Clear</button>
+    <a href="#there" id="link">Help</a>
+    <label for="other" id="label">Other</label>`)}
+  <input id="other">`;
+
+for (const [side, x, y] of [
+  ["left", 6, 40],
+  ["right", -6, 40],
+  ["top", 200, 4],
+  ["bottom", 200, -4],
+] as const) {
+  test(`a press on the ${side} padding is one on the input`, async ({ page }) => {
+    await loadPage(page, PADDED, ["combobox"]);
+    const point = await pointAt(page, "#field", x, y);
+    await page.mouse.click(...point);
+    await expect(page.locator("#input")).toBeFocused();
+    expect(await isOpen(page)).toBe(true);
+
+    // With the list open, it stays so. A press that ends outside of the field is the same.
+    await page.mouse.move(...point);
+    await page.mouse.down();
+    await page.mouse.move(700, 500);
+    await page.mouse.up();
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await expect(page.locator("#input")).toBeFocused();
+    expect(await isOpen(page)).toBe(true);
+
+    await page.keyboard.type("ban");
+    await page.keyboard.press("Escape");
+    expect(await isOpen(page)).toBe(false);
+    await page.mouse.click(...point);
+    expect(await isOpen(page)).toBe(true);
+    await expect(page.locator("#input")).toHaveValue("ban");
+  });
+}
+
+test("a press on the padding with another button does not take the focus", async ({ page }) => {
+  await loadPage(page, PADDED, ["combobox"]);
+  await page.locator("#input").click();
+  await page.keyboard.press("Escape");
+  await page.mouse.click(...(await pointAt(page, "#field", 6, 40)), { button: "right" });
+  await expect(page.locator("#input")).toBeFocused();
+  expect(await isOpen(page)).toBe(false);
+});
+
+test("the controls of the page in the field keep their press", async ({ page }) => {
+  await loadPage(page, PADDED, ["combobox"]);
+  await page.locator("#clear").evaluate((button) => {
+    button.addEventListener("click", () => button.setAttribute("data-clicked", ""));
+  });
+  await page.locator("#clear").click();
+  await expect(page.locator("#clear")).toHaveAttribute("data-clicked");
+  await expect(page.locator("#clear")).toBeFocused();
+  expect(await isOpen(page)).toBe(false);
+
+  await page.locator("#label").click();
+  await expect(page.locator("#other")).toBeFocused();
+  await page.locator("#link").click();
+  expect(page.url()).toContain("#there");
+  await expect(page.locator("#input")).not.toBeFocused();
+  expect(await isOpen(page)).toBe(false);
+
+  await page.locator("#icon").click();
+  await expect(page.locator("#input")).toBeFocused();
+  expect(await isOpen(page)).toBe(true);
+});
+
+test("a selection that starts in the input and ends on the padding stays", async ({ page }) => {
+  await loadPage(page, PADDED, ["combobox"]);
+  await page.locator("#input").click();
+  await page.keyboard.type("a banana");
+  const box = (await page.locator("#input").boundingBox())!;
+  await page.mouse.move(Math.round(box.x + 1), Math.round(box.y + box.height / 2));
+  await page.mouse.down();
+  await page.mouse.move(...(await pointAt(page, "#field", -6, -6)), { steps: 3 });
+  await page.mouse.up();
+  const selected = () =>
+    page.locator("#input").evaluate((input: HTMLInputElement) => {
+      return input.value.slice(input.selectionStart!, input.selectionEnd!);
+    });
+  expect(await selected()).toBe("a banana");
+  await expect(page.locator("#input")).toBeFocused();
+  // And a press on the padding leaves the caret where it is.
+  await page.keyboard.press("ArrowLeft");
+  await page.mouse.click(...(await pointAt(page, "#field", -6, 40)));
+  await page.keyboard.type("x");
+  await expect(page.locator("#input")).toHaveValue("xa banana");
+});
+
+for (const [name, markup] of [
+  ["hp-combobox", PADDED.replace(`id="combobox"`, `id="combobox" disabled`)],
+  ["hp-combobox-input", PADDED.replace(`id="field"`, `id="field" disabled`)],
+  ["a fieldset", `<fieldset disabled>${PADDED}</fieldset>`],
+]) {
+  test(`a press on the padding does nothing in a disabled ${name}`, async ({ page }) => {
+    await loadPage(page, markup!, ["combobox"]);
+    await page.mouse.click(...(await pointAt(page, "#field", 6, 40)));
+    await expect(page.locator("#input")).not.toBeFocused();
+    expect(await isOpen(page)).toBe(false);
+  });
+}
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test("a tap on the padding focuses the input", async ({ page }) => {
+    await loadPage(page, PADDED, ["combobox"]);
+    await page.touchscreen.tap(...(await pointAt(page, "#field", 6, 40)));
+    await expect(page.locator("#input")).toBeFocused();
+    expect(await isOpen(page)).toBe(true);
+    await page.touchscreen.tap(...(await pointAt(page, "#field", -6, 4)));
+    await expect(page.locator("#input")).toBeFocused();
+    expect(await isOpen(page)).toBe(true);
+  });
+});

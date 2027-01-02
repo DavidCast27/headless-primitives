@@ -14,6 +14,8 @@ const GAP = 6;
 
 const HIGHLIGHT_KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
 const CONTROLS = "a[href], button, input, select, textarea, label";
+/** What takes its own press inside the field: also what the page makes focusable. */
+const PRESSABLE = `${CONTROLS}, summary, [tabindex], [contenteditable]`;
 
 /** The inputs in which the user writes text. The browser says "text" for a type that is not valid. */
 const TEXT_TYPES = ["text", "search", "email", "tel", "url"];
@@ -59,12 +61,17 @@ function textInputsOf(element: Element): HTMLInputElement[] {
   );
 }
 
-/** Whether a press inside `option` is on a control in it, also in a shadow root. */
-function isOnControl(event: MouseEvent, option: Element): boolean {
+/** What a press inside `around` is on, from the inside out, also in a shadow root. */
+function pressedIn(event: MouseEvent, around: Element): Element[] {
   const path = event.composedPath();
   return path
-    .slice(0, path.indexOf(option))
-    .some((node) => node instanceof Element && node.matches(CONTROLS));
+    .slice(0, path.indexOf(around))
+    .filter((node): node is Element => node instanceof Element);
+}
+
+/** Whether a press inside `option` is on a control in it. */
+function isOnControl(event: MouseEvent, option: Element): boolean {
+  return pressedIn(event, option).some((element) => element.matches(CONTROLS));
 }
 
 @customElement("hp-combobox-input")
@@ -285,6 +292,7 @@ export class HeadlessCombobox extends HeadlessElement {
     window.addEventListener("blur", this._onWindowBlur);
     window.addEventListener("focus", this._onWindowFocus);
     window.addEventListener("keydown", this._onWindowKeyDown, { capture: true });
+    this.addEventListener("mousedown", this._onMouseDown);
     this.setAttribute("data-hp-component", "combobox");
     this._setupRefs();
     this._bind();
@@ -475,6 +483,26 @@ export class HeadlessCombobox extends HeadlessElement {
   // The input that has the focus already gets no `focus` with a press.
   private _onInputClick = () => {
     if (!this._open) this.open = true;
+  };
+
+  // What the user sees as the field is hp-combobox-input, with its padding. A press around the
+  // input is one on it: without this, the browser would take the focus to the page.
+  private _onMouseDown = (event: MouseEvent) => {
+    const field = this._inputControl;
+    const input = this._inputElement;
+    if (event.defaultPrevented || this._isDisabled) return;
+    if (!field || !input || !event.composedPath().includes(field)) return;
+    const isOnOther = pressedIn(event, field).some(
+      (element) =>
+        element.matches(PRESSABLE) &&
+        !(element instanceof HTMLLabelElement && element.control === input),
+    );
+    if (isOnOther) return;
+    event.preventDefault();
+    input.focus({ preventScroll: true });
+    // As with a click on the input, which opens the list also when it has the focus already.
+    const { activeElement } = this.getRootNode() as Document | ShadowRoot;
+    if (event.button === 0 && activeElement === input && !this._open) this.open = true;
   };
 
   // The browser sends `focus` to the input again when the user comes back to the window, right
