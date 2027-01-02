@@ -213,7 +213,7 @@ Ninguno de los dos le da nombre accesible al thumb, que es el elemento que se an
 
 ### Restablecer el formulario
 
-`form.reset()` devuelve el slider al valor que tenía cuando se añadió al documento por primera vez, aunque no tenga `name`, y termina un arrastre en curso. Al volver atrás en el historial, el navegador restaura el último valor. Ninguno de los dos casos emite eventos: si guardas el valor en tu aplicación, actualízalo en un `setTimeout` dentro del evento `reset` del formulario, porque durante el evento, `slider.value` todavía es el anterior. Una microtarea no basta: con un clic en el botón de restablecer, se ejecuta antes del cambio. React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
+`form.reset()` devuelve el slider al valor que tenía cuando se añadió al documento por primera vez, aunque no tenga `name`. Durante un arrastre, el valor cambia otra vez con el siguiente movimiento, como en un `<input type="range">`. Al volver atrás en el historial, el navegador restaura el último valor. Ninguno de los dos casos emite eventos: si guardas el valor en tu aplicación, actualízalo en un `setTimeout` dentro del evento `reset` del formulario, porque durante el evento, `slider.value` todavía es el anterior. Una microtarea no basta: con un clic en el botón de restablecer, se ejecuta antes del cambio. React ejecuta `form.reset()` al terminar una función pasada a `<form action>`.
 
 Cambiar después el atributo `value` cambia el valor actual, pero no el inicial.
 
@@ -221,7 +221,7 @@ Cambiar después el atributo `value` cambia el valor actual, pero no el inicial.
 
 Dentro de un fieldset deshabilitado, el slider queda deshabilitado igual que con `disabled`: no responde al mouse, al tacto ni al teclado, sale del orden de `Tab` y se anuncia como deshabilitado. Su propiedad `disabled` no cambia.
 
-Para el navegador, es un control de formulario deshabilitado: coincide con `:disabled` y, en Chromium, los eventos `click`, `dblclick`, `mousedown` y `mouseup` del mouse que ocurren dentro no llegan al slider ni al resto de la página.
+Para el navegador, es un control de formulario deshabilitado y coincide con `:disabled`.
 
 ### Hidratación
 

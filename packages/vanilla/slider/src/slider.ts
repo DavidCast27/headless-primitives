@@ -53,6 +53,8 @@ export class HeadlessSlider extends FormAssociatedElement {
   private _output: HTMLOutputElement | null = null;
   private _dragging = false;
   private _dragPointerId: number | null = null;
+  /** The form was reset during the drag, and no move has changed the value since. */
+  private _isResetInDrag = false;
   private _mirroringMax = false;
 
   // ── Public API ──────────────────────────────────────────────────────────────
@@ -214,7 +216,7 @@ export class HeadlessSlider extends FormAssociatedElement {
 
   // As with a native range, neither of these reports a change.
   formResetCallback() {
-    this._cancelDrag();
+    this._isResetInDrag = this._dragging;
     this.value = this._defaultRequested ?? 0;
   }
 
@@ -411,6 +413,7 @@ export class HeadlessSlider extends FormAssociatedElement {
     // The thumb captures the pointer, so its events keep coming wherever it goes, and they
     // bubble to the document.
     this._dragging = true;
+    this._isResetInDrag = false;
     this._dragPointerId = e.pointerId;
     document.addEventListener("pointermove", this._onPointermove);
     document.addEventListener("pointerup", this._onPointerup);
@@ -427,6 +430,7 @@ export class HeadlessSlider extends FormAssociatedElement {
     if (!this._isDragPointer(e)) return;
     const newValue = this._valueFromPointer(e);
     if (newValue !== null && newValue !== this._value) {
+      this._isResetInDrag = false;
       this._value = newValue;
       this._sync();
       this.emit("input", { value: this._value });
@@ -436,8 +440,7 @@ export class HeadlessSlider extends FormAssociatedElement {
   private _onPointerup = (e: PointerEvent) => {
     if (!this._isDragPointer(e)) return;
     this._releaseDrag();
-    this._keepChosenValue();
-    this.emit("change", { value: this._value });
+    this._reportDrag();
   };
 
   // Only for a pointer that was taken away: after a release or a cancel the drag has already
@@ -456,22 +459,22 @@ export class HeadlessSlider extends FormAssociatedElement {
    * it reached: `hp-input` has already reported it.
    */
   private _commitDrag() {
-    if (!this._cancelDrag()) return;
-    this._keepChosenValue();
-    this.emit("change", { value: this._value });
-  }
-
-  /** Ends the drag in course, if there is one, and emits nothing. Returns whether there was. */
-  private _cancelDrag(): boolean {
     const pointerId = this._dragPointerId;
-    if (pointerId === null) return false;
+    if (pointerId === null) return;
     this._releaseDrag();
     try {
       this._thumb?.releasePointerCapture(pointerId);
     } catch {
       // It rejects a pointer that is not active, such as the one of a synthetic event.
     }
-    return true;
+    this._reportDrag();
+  }
+
+  /** Reports the value of a drag that has ended, unless it is the one of a reset. */
+  private _reportDrag() {
+    if (this._isResetInDrag) return;
+    this._keepChosenValue();
+    this.emit("change", { value: this._value });
   }
 
   /**

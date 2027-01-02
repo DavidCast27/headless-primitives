@@ -52,13 +52,16 @@ const slider = (attributes = `name="x" value="40"`) =>
 
 const THUMB = "#slider [role=slider]";
 
-/** Presses the track of hp-slider at a part of its width, and moves to another with the button down. */
-async function dragSlider(page: Page, from: number, to: number) {
+/** Moves the mouse over the track of hp-slider. In whole pixels: Firefox and WebKit round them. */
+async function moveOnSlider(page: Page, ratio: number) {
   const box = (await page.locator("#slider [data-hp-slider-track]").boundingBox())!;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(box.x + box.width * from, y);
+  await page.mouse.move(Math.round(box.x + box.width * ratio), Math.round(box.y + box.height / 2));
+}
+
+async function dragSlider(page: Page, from: number, to: number) {
+  await moveOnSlider(page, from);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width * to, y);
+  await moveOnSlider(page, to);
 }
 
 test("hp-slider always sends its value, except while it is disabled", async ({ page }) => {
@@ -87,14 +90,35 @@ test("hp-slider goes back to the value of the markup on a reset, with no event",
   expect(await sent(page)).toBe("x=40");
   await expect(page.locator(THUMB)).toHaveAttribute("aria-valuenow", "40");
   expect(await events(page)).toEqual([]);
+});
+
+test("a reset while hp-slider is dragged emits nothing until the next move", async ({ page }) => {
+  await load(page, `<form>${slider()}</form>`, ["slider"]);
+  const reset = () => page.evaluate(() => document.querySelector("form")!.reset());
 
   await dragSlider(page, 0.7, 0.7);
-  expect(await events(page)).toEqual(["hp-input"]);
-  await page.evaluate(() => document.querySelector("form")!.reset());
-  await page.mouse.move(0, 0);
+  await reset();
+  expect(await sent(page)).toBe("x=40");
   await page.mouse.up();
   expect(await sent(page)).toBe("x=40");
   expect(await events(page)).toEqual(["hp-input"]);
+
+  await dragSlider(page, 0.7, 0.7);
+  await reset();
+  await moveOnSlider(page, 0.8);
+  expect(await sent(page)).toBe("x=80");
+  await page.mouse.up();
+  expect(await sent(page)).toBe("x=80");
+  expect(await events(page)).toEqual(["hp-input", "hp-input", "hp-input", "hp-change"]);
+});
+
+test("a press on the background of hp-slider in a shadow root takes no focus", async ({ page }) => {
+  await load(page, `<div id="host"></div>`, ["slider"]);
+  await page.locator("#host").evaluate((host, markup) => {
+    host.attachShadow({ mode: "open" }).innerHTML = markup;
+  }, slider());
+  await page.locator("#slider").click({ position: { x: 3, y: 3 } });
+  await expect(page.locator(THUMB)).not.toBeFocused();
 });
 
 test("hp-slider sends one entry from a clone, and from outside of the form", async ({ page }) => {

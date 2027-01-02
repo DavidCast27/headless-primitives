@@ -177,20 +177,85 @@ describe("reset of the form around hp-slider", () => {
     expect(slider.value).toBe(150);
   });
 
-  it("ends the drag in course with no event", async () => {
-    const { form, slider, track, thumb } = await mount();
-    pointer(track, "pointerdown", 70);
-    const events = eventsOf(slider);
+  // A range that arrives after the connection must not cut it.
+  it("brings back what was asked for, and not what the range left of it", async () => {
+    const { form, slider } = await mount(`name="x" value="150"`);
+    slider.max = 200;
+    slider.value = 10;
     form.reset();
-    pointer(document, "pointermove", 80);
-    pointer(thumb, "lostpointercapture", 80);
-    pointer(document, "pointerup", 80);
-    expect([slider.value, events]).toEqual([40, []]);
+    expect(slider.value).toBe(150);
+  });
+});
 
-    pointer(track, "pointerdown", 20);
+describe("reset of the form during a drag of hp-slider", () => {
+  async function resetInDrag() {
+    const elements = await mount();
+    pointer(elements.track, "pointerdown", 70);
+    const events = eventsOf(elements.slider);
+    elements.form.reset();
+    expect([elements.slider.value, events]).toEqual([40, []]);
+    return { ...elements, events };
+  }
+
+  it("goes on with the next move, as a native range does", async () => {
+    const { form, slider, events } = await resetInDrag();
+    pointer(document, "pointermove", 80);
+    expect(entries(form)).toEqual([["x", "80"]]);
+    pointer(document, "pointerup", 80);
+    expect(slider.value).toBe(80);
+    expect(events).toEqual(["hp-input:80", "hp-change:80"]);
+  });
+
+  it.each<[string, (elements: ReturnType<typeof parts>) => void]>([
+    ["a release", () => pointer(document, "pointerup", 70)],
+    ["a cancel", () => pointer(document, "pointercancel", 70)],
+    ["a lost capture", ({ thumb }) => pointer(thumb, "lostpointercapture", 70)],
+    ["a disable", ({ slider }) => (slider.disabled = true)],
+    [
+      "a move to the same value",
+      () => {
+        pointer(document, "pointermove", 40);
+        pointer(document, "pointerup", 40);
+      },
+    ],
+  ])("emits nothing with %s and no change", async (_, end) => {
+    const { events, ...elements } = await resetInDrag();
+    end(elements);
+    pointer(document, "pointermove", 90);
+    expect([elements.slider.value, events]).toEqual([40, []]);
+
+    // And the next drag reports its change.
+    elements.slider.disabled = false;
+    pointer(elements.track, "pointerdown", 20);
     pointer(document, "pointerup", 20);
     expect(events).toEqual(["hp-input:20", "hp-change:20"]);
   });
+
+  it("reports the value of a move after it when the slider is disabled", async () => {
+    const { slider, events } = await resetInDrag();
+    pointer(document, "pointermove", 80);
+    slider.disabled = true;
+    expect(events).toEqual(["hp-input:80", "hp-change:80"]);
+  });
+
+  it("keeps what was asked for when the range cuts it", async () => {
+    const { form, slider, track } = await mount(`name="x" value="150"`);
+    pointer(track, "pointerdown", 70);
+    form.reset();
+    pointer(document, "pointerup", 70);
+    slider.max = 200;
+    expect(slider.value).toBe(150);
+  });
+});
+
+it("a drag of hp-slider goes on when disabled is set to false again", async () => {
+  const { slider, track } = await mount();
+  const events = eventsOf(slider);
+  pointer(track, "pointerdown", 60);
+  slider.disabled = false;
+  pointer(document, "pointermove", 70);
+  pointer(document, "pointerup", 70);
+  expect(events).toEqual(["hp-input:60", "hp-input:70", "hp-change:70"]);
 });
 
 describe("hp-slider restored by the browser", () => {
