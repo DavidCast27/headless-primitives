@@ -197,6 +197,14 @@ describe("hp-radio-group in hp-toolbar", () => {
     expect(tabindexes()).toEqual(["-1", "-1", "0"]);
   });
 
+  it("does not move the tab stop to a checked radio that the user cannot use", async () => {
+    await mount(inToolbar("horizontal"));
+    radio("a").setAttribute("tabindex", "0");
+    radio("c").setAttribute("inert", "");
+    group().value = "c";
+    expect(tabindexes()).toEqual(["0", "-1", "-1"]);
+  });
+
   it("leaves the tab stop on the focused radio when the page checks another", async () => {
     await mount(inToolbar("horizontal"));
     radio("a").setAttribute("tabindex", "0");

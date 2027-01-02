@@ -141,6 +141,63 @@ for (const [way, options] of [
   });
 }
 
+/** Ways to hide a toolbar from the start, and what the page does to show it. */
+const HIDING = {
+  "a hidden element": {
+    wrap: (content: string) => `<div id="around" hidden>${content}</div>`,
+    show: (page: Page) =>
+      page.locator("#around").evaluate((around) => around.removeAttribute("hidden")),
+  },
+  "a closed <details>": {
+    wrap: (content: string) => `<details id="around"><summary>More</summary>${content}</details>`,
+    show: (page: Page) =>
+      page.locator("#around").evaluate((around) => around.setAttribute("open", "")),
+  },
+  "a closed popover": {
+    wrap: (content: string) => `
+      <hp-popover id="around">
+        <hp-popover-trigger><button>Open</button></hp-popover-trigger>
+        <hp-popover-content>${content}</hp-popover-content>
+      </hp-popover>`,
+    show: (page: Page) => page.locator("#around").evaluate((around) => (around as any).open()),
+  },
+};
+
+for (const [place, { wrap, show: reveal }] of Object.entries(HIDING)) {
+  test(`Tab enters a toolbar through the checked radio, after it was in ${place}`, async ({
+    page,
+  }) => {
+    await show(page, wrap(toolbar(group("c") + button("last"))), {
+      packages: ["toolbar", "radio-group", "popover"],
+    });
+    await expect(page.locator("#c")).toBeHidden();
+    await reveal(page);
+    await settle(page);
+    await expect(page.locator("#c")).toBeVisible();
+    expect(await stops(page, "Shift+Tab")).toContain("c");
+    await expect(page.locator("hp-toolbar [tabindex='0']")).toHaveAttribute("id", "c");
+  });
+}
+
+for (const change of ["disabled", "hidden", "removed"]) {
+  test(`Tab enters it through the checked radio when the item before is ${change} while the toolbar is hidden`, async ({
+    page,
+  }) => {
+    const markup = toolbar(button("first") + group("c") + button("last"));
+    await show(page, `<div id="around">${markup}</div>`);
+    const around = page.locator("#around");
+    await around.evaluate((element) => element.setAttribute("hidden", ""));
+    await settle(page);
+    await page.locator("#first").evaluate((first, change) => {
+      if (change === "removed") first.remove();
+      else first.setAttribute(change, "");
+    }, change);
+    await settle(page);
+    await around.evaluate((element) => element.removeAttribute("hidden"));
+    expect(await stops(page, "Tab")).toEqual(["c"]);
+  });
+}
+
 test("the tab stop of a toolbar stays where the user is when the page checks a radio", async ({
   page,
 }) => {

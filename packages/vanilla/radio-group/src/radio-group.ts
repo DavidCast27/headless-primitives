@@ -17,11 +17,6 @@ const findToolbar = (group: Element) =>
 const POPUP =
   "[role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], dialog, [popover]";
 
-const isDisabled = (radio: HeadlessRadio) => radio.disabled ?? radio.hasAttribute("disabled");
-
-// From the attribute while the radio is not upgraded.
-const valueOf = (radio: HeadlessRadio) => radio.value || radio.getAttribute("value") || "";
-
 // The outer group also disables the radios of the ones nested in it.
 function isInDisabledGroup(radio: Element): boolean {
   let group = radio.parentElement?.closest<HeadlessRadioGroup>("hp-radio-group");
@@ -56,7 +51,7 @@ export class HeadlessRadioGroup extends FormAssociatedElement {
     // APG: the checked radio, or the first one while none is. Not the last one used.
     entry: () =>
       this._findChecked() ?? this._getRadios().find((radio) => this._navigation.isUsable(radio)),
-    itemValue: (item) => valueOf(item as HeadlessRadio),
+    itemValue: (item) => (item as HeadlessRadio).value,
   });
 
   @property({ type: String, reflect: true, useDefault: true })
@@ -157,12 +152,12 @@ export class HeadlessRadioGroup extends FormAssociatedElement {
     if (this._toolbar) this._moveToolbarStop();
     // As with native radios, a checked radio that is disabled is not sent. In a disabled
     // group, all of them are.
-    const isSent = this._getRadios().some((each) => this._isSelected(each) && !isDisabled(each));
+    const isSent = this._getRadios().some((each) => this._isSelected(each) && !each.disabled);
     this.setFormValue(isSent ? this._value : null, this._value);
   }
 
   private _isSelected(radio: HeadlessRadio) {
-    return valueOf(radio) === this._value;
+    return radio.value === this._value;
   }
 
   /** The checked radio, if the user can go to it. */
@@ -178,8 +173,8 @@ export class HeadlessRadioGroup extends FormAssociatedElement {
     return toolbar?.contains(this.closest(POPUP)) ? null : toolbar;
   }
 
-  // The toolbar decides whether its tab stop is in this group, and gives it to the first radio.
-  // The user enters through the checked one.
+  // The toolbar decides whether its tab stop is in this group, and does not move it when another
+  // radio is checked later. The user enters through the checked one.
   private _moveToolbarStop() {
     if (this._focus.current) return;
     const stop = this._getRadios().find((radio) => radio.getAttribute("tabindex") === "0");
@@ -202,7 +197,7 @@ export class HeadlessRadioGroup extends FormAssociatedElement {
   private _handleKeyDown = (event: KeyboardEvent) => {
     // Not the keys of what is inside a radio.
     const radio = this._getRadios().find((each) => each === event.target);
-    if (!radio || isDisabled(radio)) return;
+    if (!radio || radio.disabled) return;
     const isInToolbar = this._toolbar !== null;
 
     if (event.key === " " || (event.key === "Enter" && isInToolbar)) {
@@ -228,7 +223,7 @@ export class HeadlessRadioGroup extends FormAssociatedElement {
 
   private _select(radio: HeadlessRadio) {
     if (radio.checked) return;
-    this.value = valueOf(radio);
+    this.value = radio.value;
     this.emit("change", { value: this.value });
   }
 }
