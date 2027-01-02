@@ -3,8 +3,8 @@
 **Status:** Accepted
 **Date:** 2026-12-30
 **Deciders:** David Castrillón
-**Related issues:** [#129](https://github.com/DavidCast27/headless-primitives/issues/129), [#134](https://github.com/DavidCast27/headless-primitives/issues/134), [#251](https://github.com/DavidCast27/headless-primitives/issues/251), [#252](https://github.com/DavidCast27/headless-primitives/issues/252)
-**Updated:** 2027-01-02 — `name` y `disabled` pasan a la clase base, y `hp-select` y `hp-color-picker` la usan
+**Related issues:** [#129](https://github.com/DavidCast27/headless-primitives/issues/129), [#134](https://github.com/DavidCast27/headless-primitives/issues/134), [#251](https://github.com/DavidCast27/headless-primitives/issues/251), [#252](https://github.com/DavidCast27/headless-primitives/issues/252), [#253](https://github.com/DavidCast27/headless-primitives/issues/253)
+**Updated:** 2027-01-02 — `name` y `disabled` pasan a la clase base, y `hp-select`, `hp-color-picker` y `hp-pin-input` la usan
 
 ## Context
 
@@ -34,7 +34,7 @@ Un input en el que el usuario escribe es otro caso. Si el valor es el texto de e
 
 Si el valor no es el texto de un solo input, pertenece al componente y se aplica la regla general:
 
-- `hp-pin-input` reparte el código en un input por dígito, todos sin `name`. Hoy no se envía.
+- `hp-pin-input` reparte el código en un input por carácter. Envía lo que está escrito, también si está incompleto, y `name=` si está vacío, como un input de texto. Sus inputs no tienen `name`, y el componente les copia su atributo `form`: `Enter` envía el formulario del input, y su reset lo vacía.
 - `hp-combobox` envía el `value` de la última opción elegida, que no cambia al escribir. Un `name` en su input de texto envía además el texto, en otra entrada.
 
 ## Consequences

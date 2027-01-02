@@ -50,6 +50,11 @@ export interface PartsSubject {
   isTriggerLast?: true;
   /** The browser undoes the first step in everything that is moved. */
   isResetByMove?: true;
+  /**
+   * While the focus is in the one inside, the tab stop of the outer one is the item that holds it,
+   * as with any other content of an item.
+   */
+  isInnerInItem?: true;
   /** The property of the root that has its value, if it is not `value`. */
   value?: string;
   /** Rules that say nothing about it, with the reason. */
@@ -489,6 +494,7 @@ const tree: PartsSubject = {
     { act: click("src"), shows: ["trigger", "aria-expanded", "false"] },
   ],
   isCopiedInUse: true,
+  isInnerInItem: true,
   value: "selected",
   skip: {},
 };

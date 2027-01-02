@@ -101,6 +101,16 @@ test("hp-combobox shows a value and sends a name set early", async ({ page }) =>
   expect(await changes(page)).toEqual([]);
 });
 
+test("a value set early does not hide what is written in hp-pin-input", async ({ page }) => {
+  const markup = `<hp-pin-input name="n"></hp-pin-input>`;
+  const pin = await load(page, "pin-input", markup, `element.value = "99"`);
+  await pin.locator("input").first().click();
+  await page.keyboard.type("12");
+  await expect(pin).toHaveJSProperty("value", "12");
+  expect(await sent(page)).toBe("n=12");
+  expect(await changes(page)).toEqual([{ value: "1" }, { value: "12" }]);
+});
+
 const CONTROLS = [
   ["checkbox", `<hp-checkbox name="n" checked>Accept</hp-checkbox>`, "n=on"],
   ["switch", `<hp-switch name="n" checked>Sound</hp-switch>`, "n=on"],
@@ -121,6 +131,7 @@ const CONTROLS = [
   ],
   ["slider", `<hp-slider name="n" value="30"></hp-slider>`, "n=30"],
   ["color-picker", `<hp-color-picker name="n" value="#ff0000"></hp-color-picker>`, "n=%23ff0000"],
+  ["pin-input", `<hp-pin-input name="n"></hp-pin-input>`, "n="],
 ] as const;
 
 for (const [name, markup, data] of CONTROLS) {

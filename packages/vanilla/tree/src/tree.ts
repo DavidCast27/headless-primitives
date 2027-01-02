@@ -1,9 +1,12 @@
 import {
   HeadlessElement,
+  ListFocus,
+  ListNavigation,
   Parts,
   customElement,
   ownParts,
   removeFalse,
+  type ListOptions,
 } from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import { HeadlessTreeItem, _getVisibleTreeItems, _hasValue } from "./tree-item.js";
@@ -58,12 +61,37 @@ export class HeadlessTree extends HeadlessElement {
   });
   private _frame: number | null = null;
 
+  private _list: ListOptions = {
+    root: this,
+    items: () => this._getVisibleItems(),
+    orientation: () => "vertical",
+    wrap: () => false,
+    // A screen reader can say that a disabled item is there
+    isDisabled: () => false,
+  };
+  /** @internal */
+  _navigation = new ListNavigation(this._list);
+  private _focus = new ListFocus({
+    list: this._list,
+    mode: () => "tab-stop",
+    entry: (lastUsed) => {
+      if (this._selected === "") return null;
+      const items = this._getVisibleItems();
+      const matches = items.filter((item) => _hasValue(item, this._selected));
+      if (!this._multiSelect) return matches.find((item) => item.selected);
+      // There the tab stop does not follow the selection
+      return lastUsed ?? items.find((item) => item.getAttribute("tabindex") === "0") ?? matches[0];
+    },
+    itemValue: (item) => String((item as HeadlessTreeItem).value),
+  });
+
   connectedCallback() {
     super.connectedCallback();
     this.setAttribute("data-hp-component", "tree");
     if (!this.hasAttribute("role")) this.setAttribute("role", "tree");
     this.addEventListener("hp-item-select", this._handleItemSelect as EventListener);
     this._parts.connect();
+    this._focus.connect();
     this._sync();
     this._frame ??= requestAnimationFrame(() => this._syncInFrame());
   }
@@ -72,6 +100,7 @@ export class HeadlessTree extends HeadlessElement {
     super.disconnectedCallback();
     this.removeEventListener("hp-item-select", this._handleItemSelect as EventListener);
     this._parts.disconnect();
+    this._focus.disconnect();
   }
 
   // Vue writes the text "false" in an attribute with a dash.
@@ -110,6 +139,53 @@ export class HeadlessTree extends HeadlessElement {
     }
   };
 
+  /**
+   * The keys that go from one item to another.
+   *
+   * @internal
+   */
+  _handleMoveKey(event: KeyboardEvent) {
+    const next = this._navigation.next(event, this._focus.itemOf(event));
+    if (next === undefined) return;
+    event.preventDefault();
+    if (next) this._focus.move(next);
+  }
+
+  /**
+   * An item has opened or closed. Only what this changes is brought up to date at once, because the
+   * page can open all the items, one by one.
+   *
+   * @internal
+   */
+  _syncToggled(item: HeadlessTreeItem) {
+    const holds = (state: string) => !!item.getGroup()?.querySelector(`hp-tree-item[${state}]`);
+    if (item.expanded) {
+      // The selected item shows, and takes the tab stop
+      if (!this._multiSelect && holds('aria-selected="true"')) this._focus.sync();
+    } else if (holds('tabindex="0"')) {
+      this._focus.sync();
+      queueMicrotask(() => this._takeFocusOutOf(item));
+    }
+  }
+
+  /**
+   * `ListFocus` does it when the group is hidden, but the styles of the page can show it for
+   * longer, as with a transition.
+   */
+  private _takeFocusOutOf(item: HeadlessTreeItem) {
+    const { activeElement } = this.getRootNode() as Document | ShadowRoot;
+    if (item.expanded || !item.getGroup()?.contains(activeElement)) return;
+    // From a frame without the focus, it would take it from the page where the user is working.
+    if (window.parent !== window && !document.hasFocus()) return;
+    const { current } = this._focus;
+    if (current) this._focus.move(current);
+  }
+
+  /** The items that the keys can reach. One that is not upgraded yet has no state. */
+  private _getVisibleItems(): HeadlessTreeItem[] {
+    return _getVisibleTreeItems(this).filter((item) => item instanceof HeadlessTreeItem);
+  }
+
   /** All the items, also the hidden ones. One that is not upgraded yet reports when it is. */
   private _getItems(): HeadlessTreeItem[] {
     const items = ownParts<HeadlessTreeItem>(this, "hp-tree-item");
@@ -131,7 +207,7 @@ export class HeadlessTree extends HeadlessElement {
       item.setAttribute("aria-selected", String(item === selectedItem));
     });
 
-    this._updateTabindex(selectedItem);
+    this._focus.sync();
   }
 
   private _updateMultiSelection() {
@@ -142,15 +218,6 @@ export class HeadlessTree extends HeadlessElement {
       item.selected = isSelected;
       item.setAttribute("aria-selected", String(isSelected));
     });
-  }
-
-  /** The tab stop is the first of `candidates` that is visible. Without one, the first item. */
-  private _updateTabindex(...candidates: (HeadlessTreeItem | null | undefined)[]) {
-    const visible = _getVisibleTreeItems(this).filter((item) => item instanceof HeadlessTreeItem);
-    const stop = candidates.find((item) => item && visible.includes(item)) ?? visible[0];
-    for (const item of this._getItems()) {
-      item.setAttribute("tabindex", item === stop ? "0" : "-1");
-    }
   }
 
   // Set aria-multiselectable when in multi-select mode
@@ -174,11 +241,8 @@ export class HeadlessTree extends HeadlessElement {
 
     const matches =
       this._selected === "" ? [] : items.filter((item) => _hasValue(item, this._selected));
-    const current = items.find((item) => item.getAttribute("tabindex") === "0");
 
-    if (this._multiSelect) {
-      this._updateTabindex(current, matches[0]);
-    } else {
+    if (!this._multiSelect) {
       // After a click the items have the selection, and the application can write it there. An item
       // that was here already is as somebody left it, so only one that arrives is selected.
       const isNew = (item: HeadlessTreeItem) => this._synced.get(item) !== String(item.value);
@@ -188,9 +252,17 @@ export class HeadlessTree extends HeadlessElement {
         for (const item of items) item.selected = item === selected;
         this._selectedValues = new Set([selected.value]);
       }
-      this._updateTabindex(selected ?? chosen, current);
     }
     this._synced = new Map(items.map((item) => [item, String(item.value)]));
+
+    // `ListFocus` writes only on the items that the keys reach
+    const reached = new Set(this._getVisibleItems());
+    for (const item of items) {
+      if (item.getAttribute("tabindex") === "0" && !reached.has(item)) {
+        item.setAttribute("tabindex", "-1");
+      }
+    }
+    this._focus.sync();
   }
 
   /** Tells each item its place among its siblings, which it does not see come and go. */

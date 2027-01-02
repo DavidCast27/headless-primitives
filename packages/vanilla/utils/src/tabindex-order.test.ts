@@ -125,7 +125,6 @@ examples.push({
 const KNOWN: Record<string, string> = {
   // The container runs the roving tabindex of its parts and writes it before they connect
   "hp-tag": "role row, not an item of hp-toolbar",
-  "hp-tree-item": "role treeitem, not an item of hp-toolbar",
   "hp-radio": "in a radiogroup, where hp-toolbar does not read the order",
   "hp-dropdown-menu-item": "tabindex -1, in a menu",
   // The item writes its tabindex before its own `data-hp-component`
