@@ -163,12 +163,17 @@ export class Positioner {
     const { current } = this._align;
     let sum =
       current === undefined && !isBeside ? Math.min(startSum, pageMarginRight) : sumAt(current);
+    // While a transition moves the panel, the two of them change, and the sum does not.
+    const keepSum = () => {
+      if (isNear(toNumber(style.left) + toNumber(style.marginRight), sum)) return;
+      setMarginRight(panel, style, sum - toNumber(style.left));
+    };
     if (isAtPoint) {
       // It can be anywhere in the container, also where nothing is left.
       writeStyle(panel, style, "margin-right", "-99999px");
       writeStyle(panel, style, "right", "auto");
-    } else if (!isNear(toNumber(style.left) + toNumber(style.marginRight), sum)) {
-      setMarginRight(panel, style, sum - toNumber(style.left));
+    } else {
+      keepSum();
     }
 
     const marginOf = (value: string, scale: number) => toNumber(value) * scale;
@@ -221,7 +226,7 @@ export class Positioner {
     // Its height depends on its width.
     if (!isBeside && !isAtPoint) {
       sum = sumAt(chooseAlign());
-      setMarginRight(panel, style, sum - toNumber(style.left));
+      keepSum();
     }
     if (canScroll) {
       // A panel beside its anchor is not limited by it, and can cover it.
