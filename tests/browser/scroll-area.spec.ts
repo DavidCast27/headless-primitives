@@ -163,6 +163,56 @@ test.describe("the direction", () => {
     expect(await stateOf(page)).toEqual(ltr.end);
   });
 
+  test("keeps the value inside the range with fractional sizes", async ({ page }) => {
+    const fractional = WIDE.replace("width: 400px", "width: 301.37px").replace(
+      "1200px",
+      "903.73px",
+    );
+    await show(page, `<div dir="rtl">${fractional}</div>`);
+    await page.locator("#scrollbar").focus();
+    for (const key of ["ArrowLeft", "ArrowRight", "ArrowRight", "ArrowRight"]) {
+      await page.keyboard.press(key);
+      await nextFrames(page);
+    }
+    expect(await stateOf(page)).toMatchObject({ now: 0, before: false });
+    const property = await page
+      .locator("#viewport")
+      .evaluate((viewport) => viewport.style.getPropertyValue("--scroll-area-overflow-x-start"));
+    expect(parseFloat(property)).toBe(0);
+
+    await page.keyboard.press("End");
+    const { now, max, after } = await stateOf(page);
+    expect(now).toBeLessThanOrEqual(max);
+    expect(now).toBeGreaterThan(max - 2);
+    expect(after).toBe(false);
+  });
+
+  // In vertical text, the scroll starts at the side of the first line, in any direction.
+  for (const [mode, dir, side] of [
+    ["vertical-lr", "rtl", "ltr"],
+    ["vertical-lr", "ltr", "ltr"],
+    ["vertical-rl", "ltr", "rtl"],
+    ["vertical-rl", "rtl", "rtl"],
+  ] as const) {
+    test(`does not say where ${mode} text starts, with ${dir}`, async ({ page }) => {
+      await show(page, `<div dir="${dir}" style="writing-mode: ${mode}">${WIDE}</div>`);
+      const { start, middle, end } = DIRECTIONS[side];
+      for (const place of [middle, end, start]) {
+        await scrollTo(page, place.scrollLeft);
+        expect(await stateOf(page)).toEqual(place);
+      }
+      await page.locator("#scrollbar").focus();
+      await page.keyboard.press("End");
+      expect(await stateOf(page)).toEqual(end);
+      await page.keyboard.press("PageUp");
+      expect(await stateOf(page)).toEqual(middle);
+      const { x, y, width, height } = await boxOf(page, "#scrollbar");
+      await scrollTo(page, 0);
+      await page.mouse.click(x + width / 2, y + height / 2);
+      expect(await stateOf(page)).toEqual(middle);
+    });
+  }
+
   test("can come from the text, with dir=auto", async ({ page }) => {
     await show(page, `<div dir="auto">${WIDE.replace("wide", "שלום")}</div>`);
     await scrollTo(page, -400);

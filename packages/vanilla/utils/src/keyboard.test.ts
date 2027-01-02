@@ -52,6 +52,22 @@ describe("isRtl", () => {
       expect(isRtl(inside)).toBe(expected);
     });
 
+    it("skips a dir that is not valid", () => {
+      const around = document.createElement("div");
+      around.setAttribute("dir", "rtl");
+      const inside = around.appendChild(document.createElement("p"));
+      inside.setAttribute("dir", "foo");
+      expect(isRtl(inside)).toBe(true);
+    });
+
+    it("crosses a shadow root", () => {
+      const host = document.createElement("div");
+      host.setAttribute("dir", "rtl");
+      const inside = document.createElement("p");
+      host.attachShadow({ mode: "closed" }).append(inside);
+      expect(isRtl(inside)).toBe(true);
+    });
+
     it("is left to right with no dir", () => {
       expect(isRtl(document.createElement("p"))).toBe(false);
     });
