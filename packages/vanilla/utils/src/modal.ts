@@ -1,5 +1,6 @@
 import { deepActiveElement, isWithin } from "./composed-tree.js";
 import { FocusTrap } from "./focus-trap.js";
+import { layersFromTop } from "./layer-stack.js";
 import { Layer, type LayerOptions } from "./layer.js";
 import { ownPart, Parts, setReference } from "./parts.js";
 import { lockPageScroll, unlockPageScroll } from "./scroll-lock.js";
@@ -63,7 +64,7 @@ export class Modal {
   /** The content that keeps the focus, with its trap. */
   private _trapped: HTMLElement | null = null;
   private _trap: FocusTrap | null = null;
-  /** What had the focus when it opened, if it was the trigger or something in it. */
+  /** What had the focus when it opened. */
   private _opener: HTMLElement | null = null;
 
   constructor(options: ModalOptions) {
@@ -112,7 +113,6 @@ export class Modal {
       lockPageScroll(this._options.root);
       this._syncTrap();
     }
-    requestAnimationFrame(() => this.sync());
   }
 
   /**
@@ -136,8 +136,7 @@ export class Modal {
     this.sync();
 
     const { root, onOpen } = this._options;
-    const focused = deepActiveElement(root) as HTMLElement | null;
-    this._opener = focused && isWithin(focused, this._trigger) ? focused : null;
+    this._opener = deepActiveElement(root) as HTMLElement | null;
     this._scrollPosition = window.scrollY;
     if (!this._isAway) lockPageScroll(root);
     this._syncTrap();
@@ -155,8 +154,9 @@ export class Modal {
     unlockPageScroll(this._options.root);
     // The page is not locked while this is away, and the user could scroll.
     if (!this._isAway) window.scrollTo(0, this._scrollPosition);
-    this._syncTrap();
-    this._returnFocus();
+    if (this._trap) this._syncTrap();
+    // The content left while this was open, and the focus with it.
+    else if (deepActiveElement() === document.body) this._returnTo()?.focus();
     this._options.onClose();
   }
 
@@ -197,35 +197,47 @@ export class Modal {
 
   /** Keeps the focus in the content of the moment while it is open in the page. */
   private _syncTrap() {
-    const content = this._isOpen && !this._isAway ? this._content : null;
+    const isOpen = this._isOpen && !this._isAway;
+    const content = isOpen ? this._content : null;
     if (content === this._trapped) return;
-    const { root, initialFocus } = this._options;
     const old = this._trap;
-    // When the content is replaced, another modal that opened over this one can have the focus.
-    const over = old && (deepActiveElement(root) as HTMLElement | null);
+    const trap = content && new FocusTrap(content);
     this._trapped = content;
-    this._trap = content && new FocusTrap(content);
-    old?.deactivate();
+    this._trap = trap;
+    // While it is open the focus waits for the next content, and does not go to what is behind.
+    if (isOpen) old?.release();
+    else old?.deactivate(this._returnTo());
+    if (!content) return;
 
+    const { root, initialFocus } = this._options;
     const focused = deepActiveElement(root);
-    this._trap?.activate();
+    const under = this._modalsOver(focused);
+    // The page can have given the focus to something in a content that arrives.
+    const takesFocus = !under.length && !(focused && isWithin(focused, content));
+    trap?.activate({ takesFocus, under });
     // A focus handler of the page can close it, or open it again.
-    if (!content || this._trapped !== content) return;
-    const holder = over?.closest('[aria-modal="true"][data-state="open"]');
-    if (holder && !isWithin(content, holder)) return over!.focus({ preventScroll: true });
+    if (!takesFocus || this._trap !== trap) return;
     initialFocus?.()?.focus();
     // Nothing inside took it. Left behind, the keys would go to what is there.
-    const isStill = focused === deepActiveElement(root);
-    if (isStill && !(focused && isWithin(focused, content))) content.focus({ preventScroll: true });
+    if (focused === deepActiveElement(root)) content.focus({ preventScroll: true });
   }
 
-  /** For what the trap cannot do: the opener was replaced, or the content came with the focus. */
-  private _returnFocus() {
-    const opener = this._opener;
-    if (!opener || this._isOpen) return;
-    const focused = deepActiveElement(this._options.root);
-    const isLost = !focused || focused === document.body || isWithin(focused, this._content);
-    if (!opener.isConnected) this._trigger?.focus({ preventScroll: true });
-    else if (isLost) opener.focus({ preventScroll: true });
+  /** What gets the focus when it closes. The page can have replaced the trigger that had it. */
+  private _returnTo(): HTMLElement | null {
+    return this._opener?.isConnected ? this._opener : this._trigger;
+  }
+
+  /** The contents of the modals that are open over this one. */
+  private _modalsOver(focused: Element | null): Element[] {
+    const { root } = this._options;
+    const layers = layersFromTop();
+    const place = layers.findIndex((layer) => layer.root === root);
+    const over = layers.slice(0, place).filter((layer) => layer.modal && layer.isActive());
+    if (over.length) return over.flatMap((layer) => layer.content() ?? []);
+    // One of the page, or of an older package, is not in that order. It is over this one if the
+    // focus went there after this one opened.
+    const holder = focused !== this._opener && focused?.closest('[aria-modal="true"]');
+    if (!holder || isWithin(root, holder)) return [];
+    return layers.some((layer) => layer.content() === holder) ? [] : [holder];
   }
 }

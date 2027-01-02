@@ -75,6 +75,13 @@ function topTrapContainer(): HTMLElement | undefined {
   return top;
 }
 
+export interface FocusTrapOptions {
+  /** With `false`, the focus stays where it is. Defaults to `true`. */
+  takesFocus?: boolean;
+  /** The containers of what is open over this one. Their traps come first. */
+  under?: readonly Element[];
+}
+
 /**
  * Focus Trap utility for containing focus within a container.
  */
@@ -91,11 +98,13 @@ export class FocusTrap {
     this._container = container;
   }
 
-  activate() {
+  activate({ takesFocus = true, under = [] }: FocusTrapOptions = {}) {
     if (this._active) return;
     this._active = true;
     this._container.setAttribute(ACTIVE_TRAP_ATTRIBUTE, "");
-    activeTrapContainers().push(this._container);
+    const containers = activeTrapContainers();
+    const above = containers.findIndex((container) => under.includes(container));
+    containers.splice(above === -1 ? containers.length : above, 0, this._container);
 
     // A click on text focuses the nearest focusable element around it. Without one, the
     // focus goes to the body, where the key handlers of the container do not get the keys.
@@ -111,14 +120,15 @@ export class FocusTrap {
     this._updateFocusableElements();
 
     // Focus the first focusable element
-    this._focusFirstElement();
+    if (takesFocus) this._focusFirstElement();
 
     // Listen for focus events
     document.addEventListener("focusin", this._handleFocusIn);
     document.addEventListener("keydown", this._handleKeyDown);
   }
 
-  deactivate() {
+  /** Ends the trap and leaves the focus where it is. */
+  release() {
     if (!this._active) return;
     this._active = false;
     this._container.removeAttribute(ACTIVE_TRAP_ATTRIBUTE);
@@ -133,6 +143,13 @@ export class FocusTrap {
 
     document.removeEventListener("focusin", this._handleFocusIn);
     document.removeEventListener("keydown", this._handleKeyDown);
+  }
+
+  /** Ends the trap and gives the focus to `returnTo`, by default what had it on activation. */
+  deactivate(returnTo = this._previouslyFocusedElement) {
+    if (!this._active) return;
+    this.release();
+    this._previouslyFocusedElement = returnTo;
     // An element that is being disabled would lose the focus. With another trap to keep
     // it in, that element does not get it back.
     if (isDisabledByProperty(this._previouslyFocusedElement) && topTrapContainer()) {
@@ -303,7 +320,8 @@ export class FocusTrap {
 
     // For an element inside a shadow root, the target of the event is the host.
     const target = (event.composedPath()[0] ?? event.target) as Node | null;
-    if (this._hasLostFocus(target)) {
+    // Every active trap hears it, and the last one to answer would win.
+    if (this._isTopTrap() && this._hasLostFocus(target)) {
       // Focus is outside the container, bring it back
       this._updateFocusableElements();
       this._focusFirstElement();

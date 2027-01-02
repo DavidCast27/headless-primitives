@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../alert-dialog/src/index.js";
 import "../../dialog/src/index.js";
 import "../../drawer/src/index.js";
+import { Layer } from "./layer.js";
 
 // How hp-dialog, hp-alert-dialog and hp-drawer find their parts: late, replaced, moved or nested.
 
@@ -19,6 +20,26 @@ const close = (modal: Modal) => (modal.close ?? modal.hide)!.call(modal);
 const isPageLocked = () => document.body.style.overflow === "hidden";
 const microtask = () => Promise.resolve();
 const frame = () => new Promise(requestAnimationFrame);
+
+/** The events of `types` that `target` sends from now on, and nothing inside it. */
+function record(target: HTMLElement, ...types: string[]) {
+  const events: string[] = [];
+  for (const type of types) {
+    target.addEventListener(type, (event) => event.target === target && events.push(type));
+  }
+  return events;
+}
+
+/** Until something writes on it, happy-dom can answer with what the root had before. */
+function addLate(root: HTMLElement, ...parts: HTMLElement[]) {
+  root.append("");
+  root.append(...parts);
+}
+
+function pressTab() {
+  const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+  (document.activeElement ?? document.body).dispatchEvent(tab);
+}
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -45,14 +66,6 @@ describe.each(kinds)("hp-$kind", ({ kind, openEvent, closeEvent }) => {
     return root;
   }
 
-  function record(root: Modal) {
-    const events: string[] = [];
-    for (const type of [openEvent, closeEvent]) {
-      root.addEventListener(type, ({ target }) => target === root && events.push(type));
-    }
-    return events;
-  }
-
   const expectState = (part: HTMLElement, state: "open" | "closed") => {
     expect(part.getAttribute("data-state")).toBe(state);
     expect(part.getAttribute("aria-hidden")).toBe(state === "open" ? null : "true");
@@ -61,9 +74,7 @@ describe.each(kinds)("hp-$kind", ({ kind, openEvent, closeEvent }) => {
   it("prepares a panel that arrives after it, at once", async () => {
     const root = await mount();
     const content = panel();
-    // Until something writes on it, happy-dom can answer with what the root had before.
-    root.append("");
-    root.append(content);
+    addLate(root, content);
     expect(content.getAttribute("role")).toBe(kind === "alert-dialog" ? "alertdialog" : "dialog");
     expect(content.getAttribute("aria-modal")).toBe("true");
     expect(content.hasAttribute("data-hp-overlay-content")).toBe(true);
@@ -115,11 +126,11 @@ describe.each(kinds)("hp-$kind", ({ kind, openEvent, closeEvent }) => {
   it("opens a panel that arrives when it is already open, and gives it the focus", async () => {
     const trigger = create("trigger", "trigger");
     const root = await mount(trigger);
-    const events = record(root);
+    const events = record(root, openEvent, closeEvent);
     trigger.focus();
     trigger.click();
     const content = panel();
-    root.append(content);
+    addLate(root, content);
     expectState(content, "open");
     expect(trigger.getAttribute("aria-controls")).toBe("panel");
     await microtask();
@@ -137,7 +148,7 @@ describe.each(kinds)("hp-$kind", ({ kind, openEvent, closeEvent }) => {
     const root = await mount(trigger, old);
     trigger.focus();
     open(root);
-    const events = record(root);
+    const events = record(root, openEvent, closeEvent);
     const content = panel();
     old.replaceWith(content);
     await microtask();
@@ -153,19 +164,225 @@ describe.each(kinds)("hp-$kind", ({ kind, openEvent, closeEvent }) => {
     expect(content.hasAttribute("data-hp-focus-trap")).toBe(false);
   });
 
-  it("leaves the focus in one that opened over it when its panel is replaced", async () => {
-    const below = await mount(create("trigger", "trigger"), panel("old"));
-    const over = await mount(panel("over", `<button></button><button id="second"></button>`));
-    byId("trigger").focus();
-    open(below);
-    open(over);
-    byId("second").focus();
+  describe("with another modal open over it", () => {
+    /** Opens one and then another over it, with the focus on the second button of that one. */
+    async function mountUnder(...parts: HTMLElement[]) {
+      const below = await mount(create("trigger", "trigger"), ...parts);
+      const buttons = `<button id="first"></button><button id="second"></button>`;
+      const over = await mount(panel("over", buttons));
+      byId("trigger").focus();
+      open(below);
+      open(over);
+      byId("second").focus();
+      const focused = record(byId("first"), "focus");
+      return { below, over, focused };
+    }
+
+    /** Checks that the keyboard and the focus stay in the one on top, and then go to this one. */
+    async function expectUnder({ over, focused }: Awaited<ReturnType<typeof mountUnder>>) {
+      await microtask();
+      expectState(byId("panel"), "open");
+      expect(document.activeElement?.id).toBe("second");
+      expect(focused).toEqual([]);
+      // A focus that leaves comes back to the one on top.
+      const outside = document.createElement("button");
+      document.body.append(outside);
+      outside.focus();
+      expect(document.activeElement?.id).toBe("first");
+      (document.activeElement as HTMLElement).remove();
+      pressTab();
+      expect(document.activeElement?.id).toBe("second");
+      close(over);
+      expect(byId("panel").contains(document.activeElement)).toBe(true);
+    }
+
+    it("leaves the focus there when its panel arrives", async () => {
+      const both = await mountUnder();
+      addLate(both.below, panel());
+      await expectUnder(both);
+    });
+
+    it("leaves the focus there when its panel leaves and comes back later", async () => {
+      const both = await mountUnder(panel());
+      const content = byId("panel");
+      content.remove();
+      await frame();
+      expect(document.activeElement?.id).toBe("second");
+      addLate(both.below, content);
+      await expectUnder(both);
+    });
+
+    it("leaves the focus there when its panel is replaced", async () => {
+      const both = await mountUnder(panel("old"));
+      byId("old").replaceWith(panel());
+      await expectUnder(both);
+    });
+
+    it("takes the focus when it is the one on top, and its panel arrives late", async () => {
+      const below = await mount(panel("below", `<button id="opener"></button><a id="next"></a>`));
+      open(below);
+      const over = await mount();
+      byId("opener").focus();
+      open(over);
+      // The user can go on in the one below until there is something else.
+      byId("next").tabIndex = 0;
+      byId("next").focus();
+      addLate(over, panel());
+      await microtask();
+      expect(byId("panel").contains(document.activeElement)).toBe(true);
+      close(over);
+      expect(document.activeElement?.id).toBe("opener");
+    });
+
+    it("takes the focus when the one over it is not on screen", async () => {
+      const both = await mountUnder();
+      byId("over").checkVisibility = () => false;
+      addLate(both.below, panel());
+      await microtask();
+      expect(byId("panel").contains(document.activeElement)).toBe(true);
+    });
+
+    it("takes the focus when what is open over it is not a modal", async () => {
+      const root = await mount();
+      open(root);
+      document.body.insertAdjacentHTML("beforeend", `<div><button id="page"></button></div>`);
+      const other = document.body.lastElementChild as HTMLElement;
+      const layer = new Layer({ root: other, content: () => other, onClose: () => {} });
+      layer.open();
+      byId("page").focus();
+      addLate(root, panel());
+      await microtask();
+      expect(byId("panel").contains(document.activeElement)).toBe(true);
+    });
+
+    it("takes the focus from a modal of the page that is around it", async () => {
+      const root = await mount(create("trigger", "trigger"));
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        `<div aria-modal="true"><button id="page"></button></div>`,
+      );
+      document.body.lastElementChild!.append(root);
+      byId("trigger").focus();
+      open(root);
+      byId("page").focus();
+      addLate(root, panel());
+      await microtask();
+      expect(byId("panel").contains(document.activeElement)).toBe(true);
+    });
+
+    it("leaves the focus in a modal of the page that the user went to", async () => {
+      document.body.innerHTML = `<div aria-modal="true"><button id="page"></button></div>`;
+      const page = document.body.firstElementChild!;
+      const root = await mount(create("trigger", "trigger"));
+      document.body.append(page);
+      byId("trigger").focus();
+      open(root);
+      byId("page").focus();
+      addLate(root, panel());
+      await microtask();
+      expect(document.activeElement?.id).toBe("page");
+    });
+
+    it("takes the focus from a modal of the page that opened it", async () => {
+      const root = await mount();
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        `<div aria-modal="true"><button id="page"></button></div>`,
+      );
+      byId("page").focus();
+      open(root);
+      addLate(root, panel());
+      await microtask();
+      expect(byId("panel").contains(document.activeElement)).toBe(true);
+    });
+  });
+
+  it("keeps the focus that the page gave to a late panel, and then gives it back", async () => {
+    document.body.innerHTML = `<button id="page"></button>`;
+    const root = await mount();
+    byId("page").focus();
+    open(root);
+    addLate(root, panel("panel", `<button></button><input id="field" />`));
+    byId("field").focus();
+    await microtask();
+    expect(document.activeElement?.id).toBe("field");
+    close(root);
+    expect(document.activeElement?.id).toBe("page");
+  });
+
+  it("leaves the focus where the page put it when its panel left before it closes", async () => {
+    const trigger = create("trigger", "trigger");
+    const root = await mount(trigger, panel());
+    document.body.insertAdjacentHTML("beforeend", `<button id="page"></button>`);
+    trigger.focus();
+    open(root);
+    byId("panel").remove();
+    await microtask();
+    byId("page").focus();
+    close(root);
+    expect(document.activeElement?.id).toBe("page");
+  });
+
+  it("does not give the focus to what opened it while its panel is replaced", async () => {
+    const trigger = create("trigger", "trigger");
+    const root = await mount(trigger, panel("old"));
+    trigger.focus();
+    open(root);
+    const focused = record(trigger, "focus");
     byId("old").replaceWith(panel());
     await microtask();
-    expectState(byId("panel"), "open");
-    expect(document.activeElement?.id).toBe("second");
-    close(over);
+    expect(focused).toEqual([]);
     expect(byId("panel").contains(document.activeElement)).toBe(true);
+  });
+
+  it("is not opened by a disabled trigger", async () => {
+    const trigger = create("trigger");
+    const root = await mount(trigger, panel());
+    const events = record(root, openEvent);
+    (trigger as HTMLElement & { disabled: boolean }).disabled = true;
+    trigger.click();
+    expect(events).toEqual([]);
+    expectState(byId("panel"), "closed");
+  });
+
+  it("stays open when a click on its backdrop opens it again", async () => {
+    const backdrop = create("backdrop");
+    const root = await mount(backdrop, panel());
+    open(root);
+    backdrop.addEventListener("click", () => open(root));
+    backdrop.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    expectState(byId("panel"), "open");
+  });
+
+  it("stays open when a listener closes it and opens it again while it closes", async () => {
+    const inner = document.createElement(`hp-${kind}`) as Modal;
+    inner.append(panel("inner"));
+    const content = panel();
+    content.append(inner);
+    const root = await mount(content);
+    open(root);
+    open(inner);
+    const events = record(root, openEvent, closeEvent);
+    const again = () => (close(root), open(root));
+    inner.addEventListener(closeEvent, again, { once: true });
+    close(root);
+    expectState(content, "open");
+    expect(events).toEqual([closeEvent, openEvent]);
+  });
+
+  it("does not scroll the page when it closes out of it", async () => {
+    const root = await mount(panel());
+    open(root);
+    root.remove();
+    const scrollTo = vi.spyOn(window, "scrollTo");
+    close(root);
+    expect(scrollTo).not.toHaveBeenCalled();
+    document.body.append(root);
+    open(root);
+    close(root);
+    expect(scrollTo).toHaveBeenCalledOnce();
+    scrollTo.mockRestore();
   });
 
   it("gives the focus to the trigger that replaced the one that opened it", async () => {
@@ -206,13 +423,13 @@ describe.each(kinds)("hp-$kind", ({ kind, openEvent, closeEvent }) => {
     const root = await mount(trigger, content);
     trigger.focus();
     open(root);
-    const events = record(root);
+    const events = record(root, openEvent, closeEvent);
     document.body.append(content);
     await microtask();
     expectState(content, "closed");
     expect(content.hasAttribute("data-hp-focus-trap")).toBe(false);
-    expect(document.activeElement).toBe(trigger);
     close(root);
+    expect(document.activeElement).toBe(trigger);
     expect(events).toEqual([closeEvent]);
     expect(isPageLocked()).toBe(false);
   });
@@ -242,6 +459,7 @@ describe.each(kinds)("hp-$kind", ({ kind, openEvent, closeEvent }) => {
     old.replaceWith(backdrop);
     expect(backdrop.hasAttribute("data-hp-backdrop")).toBe(true);
     expect(backdrop.getAttribute("data-state")).toBe("open");
+    expect(old.getAttribute("data-state")).toBe("closed");
   });
 
   it("takes the focus itself when nothing in it does", async () => {
@@ -257,7 +475,7 @@ describe.each(kinds)("hp-$kind", ({ kind, openEvent, closeEvent }) => {
 
   it("locks the page when it arrives, if it was opened before", async () => {
     const root = document.createElement(`hp-${kind}`) as Modal;
-    root.append(panel());
+    addLate(root, panel());
     open(root);
     expect(isPageLocked()).toBe(false);
     document.body.append(root);
@@ -272,7 +490,7 @@ describe.each(kinds)("hp-$kind", ({ kind, openEvent, closeEvent }) => {
   it("does not open again in a focus handler that closes it", async () => {
     const trigger = create("trigger", "trigger");
     const root = await mount(trigger, panel());
-    const events = record(root);
+    const events = record(root, openEvent, closeEvent);
     byId("panel-button").addEventListener("focus", () => close(root), { once: true });
     trigger.focus();
     open(root);
