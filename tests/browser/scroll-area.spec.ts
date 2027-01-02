@@ -300,25 +300,30 @@ for (const orientation of ["vertical", "horizontal"]) {
       });
 
       /** Turns the wheel over the end of the outer area, where the inner one is not. */
-      async function wheelOver(page: Page, id: string, distance: number) {
-        const { x, y, width, height } = await boxOf(page, `#${id}-viewport`);
-        const along = id === "outer" ? 250 : 50;
-        if (isVertical) await page.mouse.move(x + width / 2, y + along);
-        else await page.mouse.move(x + along, y + height / 2);
+      async function wheelOverOuter(page: Page, distance: number) {
+        const { x, y, width, height } = await boxOf(page, "#outer-viewport");
+        if (isVertical) await page.mouse.move(x + width / 2, y + 250);
+        else await page.mouse.move(x + 250, y + height / 2);
         await page.mouse.wheel(isVertical ? 0 : distance, isVertical ? distance : 0);
-        await expect.poll(async () => (await thumbOf(page, id)).now).toBe(distance);
+        await expect.poll(async () => (await thumbOf(page, "outer")).now).toBe(distance);
       }
+
+      /** Without the wheel: after one, a browser can keep the next ones for the same area. */
+      const scrollArea = (page: Page, id: string, distance: number) =>
+        page
+          .locator(`#${id}-viewport`)
+          .evaluate((viewport, to) => viewport.scrollTo(to, to), distance);
 
       test("scroll each one with its own thumb", async ({ page }) => {
         await show(page, nestable("outer", orientation, { inside: inner, first }));
         expect(await thumbOf(page, "outer")).toEqual(at(0, 300));
         expect(await thumbOf(page, "inner")).toEqual(at(0, 120));
 
-        await wheelOver(page, "inner", 100);
+        await scrollArea(page, "inner", 100);
         expect(await thumbOf(page, "outer")).toEqual(at(0, 300));
         expect(await thumbOf(page, "inner")).toEqual(at(100, 120));
 
-        await wheelOver(page, "outer", 60);
+        await wheelOverOuter(page, 60);
         expect(await thumbOf(page, "outer")).toEqual(at(60, 300));
         expect(await thumbOf(page, "inner")).toEqual(at(100, 120));
       });
@@ -326,7 +331,8 @@ for (const orientation of ["vertical", "horizontal"]) {
       test("drag the outer thumb, and move each one with the keyboard", async ({ page }) => {
         await show(page, nestable("outer", orientation, { inside: inner, first }));
         const box = await boxOf(page, "#outer-thumb");
-        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        const x = Math.round(box.x + box.width / 2);
+        const y = Math.round(box.y + box.height / 2);
         await page.mouse.move(x, y);
         await page.mouse.down();
         await page.mouse.move(isVertical ? x : x + 30, isVertical ? y + 30 : y);
@@ -349,14 +355,10 @@ for (const orientation of ["vertical", "horizontal"]) {
         await show(page, others.join(""));
         const place = (id: string) =>
           page.locator(`#${id}-viewport > hp-scroll-area-content > div`);
-        const scrollOuter = (distance: number) =>
-          page
-            .locator("#outer-viewport")
-            .evaluate((viewport, to) => viewport.scrollTo(to, to), distance);
 
         for (const distance of [60, 120]) {
           await place("outer").evaluate((content, html) => (content.innerHTML = html), inner);
-          await scrollOuter(distance);
+          await scrollArea(page, "outer", distance);
           expect(await thumbOf(page, "outer")).toEqual(at(distance, 300));
           expect(await thumbOf(page, "inner")).toEqual(at(0, 120));
         }
@@ -364,8 +366,8 @@ for (const orientation of ["vertical", "horizontal"]) {
         await place("other").evaluate((content) =>
           content.append(document.getElementById("inner")!),
         );
-        await wheelOver(page, "inner", 100);
-        await scrollOuter(180);
+        await scrollArea(page, "inner", 100);
+        await scrollArea(page, "outer", 180);
         expect(await thumbOf(page, "outer")).toEqual(at(180, 300));
         expect(await thumbOf(page, "other")).toEqual(at(0, 300));
         expect(await thumbOf(page, "inner")).toEqual(at(100, 120));
