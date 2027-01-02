@@ -10,6 +10,8 @@ What changes for a page that already uses it:
 
 - A combobox that already has a `name` is now sent with its form. Before, the attribute did nothing. A `name` on the text input still sends the text, in its own entry.
 - A `value` that code sets no longer filters the list by its text. The list opens with every option until the user types or chooses one.
+- The list opens with the option of the `value` highlighted, so `Enter` keeps it. Before, it was the first one that the text left, or the one of the last time. With a `value` that has no option, or a text that the browser restores without one, nothing is highlighted and `Enter` is for the form.
+- Writing the same `value` again, as Vue does on each render, leaves what the user is typing. Before, it brought the text of the option back.
 - `form.reset()` brings back the value that the combobox had when it was added to the page, and the text of that option, with no event, also without a `name`. Before, it kept the value and emptied the text.
 - Inside a disabled `<fieldset>` or `hp-fieldset` it has `aria-disabled="true"`, and a list that is open closes.
 - In Chromium, mouse clicks inside a disabled combobox do not reach the page, as with any disabled form control.

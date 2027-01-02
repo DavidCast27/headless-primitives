@@ -198,7 +198,7 @@ La entrada sigue los cambios de `name`, `value` y `disabled`, también los que h
 
 Para enviar también el texto, pon un `name` al `<input>`. Es un campo más del formulario, con su propia entrada. Usa un nombre distinto al del combobox: con el mismo, el formulario envía las dos.
 
-`Enter` elige la opción destacada mientras la lista está abierta. Con la lista cerrada, envía el formulario, como en cualquier `<input>`.
+`Enter` elige la opción destacada mientras la lista está abierta. Con la lista cerrada, o sin ninguna opción destacada, envía el formulario, como en cualquier `<input>`.
 
 El envío usa `ElementInternals`, disponible desde Chrome 77, Firefox 98 y Safari 16.4. En un navegador sin esa API, el combobox funciona, pero no envía nada. La [guía de formularios](/guide/forms) explica cómo añadir un polyfill.
 
@@ -206,13 +206,17 @@ El envío usa `ElementInternals`, disponible desde Chrome 77, Firefox 98 y Safar
 
 El `<input>` muestra el texto de la opción que tiene el `value`, también al cargar la página. Si esa opción se añade después, por ejemplo al recibir los datos de un servidor, el texto aparece con ella, salvo que el usuario ya haya escrito. El `value` se envía aunque su opción no exista todavía.
 
-Ese texto no filtra la lista, ni tampoco el que vuelve con `form.reset()` o con el historial, o el de un `value` que cambias desde código: al abrirla están todas las opciones, hasta que el usuario escribe o elige una.
+Ese texto no filtra la lista, ni tampoco el que vuelve con `form.reset()` o con el historial, o el de un `value` que cambias desde código: al abrirla están todas las opciones, hasta que el usuario escribe o elige una. La opción del `value` aparece destacada, así que `Enter` conserva el valor. Si el `value` no tiene opción, no se destaca ninguna y `Enter` no elige nada.
+
+Escribir otra vez el mismo `value`, como hace Vue en cada renderizado, no cambia el texto que el usuario está escribiendo.
 
 Si el `<input>` no tiene `autocomplete`, el componente le pone `autocomplete="off"`, para que el navegador no muestre sus sugerencias encima de la lista.
 
 ### Etiquetas
 
 Un `<label>` nativo, con el `id` del combobox en `for` o alrededor de él, le da su nombre accesible al `<input>`. Un clic en la etiqueta equivale a uno en el `<input>`: le da el foco y abre la lista. También puedes apuntar al `id` del `<input>`.
+
+Si añades el `<label>` después del combobox, el `<input>` recibe el nombre cuando toma el foco. Con el `id` del `<input>` en `for`, lo recibe al momento.
 
 Un `<label>` que rodea también otro control pertenece solo al primero. Un `aria-label` o un `aria-labelledby` en el `<input>` tienen prioridad.
 

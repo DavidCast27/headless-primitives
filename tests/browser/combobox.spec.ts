@@ -237,6 +237,57 @@ for (const [name, markup] of [
   });
 }
 
+// The user who goes to the field of a form that is filled, and sends it with Enter.
+for (const [how, go] of [
+  ["a click", (page: Page) => page.locator("#input").click()],
+  ["Tab", (page: Page) => pressTab(page)],
+] as const) {
+  test(`Enter after ${how} keeps the value that the page set`, async ({ page }) => {
+    const options = Array.from({ length: 40 }, (_, index) => `option-${index}`)
+      .map((value) => `<hp-combobox-option value="${value}">${value}</hp-combobox-option>`)
+      .join("");
+    const markup = `<form><button type="button" id="before" tabindex="0">Before</button>
+      <hp-combobox id="combobox" name="x" style="display: block; width: 320px">
+        <hp-combobox-input id="field"><input id="input"></hp-combobox-input>
+        <hp-combobox-content style="max-height: 120px; overflow: auto">${options}</hp-combobox-content>
+      </hp-combobox></form>`;
+    await loadPage(page, markup, ["combobox"]);
+    await page.locator("#combobox").evaluate((element) => {
+      (element as unknown as { value: string }).value = "option-30";
+    });
+    await page.locator("#before").focus();
+    await go(page);
+    const highlighted = page.locator("[data-highlighted]");
+    await expect(highlighted).toHaveText("option-30");
+    await expect(highlighted).toBeInViewport({ ratio: 1 });
+    expect(await visibleOptions(page)).toHaveLength(40);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#combobox")).toHaveJSProperty("value", "option-30");
+    await expect(page.locator("#input")).toHaveValue("option-30");
+    expect(await isOpen(page)).toBe(false);
+  });
+}
+
+test("a click on the combobox around its field does not open the list", async ({ page }) => {
+  const markup = combobox(`<input id="input">`).replace("width: 320px", "padding: 40px");
+  await loadPage(page, markup, ["combobox"]);
+  await page.mouse.click(...(await pointAt(page, "#combobox", 10, 10)));
+  await expect(page.locator("#input")).not.toBeFocused();
+  expect(await isOpen(page)).toBe(false);
+});
+
+test("a label that arrives later names the input when it has the focus", async ({ page }) => {
+  await loadPage(page, combobox(`<input id="input">`), ["combobox"]);
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  await page.evaluate(() =>
+    document.body.insertAdjacentHTML("afterbegin", `<label for="combobox">Fruit</label>`),
+  );
+  await page.locator("#input").focus();
+  await expect(page.getByRole("combobox", { name: "Fruit" })).toBeFocused();
+});
+
 test.describe("on a touch screen", () => {
   test.use({ hasTouch: true });
 

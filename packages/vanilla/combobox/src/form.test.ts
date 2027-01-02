@@ -8,6 +8,7 @@ import {
 import "../../fieldset/src/index.js";
 import "./index.js";
 import type { HeadlessCombobox } from "./combobox.js";
+import { uid } from "@headless-primitives/utils";
 
 beforeAll(installFakeInternals);
 afterEach(() => {
@@ -297,6 +298,15 @@ describe("reset of the form around hp-combobox", () => {
     expect(hiddenIn(combobox)).toBe(0);
   });
 
+  it("shows all the options again when only the text has changed", async () => {
+    const { form, combobox, input } = await mount();
+    type(input, "App");
+    combobox.close();
+    expect(hiddenIn(combobox)).toBe(1);
+    form.reset();
+    expect([input.value, hiddenIn(combobox)]).toEqual(["Apple", 0]);
+  });
+
   it("brings back the value of the first connection after a move", async () => {
     const { other, combobox, input } = await mount();
     combobox.value = "b";
@@ -467,9 +477,12 @@ it("hp-combobox stays enabled in the first legend of a disabled hp-fieldset", as
 });
 
 it("a disabled hp-combobox-input still sends the value, as a disabled trigger of a select", async () => {
-  const { form } = await mount();
+  const { form, combobox } = await mount();
   one<HeadlessCombobox>("hp-combobox-input").disabled = true;
   expect(entries(form)).toEqual([["x", "a"]]);
+  // Nothing wrote the entry again until now.
+  combobox.value = "b";
+  expect(entries(form)).toEqual([["x", "b"]]);
 });
 
 describe("a click that a label sends to hp-combobox", () => {
@@ -536,6 +549,28 @@ describe("the name that a label gives to the input", () => {
     await settle();
     expect(nameOf(copy.querySelector("input")!)).toBe("Color");
     expect(nameOf(parts().input)).toBe("Fruit");
+  });
+
+  it("leaves the id that the page gave to its label", async () => {
+    document.body.innerHTML = `<div><label>Fruit</label>${markup()}</div>`;
+    const { combobox, input } = parts();
+    const label = one<HTMLLabelElement>("label");
+    const id = (label.id = uid());
+    const { internals } = combobox as unknown as { internals: object };
+    Object.defineProperty(internals, "labels", { configurable: true, value: [label] });
+    await settle();
+    expect([label.id, input.getAttribute("aria-labelledby")]).toEqual([id, id]);
+  });
+
+  it("follows a label that arrives later, when the user gets to the input", async () => {
+    const { combobox, input } = await mount();
+    const label = document.createElement("label");
+    label.textContent = "Late";
+    document.body.append(label);
+    const { internals } = combobox as unknown as { internals: object };
+    Object.defineProperty(internals, "labels", { configurable: true, value: [label] });
+    input.focus();
+    expect(nameOf(input)).toBe("Late");
   });
 
   it.each([`aria-label="Mine"`, `aria-labelledby="mine"`])("leaves %s", async (attribute) => {
