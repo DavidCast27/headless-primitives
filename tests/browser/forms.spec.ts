@@ -262,6 +262,15 @@ test("hp-combobox sends the last option that was chosen", async ({ page }) => {
   await expect(page.locator("#combobox input")).toHaveCount(1);
 });
 
+test("the initial text of hp-combobox does not hide the other options", async ({ page }) => {
+  await load(page, `<form>${combobox()}</form>`, ["combobox"]);
+  await expect(page.locator("#input")).toHaveValue("Apple");
+  await press(page, "#input");
+  await press(page, 'hp-combobox-option[value="b"]');
+  expect(await sent(page)).toBe("x=b");
+  await expect(page.locator("#input")).toHaveValue("Banana");
+});
+
 test("the input of hp-combobox sends its text too, when it has a name", async ({ page }) => {
   await load(page, `<form>${combobox(undefined, `<input id="input" name="text">`)}</form>`, [
     "combobox",

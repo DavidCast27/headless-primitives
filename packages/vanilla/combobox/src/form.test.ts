@@ -62,6 +62,9 @@ function eventsOf(combobox: HeadlessCombobox) {
   return names;
 }
 
+const hiddenIn = (combobox: HeadlessCombobox) =>
+  combobox.querySelectorAll('[data-state="hidden"]').length;
+
 describe("entry of hp-combobox in the FormData of its form", () => {
   it("is name = value, with no element added for it", async () => {
     const { form, combobox } = await mount();
@@ -224,6 +227,26 @@ describe("the text of the input for a value that the page sets", () => {
     expect(elements.input.value).toBe(text);
   });
 
+  // Nobody wrote it: the user opens the list to see what else there is.
+  it("does not filter the list until the user writes or chooses", async () => {
+    const { combobox, input } = await mount();
+    input.focus();
+    expect([input.value, combobox.open, hiddenIn(combobox)]).toEqual(["Apple", true, 0]);
+    combobox.close();
+    combobox.open = true;
+    expect(hiddenIn(combobox)).toBe(0);
+    type(input, "Appl");
+    expect(hiddenIn(combobox)).toBe(1);
+    combobox.select("b");
+    expect(hiddenIn(combobox)).toBe(1);
+  });
+
+  it("filters the list when its option is there already, as it did", async () => {
+    const { combobox } = await mount();
+    combobox.value = "b";
+    expect(hiddenIn(combobox)).toBe(1);
+  });
+
   it("is the one of an input that arrives after it", async () => {
     const { input } = await mount();
     const next = document.createElement("input");
@@ -247,9 +270,7 @@ describe("reset of the form around hp-combobox", () => {
     expect([combobox.value, input.value]).toEqual([value, text]);
     expect(entries(form)).toEqual(value ? [["x", value]] : []);
     expect(events).toEqual([]);
-    // The list is filtered by the text that is there now.
-    const hidden = combobox.querySelectorAll('[data-state="hidden"]');
-    expect(hidden).toHaveLength(value ? 1 : 0);
+    expect(hiddenIn(combobox)).toBe(0);
   });
 
   it("brings back the value of the first connection after a move", async () => {

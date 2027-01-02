@@ -203,6 +203,10 @@ export class HeadlessCombobox extends FormAssociatedElement {
   private _inputValue = "";
   /** Whether the text has to change to the one of `value`, whose option has not arrived. */
   private _awaitsOption = false;
+  /** Whether that option was not there yet when `value` was set. */
+  private _isOptionLate = false;
+  /** Whether the text filters the list. One that the component brings back by itself does not. */
+  private _isFilter = true;
   /** Looks for that option, once a frame: the parser adds the options one by one. */
   private _optionObserver: MutationObserver = new MutationObserver(() => {
     this._frame ??= requestAnimationFrame(() => {
@@ -294,6 +298,8 @@ export class HeadlessCombobox extends FormAssociatedElement {
     // React clears a property with null or undefined.
     this._value = v ?? null;
     this._awaitsOption = this._value !== null;
+    this._isOptionLate = false;
+    this._isFilter = true;
     this._sync();
   }
 
@@ -355,9 +361,11 @@ export class HeadlessCombobox extends FormAssociatedElement {
     this._inputValue = text ?? "";
     this._keyChoice = null;
     this.value = value;
-    if (text === null) return;
-    this._awaitsOption = false;
-    this._inputValue = text;
+    this._isFilter = false;
+    if (text !== null) {
+      this._awaitsOption = false;
+      this._inputValue = text;
+    }
     this._sync();
   }
 
@@ -542,6 +550,7 @@ export class HeadlessCombobox extends FormAssociatedElement {
     if (!this._inputElement) return;
     this._inputValue = this._inputElement.value;
     this._awaitsOption = false;
+    this._isFilter = true;
     this._keyChoice = null;
     if (!this._open && !this._isEscaping) {
       this.open = true;
@@ -739,8 +748,9 @@ export class HeadlessCombobox extends FormAssociatedElement {
       const option = this._options.find((option) => option.value === this._value);
       const text = option?.textContent?.trim();
       if (text !== undefined) this._inputValue = text;
+      if (text && this._isOptionLate) this._isFilter = false;
       // The parser adds the option before its text.
-      this._awaitsOption = !text;
+      this._awaitsOption = this._isOptionLate = !text;
     }
     if (!this._awaitsOption || !this.isConnected) this._optionObserver.disconnect();
     else
@@ -748,7 +758,7 @@ export class HeadlessCombobox extends FormAssociatedElement {
   }
 
   private _filterOptions() {
-    const search = this._inputValue.trim().toLowerCase();
+    const search = this._isFilter ? this._inputValue.trim().toLowerCase() : "";
     this._filteredOptions = this._options.filter((option) => {
       const label = option.textContent?.trim().toLowerCase() || "";
       return search.length === 0 || label.includes(search);
@@ -847,6 +857,7 @@ export class HeadlessCombobox extends FormAssociatedElement {
     this._value = option.value;
     this._inputValue = label;
     this._awaitsOption = false;
+    this._isFilter = true;
     this._syncSelection();
     this._isSelecting = true;
     this._emitChange();
