@@ -309,7 +309,7 @@ Esquina donde se intersectan los dos scrollbars. Solo visible cuando ambos está
 
 ## Texto de derecha a izquierda
 
-El área usa la dirección del viewport, que viene de `dir` o de la propiedad CSS `direction`, y la lee cada vez que se mueve. Si cambia con el área desplazada, el navegador vuelve al inicio y el área se actualiza. Si cambias solo la del viewport, y no la de toda el área, mientras está en el inicio, llama después a `syncScrollbars()` del viewport para mover el thumb. Con `dir="rtl"`:
+El área usa la dirección del viewport, que viene de `dir` o de la propiedad CSS `direction`, y la lee en cada scroll. No observa sus cambios: si cambias la dirección de la página, del área o de una de sus partes, llama después a `syncScrollbars()` del viewport. Sin eso, el thumb y los atributos pueden quedar mal hasta el siguiente scroll. Con `dir="rtl"`:
 
 - El scroll horizontal empieza a la derecha. Los atributos y las variables `x-start` y `x-end` son el inicio y el final del texto: `x-start` es el lado derecho. Un degradado hecho con ellos necesita propiedades lógicas, como `inset-inline-start`, o una regla para cada dirección.
 - El detalle de `hp-scroll` tiene el `scrollLeft` del navegador, que va de 0, en el inicio, a un número negativo.

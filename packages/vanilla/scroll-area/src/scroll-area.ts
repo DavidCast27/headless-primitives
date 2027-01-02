@@ -146,8 +146,8 @@ export class HeadlessScrollAreaViewport extends HeadlessElement {
         const thumbWidth = Math.max(20, (this.clientWidth / this.scrollWidth) * trackWidth);
         // From the left, 0 to 1. The CSS puts the thumb at the side where the content of the
         // scrollbar starts, which can be another one than that of the viewport.
-        const place =
-          this.scrollLeft / (this.scrollWidth - this.clientWidth) + Number(startsAtRight(this));
+        const fromStart = scrollFromStart(this) / (this.scrollWidth - this.clientWidth);
+        const place = startsAtRight(this) ? 1 - fromStart : fromStart;
         const thumbLeft = (place - Number(startsAtRight(hScrollbar))) * (trackWidth - thumbWidth);
         thumb.style.width = `${thumbWidth}px`;
         thumb.style.transform = `translateX(${thumbLeft}px)`;
