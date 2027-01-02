@@ -1,14 +1,14 @@
 import { deepActiveElement } from "./composed-tree.js";
 import { isComposing } from "./keyboard.js";
 import { Layer, type LayerCloseReason } from "./layer.js";
-import { startPositionLoop } from "./overlay-position.js";
+import { Positioner } from "./positioner.js";
 
 const TYPEAHEAD_RESET_MS = 500;
 const SUBMENU_OPEN_DELAY_MS = 100;
 const SUBMENU_CLOSE_DELAY_MS = 300;
+/** For this long after a panel opens over its trigger, a click there is still for the trigger. */
+const COVERED_TRIGGER_MS = 500;
 const BOTTOM_START_GAP_PX = 4;
-/** Less than half of an item, so that one at the edge of the panel is still in view. */
-const ENTRY_ANIMATION_PX = 16;
 const inputs = (...types: string[]) => types.map((type) => `input[type="${type}"]`).join(", ");
 const TOGGLE_INPUT = inputs("checkbox", "radio");
 const BUTTON = `button, summary, [role="button"], ${inputs("button", "color", "file", "image", "reset", "submit")}`;
@@ -18,7 +18,7 @@ const ENTER_PRESSES = `${BUTTON}, a[href]`;
 const INPUT_WITH_VERTICAL_ARROWS = `input[list], ${inputs("date", "datetime-local", "month", "number", "range", "time", "week")}`;
 const NAVIGATION_KEYS = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"];
 
-/** Clicks that already activated an item. Shared, because a click can outlive its controller. */
+/** Clicks that are done with. Shared, because a click can outlive its controller. */
 const activatingClicks = new WeakSet<Event>();
 
 /** Finds elements by the start of their text as the user types. */
@@ -86,12 +86,8 @@ export interface MenuControllerOptions {
   anchor?: () => DOMRect;
   placement: "bottom-start" | "inline-end";
   /**
-   * Keeps the panel where no ancestor clips it, and focus on an item scrolls only the panel. If it
-   * is too large, it has an inline `max-height` or `max-width`, and its CSS has to let it scroll.
-   * An inline `margin-right` and `right` keep its automatic width the same in every position. The
-   * page gets its own values of these properties back when the panel closes.
-   * It has no effect inside an ancestor that has a `clip-path`, or that is scaled, zoomed, rotated
-   * or skewed.
+   * @deprecated It has no effect: every panel stays where the user can see it, as `Positioner`
+   * says, and focus on an item scrolls only the panel.
    */
   keepVisible?: boolean;
   itemSelector: string;
@@ -128,13 +124,13 @@ export class MenuController {
   private _typeahead = new Typeahead();
   private _lifetime = new AbortController();
   private _openScope: AbortController | null = null;
+  private _openedAt = 0;
   /** On the root. A panel that its layer closes meanwhile waits in `_pendingClose`. */
   private _isActivating = false;
   private _pendingClose: { reason: LayerCloseReason; event?: Event } | null = null;
-  /** The inline styles that this wrote, and those of the page that they replaced. */
-  private _ownStyles = new Map<string, { own: string; page: string }>();
-  /** With `keepVisible`, where nothing clips the panel. */
-  private _visibleArea: Area | null = null;
+  private _positioner: Positioner;
+  /** While focus moves to an item that is in view, and so nothing scrolls. */
+  private _isFocusInView = false;
   /** Pending hover change: an open while closed, a close while open. */
   private _hoverTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -154,6 +150,16 @@ export class MenuController {
       // This class does it, in the order that `onOpenChange` promises.
       returnFocus: null,
       onClose: (reason, event) => this._handleLayerClose(reason, event),
+    });
+
+    this._positioner = new Positioner({
+      panel: () => content,
+      anchor: () => {
+        const { anchor, trigger } = this._options;
+        return anchor ? { getBoundingClientRect: anchor } : (trigger ?? null);
+      },
+      side: () => (options.placement === "bottom-start" ? "bottom" : "inline-end"),
+      gap: options.placement === "bottom-start" ? BOTTOM_START_GAP_PX : 0,
     });
 
     const { signal } = this._lifetime;
@@ -196,13 +202,13 @@ export class MenuController {
       const scope = new AbortController();
       this._openScope = scope;
       this._isOpen = true;
+      this._openedAt = performance.now();
       this._layer.open();
       this._options.onOpenChange(true);
       // The callback may have closed the panel again.
       if (scope.signal.aborted) return;
 
-      this._updatePosition();
-      startPositionLoop(this._updatePosition, scope.signal);
+      this._positioner.start(scope.signal);
     }
 
     if (focus !== "none") this.focusItem(this._items().at(focus === "first" ? 0 : -1));
@@ -233,7 +239,8 @@ export class MenuController {
     }
     const restoreFocus = this._isFocusLostBy(reason, event);
     this._closeSubmenus();
-    if (this._isOpen) this._finishClose(restoreFocus);
+    const isMoved = reason === "scroll" || reason === "resize";
+    if (this._isOpen) this._finishClose(restoreFocus, isMoved);
   }
 
   private _closePending(): void {
@@ -265,7 +272,10 @@ export class MenuController {
     this._children.forEach((child) => child.close());
   }
 
-  private _finishClose(restoreFocus: boolean): void {
+  private _finishClose(restoreFocus: boolean, isMoved = false): void {
+    // Its content can have changed since the last frame, and it keeps this place while it fades
+    // out. One that its page moved goes on with the page.
+    if (!isMoved) this._positioner.update();
     this._isOpen = false;
     this._pendingClose = null;
     this._openScope?.abort();
@@ -279,7 +289,6 @@ export class MenuController {
       if (this._openScope !== scope || this._lifetime.signal.aborted) return;
     }
     options.onOpenChange(false);
-    void this._restoreAfterExit();
     // The callback may have opened the panel again.
     if (restoreFocus && !options.returnFocus && !this._isOpen) options.trigger?.focus();
   }
@@ -317,7 +326,6 @@ export class MenuController {
     this._highlighted?.removeAttribute("data-highlighted");
     this._highlighted = null;
     this._isOpen = false;
-    this._restoreStyles();
   }
 
   // Items
@@ -379,9 +387,9 @@ export class MenuController {
 
   private _handleFocusIn = (event: FocusEvent): void => {
     if (!this._isOpen || !this._owns(event.target)) return;
-    // The browser scrolls to what gets the focus, and that scroll must not close the menu. With
-    // `keepVisible` it scrolls only the panel.
-    if (!this._options.keepVisible) this._layer.ignoreScroll(() => {});
+    // The browser scrolls to what gets the focus, and that scroll must not close the menu. A panel
+    // at a point does not go with the page: it would stay open with the item out of view.
+    if (!this._isFocusInView && !this._options.anchor) this._layer.ignoreScroll(() => {});
     this._highlight(this._itemFrom(event.target));
   };
 
@@ -398,6 +406,10 @@ export class MenuController {
   private _handleClickCapture = (event: MouseEvent): void => {
     const item = this._itemFrom(event.target);
     if (!item) return;
+    if (this._isForTrigger(event)) {
+      activatingClicks.add(event);
+      return;
+    }
     const activate = (current: Event) => {
       if (current !== event || !this._isOpen || !isEnabled(item)) return;
       activatingClicks.add(event);
@@ -406,6 +418,18 @@ export class MenuController {
     item.addEventListener("click", activate);
     setTimeout(() => item.removeEventListener("click", activate));
   };
+
+  /**
+   * Whether the user clicked where the trigger is, before seeing that the panel covers it: with a
+   * double click, or after the hover opened the panel. A click of the keyboard has no `detail`.
+   */
+  private _isForTrigger({ detail, timeStamp, clientX, clientY }: MouseEvent): boolean {
+    const { trigger, anchor } = this._options;
+    if (!detail || !trigger || anchor) return false;
+    if (timeStamp - this._openedAt > COVERED_TRIGGER_MS) return false;
+    const { left, top, right, bottom } = trigger.getBoundingClientRect();
+    return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
+  }
 
   /** For a listener of the item that enabled it, or that led to a new controller for the panel. */
   private _handleClick = (event: MouseEvent): void => {
@@ -489,37 +513,21 @@ export class MenuController {
 
   /** The browser scrolls every ancestor to an item, unless scrolling the panel shows it. */
   focusItem(item: HTMLElement | undefined): void {
-    item?.focus({ preventScroll: this._scrollPanelTo(item) });
-  }
-
-  /** Returns whether the item is in view then. */
-  private _scrollPanelTo(item: HTMLElement): boolean {
-    const visible = this._visibleArea;
-    if (!visible) return false;
-    const { content } = this._options;
-    const { left, top, right, bottom } = content.getBoundingClientRect();
-    // An entry animation still moves the panel. One that is further away is not where it should be.
-    const slack = content.getAnimations?.().length ? ENTRY_ANIMATION_PX : 1;
-    if (left < visible.left - slack || right > visible.right + slack) return false;
-    if (top < visible.top - slack || bottom > visible.bottom + slack) return false;
-
-    // The browser leaves this room too. A sticky label or footer covers that part of the panel.
-    const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(content);
-    const { scrollMarginTop, scrollMarginBottom } = getComputedStyle(item);
-    if (/%/.test(`${scrollPaddingTop}${scrollPaddingBottom}`)) return false;
-    // An entry animation can also scale the panel.
-    const scale = (bottom - top) / content.offsetHeight || 1;
-    const before = item.getBoundingClientRect();
-    const start = (before.top - top) / scale - content.clientTop;
-    const end = start + before.height / scale - content.clientHeight;
-    const above = start - toPx(scrollPaddingTop) - toPx(scrollMarginTop);
-    const below = end + toPx(scrollPaddingBottom) + toPx(scrollMarginBottom);
-    if (above < 0) content.scrollTop += above;
-    else if (below > 0) content.scrollTop += Math.min(above, below);
-
-    const after = item.getBoundingClientRect();
-    const area = clipArea({ left, top, right, bottom }, item, content);
-    return !!area && after.top >= area.top - 1 && after.bottom <= area.bottom + 1;
+    if (!item) return;
+    // The items can have changed since the last frame.
+    this._positioner.update();
+    const isInView = this._positioner.scrollTo(item);
+    // A smooth scroll of the browser goes on for many frames, and would close this menu.
+    const { scroll, anchor } = this._options;
+    const isJump = !isInView && scroll === "close" && !anchor;
+    if (isJump) {
+      this._layer.ignoreScroll(() =>
+        item.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" }),
+      );
+    }
+    this._isFocusInView = isInView;
+    item.focus({ preventScroll: isInView || isJump });
+    this._isFocusInView = false;
   }
 
   private _moveHorizontally(forward: boolean, current: HTMLElement | null): void {
@@ -624,113 +632,6 @@ export class MenuController {
     // In an editable element around the menu, the items are editable too.
     return !activeElement?.matches(this._options.itemSelector) && isField(activeElement);
   }
-
-  // Position
-
-  private _updatePosition = (): void => {
-    const { content, trigger, placement, keepVisible } = this._options;
-    const anchor = this._options.anchor?.() ?? trigger?.getBoundingClientRect();
-    if (!anchor) return;
-
-    const viewport = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
-    const { clientWidth, clientHeight } = document.documentElement;
-    // Without the scrollbars. In quirks mode, clientHeight is the height of the document.
-    const right = Math.min(viewport.right, clientWidth || Infinity);
-    const bottom = Math.min(viewport.bottom, clientHeight || Infinity);
-    const visible = keepVisible ? clipArea({ ...viewport, right, bottom }, content) : null;
-    const area = visible ?? viewport;
-    if (visible) {
-      // In a narrow root, the automatic width depends on `left`, and `left` on the width. This
-      // leaves room for all of it. With a `right` of the page, the panel would fill that room.
-      this._writeStyle("margin-right", "-99999px");
-      this._writeStyle("right", "auto");
-      this._limit("max-width", content.offsetWidth, area.right - area.left);
-      this._limit("max-height", content.offsetHeight, area.bottom - area.top);
-    }
-    const { offsetWidth: width, offsetHeight: height } = content;
-    const pickLeft = (preferred: number, opposite: number) =>
-      pickSide(preferred, opposite, width, area.left, area.right);
-    const pickTop = (preferred: number, opposite: number) =>
-      pickSide(preferred, opposite, height, area.top, area.bottom);
-    const isRtl = this._isRtl();
-    let left: number;
-    let top: number;
-    if (placement === "bottom-start") {
-      const below = anchor.bottom + BOTTOM_START_GAP_PX;
-      const above = anchor.top - BOTTOM_START_GAP_PX - height;
-      const rightAligned = anchor.right - width;
-      left = isRtl ? pickLeft(rightAligned, anchor.left) : pickLeft(anchor.left, rightAligned);
-      top = pickTop(below, above);
-    } else {
-      const leftSide = anchor.left - width;
-      left = isRtl ? pickLeft(leftSide, anchor.right) : pickLeft(anchor.right, leftSide);
-      top = pickTop(anchor.top, anchor.bottom - height);
-    }
-    if (visible) {
-      left = Math.max(area.left, Math.min(left, area.right - width));
-      top = Math.max(area.top, Math.min(top, area.bottom - height));
-    } else {
-      this._restoreStyles();
-    }
-    this._visibleArea = visible;
-
-    const origin = this._containingBlockOrigin();
-    content.style.left = `${left - origin.x}px`;
-    content.style.top = `${top - origin.y}px`;
-  };
-
-  /** Makes a panel of the given size fit. */
-  private _limit(name: "max-width" | "max-height", size: number, available: number): void {
-    // Without any visible part there is nothing to fit in.
-    if (available <= 0 || size <= available) return;
-    // With `box-sizing: content-box`, the limit does not count the padding and the border.
-    const { width, height } = getComputedStyle(this._options.content);
-    const inner = parseFloat(name === "max-width" ? width : height) || size;
-    this._writeStyle(name, `${Math.floor(available - (size - inner))}px`);
-  }
-
-  private _writeStyle(name: string, value: string): void {
-    const { style } = this._options.content;
-    const current = style.getPropertyValue(name);
-    const last = this._ownStyles.get(name);
-    style.setProperty(name, value);
-    this._ownStyles.set(name, {
-      own: style.getPropertyValue(name),
-      page: current === last?.own ? last.page : current,
-    });
-  }
-
-  /** The panel would change its size while it fades out. */
-  private async _restoreAfterExit(): Promise<void> {
-    const { content } = this._options;
-    const animations = (this._ownStyles.size && content.getAnimations?.()) || [];
-    if (animations.length) await Promise.allSettled(animations.map(({ finished }) => finished));
-    if (!this._isOpen) this._restoreStyles();
-  }
-
-  private _restoreStyles(): void {
-    const { style } = this._options.content;
-    this._ownStyles.forEach(({ own, page }, name) => {
-      // The page may have written another one meanwhile.
-      if (style.getPropertyValue(name) === own) style.setProperty(name, page);
-    });
-    this._ownStyles.clear();
-  }
-
-  /** Where `left: 0; top: 0` puts the panel, in viewport coordinates. */
-  private _containingBlockOrigin(): { x: number; y: number } {
-    const parent = this._options.content.offsetParent;
-    if (!parent) return { x: 0, y: 0 };
-    // A static body is reported as offsetParent, but the panel is placed from the document origin.
-    if (parent === document.body && getComputedStyle(parent).position === "static") {
-      return { x: -window.scrollX, y: -window.scrollY };
-    }
-    const rect = parent.getBoundingClientRect();
-    return {
-      x: rect.left + parent.clientLeft - parent.scrollLeft,
-      y: rect.top + parent.clientTop - parent.scrollTop,
-    };
-  }
 }
 
 /** Whether the user types or chooses a value in it, with keys that a menu uses too. */
@@ -763,70 +664,4 @@ function isKeyOfControl(
 
 function isEnabled(item: HTMLElement): boolean {
   return item.getAttribute("aria-disabled") !== "true";
-}
-
-/** In viewport coordinates. */
-type Area = Record<"left" | "top" | "right" | "bottom", number>;
-
-/** The values of `transform`, `rotate`, `scale`, `zoom` and `clip-path` that only move an element. */
-const ONLY_MOVES = /^(none|matrix\(1, 0, 0, 1, .*|0deg|1)?$/;
-
-/**
- * Cuts `area` down to what the overflow of the ancestors of `element`, up to `last`, shows.
- * Returns null when one of them does more than move it, as that is not known then.
- */
-function clipArea(area: Area, element: Element, last?: Element): Area | null {
-  const { documentElement: root, body } = document;
-  let clipping = clippingParent(element);
-  for (let box = parentOf(element); box; box = box === last ? null : parentOf(box)) {
-    const style = getComputedStyle(box);
-    const effects = [style.transform, style.rotate, style.scale, style.zoom, style.clipPath];
-    // An entry animation of the panel, which is `last`, does not count.
-    if (box !== last && !effects.every((value) => ONLY_MOVES.test(value ?? ""))) return null;
-    if (box !== clipping || box === root) continue;
-    clipping = clippingParent(box);
-
-    const containsPaint =
-      /paint|strict|content/.test(style.contain) || style.contentVisibility === "auto";
-    // The overflow of the body applies to the viewport, unless the root element has its own.
-    const isOfViewport = box === body && getComputedStyle(root).overflowX === "visible";
-    // Overflow does not apply to the rows of a table, nor to groups of them.
-    if (isOfViewport || /^table-(row|header|footer)/.test(style.display)) continue;
-    const rect = box.getBoundingClientRect();
-    const left = rect.left + box.clientLeft;
-    const top = rect.top + box.clientTop;
-    // An inline element has no client size and does not clip, whatever its overflow is.
-    if ((containsPaint || style.overflowX !== "visible") && box.clientWidth > 0) {
-      area.left = Math.max(area.left, left);
-      area.right = Math.min(area.right, left + box.clientWidth);
-    }
-    if ((containsPaint || style.overflowY !== "visible") && box.clientHeight > 0) {
-      area.top = Math.max(area.top, top);
-      area.bottom = Math.min(area.bottom, top + box.clientHeight);
-    }
-  }
-  return area;
-}
-
-/** The next ancestor whose overflow applies to `element`. A positioned one skips static ones. */
-function clippingParent(element: Element): Element | null {
-  const { position } = getComputedStyle(element);
-  if (position === "absolute" || position === "fixed") return (element as HTMLElement).offsetParent;
-  return parentOf(element);
-}
-
-function parentOf(element: Element): Element | null {
-  const { host = null } = element.getRootNode() as Partial<ShadowRoot>;
-  return element.assignedSlot ?? element.parentElement ?? host;
-}
-
-/** `auto` is 0. */
-function toPx(length: string): number {
-  return parseFloat(length) || 0;
-}
-
-/** Returns `preferred` unless it does not fit between `min` and `max`, and `opposite` does. */
-function pickSide(preferred: number, opposite: number, size: number, min: number, max: number) {
-  const fits = (start: number) => start >= min && start + size <= max;
-  return !fits(preferred) && fits(opposite) ? opposite : preferred;
 }

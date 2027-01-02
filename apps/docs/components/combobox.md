@@ -209,6 +209,20 @@ Si el combobox está en un panel propio de la aplicación y un clic que empezó 
 
 Wrapper del input nativo. Gestiona la vinculación ARIA con el listbox.
 
+#### Qué `<input>` usa
+
+El campo es el primer `<input>` de texto que haya dentro: sin `type`, o con `text`, `search`, `email`, `tel` o `url`. Un `type` que el navegador no conoce también cuenta, porque lo trata como `text`.
+
+Los demás tipos, como `checkbox`, `hidden`, `password` o `number`, no son el campo y se quedan como están. Si no hay ninguno de texto, el componente añade un `<input type="text">` al final.
+
+Puedes añadir o reemplazar el `<input>` después: el componente usa el nuevo y retira el que había añadido. Para no añadir uno de más, espera a que termine el código que crea el elemento o, mientras el navegador lee el HTML de la página, al evento `DOMContentLoaded`. Hasta entonces, la propiedad `nativeInput` de `hp-combobox-input` es `null`.
+
+#### Pulsar el campo
+
+Pulsar cualquier parte de `hp-combobox-input`, como su relleno o un icono, equivale a pulsar el `<input>`: le da el foco y abre la lista. Funciona con cualquier CSS, con ratón, pantalla táctil o lápiz. Si el `<input>` ya tiene el foco, lo conserva, con el cursor donde estaba.
+
+Los controles que pongas dentro, como un botón para limpiar, un enlace, otro `<input>`, el `<label>` de otro control o un elemento con `tabindex`, reciben su propia pulsación. Para que otro elemento no dé el foco al `<input>`, cancela su `mousedown` con `preventDefault()`. Con el combobox deshabilitado, pulsar el campo no hace nada.
+
 #### Atributos ARIA gestionados automáticamente (en el `<input>` interno)
 
 - `role="combobox"` — Identifica el elemento como un combobox.
@@ -294,6 +308,6 @@ Mientras la lista está abierta, el foco se queda en el `<input>` y `aria-active
 - El foco vuelve al `<input>` sin desplazar la página.
 - Cuando el componente devuelve el foco al `<input>`, lo hace antes de emitir `hp-change` y `hp-close`. Si un listener de `hp-close` mueve el foco, se queda donde lo dejó. Si lo mueve un listener de `hp-change`, solo se queda donde lo dejó cuando está fuera del combobox: la lista se cierra después de `hp-change`, y ese cierre devuelve al `<input>` el foco que esté en otro control dentro del combobox.
 - Si la tecla que cierra es `Tab`, el foco también se queda donde lo dejó el listener: ese `Tab` queda cancelado y no llega a los elementos que rodean el combobox ni a `document`.
-- El `<input>` abre la lista al recibir el foco, con el ratón o con el teclado, y con un clic aunque ya lo tenga. Un clic con la lista abierta la deja abierta.
+- El `<input>` abre la lista al recibir el foco, con el ratón o con el teclado, y con un clic aunque ya lo tenga, también en el relleno del campo. Un clic con la lista abierta la deja abierta.
 - La lista sigue cerrada cuando el foco vuelve sin que el usuario vaya al `<input>`: cuando lo devuelve el propio componente, un menú (`role="menu"`), un modal (`aria-modal="true"`) o un `<dialog>` nativo que se cierra, o la ventana al volver de otra. Si el usuario llega con `Tab` desde un menú o un modal, se abre.
 - Dentro de un `<label>` que contiene el combobox, el clic que elige una opción queda cancelado (`preventDefault()`): si no, el `<label>` volvería a abrir la lista. El clic en un enlace, un botón o un campo dentro de la opción no se cancela.

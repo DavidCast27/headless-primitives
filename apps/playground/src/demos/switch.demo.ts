@@ -1,4 +1,5 @@
 import { ComponentDemo } from "../types";
+import "@demo-styles/switch.css";
 import "../styles/switch.css";
 
 export const switchDemo: ComponentDemo = {

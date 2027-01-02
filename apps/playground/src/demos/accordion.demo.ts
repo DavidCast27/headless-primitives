@@ -1,5 +1,5 @@
 import "@headless-primitives/accordion";
-import "../styles/accordion.css";
+import "@demo-styles/accordion.css";
 
 export const accordionDemo = {
   title: "Accordion",

@@ -2133,6 +2133,13 @@ describe("dismissal and position", () => {
     for (const type of ["hp-open", "hp-close", "hp-select"]) {
       menu.addEventListener(type, () => events.push(type));
     }
+    // happy-dom has no layout: the panel is where its inline styles put it in the scroller
+    content().getBoundingClientRect = () => {
+      const { x, y } = scroller.getBoundingClientRect();
+      const { style, offsetWidth, offsetHeight } = content();
+      const [left, top] = [parseFloat(style.left) || 0, parseFloat(style.top) || 0];
+      return new DOMRect(x + left, y + top, offsetWidth, offsetHeight);
+    };
     input.focus();
     rightClick(120, 80);
     expect(menu.open).toBe(true);
@@ -2298,6 +2305,8 @@ describe("dismissal and position", () => {
     menu.close();
     scroller.getBoundingClientRect = () => new DOMRect(100, 50, 400, 200);
     Object.defineProperties(scroller, {
+      offsetWidth: { value: 400 },
+      offsetHeight: { value: 200 },
       clientWidth: { value: 400 },
       clientHeight: { value: 200 },
     });
@@ -2307,8 +2316,6 @@ describe("dismissal and position", () => {
       offsetHeight: { get: () => Math.min(500, limit()) },
       offsetParent: { value: scroller },
     });
-    content().style.boxSizing = "border-box";
-    content().style.height = "500px";
     rightClick(450, 240);
 
     expect(content().style.maxHeight).toBe("200px");
