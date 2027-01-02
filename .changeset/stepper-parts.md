@@ -1,0 +1,10 @@
+---
+"@headless-primitives/stepper": patch
+---
+
+The parts of `hp-stepper` work when they arrive late or take the place of others.
+
+- A panel that arrives after its step is visible if that step is active. Before, it stayed hidden, without `aria-hidden`, until the active step changed.
+- A new `hp-stepper-list`, `hp-stepper-prev` or `hp-stepper-next` gets its orientation or its disabled state when it arrives.
+- When steps are added or removed, the stepper is up to date in a microtask, and not in the next frame. If the last step was active and it is removed, `hp-change` is emitted then too.
+- `goTo()` with something that is not a step, such as `null` or `undefined`, does nothing. Before, it went to the first step.

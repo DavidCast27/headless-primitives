@@ -1,4 +1,12 @@
-import { HeadlessElement, customElement, oneOf, toNumber } from "@headless-primitives/utils";
+import {
+  HeadlessElement,
+  Parts,
+  customElement,
+  oneOf,
+  ownParts,
+  reportPart,
+  toNumber,
+} from "@headless-primitives/utils";
 import { property } from "lit/decorators.js";
 import type { StepCompleteDetail, StepState } from "./types.js";
 
@@ -17,8 +25,21 @@ export class Stepper extends HeadlessElement {
   private _pending: number | null = null;
   /** True while there are no items, and then until the step that has to be active arrives. */
   private _filling = true;
-  private _itemCount = 0;
-  private _checkScheduled = false;
+  /** The items of the last sync. */
+  private _items: HTMLElement[] = [];
+
+  private _parts = new Parts({
+    root: this,
+    names: [],
+    // They report too, but the root hears about all that changed at once: with half of the steps
+    // gone, it would leave the active one.
+    observed: ["list", "item", "panel", "prev", "next", "finish"].map(
+      (name) => `hp-stepper-${name}`,
+    ),
+    onChange: () => {
+      if (!this._done) this._sync();
+    },
+  });
 
   @property({ type: Number })
   get value(): number {
@@ -92,6 +113,7 @@ export class Stepper extends HeadlessElement {
 
     this.addEventListener("keydown", this._boundHandleKeyDown);
 
+    this._parts.connect();
     this._sync();
     requestAnimationFrame(() => this._sync());
   }
@@ -99,6 +121,7 @@ export class Stepper extends HeadlessElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener("keydown", this._boundHandleKeyDown);
+    this._parts.disconnect();
   }
 
   attributeChangedCallback(name: string, old: string | null, next: string | null) {
@@ -154,32 +177,30 @@ export class Stepper extends HeadlessElement {
    */
   goTo(index: number) {
     if (this._done) return;
-    const total = this._totalSteps();
-    if (index < 0 || index >= total) return;
-    if (this._linear && index > this._value + 1) return;
-    this.value = index;
+    const step = toNumber(index, -1);
+    if (step < 0 || step >= this._totalSteps()) return;
+    if (this._linear && step > this._value + 1) return;
+    this.value = step;
   }
 
   // ---------------------------------------------------------------------------
   // Internal helpers
   // ---------------------------------------------------------------------------
 
-  /** The parts of this stepper, without the ones of a stepper inside a panel. */
-  private _own(selector: string): HTMLElement[] {
-    const parts = Array.from(this.querySelectorAll<HTMLElement>(selector));
-    return parts.filter((part) => part.closest("hp-stepper") === this);
-  }
-
   private _totalSteps(): number {
-    const items = this._own("hp-stepper-item");
+    const items = ownParts(this, "hp-stepper-item");
     return items.length > 0 ? items.length : Math.max(0, Math.floor(this._steps));
   }
 
   /** Makes `_value` the index of a step, if there are steps. Returns whether to report it. */
   private _settleValue(): boolean {
+    const items = ownParts(this, "hp-stepper-item");
+    // None of the ones of before is left: the steps are arriving again.
+    if (!items.some((item) => this._items.includes(item))) this._filling = true;
+    this._items = items;
+    const hasItems = items.length > 0;
     const total = this._totalSteps();
     if (total === 0) return false;
-    const hasItems = this._own("hp-stepper-item").length > 0;
     if (this._pending !== null && this._pending < total) {
       this._value = this._pending;
       this._pending = null;
@@ -196,30 +217,17 @@ export class Stepper extends HeadlessElement {
     return true;
   }
 
-  /** Steps call this when they come (1) and go (-1). */
-  _countItem(change: 1 | -1) {
-    this._itemCount += change;
-    if (this._itemCount === 0) this._filling = true;
-    if (this._checkScheduled) return;
-    this._checkScheduled = true;
-    // They call one by one, so this waits for all of them.
-    requestAnimationFrame(() => {
-      this._checkScheduled = false;
-      if (!this._done) this._sync();
-    });
-  }
-
   _sync() {
     const canReport = this._settleValue();
     try {
       this.setAttribute("data-orientation", this._orientation);
 
-      const list = this._own("hp-stepper-list")[0];
+      const list = ownParts(this, "hp-stepper-list")[0];
       if (list) list.setAttribute("aria-orientation", this._orientation);
 
       const current = this._value;
-      const items = this._own("hp-stepper-item");
-      const panels = this._own("hp-stepper-panel");
+      const items = this._items;
+      const panels = ownParts(this, "hp-stepper-panel");
 
       items.forEach((item, i) => {
         const state: StepState = i < current ? "completed" : i === current ? "active" : "pending";
@@ -256,9 +264,9 @@ export class Stepper extends HeadlessElement {
       }
 
       // Sync prev/next/finish buttons
-      const prevBtns = this._own("hp-stepper-prev");
-      const nextBtns = this._own("hp-stepper-next");
-      const finishBtns = this._own("hp-stepper-finish");
+      const prevBtns = ownParts(this, "hp-stepper-prev");
+      const nextBtns = ownParts(this, "hp-stepper-next");
+      const finishBtns = ownParts(this, "hp-stepper-finish");
       const total = this._totalSteps();
       const isLast = current >= total - 1;
 
@@ -295,10 +303,10 @@ export class Stepper extends HeadlessElement {
     const step = (event.target as Element).closest("hp-stepper-item");
     if (step?.closest("hp-stepper") !== this) return;
 
-    const list = this._own("hp-stepper-list")[0];
+    const list = ownParts(this, "hp-stepper-list")[0];
     if (!list) return;
 
-    const items = this._own("hp-stepper-item").filter(
+    const items = ownParts(this, "hp-stepper-item").filter(
       (item) => item.getAttribute("aria-disabled") !== "true",
     );
 
@@ -367,6 +375,7 @@ export class StepperList extends HeadlessElement {
     this.setAttribute("aria-orientation", "horizontal");
     this.setAttribute("data-hp-component", "stepper-list");
     this.setAttribute("data-hp-stepper-list", "");
+    reportPart(this);
   }
 }
 
@@ -388,8 +397,6 @@ export class StepperItem extends HeadlessElement {
   }
 
   private _boundHandleClick = this._handleClick.bind(this);
-  /** Kept because a step that was removed is no longer inside its stepper. */
-  private _root: Stepper | null = null;
 
   connectedCallback() {
     super.connectedCallback();
@@ -404,15 +411,12 @@ export class StepperItem extends HeadlessElement {
     this.addEventListener("click", this._boundHandleClick);
     this._sync();
     requestAnimationFrame(() => this._sync());
-    this._root = this.closest<Stepper>("hp-stepper");
-    this._root?._countItem(1);
+    reportPart(this);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener("click", this._boundHandleClick);
-    this._root?._countItem(-1);
-    this._root = null;
   }
 
   private _sync() {
@@ -455,6 +459,7 @@ export class StepperPanel extends HeadlessElement {
     if (!this.hasAttribute("data-state")) {
       this.setAttribute("data-state", "hidden");
     }
+    reportPart(this);
   }
 }
 
@@ -471,6 +476,7 @@ export class StepperPrev extends HeadlessElement {
     this.setAttribute("data-hp-component", "stepper-prev");
     this.setAttribute("data-hp-stepper-nav", "prev");
     this.addEventListener("click", this._boundHandleClick);
+    reportPart(this);
   }
 
   disconnectedCallback() {
@@ -498,6 +504,7 @@ export class StepperNext extends HeadlessElement {
     this.setAttribute("data-hp-component", "stepper-next");
     this.setAttribute("data-hp-stepper-nav", "next");
     this.addEventListener("click", this._boundHandleClick);
+    reportPart(this);
   }
 
   disconnectedCallback() {
@@ -528,7 +535,7 @@ export class StepperFinish extends HeadlessElement {
     // Initial state — disabled until the root syncs
     this.setAttribute("aria-disabled", "true");
     this.toggleAttribute("disabled", true);
-    requestAnimationFrame(() => this.closest<Stepper>("hp-stepper")?._sync());
+    reportPart(this);
   }
 
   disconnectedCallback() {

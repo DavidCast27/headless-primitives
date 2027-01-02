@@ -110,10 +110,6 @@ export const partsFailures: Record<string, Record<string, string>> = {
     "M4 in use": "a copy repeats the id of the legend, and refers to the one of the original",
   },
 
-  stepper: {
-    "M2 content": "a new panel has no `aria-hidden` until the first use",
-  },
-
   tree: {
     "M1 one by one": "with late items, none of them is a tab stop",
     "M1 together": "with late items, none of them is a tab stop",
