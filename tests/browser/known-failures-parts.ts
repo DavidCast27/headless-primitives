@@ -26,13 +26,6 @@ export const partsFailures: Record<string, Record<string, string>> = {
     "M6 before the trigger": "it takes the input and the list of the one inside",
   },
 
-  "navigation-menu": {
-    "M2 content": "the trigger refers to the panel that is gone",
-    "M4 at rest": "a copy repeats the ids, and its parts refer to those of the original",
-    "M4 in use": "a copy repeats the ids, and its parts refer to those of the original",
-    "M6 before the trigger": "it takes the trigger of the one inside",
-  },
-
   tooltip: {
     "M1 one by one": "late parts do nothing",
     "M1 together": "late parts do nothing",
