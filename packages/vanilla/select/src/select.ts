@@ -190,8 +190,8 @@ export class HeadlessSelect extends FormAssociatedElement {
     this.value = this._defaultValue ?? null;
   }
 
-  formStateRestoreCallback(state: string | null) {
-    this.value = state;
+  formStateRestoreCallback(state: string, mode?: "restore" | "autocomplete") {
+    this.value = mode === "autocomplete" ? state : JSON.parse(state);
   }
 
   private _setupRefs() {
@@ -693,7 +693,9 @@ export class HeadlessSelect extends FormAssociatedElement {
   private _syncFormValue() {
     // An empty value is the one of an option, such as "None", or what the page writes to clear it.
     const isEmpty = this._value === "" && !this._currentItem();
-    this.setFormValue(this.isDisabled || isEmpty ? null : this._value, this._value);
+    const entry = this.isDisabled || isEmpty ? null : this._value;
+    // As JSON: a browser does not give a null back, and the value of the markup would return.
+    this.setFormValue(entry, JSON.stringify(this._value));
   }
 
   private _sync() {

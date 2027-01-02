@@ -161,7 +161,7 @@ describe("reset of the form around hp-select", () => {
 });
 
 describe("hp-select restored by the browser", () => {
-  it.each(["b", ""])("gets %j back, with no event", async (value) => {
+  it.each(["b", "", null])("gets %j back, with no event", async (value) => {
     const { select } = await mount();
     select.value = value;
     // Saved also while nothing is sent.
@@ -172,6 +172,12 @@ describe("hp-select restored by the browser", () => {
     select.formStateRestoreCallback(state);
     expect(select.value).toBe(value);
     expect(events).toEqual([]);
+  });
+
+  it("gets the value itself when the browser fills the form in", async () => {
+    const { select } = await mount();
+    select.formStateRestoreCallback("b", "autocomplete");
+    expect(select.value).toBe("b");
   });
 });
 
