@@ -32,13 +32,18 @@ export interface ListFocusOptions {
   fallback?(): HTMLElement | null;
 }
 
-/** The item that has the focus, with the list as it was while the item could be used. */
+/** The item that has the focus, with the list as it was then. */
 interface Place {
   item: HTMLElement;
   /** The item, or what has the focus inside it. */
   focused: Element;
+  /** Whether it lost the focus while it could have it, so not because of a change in it. */
+  wasTaken?: boolean;
   entries: { item: HTMLElement; value: string | null }[];
 }
+
+/** Whether it tells an item from the others. The page can set a number, and `0` does. */
+const isValue = (value: string | null | undefined): value is string => (value ?? "") !== "";
 
 /** Whether no element has the focus, as after the focused one leaves the document. */
 const isLost = (active: Element | null) =>
@@ -54,6 +59,10 @@ const hasConnected = (item: HTMLElement) =>
 /**
  * Keeps the focus of a list whose items take it: one tab stop while an item can be used, and the
  * focus on a neighbour when the focused item is removed, hidden or disabled.
+ *
+ * The focus goes to a neighbour only if what had it cannot have it any more: it left, or it is
+ * hidden, inert or disabled. It never does because the user or the page took the focus away. What
+ * has it can be the item, or a control inside it, which can still work in a disabled item.
  *
  * It finds out by itself about the items that come, leave or change their attributes: it moves the
  * focus in a microtask, and brings the tab stop up to date in the next frame. `ListNavigation` says
@@ -98,6 +107,8 @@ export class ListFocus {
     this._listeners = new AbortController();
     const { signal } = this._listeners;
     this._root.addEventListener("focusin", () => this.sync(), { signal });
+    // In the capture phase, to run before the page answers by disabling or hiding it.
+    this._root.addEventListener("blur", this._handleBlur, { capture: true, signal });
     this._root.addEventListener("focusout", this._handleFocusOut, { signal });
     // What changes around the list, or in a stylesheet, is not observed: look again right before
     // the browser moves the focus.
@@ -106,10 +117,7 @@ export class ListFocus {
     window.addEventListener("keydown", this._handleTabEnd, { signal });
     // Not `pointerdown`: the focus moves with this one, which a tap sends when it ends.
     window.addEventListener("mousedown", this._handlePress, { signal });
-    this._observer ??= new MutationObserver((records) => {
-      this._recover(records);
-      this._syncSoon();
-    });
+    this._observer ??= new MutationObserver(this._handleRecords);
     // Every attribute, because a stylesheet can hide an item by any of them.
     this._observer.observe(this._root, { childList: true, subtree: true, attributes: true });
   }
@@ -158,7 +166,7 @@ export class ListFocus {
     const active = deepActiveElement(this._root);
     const current = active && this._itemAround(active, items);
     const isCurrentUsable = !!current && this._navigation.isUsable(current);
-    if (isCurrentUsable && canTakeFocus(active!, this._root)) {
+    if (current && this._canHaveFocus(current, active!)) {
       this._remember(current, active!, items);
     } else if (this._place) {
       queueMicrotask(() => this._recover());
@@ -212,7 +220,7 @@ export class ListFocus {
     this._place = { item, focused, entries };
     // `markUsed()` can have named another one since this one got the focus.
     if (!isNew) return;
-    this._lastUsed = item;
+    if (this._isUsable(item)) this._lastUsed = item;
     this._isInView = true;
     this._viewObserver?.disconnect();
     // jsdom does not have it.
@@ -291,6 +299,26 @@ export class ListFocus {
     });
   }
 
+  private _handleBlur = () => {
+    const place = this._place;
+    // When the window loses the focus, the element keeps it for when the user comes back.
+    if (!place || this._holdsFocus(place.item)) return;
+    place.wasTaken = this._canHaveFocus(place.item, place.focused);
+    // After a press of the user, this runs before the page can answer by removing the item. After
+    // a script, it runs when that ends, and the records tell whether the item moved.
+    queueMicrotask(() => {
+      if (this._place !== place) return;
+      const records = this._observer!.takeRecords();
+      if (records.length) this._handleRecords(records);
+      else if (this._canHaveFocus(place.item, place.focused)) this._forget();
+    });
+  };
+
+  private _handleRecords = (records: MutationRecord[]) => {
+    this._recover(records);
+    this._syncSoon();
+  };
+
   private _handleFocusOut = (event: FocusEvent) => {
     const next = event.relatedTarget as Node | null;
     // The `focusin` of the next one does it all.
@@ -313,25 +341,49 @@ export class ListFocus {
     return !!active && composedPathOf(active).includes(item);
   }
 
+  /** Whether the item, or the control inside it, is in the list and works. */
+  private _canHaveFocus(item: HTMLElement, focused: Element) {
+    if (focused === item) return this._isInUse(item);
+    const path = composedPathOf(focused);
+    return (
+      path.includes(item) &&
+      path.includes(this._root) &&
+      canTakeFocus(focused, this._root) &&
+      // `canTakeFocus()` does not read it on our elements, such as hp-button.
+      !(focused as { disabled?: boolean }).disabled
+    );
+  }
+
   private _recover(records: MutationRecord[] = []) {
     const place = this._place;
     if (!place) return;
     const { item, focused } = place;
-    const holdsFocus = this._holdsFocus(item);
-    if (!holdsFocus && !this._isFocusLost()) return this._forget();
+    const active = deepActiveElement(this._root);
+    const isInUse = this._isInUse(item);
+    if (active && composedPathOf(active).includes(item)) {
+      // The second one: the user pressed the disabled item, and left a control inside it that works.
+      if (isInUse || [active, focused].some((each) => this._canHaveFocus(item, each))) return;
+      return this._giveFocus(this._successorOf(place));
+    }
+    if (!isLost(active)) return this._forget();
 
-    if (!this._isInUse(item)) return this._giveFocus(this._successorOf(place));
-    // To move an element, or to remove it, takes the focus from it.
+    // To move an element, or to remove it, takes the focus from it. Some browsers tell it as if
+    // the page had taken it.
     const path = composedPathOf(focused);
     const hasMoved = records.some(({ removedNodes }) =>
       Array.from(removedNodes).some((node) => path.includes(node)),
     );
-    if (holdsFocus || !hasMoved) return;
-    if (path.includes(item) && canTakeFocus(focused, this._root)) return this._giveFocus(focused);
-    // What had the focus was inside the item, maybe in a list that is going to give it to another
-    // of its own items.
+    if (this._canHaveFocus(item, focused)) {
+      if (hasMoved) this._giveFocus(focused);
+      return;
+    }
+    const isThere = !hasMoved && path.includes(this._root);
+    if (isThere && (isInUse || place.wasTaken)) return;
+    if (focused === item) return this._giveFocus(this._successorOf(place));
+    // It was inside the item, maybe in a list that is going to give the focus to another of its own
+    // items. If not, it is for the item, while that can be used.
     queueMicrotask(() => {
-      if (this._place === place && this._isFocusLost()) this._giveFocus(item);
+      if (this._place === place && this._isFocusLost()) this._giveFocus(this._successorOf(place));
     });
   }
 
@@ -369,13 +421,13 @@ export class ListFocus {
     const byValue = new Map<string, HTMLElement>();
     for (const each of usable) {
       const value = itemValue?.(each);
-      if (value && !byValue.has(value)) byValue.set(value, each);
+      if (isValue(value) && !byValue.has(value)) byValue.set(value, each);
     }
     const index = entries.findIndex((entry) => entry.item === item);
     const before = entries.slice(0, index).reverse();
     for (const entry of [...entries.slice(index), ...before]) {
       if (elements.has(entry.item)) return entry.item;
-      const same = entry.value && byValue.get(entry.value);
+      const same = isValue(entry.value) && byValue.get(entry.value);
       if (same) return same;
     }
     // Every element and value is new: stay at the same place.

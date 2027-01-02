@@ -83,6 +83,34 @@ test("hp-color-picker takes a value and a name set early", async ({ page }) => {
   expect(await changes(page)).toEqual([]);
 });
 
+test("hp-combobox shows a value and sends a name set early", async ({ page }) => {
+  const markup = `<hp-combobox value="a">
+    <hp-combobox-input><input /></hp-combobox-input>
+    <hp-combobox-content>
+      <hp-combobox-option value="a">Apple</hp-combobox-option>
+      <hp-combobox-option value="b">Banana</hp-combobox-option>
+    </hp-combobox-content>
+  </hp-combobox>`;
+  const combobox = await load(page, "combobox", markup, `element.value = "b"; element.name = "n"`);
+  await expect(combobox.locator("input")).toHaveValue("Banana");
+  expect(await sent(page)).toBe("n=b");
+  // As in a native control, the default is what the markup says.
+  await page.evaluate(() => (document.getElementById("form") as HTMLFormElement).reset());
+  await expect(combobox.locator("input")).toHaveValue("Apple");
+  expect(await sent(page)).toBe("n=a");
+  expect(await changes(page)).toEqual([]);
+});
+
+test("a value set early does not hide what is written in hp-pin-input", async ({ page }) => {
+  const markup = `<hp-pin-input name="n"></hp-pin-input>`;
+  const pin = await load(page, "pin-input", markup, `element.value = "99"`);
+  await pin.locator("input").first().click();
+  await page.keyboard.type("12");
+  await expect(pin).toHaveJSProperty("value", "12");
+  expect(await sent(page)).toBe("n=12");
+  expect(await changes(page)).toEqual([{ value: "1" }, { value: "12" }]);
+});
+
 const CONTROLS = [
   ["checkbox", `<hp-checkbox name="n" checked>Accept</hp-checkbox>`, "n=on"],
   ["switch", `<hp-switch name="n" checked>Sound</hp-switch>`, "n=on"],
@@ -96,8 +124,14 @@ const CONTROLS = [
     `<hp-select name="n" value="a"><hp-select-trigger></hp-select-trigger></hp-select>`,
     "n=a",
   ],
+  [
+    "combobox",
+    `<hp-combobox name="n" value="a"><hp-combobox-input></hp-combobox-input></hp-combobox>`,
+    "n=a",
+  ],
   ["slider", `<hp-slider name="n" value="30"></hp-slider>`, "n=30"],
   ["color-picker", `<hp-color-picker name="n" value="#ff0000"></hp-color-picker>`, "n=%23ff0000"],
+  ["pin-input", `<hp-pin-input name="n"></hp-pin-input>`, "n="],
 ] as const;
 
 for (const [name, markup, data] of CONTROLS) {

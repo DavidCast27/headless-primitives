@@ -61,7 +61,6 @@ export const knownFailures: Record<string, Record<string, string>> = {
     "hp-combobox.value = undefined after another value": "#281",
     'hp-combobox.value = "" after another value': "#281",
     "hp-combobox.value cleared by Vue after another value": "#281",
-    "hp-combobox.value before it is connected": "the input stays empty",
   },
 
   command: {

@@ -336,16 +336,19 @@ describe("keyboard of hp-stepper", () => {
       expect(focused()).toBe("a");
     });
 
-    it("does it too when the focus is on a button inside the step", async () => {
+    it("leaves it on a button inside the step, and does it when that button leaves", async () => {
       const stepper = await setup({ attributes: 'linear value="2"' });
       el("c").innerHTML = "<button id='inner'>Edit</button>";
       el("inner").focus();
 
-      stepper.prev();
-      await settle();
-      expect(focused()).toBe("inner");
+      // The first time the step is still the one after the active one.
+      for (const stop of ["c", "a"]) {
+        stepper.prev();
+        await settle();
+        expect([focused(), tabStops()]).toEqual(["inner", [stop]]);
+      }
 
-      stepper.prev();
+      el("inner").remove();
       await settle();
       expect(focused()).toBe("a");
     });

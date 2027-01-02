@@ -84,6 +84,9 @@ describe("a press on the field of hp-combobox, around its input", () => {
     `<select></select>`,
     `<span tabindex="0">Clear</span>`,
     `<span contenteditable>Note</span>`,
+    `<span role="button">Clear</span>`,
+    // A disabled hp-button, which has no tabindex.
+    `<hp-button role="button" aria-disabled="true"><svg></svg></hp-button>`,
   ])("leaves the press to %s", async (other) => {
     const { combobox, control } = await mount(`${other}<input id="input" />`);
     const target = control.firstElementChild!;

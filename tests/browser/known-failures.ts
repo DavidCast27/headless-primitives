@@ -96,13 +96,7 @@ export const knownFailures: Record<string, KnownFailures> = {
 
   "radio-group in a toolbar": {},
 
-  accordion: {
-    "K1 disabled": "the keys do not get past it",
-    K2: "the keys do not get past it",
-    K5: "it cancels them",
-    "K6 without the ends": "the keys do not leave the item",
-    K9: "the focus goes to <body>",
-  },
+  accordion: {},
 
   "toggle-group": {},
 
