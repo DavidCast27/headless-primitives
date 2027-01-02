@@ -88,11 +88,6 @@ export const partsFailures: Record<string, Record<string, string>> = {
     "M6 before the trigger": "its control takes the label and the description of the one inside",
   },
 
-  fieldset: {
-    "M4 at rest": "a copy repeats the id of the legend, and refers to the one of the original",
-    "M4 in use": "a copy repeats the id of the legend, and refers to the one of the original",
-  },
-
   stepper: {
     "M2 content": "a new panel has no `aria-hidden` until the first use",
   },
@@ -108,11 +103,6 @@ export const partsFailures: Record<string, Record<string, string>> = {
     "M1 together": "each late item is a tab stop until the first key",
     "M6 after the trigger": "it takes the items of the one inside",
     "M6 before the trigger": "it takes the items of the one inside",
-  },
-
-  resizable: {
-    "M4 at rest": "a copy repeats the ids, and its parts refer to those of the original",
-    "M4 in use": "a copy repeats the ids, and its parts refer to those of the original",
   },
 
   "scroll-area": {

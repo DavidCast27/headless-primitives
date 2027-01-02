@@ -140,6 +140,54 @@ describe("hp-fieldset-legend", () => {
   });
 });
 
+describe("hp-fieldset-legend in a copy, or in another fieldset", () => {
+  const mount = (legend: string, attributes = "") => {
+    document.body.innerHTML = `<hp-fieldset ${attributes}>${legend}</hp-fieldset>`;
+    return document.body.firstElementChild as HeadlessFieldset;
+  };
+  const legendOf = (fieldset: Element) => fieldset.querySelector("hp-fieldset-legend")!;
+  const LEGEND = "<hp-fieldset-legend>Address</hp-fieldset-legend>";
+
+  afterEach(() => document.body.replaceChildren());
+
+  it("gives the copy its own id, and leaves the original", () => {
+    const original = mount(LEGEND);
+    const before = original.outerHTML;
+    const copy = original.cloneNode(true) as HeadlessFieldset;
+    document.body.append(copy);
+    expect(legendOf(copy).id).toBe(`${copy.baseId}-legend`);
+    expect(copy.getAttribute("aria-labelledby")).toBe(legendOf(copy).id);
+    expect(legendOf(copy).id).not.toBe(legendOf(original).id);
+    expect(original.outerHTML).toBe(before);
+  });
+
+  it("keeps the ids and the references of the author in the copy", () => {
+    for (const [legend, attributes, name] of [
+      ['<hp-fieldset-legend id="mine"></hp-fieldset-legend>', "", "mine"],
+      [LEGEND, 'aria-labelledby="title"', "title"],
+    ]) {
+      const copy = mount(legend, attributes).cloneNode(true) as HeadlessFieldset;
+      document.body.append(copy);
+      expect(copy.getAttribute("aria-labelledby")).toBe(name);
+      if (name === "mine") expect(legendOf(copy).id).toBe("mine");
+    }
+  });
+
+  it("is still named by the first of two legends", () => {
+    const fieldset = mount(`${LEGEND}<hp-fieldset-legend id="second"></hp-fieldset-legend>`);
+    expect(fieldset.getAttribute("aria-labelledby")).toBe(`${fieldset.baseId}-legend`);
+  });
+
+  it("gives a legend that moves the id of the fieldset where it is now", () => {
+    const first = mount(LEGEND);
+    const second = document.createElement("hp-fieldset") as HeadlessFieldset;
+    document.body.append(second);
+    second.append(legendOf(first));
+    expect(legendOf(second).id).toBe(`${second.baseId}-legend`);
+    expect(second.getAttribute("aria-labelledby")).toBe(legendOf(second).id);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Task 6.4 — Example tests for disabled propagation
 // ---------------------------------------------------------------------------
