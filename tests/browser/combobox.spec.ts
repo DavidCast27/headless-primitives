@@ -305,6 +305,65 @@ test("Enter keeps the value when an option is added before it", async ({ page })
   await expect(page.locator("#combobox")).toHaveJSProperty("value", "banana");
 });
 
+// Vue adds its listener to the input first, and renders in a microtask, before the one of the component.
+test("the user types in an input that renders the page on each key", async ({ page, context }) => {
+  await loadPage(page, "", ["combobox"]);
+  await page.evaluate(
+    (html) => {
+      const root = document.createElement("div");
+      root.innerHTML = html;
+      const element = root.querySelector("hp-combobox") as unknown as { value: string };
+      root.querySelector("input")!.addEventListener("input", () => {
+        queueMicrotask(() => (element.value = "banana"));
+      });
+      document.body.append(root);
+    },
+    combobox(`<input id="input">`, `value="banana"`),
+  );
+  const input = page.locator("#input");
+  await expect(input).toHaveValue("Banana");
+  await input.click();
+  await input.selectText();
+  await page.keyboard.type("app");
+  await expect(input).toHaveValue("app");
+  expect(await visibleOptions(page)).toEqual(["Apple"]);
+
+  await input.selectText();
+  // Only Chromium can write with an input method from a test.
+  if (context.browser()?.browserType().name() === "chromium") {
+    const session = await context.newCDPSession(page);
+    for (const text of ["b", "ba", "ban"]) {
+      await session.send("Input.imeSetComposition", { text, selectionStart: 3, selectionEnd: 3 });
+      await expect(input).toHaveValue(text);
+    }
+    await session.send("Input.insertText", { text: "ban" });
+  } else {
+    await page.keyboard.type("ban");
+  }
+  await expect(input).toHaveValue("ban");
+  expect(await visibleOptions(page)).toEqual(["Banana"]);
+});
+
+test("the highlighted option stays in view when others arrive before it", async ({ page }) => {
+  const markup = combobox(`<input id="input">`, `value="banana"`).replace(
+    "<hp-combobox-content>",
+    `<hp-combobox-content style="max-height: 120px; overflow: auto">`,
+  );
+  await loadPage(page, markup, ["combobox"]);
+  await page.locator("#input").click();
+  await page.locator("#combobox").evaluate((element) => {
+    const options = Array.from({ length: 30 }, (_, index) => {
+      return `<hp-combobox-option value="new-${index}">New ${index}</hp-combobox-option>`;
+    });
+    const content = element.querySelector("hp-combobox-content")!;
+    content.insertAdjacentHTML("afterbegin", options.join(""));
+    (element as unknown as { value: string }).value = "banana";
+  });
+  await expect(page.locator("[data-highlighted]")).toHaveText("Banana");
+  await expect(page.locator("[data-highlighted]")).toBeInViewport({ ratio: 1 });
+  expect(await isOpen(page)).toBe(true);
+});
+
 test("a click on the combobox around its field does not open the list", async ({ page }) => {
   const markup = combobox(`<input id="input">`).replace("width: 320px", "padding: 40px");
   await loadPage(page, markup, ["combobox"]);

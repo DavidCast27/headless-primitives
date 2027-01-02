@@ -208,7 +208,9 @@ El `<input>` muestra el texto de la opción que tiene el `value`, también al ca
 
 Ese texto no filtra la lista, ni tampoco el que vuelve con `form.reset()` o con el historial, o el de un `value` que cambias desde código: al abrirla están todas las opciones, hasta que el usuario escribe o elige una. La opción del `value` aparece destacada, así que `Enter` conserva el valor. Si el `value` no tiene opción, o la que tiene está deshabilitada, `Enter` no elige nada y envía el formulario.
 
-Mientras el usuario escribe, la opción destacada es la primera que coincide. Si la aplicación añade o quita opciones con la lista abierta, la destacada sigue siendo la misma; si es la que se quita, pasa a la que ocupa su lugar.
+Mientras el usuario escribe, la opción destacada es la primera que coincide. Si la aplicación añade o quita otras opciones con la lista abierta, la destacada sigue siendo la misma.
+
+Si la aplicación quita la opción destacada, el cambio se aplica la próxima vez que el combobox se actualiza, por ejemplo cuando el usuario escribe o cuando tu código asigna `value`, no en el momento de quitarla. Al asignar otra vez el mismo `value`, si el usuario había llegado a esa opción con el teclado, se destaca la que ocupa su lugar; si era la del `value`, no se destaca ninguna.
 
 Escribir otra vez el mismo `value`, como hace Vue en cada renderizado, no cambia el texto que el usuario está escribiendo.
 

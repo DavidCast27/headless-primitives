@@ -100,6 +100,20 @@ describe("the option that hp-combobox highlights when it opens with a text of it
     expect(seen).toEqual(["banana", "cherry", "banana"]);
   });
 
+  it("is scrolled into view when options arrive before it", async () => {
+    const { combobox, input, content } = await mount(`value="banana"`);
+    input.focus();
+    const seen: unknown[] = [];
+    combobox.addEventListener("hp-highlight", () => seen.push("hp-highlight"));
+    const chosen = content.querySelector<HTMLElement>('[value="banana"]')!;
+    chosen.scrollIntoView = () => seen.push("scroll");
+    content.insertAdjacentHTML("afterbegin", option("new"));
+    combobox.value = "banana";
+    expect(seen).toEqual(["scroll"]);
+    combobox.value = "banana";
+    expect(seen).toEqual(["scroll"]);
+  });
+
   it.each([
     ["ArrowDown", "cherry"],
     ["ArrowUp", "apple"],
@@ -410,5 +424,75 @@ describe("the highlight of hp-combobox while its list is open", () => {
     type(input, "e");
     press(input, "ArrowDown");
     expect(seen).toEqual(["banana", "pear", "apple"]);
+  });
+});
+
+/** Vue adds its listeners before the component does, and renders between the two. */
+describe("a page that listens to the input of hp-combobox itself", () => {
+  async function mountWith(listener: (event: Event, combobox: HeadlessCombobox) => void) {
+    const page = document.createElement("div");
+    page.innerHTML = `<hp-combobox value="banana">
+      <hp-combobox-input><input /></hp-combobox-input>
+      <hp-combobox-content>${FRUITS}</hp-combobox-content>
+    </hp-combobox>`;
+    const combobox = page.querySelector("hp-combobox") as HeadlessCombobox;
+    const input = page.querySelector("input") as HTMLInputElement;
+    input.addEventListener("input", (event) => listener(event, combobox));
+    document.body.append(page);
+    await settle();
+    input.focus();
+    return { combobox, input };
+  }
+
+  const visible = () =>
+    Array.from(document.querySelectorAll('[data-state="visible"]'), (element) =>
+      element.getAttribute("value"),
+    );
+
+  it("does not lose the text when it writes the same value there", async () => {
+    const { combobox, input } = await mountWith((_, element) => {
+      const { value } = element;
+      element.value = value;
+    });
+    for (const text of ["c", "ch"]) {
+      type(input, text);
+      expect([input.value, visible(), highlighted()]).toEqual([text, ["cherry"], "cherry"]);
+    }
+    press(input, "Enter");
+    expect(combobox.value).toBe("cherry");
+  });
+
+  it("does not lose it either while the option has not arrived", async () => {
+    const { combobox, input } = await mountWith((_, element) => {
+      const { value } = element;
+      element.value = value;
+    });
+    combobox.value = "late";
+    document.querySelector("hp-combobox-content")!.insertAdjacentHTML("beforeend", option("late"));
+    type(input, "ch");
+    expect(input.value).toBe("ch");
+  });
+
+  it("can change the text, which then filters the list", async () => {
+    const { input } = await mountWith(({ target }) => {
+      (target as HTMLInputElement).value = "apple";
+    });
+    type(input, "x");
+    expect([input.value, visible()]).toEqual(["apple", ["apple"]]);
+  });
+
+  it("can stop the event, and the list is still filtered", async () => {
+    const { input } = await mountWith((event) => event.stopPropagation());
+    type(input, "ch");
+    expect([input.value, visible()]).toEqual(["ch", ["cherry"]]);
+  });
+
+  it("does not take the text of another control for the one of the field", async () => {
+    const { combobox, input } = await mountWith(() => {});
+    const other = document.createElement("input");
+    combobox.append(other);
+    type(other, "ch");
+    combobox.value = "banana";
+    expect([input.value, visible()]).toEqual(["banana", ["apple", "banana", "cherry"]]);
   });
 });

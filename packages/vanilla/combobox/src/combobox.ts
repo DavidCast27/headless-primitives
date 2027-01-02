@@ -335,6 +335,7 @@ export class HeadlessCombobox extends FormAssociatedElement {
     window.addEventListener("keydown", this._onWindowKeyDown, { capture: true });
     this.addEventListener("mousedown", this._onMouseDown);
     this.addEventListener("click", this._onLabelClick);
+    this.addEventListener("input", this._onInputCapture, { capture: true });
     this.getRootNode().addEventListener("reset", this._onReset, { signal: this.signal });
     this.setAttribute("data-hp-component", "combobox");
     // The attribute follows the value, so it does not keep the default.
@@ -575,14 +576,29 @@ export class HeadlessCombobox extends FormAssociatedElement {
     this._contentObserver.disconnect();
   }
 
-  private _onInput = () => {
-    if (!this._inputElement) return;
-    this._inputValue = this._inputElement.value;
+  private _noteText(input: HTMLInputElement) {
+    this._inputValue = input.value;
     this._awaitsOption = false;
     this._isTyped = true;
     this._isFilter = true;
     this._keyChoice = null;
     this._reached = null;
+  }
+
+  // A listener of the page on the input can be before the one of the component, and write the value
+  // again, as Vue does when it renders. Without this, that brings the text of before back.
+  private _onInputCapture = (event: Event) => {
+    const input = this._inputElement;
+    if (!input || event.target !== input) return;
+    // That write filters the list too: see `_onInput`.
+    if (this._open) this._layer.ignoreScroll(() => this._noteText(input));
+    else this._noteText(input);
+  };
+
+  private _onInput = () => {
+    if (!this._inputElement) return;
+    // Again, as a listener of the page can change it.
+    this._noteText(this._inputElement);
     if (!this._open && !this._isEscaping) {
       this.open = true;
     } else {
@@ -844,9 +860,10 @@ export class HeadlessCombobox extends FormAssociatedElement {
       if (index !== this._highlightedIndex && option !== this._highlighted) {
         this._setActiveIndex(index);
       } else {
+        // The same option, in another place, or in a list that is back at its start.
+        const isMoved = index !== this._highlightedIndex || !this._prevOpen;
         this._highlightedIndex = index;
-        // The same highlight as the last time, and the list is back at its start.
-        if (option && !this._prevOpen) this._scrollToHighlighted(option);
+        if (option && isMoved) this._scrollToHighlighted(option);
       }
     }
     this._syncHighlighted();
