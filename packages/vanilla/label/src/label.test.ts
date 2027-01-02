@@ -52,3 +52,64 @@ describe("hp-label", () => {
     expect(preventDefaultSpy).toHaveBeenCalled();
   });
 });
+
+describe("the aria-labelledby that hp-label writes", () => {
+  const get = (id: string) => document.getElementById(id)!;
+  const nameOf = (id: string) => get(id).getAttribute("aria-labelledby");
+  const frames = () =>
+    new Promise((done) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)));
+    });
+  const label = (id: string, target: string) => {
+    const element = document.createElement("hp-label") as HeadlessLabel;
+    element.id = id;
+    element.setAttribute("for", target);
+    return element;
+  };
+
+  it("leaves the one that the target has", async () => {
+    document.body.innerHTML = `<input id="a" aria-labelledby="title"><hp-label id="l" for="a"></hp-label>`;
+    await frames();
+    expect(nameOf("a")).toBe("title");
+    get("l").remove();
+    expect(nameOf("a")).toBe("title");
+  });
+
+  it("goes with the label, so that the next one names the target", async () => {
+    document.body.innerHTML = `<input id="a"><hp-label id="old" for="a"></hp-label>`;
+    expect(nameOf("a")).toBe("old");
+    get("old").remove();
+    expect(nameOf("a")).toBeNull();
+
+    // A framework can add the new one before it removes the old one.
+    document.body.append(label("first", "a"), label("second", "a"));
+    expect(nameOf("a")).toBe("first");
+    get("first").remove();
+    await frames();
+    expect(nameOf("a")).toBe("second");
+  });
+
+  it("moves to the new target when `for` changes, and goes without it", () => {
+    document.body.innerHTML = `<input id="a"><input id="b"><hp-label id="l" for="a"></hp-label>`;
+    get("l").setAttribute("for", "b");
+    expect([nameOf("a"), nameOf("b")]).toEqual([null, "l"]);
+    get("l").removeAttribute("for");
+    expect(nameOf("b")).toBeNull();
+  });
+
+  it("keeps what others add next to it", () => {
+    document.body.innerHTML = `<input id="a"><hp-label id="l" for="a"></hp-label>`;
+    get("a").setAttribute("aria-labelledby", "field l");
+    get("l").remove();
+    expect(nameOf("a")).toBe("field");
+  });
+
+  it("replaces the one that a copy of the target brings from another label", () => {
+    document.body.innerHTML = `<input id="a"><hp-label for="a"></hp-label>`;
+    const copy = get("a").cloneNode() as HTMLElement;
+    copy.id = "b";
+    document.body.append(copy, label("l", "b"));
+    expect(nameOf("b")).toBe("l");
+    expect(nameOf("a")).toBe(document.querySelector("hp-label")!.id);
+  });
+});
