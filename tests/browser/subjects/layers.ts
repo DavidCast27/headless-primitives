@@ -9,6 +9,8 @@ interface MarkupOptions {
   item?: string;
   /** Adds a second panel, only to a layer with `canHaveOther`. */
   withOther?: boolean;
+  /** Adds this many items to a list or a menu. */
+  moreItems?: number;
 }
 
 /**
@@ -92,12 +94,17 @@ const panel = (id: string, inner?: string, extra = "") => `
   </div>`;
 
 /** The items of a list or a menu. */
-const items = (tag: string, id: string, { inner = "", withField }: MarkupOptions = {}) => `
+const items = (
+  tag: string,
+  id: string,
+  { inner = "", withField, moreItems = 0 }: MarkupOptions = {},
+) => `
   <div id="${id}-text" role="presentation">Fruits</div>
   ${withField ? `<input id="${id}-field" aria-label="Field">` : ""}
   <${tag} value="apple">Apple</${tag}>
   ${inner}
-  <${tag} id="${id}-choice" value="banana">Banana</${tag}>`;
+  <${tag} id="${id}-choice" value="banana">Banana</${tag}>
+  ${Array.from({ length: moreItems }, (_, n) => `<${tag} value="item-${n}">Item ${n}</${tag}>`).join("")}`;
 
 const clickTrigger = (layer: LayerOnPage) => layer.trigger.click();
 const hoverTrigger = (layer: LayerOnPage) => layer.trigger.hover();
@@ -216,11 +223,11 @@ const popover: LayerSubject = {
 const select: LayerSubject = {
   name: "select",
   package: "select",
-  markup: (id) => `
+  markup: (id, { moreItems } = {}) => `
     <hp-select id="${id}" placeholder="Pick">
       <hp-select-trigger id="${id}-trigger"><hp-select-value></hp-select-value></hp-select-trigger>
       <hp-select-content id="${id}-content" class="list">
-        ${items("hp-select-item", id)}
+        ${items("hp-select-item", id, { moreItems })}
       </hp-select-content>
     </hp-select>`,
   open: clickTrigger,
@@ -244,11 +251,11 @@ const select: LayerSubject = {
 const combobox: LayerSubject = {
   name: "combobox",
   package: "combobox",
-  markup: (id) => `
+  markup: (id, { moreItems } = {}) => `
     <hp-combobox id="${id}" placeholder="Search">
       <hp-combobox-input><input id="${id}-trigger" type="text" aria-label="Fruit"></hp-combobox-input>
       <hp-combobox-content id="${id}-content" class="list">
-        ${items("hp-combobox-option", id)}
+        ${items("hp-combobox-option", id, { moreItems })}
       </hp-combobox-content>
     </hp-combobox>`,
   open: clickTrigger,
@@ -379,19 +386,20 @@ const menubar: LayerSubject = {
   skip: {},
 };
 
-const menubarSub: LayerSubject = {
+export const menubarSub: LayerSubject = {
   name: "menubar-sub",
   package: "menubar",
-  markup: (id) => `
+  markup: (id, { moreItems } = {}) => `
     <hp-menubar-sub id="${id}">
       <hp-menubar-sub-trigger id="${id}-trigger">More</hp-menubar-sub-trigger>
       <hp-menubar-sub-content id="${id}-content" class="list">
-        ${items("hp-menubar-item", id)}
+        ${items("hp-menubar-item", id, { moreItems })}
       </hp-menubar-sub-content>
     </hp-menubar-sub>`,
   async open(layer) {
     while (!(await layer.hasFocusOnTrigger())) await pressArrowDown(layer);
-    await layer.page.keyboard.press("ArrowRight");
+    const direction = await layer.root.evaluate((root) => getComputedStyle(root).direction);
+    await layer.page.keyboard.press(direction === "rtl" ? "ArrowLeft" : "ArrowRight");
   },
   openWithHover: hoverTrigger,
   openFromCode: (root) => (root.open = true),
@@ -576,6 +584,8 @@ export const layerVariants: LayerSubject[] = [
   },
 ];
 
+export const allLayers = [...layers, ...layerVariants];
+
 /** What opens only inside a layer of its own component: the rules about one layer say nothing of it. */
 const innerLayers: LayerSubject[] = [menubarSub];
 
@@ -587,7 +597,7 @@ export function layersInside({ name, expects, holds }: LayerSubject) {
   return holds.only.map((inner) => known.find((layer) => layer.name === inner)!);
 }
 
-const IN_THE_PAGE = "it is part of the page: nothing opens over it";
+export const IN_THE_PAGE = "it is part of the page: nothing opens over it";
 
 /** Every other folder of `packages/vanilla`, with the reason why it has no subject. */
 export const notLayers: Record<string, string> = {

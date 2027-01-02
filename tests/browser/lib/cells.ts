@@ -1,12 +1,13 @@
 import { expect, test, type Page, type PlaywrightWorkerOptions } from "@playwright/test";
 import { failuresByBrowser } from "../known-failures-by-browser.js";
 import { knownFailures } from "../known-failures.js";
-import { layers, layerVariants, type LayerSubject } from "../subjects/layers.js";
+import type { LayerSubject } from "../subjects/layers.js";
 
 /** Enough for what closes after a delay (300 ms), and short because all of these wait for it. */
 const KNOWN_FAILURE_TIMEOUT = 1000;
 
-const allLayers = [...layers, ...layerVariants];
+/** What the rules of one letter run on, which is in one file of `subjects/`. */
+type CellSubject = Pick<LayerSubject, "name" | "only" | "skip">;
 
 type BrowserName = PlaywrightWorkerOptions["browserName"];
 
@@ -28,19 +29,19 @@ const failuresOf = (browser: BrowserName, name: string): Record<string, string |
 });
 
 /**
- * The checks of one group of rules, named with a letter. Each cell is a rule on a component, and
- * can have several ways. In `known-failures.ts`, "S6" is every way of the rule and "S6 Tab" is
- * one of them.
+ * The checks of one group of rules, named with a letter, on `subjects`. Each cell is a rule on a
+ * component, and can have several ways. In `known-failures.ts`, "S6" is every way of the rule and
+ * "S6 Tab" is one of them.
  */
-export function ruleGroup(letter: string) {
+export function ruleGroup<Subject extends CellSubject>(letter: string, subjects: Subject[]) {
   const rules = new Set<string>();
   const cells = new Set<string>();
 
   return {
-    /** The layers that `rule` says something about. */
+    /** The subjects that `rule` says something about. */
     layersOf(rule: string) {
       rules.add(rule);
-      return allLayers.filter(({ name, only, skip }) => {
+      return subjects.filter(({ name, only, skip }) => {
         if (only && !only[letter]) {
           throw new Error(`Say in "only" which rules ${letter} run on "${name}"`);
         }
@@ -50,7 +51,7 @@ export function ruleGroup(letter: string) {
 
     /** The arguments of `test()`, which the spec calls so that a report points to the rule. */
     cell(
-      { name }: LayerSubject,
+      { name }: Subject,
       rule: string,
       way: string,
       title: string,
@@ -90,10 +91,10 @@ export function ruleGroup(letter: string) {
         const failures = [knownFailures, ...Object.values(failuresByBrowser)].flatMap((lists) =>
           Object.entries(lists).map(([name, list]) => [`${name}: `, list] as [string, object]),
         );
-        const skips = allLayers.map(({ skip }) => ["", skip] as [string, object]);
+        const skips = subjects.map(({ skip }) => ["", skip] as [string, object]);
         expect(unknown(failures, cells), "known-failures*.ts").toEqual([]);
-        expect(unknown(skips, rules), "skip, in subjects/layers.ts").toEqual([]);
-        const only = allLayers.flatMap((subject) => subject.only?.[letter] ?? []);
+        expect(unknown(skips, rules), "skip, in the file of the subjects").toEqual([]);
+        const only = subjects.flatMap((subject) => subject.only?.[letter] ?? []);
         expect(
           only.filter((rule) => !rules.has(rule)),
           "only, in the same file",
