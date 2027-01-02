@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   entries,
   installFakeInternals,
@@ -283,6 +283,27 @@ describe("toggles of hp-toggle-group that change", () => {
       change(a);
       expect(entries(form)).toEqual([["x", "b"]]);
     }
+  });
+
+  it.each([
+    ["at once", (group: Element, all: HeadlessToggle[]) => group.replaceChildren(...all)],
+    ["one by one", (group: Element, all: HeadlessToggle[]) => all.forEach((t) => group.append(t))],
+  ])("many that arrive %s do not read the whole group for each one", async (_, add) => {
+    const values = Array.from({ length: 200 }, (_, i) => String(i));
+    const { form, group } = await mount(`name="x" type="multiple"`, "");
+    group.value = values;
+    const all = values.map(create);
+    const reads = vi.spyOn(group, "querySelectorAll");
+    add(group, all);
+    await Promise.resolve();
+    expect(reads.mock.calls.length).toBeLessThan(40);
+    expect(entries(form)).toEqual(values.map((value) => ["x", value]));
+    expect(tabStops(group)).toBe(1);
+    reads.mockClear();
+    all.slice(0, 150).forEach((toggle) => toggle.remove());
+    await Promise.resolve();
+    expect(reads.mock.calls.length).toBeLessThan(40);
+    expect(entries(form)).toHaveLength(50);
   });
 
   it("one that goes to another group takes the state of that one", async () => {
@@ -593,5 +614,24 @@ describe("disabled hp-toggle-group", () => {
     await settle();
     expect(entries(document.querySelector("form"))).toEqual([["x", "a"]]);
     expect(disabledLook(document.querySelector("hp-toggle-group")!)).toEqual(Array(4).fill(null));
+  });
+});
+
+describe("aria-disabled of hp-toggle-group", () => {
+  it("keeps the one of the author while it is enabled, and after it was disabled", async () => {
+    const { group } = await mount(`name="x" aria-disabled="true"`);
+    expect(group.getAttribute("aria-disabled")).toBe("true");
+    group.disabled = true;
+    group.disabled = false;
+    expect(group.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("removes the one that came with the copy of a disabled group", async () => {
+    const { form, group } = await mount(`name="x" disabled`);
+    const copy = group.cloneNode(true) as HeadlessToggleGroup;
+    form.append(copy);
+    expect(copy.getAttribute("aria-disabled")).toBe("true");
+    copy.disabled = false;
+    expect(copy.hasAttribute("aria-disabled")).toBe(false);
   });
 });

@@ -187,7 +187,12 @@ form.addEventListener("submit", (event) => {
 
 Con `type="multiple"`, lee las entradas con `getAll()`: `get()` y `Object.fromEntries()` devuelven solo una.
 
-Las entradas siguen los cambios de `name`, `value`, `type` y `disabled`, y los de los toggles: los que se añaden, se quitan, se deshabilitan o cambian de `value`. Ya están actualizadas en `hp-change`. No se envía nada cuando el grupo:
+Las entradas siguen los cambios de `name`, `value`, `type` y `disabled`, y los de los toggles: los que se añaden, se quitan, se deshabilitan o cambian de `value`. Ya están actualizadas en `hp-change`. Hay dos casos en los que se actualizan en una microtarea, así que un `FormData` creado en la misma tarea todavía tiene las anteriores:
+
+- Cambias más de 20 toggles presionados uno a uno en la misma tarea. Añadirlos o quitarlos todos juntos, por ejemplo con `innerHTML`, `append(...toggles)` o un `DocumentFragment`, cuenta como un solo cambio.
+- Cambias el `disabled` de un `<fieldset>` nativo que está dentro del grupo.
+
+No se envía nada cuando el grupo:
 
 - no tiene `name`;
 - no tiene ningún toggle presionado;
@@ -222,7 +227,7 @@ Una copia hecha con `cloneNode()` toma como valor inicial el de su atributo `val
 
 Dentro de un fieldset deshabilitado, el grupo queda deshabilitado igual que con `disabled`, y se anuncia así. Su propiedad `disabled` no cambia.
 
-Para el navegador, es un control de formulario deshabilitado y coincide con `:disabled`. En Chromium, los clics del mouse dentro de un grupo deshabilitado no llegan a la página, así que no cierran un popup abierto que espera el clic, como el de `hp-popover`.
+Para el navegador, es un control de formulario deshabilitado y coincide con `:disabled`. En Chromium, los clics del mouse dentro de un grupo deshabilitado no llegan a la página, así que no cierran un popup abierto que espera el clic, como el de `hp-popover`. Un control dentro de un toggle del grupo sigue funcionando, pero el clic tampoco sale del grupo: un listener delegado en un contenedor, como los de React, no lo recibe.
 
 ### Hidratación
 
@@ -270,7 +275,7 @@ El atributo `value` da el valor inicial y después sigue a la propiedad. Escribi
 - `role` — `"radiogroup"` con `type="single"` y `"group"` con `type="multiple"`.
 - `aria-orientation` — Sincronizado con `orientation`.
 - `aria-required` — Presente cuando `required` es `true`.
-- `aria-disabled` — Presente con `disabled` o dentro de un fieldset deshabilitado.
+- `aria-disabled` — Presente con `disabled` o dentro de un fieldset deshabilitado. Un `aria-disabled` propio se conserva.
 
 ### `hp-toggle`
 

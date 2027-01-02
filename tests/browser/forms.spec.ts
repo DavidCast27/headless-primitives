@@ -2,9 +2,11 @@
  * The components that send a value with a form, in a real one: happy-dom has no `ElementInternals`,
  * sends no click from a label and has no Tab order.
  */
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { pressTab } from "./lib/layer.js";
-import { loadPage } from "./lib/page.js";
+import { PACKAGES, loadPage } from "./lib/page.js";
 
 const select = (attributes = `name="x" value="a"`) => `
   <hp-select id="select" ${attributes}>
@@ -389,6 +391,22 @@ test("the entries of hp-toggle-group follow its toggles at once", async ({ page 
   });
   expect(steps).toEqual(["d,a", "d", "d,a", "d", "d,a", "d", "d,a", "a"]);
   await expect(page.locator("#group hp-toggle")).toHaveAttribute("data-state", "on");
+});
+
+// The toggles are upgraded first here, and the group only presses them two frames later.
+test("a toggle that leaves hp-toggle-group as soon as it is defined is not sent", async ({
+  page,
+}) => {
+  const markup = `<form>${toggles(`name="x" type="multiple" value="a,b"`)}</form>`;
+  await load(page, markup, ["toggle"]);
+  const path = join(PACKAGES, "toggle-group/dist/index.umd.cjs");
+  const script = `${await readFile(path, "utf8")}
+    ;document.getElementById("a").remove();
+    window.names = new FormData(document.forms[0]).getAll("x");`;
+  await page.addScriptTag({ content: script });
+  expect(await page.evaluate(() => (window as unknown as { names: string[] }).names)).toEqual([
+    "b",
+  ]);
 });
 
 test("hp-toggle-group goes back to the value of the markup on a reset, with no event", async ({

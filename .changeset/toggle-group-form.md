@@ -11,7 +11,7 @@ What changes for a page that already uses it:
 - A toggle that arrives late, or that gets another `value`, is pressed if the group has its value, and is not if it does not. Before, it waited for the next change of the group.
 - A group that is moved in the page keeps its value. Before, a `value` attribute brought back the one of the markup.
 - The `value` attribute, if there is one, follows the property. Before, only the user changed it.
-- A disabled group has `aria-disabled="true"`, by its own `disabled` or by a disabled `<fieldset>` or `hp-fieldset`. Before, only its toggles had it.
+- A disabled group has `aria-disabled="true"`, by its own `disabled` or by a disabled `<fieldset>` or `hp-fieldset`. Before, only its toggles had it. An `aria-disabled` of your own stays.
 - In Chromium, mouse clicks inside a disabled group do not reach the page, as with any disabled form control.
 - A `<label>` for the group, or around it, now names it. A `<label>` around the group and a later control belongs to the group, and that control loses its accessible name: give it a label of its own.
 - The entries need Chrome 77, Firefox 98 or Safari 16.4. In an older browser the group works and sends nothing. The forms guide of the docs has an optional polyfill.

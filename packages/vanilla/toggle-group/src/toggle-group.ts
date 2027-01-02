@@ -36,6 +36,10 @@ function syncDisabled(toggle: HeadlessToggle) {
 // of an older package do not call `_handleToggleChange()`.
 const togglesReport = "_reportToGroup" in HeadlessToggle.prototype;
 
+// How many times the entries are computed at once for the toggles that change in the same task.
+// Each time reads the whole group, so hundreds of toggles added one by one would take too long.
+const CHANGES_AT_ONCE = 20;
+
 // The group that takes each press and the target it was found from. `slotted`
 // is set when no group is around the toggle: it only reaches groups through a slot.
 const pressOwners = new WeakMap<
@@ -92,8 +96,15 @@ export class HeadlessToggleGroup extends FormAssociatedElement {
   private _value: string[] = [];
   private _defaultValue: string[] | null = null;
   private _toggleObserver: MutationObserver | null = null;
-  // The toggles that have an entry in the form.
-  private _sent: HeadlessToggle[] = [];
+  // The toggles that have an entry in the form, with its value.
+  private _sent = new Map<HeadlessToggle, string>();
+  private _changes = 0;
+  private _isStale = false;
+  private _isWaiting = false;
+  private _isUpdating = false;
+  // Whether the group wrote its `aria-disabled`, and not the author. Unknown until it is known to
+  // be enabled: a copy of a disabled group brings the one that the group wrote.
+  private _ownsAriaDisabled?: boolean;
 
   private _list: ListOptions = {
     root: this,
@@ -198,7 +209,9 @@ export class HeadlessToggleGroup extends FormAssociatedElement {
 
   private _updateToggles() {
     // Like a native fieldset, it also reaches the toggles of nested groups
+    this._isUpdating = true;
     this.querySelectorAll<HeadlessToggle>("hp-toggle").forEach(syncDisabled);
+    this._isUpdating = false;
     this.setAttribute("aria-orientation", this.orientation);
     this._syncAriaDisabled();
     if (this.hasAttribute("required")) {
@@ -212,8 +225,9 @@ export class HeadlessToggleGroup extends FormAssociatedElement {
   }
 
   private _syncToggles() {
+    const values = new Set(this._value);
     this._getToggles().forEach((toggle) => {
-      const isPressed = this._value.includes(toggle.value);
+      const isPressed = values.has(toggle.value);
       if (typeof toggle.setPressed === "function") toggle.setPressed(isPressed);
     });
     this._focus.sync();
@@ -221,8 +235,15 @@ export class HeadlessToggleGroup extends FormAssociatedElement {
   }
 
   private _syncAriaDisabled() {
-    if (this.isDisabled) this.setAttribute("aria-disabled", "true");
-    else this.removeAttribute("aria-disabled");
+    if (this.isDisabled) {
+      this._ownsAriaDisabled ??= true;
+      if (this.getAttribute("aria-disabled") === "true") return;
+      this._ownsAriaDisabled = true;
+      this.setAttribute("aria-disabled", "true");
+    } else {
+      if (this._ownsAriaDisabled) this.removeAttribute("aria-disabled");
+      this._ownsAriaDisabled = false;
+    }
   }
 
   // As with native checkboxes and radios: one entry for each pressed toggle, in the order of the
@@ -230,31 +251,51 @@ export class HeadlessToggleGroup extends FormAssociatedElement {
   private _syncFormValue() {
     // Before its upgrade, a toggle has only the attribute.
     const valueOf = (toggle: HeadlessToggle) => toggle.value ?? toggle.getAttribute("value") ?? "";
-    this._sent = [];
-    if (this.name && !this.isDisabled && this._value.length) {
-      this._sent = this._getToggles().filter(
-        (toggle) => this._value.includes(valueOf(toggle)) && !isDisabled(toggle),
-      );
-      if (this.type === "single") this._sent.splice(1);
-    }
+    this._isStale = false;
+    this._sent.clear();
     const data = new FormData();
-    for (const toggle of this._sent) data.append(this.name, valueOf(toggle));
-    this.setFormValue(this._sent.length ? data : null, JSON.stringify(this._value));
+    if (this.name && !this.isDisabled && this._value.length) {
+      const values = new Set(this._value);
+      for (const toggle of this._getToggles()) {
+        const value = valueOf(toggle);
+        if (!values.has(value) || isDisabled(toggle)) continue;
+        this._sent.set(toggle, value);
+        data.append(this.name, value);
+        if (this.type === "single") break;
+      }
+    }
+    this.setFormValue(this._sent.size ? data : null, JSON.stringify(this._value));
   }
 
   // A toggle calls it when it arrives, leaves, or changes its value or whether it is disabled.
   // Not private: TypeScript would not see that it is used.
   protected _handleToggleChange(toggle: HeadlessToggle) {
+    if (this._isUpdating) return;
     const isOwn = toggle.closest("hp-toggle-group") === this;
     const isPressed = isOwn && this._value.includes(toggle.value);
     // Most of them change nothing here, and there can be many. One that is sent may not be pressed
     // yet: the group presses its first toggles two frames after it connects.
-    if (!isPressed && !toggle.pressed && !this._sent.includes(toggle)) return;
-    if (isOwn) {
-      if (toggle.pressed !== isPressed) toggle.setPressed(isPressed);
+    if (!isPressed && !toggle.pressed && !this._sent.has(toggle)) return;
+    if (isOwn && toggle.pressed !== isPressed) toggle.setPressed(isPressed);
+    this._syncSoon();
+    // Of many that arrive or leave together, only the first one is news: the group read them all.
+    const isSent = isPressed && !isDisabled(toggle) && !!this.name && !this.isDisabled;
+    if (this._sent.get(toggle) === (isSent ? toggle.value : undefined)) return;
+    if (this._changes++ < CHANGES_AT_ONCE) this._syncFormValue();
+    else this._isStale = true;
+  }
+
+  // Once for all the toggles that change in the same task.
+  private _syncSoon() {
+    if (this._isWaiting) return;
+    this._isWaiting = true;
+    queueMicrotask(() => {
+      this._isWaiting = false;
+      this._changes = 0;
+      if (!this.isConnected) return;
       this._focus.sync();
-    }
-    this._syncFormValue();
+      if (this._isStale) this._syncFormValue();
+    });
   }
 
   private _observeToggles() {
